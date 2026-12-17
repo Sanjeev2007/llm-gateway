@@ -1,0 +1,25 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# personal project notes
+notes/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# javascript
+node_modules/
+dist/
+
+# local databases
+*.db
+*.sqlite3
+
+# app junk
+.obsidian/
+.DS_Store

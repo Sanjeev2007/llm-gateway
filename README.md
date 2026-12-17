@@ -1,0 +1,25 @@
+# LLM Gateway
+
+One place that all of a company's apps call instead of calling OpenAI or Anthropic directly. It controls who gets in, limits spending, switches to a backup when a provider fails, and shows what happened.
+
+> **Status:** in design. Nothing to run yet.
+
+## Planned features
+
+**Phase 1: it works and it's controlled**
+- One endpoint for every app, with OpenAI and Anthropic behind it
+- Provider keys stay on the server; each app gets its own gateway key
+- Cost per request, and a budget per app that blocks when it runs out
+- A log of every request
+- A fake provider that fails on command, for testing
+- Login with admin approval, admin and viewer roles, and an audit log
+
+**Phase 2: it survives and explains itself**
+- Early timeouts, retries, and switching to a backup provider
+- Request and token limits per minute
+- A step-by-step trace of each request
+- A usage page and request search
+
+## Setup
+
+Runs locally. Copy `.env.example` to `.env` and add your provider keys. `.env` is never committed.
