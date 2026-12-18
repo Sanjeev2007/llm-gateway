@@ -3,8 +3,11 @@
 .env.*
 !.env.example
 
-# personal project notes
-notes/
+# notes not ready to share yet (kept locally)
+notes/prompts-raw.md
+notes/06-bug-notes.md
+notes/todo.md
+notes/hld/
 
 # python
 __pycache__/
@@ -23,3 +26,5 @@ dist/
 # app junk
 .obsidian/
 .DS_Store
+.claude/
+.gstack/
