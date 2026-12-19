@@ -6,7 +6,18 @@
 
 Each entry: what changed, from what to what, and why (if known).
 
+## 19 Dec 2026
+- **UI flows drawn per role, on a whiteboard.** Plain boxes and arrows on one Claude whiteboard page, a block per role stacked top to bottom: New person, Admin, Viewer. Each role gets its own flow, because their flows are different. (First tried as 3 board pages, then changed to stacked blocks.) Every screen comes from my stories and my layout picks.
+- **Pages grew from 5 to 7.** People and Audit split into two pages, and a new Companies page holds the outage switch and the fake provider's mode.
+
 ## 18 Dec 2026
+- **Schema: my answers are the design, AI writes them up.** I answer questions on how the gateway behaves; AI turns only my answers into tables and attributes in [[notes/07-schema|07-schema]], and lists what my answers left open.
+- **Schema: back to me designing it.** The AI draft and its whiteboard were scrapped. An AI draft takes away the rule that I do the design myself.
+- **Schema: AI drafts, I review.** Instead of designing the tables from scratch, AI writes a rough first version and I cut, add and change it.
+- **DBMS topics list set: 8 topics, all in the project.** DBMS types, keys, functional dependencies, anomalies, ER to tables, normalization (1NF up to 3NF, BCNF maybe not), indexing, transactions and ACID. They are used to prevent problems (e.g. avoid anomalies), not to cause them for show.
+- **Implementation waits for the mentor's OK.** The whole low-level design goes to the mentor first. Coding starts only after they approve it.
+- **Code review added at the end.** One review pass by me first, then the mentor reviews the code and asks me to remove anything unnecessary or slow.
+- **User stories drafted by AI, waiting for my review.** The final version comes only after I review it.
 - **Low-level design added before coding.** Next comes user stories with acceptance criteria, exact table columns and keys (using the DBMS topics from the internship fundamentals), and simple box-drawing UI flows.
 - **Updates to the mentor should follow one format.** Which format is still open.
 - **One to-do list for the project.** Open items moved from the notes README into [[notes/todo|todo]].

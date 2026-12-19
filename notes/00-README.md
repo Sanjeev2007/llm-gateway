@@ -20,7 +20,8 @@
 - [[notes/todo|todo]]: everything still to do, kept up to date
 - [[notes/ideas-changelog|ideas-changelog]]: which way the project is heading, and when that changed
 - [[notes/03-requirements|03-requirements]]: what each feature must do and how to test it (AI draft, I check it)
-- [[notes/hld/hld-todo|hld-todo]]: temporary, questions the HLD has to answer
+- [[notes/04-user-stories|04-user-stories]]: user stories with "Given / When / Then" acceptance criteria for each feature (reviewed 18 Dec)
+- [[notes/07-schema|07-schema]]: the tables, written by AI only from my answers to its questions, with what's still open
 - [[notes/hld/hld.canvas|hld.canvas]]: my HLD drawing (Obsidian Canvas)
 - [[notes/05-prompt-log|05-prompt-log]]: the prompts that mattered, what AI got wrong, what I did
 - [[notes/06-bug-notes|06-bug-notes]]: one entry per bug

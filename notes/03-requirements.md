@@ -10,9 +10,9 @@
 | 1 | One endpoint | Take every app's request at one address and return the AI's reply | Two different apps use the same address and both get replies |
 | 2 | OpenAI and Anthropic | Accept the same request format whichever company answers | Change only the model name, and the app's code still works |
 | 3 | Provider keys hidden | Keep the real keys on the server and never return, show or log them in full | Search replies, logs and browser traffic: no real key |
-| 4 | Gateway key per app | Only an admin can create or cancel a key. It's shown once. A cancelled or wrong key is refused | Cancel a key, and the next request fails |
-| 5 | Cost per request | Work out cost from tokens in, tokens out and that model's price. Keep all the decimals. Two price lists, real and demo: the one in use counts towards budgets, and a request shows both costs | Both costs match ones worked out by hand, and a $0.0002 request isn't saved as $0 |
-| 6 | Budget per app (ACID) | Give each app a separate monthly **(default)** budget per company. Once one is spent, block that app from that company with a clear error, without affecting other apps. The app can choose the other company | Two requests together, money for one: exactly one passes |
+| 4 | Gateway key per app | Only an admin can create or cancel a key. The key is stored locked (encrypted), not as a hash, and an admin can see it at any time (changed 19 Dec: was "shown once"; decided 18 Dec). A cancelled or wrong key is refused | Cancel a key, and the next request fails |
+| 5 | Cost per request | Work out cost from tokens in, tokens out and that model's price. Keep all the decimals. Two price lists, real and demo: the one in use counts towards budgets, and a request shows both costs | The real cost matches one worked out by hand (changed 18 Dec: the demo cost isn't checked by hand), and a $0.0002 request isn't saved as $0 |
+| 6 | Budget per app (ACID) | Give each app a separate monthly budget per company. Once one is spent, block that app from that company with a clear error, without affecting other apps. The app can choose the other company | Two requests together, money for one: exactly one passes |
 | 7 | Request log | Save every request, including blocked and failed ones: ID, app, model, status, tokens, cost, time taken, plus the full prompt and reply | Send 10 mixed requests, find 10 rows |
 | 8 | Fake provider | Act like a real one and, on command, answer normally, be slow, never start, stop halfway, give errors or say "too many requests". Costs nothing. A switch makes the gateway treat a real company as down | Switch to each mode and see that behaviour. Mark OpenAI as down, and the real Anthropic answers |
 | 9 | Sign up and login | Sign-up asks for a username, password and email. First account becomes admin. Others wait for approval and see nothing until then. Passwords are never stored as plain text | A new account can't open any page until approved |
@@ -31,22 +31,36 @@
 | 17 | Usage page | Show cost, tokens, requests and errors by app, model and day, matching the request log | Totals equal the sum of the log |
 | 18 | Search | Find requests by ID, app and status | Search an ID and get exactly that request |
 | 19 | Cap on simultaneous requests | Each app has a maximum number of requests running at once. The next one is refused with "too many at once, try again" | Start one more than the cap together: exactly one is refused |
-| 20 | Budget alerts | An admin sets an alert level for each app. When spending reaches it, show a warning on the dashboard and email the admins | Spend past the level: the warning shows and the email arrives |
+| 20 | Budget alerts | An admin sets an alert level, a dollar amount, for each app and company. When the money left drops to it, show a warning on the dashboard and email the admins once (changed 19 Dec: was "when spending reaches it"; one email per drop) | Spend past the level: the warning shows and the email arrives |
 
 ## How well it should work (non-functional)
 - **Correct:** spending stays right even when requests arrive together
 - **Safe:** passwords and keys are never stored or shown in plain form where they don't need to be
-- **Fast:** the gateway's own checks add less than 100 ms **(default)**
+- **Fast:** the gateway's own checks add less than 100 ms
 - **Clear:** every error says what happened, e.g. "over budget", not just "error"
-- **If the database is down:** requests are blocked with a clear error **(default)**
+- **If the database is down:** requests are blocked with a clear error
 - **If the gateway is down:** the app shows "AI is unavailable, try again", and the gateway is restarted
 - **General:** a second company runs on the same code by changing only the settings file
 - **Local:** runs on one laptop
+
+## Database design (DBMS topics from the internship, 18 Dec 2026)
+All of these must show up in the project's database. The aim is to use each one to **prevent** problems, never to create problems on purpose to show them off. Where a topic is about something going wrong (like anomalies), the design must avoid or handle it.
+
+| # | Topic | What it means for this project |
+|---|---|---|
+| 1 | DBMS types: relational vs NoSQL | Pick one for the gateway and write down why |
+| 2 | Relational model and keys: super, candidate, primary, alternate, foreign | Every table has a primary key. Name the candidate and alternate keys (e.g. unique email), and link tables with foreign keys |
+| 3 | Functional dependencies | Write down what decides what in each table, and use it to check the design |
+| 4 | Anomalies: insert, update, delete | No insert, update or delete anomalies. Each fact is stored in one place |
+| 5 | ER to table mapping | Draw the ER diagram, then turn it into the tables |
+| 6 | Normalization, 1NF to BCNF | At least 3NF. BCNF only if it's worth it (maybe not) |
+| 7 | Indexing | Indexes on the columns that are searched or joined often |
+| 8 | Transactions and ACID | Changes that belong together (e.g. a request and its spending) succeed or fail together, so spending stays right |
 
 ## I need to decide
 - [x] Request log keeps the full prompt and reply, with the useful info saved separately each time
 - [x] Only admins see the audit
 - [x] A removed person loses access straight away
 - [x] There must always be at least one admin
-- [ ] Are the other defaults OK? (monthly budgets, 2 retries, under 100 ms, block if the database is down)
+- [x] Are the other defaults OK? (monthly budgets, 2 retries, under 100 ms, block if the database is down) **Yes (18 Dec), except retries: 1, decided 17 Dec**
 - [ ] How to log the cost of a reply that was given up on (the exact token count may be missing)
