@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway — UI prototype v3 (admin)</title>
+<!-- Font (v3 trial, prototype only): Geist + Geist Mono, picked from unslop's type guide. v1/v2 keep the macOS system font -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- ui-sdk (https://ui-sdk.dev) default look, pinned because it's in beta -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ui-sdk/core@0.1.0-beta.26/dist/web.css">
+<script type="importmap">{"imports":{
+  "react":"https://esm.sh/react@19.1.0","react/":"https://esm.sh/react@19.1.0/",
+  "react-dom":"https://esm.sh/react-dom@19.1.0","react-dom/":"https://esm.sh/react-dom@19.1.0/"}}</script>
+<style>
+:root{
+  /* Vercel Geist light values (read from vercel.com's CSS, 20 Dec): page = background-200, cards = background-100 */
+  --bg:#fafafa; --bg2:#fafafa; --panel:#ffffff; --hover:#f2f2f2; --border:#ebebeb; --border2:#ebebeb;
+  --text:#171717; --muted:#4d4d4d; --faint:#6f6f6f; /* v2: was #a8a8a8 (contrast 2.4), now 4.8 */
+  /* logo and gateway node: black in light, white in dark (Vercel) */
+  --accent:#171717; --accent-2:#e6e6e6; --accent-ink:#ffffff;
+  /* main buttons: our green. Dark green + white text here (contrast 5.3) */
+  --btn:hsl(133,50%,32%); --btn-hover:hsl(133,50%,27%); --btn-ink:#ffffff;
+  --ok:hsl(133,50%,32%); --ok-2:hsl(131,41%,46%,.12); --ok-line:hsl(131,41%,46%);
+  --red:#c62a2f; /* v2: was #e5484d, now 4.9 on its chip */ --red-2:#fdecec; --amber:#a35200; /* v2: was #d9822b, now 5.1 on its chip */ --amber-2:#fdf3e6;
+  --c1:#3e7bfa; --c2:#f2762e; --c3:#8e4ec6; --c4:#9ba1a6;
+  --shadow:0 0 0 1px #00000014,0px 1px 1px #00000005,0px 4px 8px -4px #0000000a,0px 16px 24px -8px #0000000f; /* Vercel menu shadow */
+  --radius-card:12px; --radius:6px; /* Vercel: cards, menus, modals 12px; buttons, inputs 6px */
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --sans:"Geist",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+  /* point ui-sdk's tokens at this design */
+  --ui-font-sans:var(--sans); --ui-font-mono:var(--mono); --ui-font-size:13px; --ui-radius:6px;
+  --ui-background:var(--panel); --ui-foreground:var(--text); --ui-muted:var(--hover); --ui-muted-foreground:var(--muted);
+  --ui-border:var(--border2); --ui-input:var(--border2); --ui-ring:var(--muted); --ui-ring-border:var(--muted);
+  --ui-primary:var(--btn); --ui-primary-foreground:var(--btn-ink); --ui-destructive:var(--red); --ui-shadow:var(--shadow);
+}
+html.dark{color-scheme:dark}
+/* sidebar 25% bigger than the rest (decided 20 Dec) */
+:root{--z:1.125}
+html.dark{
+  /* Vercel Geist dark values: page black #000, cards #0a0a0a, border gray-400, text gray-1000 / gray-900 */
+  --bg:#000000; --bg2:#000000; --panel:#0a0a0a; --hover:#1a1a1a; --border:#2e2e2e; --border2:#2e2e2e;
+  --text:#ededed; --muted:#a1a1a1; --faint:#878787;
+  --accent:#ededed; --accent-2:#292929; --accent-ink:#0a0a0a;
+  /* main buttons: Vercel green-700 + near-black text (contrast 6.4; white text would be 3.1) */
+  --btn:hsl(131,41%,46%); --btn-hover:hsl(131,43%,52%); --btn-ink:#0a0a0a;
+  --ok:hsl(131,43%,57%); --ok-2:hsl(131,41%,46%,.16); --ok-line:hsl(131,41%,46%);
+  --red:#ff6369; --red-2:#3b1719; --amber:#ffa057; --amber-2:#3a2513;
+  --c1:#5b8ffc; --c2:#ff8b3e; --c3:#a875e0; --c4:#6f6f6f;
+  --shadow:0 0 0 1px #ffffff25,0px 1px 1px #00000005,0px 4px 8px -4px #0000000a,0px 16px 24px -8px #0000000f;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 var(--sans);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,input,select{font:inherit;color:inherit}
+.mono{font-family:var(--mono);font-size:12px}
+.muted{color:var(--muted)} .faint{color:var(--faint)}
+
+/* layout */
+.app{display:grid;grid-template-columns:calc(216px * var(--z)) 1fr;min-height:100vh}
+aside{background:var(--bg);border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:0;height:calc(100vh / var(--z));zoom:var(--z)}
+.brand{display:flex;gap:8px;align-items:center;padding:16px 16px 12px;border-bottom:1px solid var(--border)}
+.logo{width:26px;height:26px;border-radius:var(--radius);background:var(--accent);display:grid;place-items:center;color:var(--accent-ink)}
+.brand b{display:block;font-size:13px}
+.brand span{font-size:12px;color:var(--muted)}
+nav{padding:8px;display:flex;flex-direction:column;gap:2px}
+nav a{display:flex;align-items:center;gap:8px;padding:8px 8px;line-height:20px;border-radius:var(--radius);color:var(--muted)}
+nav a:hover{background:var(--hover);color:var(--text)}
+nav a.on{background:var(--hover);color:var(--text);font-weight:500}
+nav a.on svg{color:var(--text)}
+nav svg{width:15px;height:15px;flex:none}
+.side-foot{margin-top:auto;padding:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:2px}
+.who{display:flex;align-items:center;gap:8px;padding:8px 8px;font-size:12px}
+.avatar{width:22px;height:22px;border-radius:50%;background:var(--hover);color:var(--text);border:1px solid var(--border);display:grid;place-items:center;font-size:12px;font-weight:500}
+.side-btn{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:6px;border:0;background:none;cursor:pointer;color:var(--muted);text-align:left;width:100%}
+.side-btn:hover{background:var(--hover);color:var(--text)}
+.side-btn svg{width:15px;height:15px}
+
+main{min-width:0;display:flex;flex-direction:column}
+.alertbar{display:flex;align-items:center;gap:12px;padding:8px 20px;background:var(--amber-2);color:var(--amber);border-bottom:1px solid var(--border);font-size:13px}
+.alertbar a{text-decoration:underline;font-weight:500}
+.alertbar .x{margin-left:auto;cursor:pointer;opacity:.7;background:none;border:0;color:inherit}
+.topbar{display:flex;align-items:center;gap:12px;padding:0 20px;height:48px;border-bottom:1px solid var(--border)}
+.crumbs{display:flex;gap:8px;align-items:center;color:var(--muted)}
+.crumbs b{color:var(--text);font-weight:500}
+.crumbs a:hover{color:var(--text)}
+.topbar .sp{flex:1}
+.content{padding:24px 32px;max-width:1280px;width:100%}
+h1{font-size:24px;font-weight:500;letter-spacing:0;margin:0}
+.page-head{display:flex;align-items:flex-end;gap:12px;margin-bottom:24px}
+.page-head p{margin:2px 0 0;color:var(--muted)}
+.page-head .sp{flex:1}
+
+/* bits */
+.btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--panel);cursor:pointer;font-size:14px;font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--btn);border-color:var(--btn);color:var(--btn-ink);font-weight:500}
+.btn.primary:hover{background:var(--btn-hover);border-color:var(--btn-hover)}
+.btn.danger{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,var(--border2))}
+.btn.danger:hover{background:var(--red-2)}
+.btn.sm{height:28px;padding:0 12px;font-size:13px}
+.btn svg{width:13px;height:13px}
+.input,select.input{height:32px;padding:0 12px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg);outline:none;min-width:0}
+.input:focus{border-color:var(--muted);box-shadow:0 0 0 3px var(--accent-2)}
+.search{position:relative}
+.search svg{position:absolute;left:10px;top:9px;width:14px;height:14px;color:var(--faint)}
+.search .input{padding-left:32px;width:320px}
+.pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:99px;font-size:12px;font-weight:500;border:1px solid var(--border);color:var(--muted);background:var(--bg2);white-space:nowrap}
+.pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--ok);background:var(--ok-2);border-color:transparent}
+.pill.bad{color:var(--red);background:var(--red-2);border-color:transparent}
+.pill.warn{color:var(--amber);background:var(--amber-2);border-color:transparent}
+.demo-tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:4px 8px;border-radius:6px;border:1px dashed var(--amber);color:var(--amber);background:var(--amber-2)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-card)}
+.card-h{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.card-h h3{margin:0;font-size:14px;font-weight:500}
+.card-h .sp{flex:1}
+.card-b{padding:16px}
+.grid{display:grid;gap:24px}
+.g2{grid-template-columns:1fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.stat{padding:16px}
+.stat .l{color:var(--muted);font-size:13px}
+.stat .v{font-size:24px;font-weight:500;margin-top:2px;letter-spacing:-.01em}
+.stat .d{font-size:13px;color:var(--muted)}
+.seg{display:inline-flex;padding:2px;border-radius:7px;background:var(--hover);border:1px solid var(--border)}
+.seg button{border:0;background:none;padding:4px 12px;border-radius:5px;cursor:pointer;color:var(--muted);font-size:14px}
+.seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:500}
+
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:13px;padding:8px 16px;border-bottom:1px solid var(--border);background:var(--bg2);white-space:nowrap}
+td{padding:8px 16px;border-bottom:1px solid var(--border);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover td{background:var(--hover)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl{overflow:auto}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px}
+.deleted td{color:var(--faint)}
+.req-tbl{overflow-x:auto} /* only scrolls on windows too narrow for it */
+.req-tbl table{border-top:1px solid var(--border)}
+.req-tbl th{background:none}
+.req-tbl th,.req-tbl td{padding-left:12px;padding-right:12px}
+.req-tbl th:first-child,.req-tbl td:first-child{padding-left:0}
+.req-tbl th:last-child,.req-tbl td:last-child{padding-right:0}
+.req-tbl .why{color:var(--muted);font-size:13px;margin-left:8px}
+.filters{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+
+/* supabase-style form rows */
+.frow{display:grid;grid-template-columns:200px 1fr;gap:16px;padding:16px;border-bottom:1px solid var(--border)}
+.frow:last-child{border-bottom:0}
+.frow label{font-weight:500;padding-top:4px}
+.frow .help{font-size:12px;color:var(--muted);margin-top:4px}
+.frow .input{width:100%;max-width:420px}
+.form-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:var(--bg2);border-radius:0 0 var(--radius-card) var(--radius-card)}
+.section{margin-bottom:16px}
+.section-title{font-size:12px;color:var(--muted);margin:24px 0 8px;font-weight:500}
+.keybox{display:flex;gap:8px;align-items:center;max-width:520px}
+.keybox .input{font-family:var(--mono);font-size:12px;flex:1}
+.bar{height:6px;border-radius:99px;background:var(--hover);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+
+/* live map */
+.card:has(>.map-wrap){overflow-x:auto}
+.map-wrap{position:relative;height:520px;overflow:hidden;min-width:860px;
+  background-image:radial-gradient(var(--border) 1px,transparent 1px);background-size:18px 18px}
+.map-wrap svg.edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.node{position:absolute;width:212px;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-card);padding:12px 12px;cursor:default}
+.node.click{cursor:pointer}
+.node.click:hover{border-color:var(--faint)}
+.node .nh{display:flex;align-items:center;gap:8px}
+.node .ic{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;font-weight:600;font-size:12px;color:#fff;flex:none}
+.node .nm{font-weight:500}
+.node .sub{font-size:12px;color:var(--muted)}
+.node .row{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)}
+.node .row b{color:var(--text);font-weight:500}
+.node.down{border-color:var(--red)}
+.node.gw{width:240px;border-color:var(--faint)}
+.col-label{position:absolute;top:14px;font-size:12px;color:var(--faint);font-weight:500}
+.edge-label{position:absolute;transform:translate(-50%,-50%);font-size:12px;padding:1px 8px;border-radius:99px;background:var(--panel);border:1px solid var(--border);color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.edge-label.bad{color:var(--red);border-color:var(--red)}
+.pop{position:absolute;width:250px;background:var(--panel);border:0;border-radius:var(--radius-card);box-shadow:var(--shadow);z-index:5}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.legend i{width:18px;height:0;border-top:2px solid var(--ok-line)}
+.legend i.d{border-top:2px dashed var(--red)}
+.legend i.f{border-top:2px dotted var(--faint)}
+
+/* request trace */
+.strip{display:grid;grid-template-columns:repeat(6,auto);gap:0;justify-content:start}
+.strip div{padding:12px 24px 12px 16px;border-right:1px solid var(--border)}
+.strip div:last-child{border-right:0}
+.strip .l{font-size:12px;color:var(--muted)}
+.strip .v{font-weight:500;margin-top:2px}
+.trace{position:relative;height:330px;overflow-x:auto}
+.trace svg{position:absolute;inset:0;pointer-events:none}
+.step{position:absolute;width:158px;padding:12px 12px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--panel)}
+.step .t{font-weight:500;font-size:13px;display:flex;align-items:center;gap:8px}
+.step .r{font-size:12px;color:var(--muted);margin-top:4px}
+.step .ms{font-family:var(--mono);font-size:12px;color:var(--faint);margin-top:4px}
+.step.ok{border-left:3px solid var(--ok-line)}
+.step.bad{border-left:3px solid var(--red)}
+.codebox{font-family:var(--mono);font-size:13px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:12px 12px;white-space:pre-wrap;line-height:1.55}
+
+/* charts */
+.chart svg{display:block;width:100%}
+.chart text{fill:var(--muted);font-size:10.5px}
+.chart .grid line{stroke:var(--border)}
+
+/* modal & toast */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20}
+.modal{width:560px;max-width:94vw;background:var(--panel);border:0;border-radius:var(--radius-card);box-shadow:var(--shadow)}
+.modal .mh{padding:16px 16px;border-bottom:1px solid var(--border)}
+.modal .mh h3{margin:0;font-size:14px}
+.modal .mh p{margin:4px 0 0;color:var(--muted)}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--text);color:var(--bg);padding:12px 16px;border-radius:var(--radius-card);font-size:13px;box-shadow:var(--shadow);z-index:30;opacity:0;transform:translateY(8px);transition:background-color .16s cubic-bezier(.22,1,.36,1),color .16s cubic-bezier(.22,1,.36,1),border-color .16s cubic-bezier(.22,1,.36,1)}
+.toast.show{opacity:1;transform:none}
+.proto-note{font-size:12px;color:var(--faint);padding:8px 20px;border-top:1px solid var(--border);margin-top:auto}
+@media (prefers-reduced-motion:reduce){.flow{display:none}}
+/* ui-sdk parts: small size fixes so they sit with the rest */
+.ui-host{display:inline-flex}
+.ui-host [data-slot="select-trigger"]{min-height:32px;min-width:160px;border-radius:var(--radius)}
+[data-slot="segmented-control"]{font-size:14px}
+.theme-switch{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px;color:var(--muted);cursor:pointer;width:100%}
+.ui-dialog{width:520px;max-width:94vw;border-radius:var(--radius-card)}
+.ui-tag{font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:0 4px;margin-left:8px;vertical-align:1px}
+
+/* ---------- v2 fixes ---------- */
+/* 2. green options (prototype only). C is the default: solid green buttons, pale-tint status chips */
+html[data-green="a"]{--ok:var(--text);--ok-2:var(--hover);--ok-line:var(--muted)}          /* A: green = buttons only */
+html[data-green="b"]{--btn:var(--accent);--btn-hover:var(--accent);--btn-ink:var(--accent-ink)} /* B: green = healthy only */
+/* 3. keyboard: visible focus everywhere */
+a:focus-visible,button:focus-visible,tr.click:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:var(--radius)}
+tr.click:focus-visible{outline-offset:-2px}
+/* 4. loading: cards keep their shape, contents hidden, soft shimmer */
+#view.is-loading .card>*,#view.is-loading table tbody{visibility:hidden}
+#view.is-loading .card,#view.is-loading .req-tbl{position:relative;overflow:hidden}
+#view.is-loading .card::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--hover),transparent);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
+@keyframes shimmer{from{background-position:150% 0}to{background-position:-50% 0}}
+@media (prefers-reduced-motion:reduce){#view.is-loading .card::after{animation:none;background:var(--hover);opacity:.5}}
+.state-box{border:1px dashed var(--border);border-radius:var(--radius-card);padding:48px 24px;text-align:center;display:grid;justify-items:center;gap:8px}
+.state-box h3{margin:4px 0 0;font-size:14px;font-weight:500}
+.state-box p{margin:0;color:var(--muted);max-width:46ch}
+.state-box .btn{margin-top:8px}
+.state-box.err{border-style:solid;border-color:var(--red);background:var(--red-2)}
+.state-box.err h3{color:var(--red)}
+.state-ic{width:36px;height:36px;border-radius:var(--radius);border:1px solid var(--border);display:grid;place-items:center;color:var(--muted);background:var(--panel)}
+/* prototype options panel */
+.proto-opts{position:fixed;right:16px;bottom:44px;z-index:15;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-card);box-shadow:var(--shadow);padding:12px;display:grid;gap:12px;font-size:13px;width:290px}
+.proto-opts summary{cursor:pointer;font-weight:500;list-style:none;display:flex;justify-content:space-between}
+.proto-opts summary::-webkit-details-marker{display:none}
+.proto-opts .opt-l{color:var(--muted);margin:12px 0 8px}
+.proto-opts .seg{display:flex}.proto-opts .seg button{flex:1;padding:4px 8px;font-size:13px}
+.proto-opts .opt-help{color:var(--muted);font-size:12px;margin-top:8px}
+b,strong{font-weight:500}
+.brand b{font-weight:600}
+
+/* v3: Usage, one main chart */
+:root{--rank-rest:#d4d4d4} html.dark{--rank-rest:#454545}
+.num-t{font-variant-numeric:tabular-nums}
+.usage-main{grid-template-columns:2fr 1fr;margin-bottom:24px}
+@media (max-width:1000px){.usage-main{grid-template-columns:1fr}}
+.rank{display:grid;gap:16px}
+.rank-row{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:baseline}
+.rank-bar{grid-column:1/-1;height:4px}
+.rank-bar i{display:block;height:100%;border-radius:2px}
+.budget-use{display:grid;grid-template-columns:200px 1fr;gap:32px;align-items:center}
+@media (max-width:800px){.budget-use{grid-template-columns:1fr}}
+.budget-total .v{font-size:40px;font-weight:500;line-height:1;margin-bottom:8px}
+.budget-rows{display:grid;gap:16px}
+.budget-row{display:grid;grid-template-columns:1fr auto 48px;gap:8px 16px;align-items:baseline}
+.budget-row .bar{grid-column:1/-1}
+.budget-row span:nth-child(3){text-align:right}
+.app-ic{background:var(--hover)!important;color:var(--text)!important;border:1px solid var(--border)}
+/* signature: a live flow dot, only where traffic is live */
+.live{display:flex;align-items:center;gap:8px;margin:auto 8px 8px;padding:8px;border-radius:var(--radius);color:var(--muted);font-size:13px}
+.live svg{flex:none}
+.live span{white-space:nowrap}
+.live+.side-foot{margin-top:0}
+.flow-still{display:none}
+@media (prefers-reduced-motion:reduce){.flow-still{display:inline}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <div class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h7M4 17h7M13 12h7M11 7l2 5-2 5"/></svg></div>
+      <div><b>LLM Gateway</b><span>Veridian Insights</span></div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="live" title="Live: traffic is flowing through the gateway"><svg width="28" height="8" viewBox="0 0 28 8"><path id="livePath" d="M1 4H27" stroke="var(--border)" stroke-width="1.5" stroke-linecap="round"/><circle class="flow" r="2.5" fill="var(--ok-line)"><animateMotion dur="1.6s" repeatCount="indefinite" path="M1 4H27"/></circle><circle class="flow-still" cx="14" cy="4" r="2.5" fill="var(--ok-line)"/></svg><span>Running · <span class="num-t">184</span> req/min</span></div>
+    <div class="side-foot">
+      <div class="who"><div class="avatar">SA</div><div><div>sanjeev</div><div class="faint" style="font-size:12px">Admin</div></div></div>
+      <button class="side-btn" id="themeBtn"></button>
+      <button class="side-btn" onclick="toast('Logged out (prototype: nothing happens)')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5"/> <path d="M21 12H9"/> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>Log out</button>
+    </div>
+  </aside>
+  <main>
+    <div class="alertbar" id="alertbar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/></svg>
+      <span><b>Response summariser</b> has $8.40 left on Anthropic, below its $10.00 alert level. <a href="#/app/summariser/budgets">Go to budgets</a></span>
+      <span>·</span>
+      <span><b>Market report writer</b> hasn't been used in 3 months. <a href="#/app/report">Open app</a></span>
+      <button class="x" onclick="this.parentNode.style.display='none'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button>
+    </div>
+    <div class="topbar"><div class="crumbs" id="crumbs"></div><div class="sp"></div><div id="topRight"></div></div>
+    <div class="content" id="view"></div>
+    <details class="proto-opts" id="protoOpts" open><summary>Prototype options <span class="muted">v3</span></summary>
+      <div class="opt-l">Where green is used</div>
+      <div class="seg" id="optGreen"><button data-v="a">A</button><button data-v="b">B</button><button data-v="c">C</button></div>
+      <div class="opt-help" id="optGreenHelp"></div>
+      <div class="opt-l">Page state</div>
+      <div class="seg" id="optState"><button data-v="normal">Normal</button><button data-v="empty">Empty</button><button data-v="loading">Loading</button><button data-v="error">Error</button></div>
+      <div class="opt-help">Shown on the list pages: Live map, Usage, Requests, Apps, Companies, People, Audit.</div>
+    </details>
+    <div class="proto-note">Prototype v3: made-up data, nothing is saved. Admin view. Font: Geist (trial). <span id="uiStatus">Loading ui-sdk…</span></div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- data ---------- */
+const APPS=[
+  {id:'survey',name:'Survey chat',color:'var(--c1)',key:'gw_live_7Hq2kP9xWm4nR8tLc3Va',devs:[['Priya Nair','priya@veridian.com'],['Tom Hale','tom@veridian.com']],rpm:60,tpm:40000,run:5,req:1284,cost:18.42,status:'active',last:'just now'},
+  {id:'summariser',name:'Response summariser',color:'var(--c2)',key:'gw_live_Zt5bN1qYe8sJ2fKd6Lp0',devs:[['Arjun Mehta','arjun@veridian.com']],rpm:120,tpm:80000,run:10,req:2310,cost:41.60,status:'active',last:'2 s ago'},
+  {id:'report',name:'Market report writer',color:'var(--c3)',key:'gw_live_Qa3cV7mXo2pW9hGe4Ru1',devs:[['Lena Fischer','lena@veridian.com']],rpm:20,tpm:60000,run:3,req:212,cost:9.75,status:'active',last:'3 months ago'},
+  {id:'pilot',name:'Old pilot app',color:'var(--c4)',key:null,devs:[],rpm:10,tpm:5000,run:1,req:48,cost:0.92,status:'deleted',last:'Oct 2026'},
+];
+const BUDGETS={
+  survey:[['OpenAI',50,31.58,0.42,10],['Anthropic',50,46.10,0.00,10]],
+  summariser:[['OpenAI',50,22.15,1.10,10],['Anthropic',30,8.40,0.85,10]],
+  report:[['OpenAI',40,30.25,0,10],['Anthropic',40,40.00,0,10]],
+  pilot:[['OpenAI',10,9.08,0,2]],
+};
+const COMPANIES=[
+  {id:'openai',name:'OpenAI',ic:'O',bg:'#10a37f',down:false,models:'gpt-4o, gpt-4o-mini'},
+  {id:'anthropic',name:'Anthropic',ic:'A',bg:'#c96442',down:false,models:'claude-sonnet-5-5, claude-haiku-5-5'},
+  {id:'northwind',name:'Northwind AI',ic:'N',bg:'#6b7280',fake:true,mode:'Works normally',models:'northwind-1'},
+];
+const REQS=[
+  ['survey-chat_20261220_143212_8f3k','Survey chat','claude-sonnet-5-5','done','',0.0412,0.0021,1420,'14:32:12','2.1 s','switched'],
+  ['response-summariser_20261220_143210_2kd9','Response summariser','gpt-4o-mini','refused','out of money',0,0,0,'14:32:10','12 ms'],
+  ['response-summariser_20261220_143209_x7p1','Response summariser','gpt-4o-mini','done','',0.0188,0.0006,3210,'14:32:09','1.4 s'],
+  ['survey-chat_20261220_143158_q4ma','Survey chat','gpt-4o','done','',0.0351,0.0018,1190,'14:31:58','1.8 s'],
+  ['invalid_20261220_143150_m2zn','—','—','refused','invalid key',0,0,0,'14:31:50','3 ms'],
+  ['response-summariser_20261220_143144_77tb','Response summariser','gpt-4o-mini','refused','too many at once',0,0,0,'14:31:44','5 ms'],
+  ['market-report-writer_20261220_142901_hh3e','Market report writer','claude-sonnet-5-5','failed','both companies failed',0.0090,0.0004,610,'14:29:01','30.2 s'],
+  ['survey-chat_20261220_142755_c81d','Survey chat','gpt-4o','done','',0.0298,0.0015,1004,'14:27:55','1.6 s'],
+  ['response-summariser_20261220_142740_pp02','Response summariser','gpt-4o-mini','started','',0,0,0,'14:27:40','…'],
+  ['survey-chat_20261220_142701_r9vv','Survey chat','gpt-4o','done','',0.0330,0.0017,1120,'14:27:01','1.7 s'],
+];
+const PEOPLE={
+  waiting:[['dev.kumar','kumar@veridian.com','2 h ago']],
+  people:[['sanjeev','sanjeev@veridian.com','Admin','approved'],['maria.l','maria@veridian.com','Admin','approved'],['raj.ops','raj@veridian.com','Viewer','approved'],['old.intern','intern@veridian.com','Viewer','removed']],
+  blocked:[['spam123','spam123@mail.com','18 Dec 2026']],
+};
+const AUDIT=[
+  ['20 Dec 14:30','sanjeev','Outage switch','OpenAI marked down','up','down'],
+  ['20 Dec 14:28','sanjeev','Fake provider','Northwind AI mode','Works normally','Fails every request'],
+  ['20 Dec 14:10','—','Company down','OpenAI found down by a request','',''],
+  ['20 Dec 13:55','maria.l','Key looked at','Survey chat key shown','',''],
+  ['20 Dec 12:02','sanjeev','Budget','Response summariser · Anthropic monthly','$50.00','$30.00'],
+  ['20 Dec 11:40','sanjeev','Developer','Removed Ravi Shah from Survey chat (new key made)','',''],
+  ['19 Dec 17:22','sanjeev','Person','Approved raj.ops as Viewer','waiting','approved'],
+  ['19 Dec 17:20','sanjeev','Person','Blocked spam123','waiting','rejected'],
+  ['19 Dec 16:05','maria.l','App','Created Market report writer','',''],
+  ['19 Dec 16:01','sanjeev','Limits','Survey chat requests per minute','30','60'],
+];
+const NAV=[
+  ['map','Live map','<path d="m10.586 5.414-5.172 5.172"/> <path d="m18.586 13.414-5.172 5.172"/> <path d="M6 12h12"/> <circle cx="12" cy="20" r="2"/> <circle cx="12" cy="4" r="2"/> <circle cx="20" cy="12" r="2"/> <circle cx="4" cy="12" r="2"/>'],
+  ['usage','Usage','<path d="M3 3v16a2 2 0 0 0 2 2h16"/> <path d="M18 17V9"/> <path d="M13 17V5"/> <path d="M8 17v-3"/>'],
+  ['requests','Requests','<path d="M3 5h.01"/> <path d="M3 12h.01"/> <path d="M3 19h.01"/> <path d="M8 5h13"/> <path d="M8 12h13"/> <path d="M8 19h13"/>'],
+  ['apps','Apps','<rect width="7" height="7" x="3" y="3" rx="1"/> <rect width="7" height="7" x="14" y="3" rx="1"/> <rect width="7" height="7" x="14" y="14" rx="1"/> <rect width="7" height="7" x="3" y="14" rx="1"/>'],
+  ['companies','Companies','<path d="M10 12h4"/> <path d="M10 8h4"/> <path d="M14 21v-3a2 2 0 0 0-4 0v3"/> <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/> <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/>'],
+  ['people','People','<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/> <path d="M16 3.128a4 4 0 0 1 0 7.744"/> <path d="M22 21v-2a4 4 0 0 0-3-3.87"/> <circle cx="9" cy="7" r="4"/>'],
+  ['audit','Audit','<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/> <path d="m9 12 2 2 4-4"/>'],
+];
+const $=s=>document.querySelector(s);
+const money=(n,d=2)=>'$'+n.toFixed(d);
+const appBy=name=>APPS.find(a=>a.name===name);
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)}
+const icon=(p,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={search:'<path d="m21 21-4.34-4.34"/> <circle cx="11" cy="11" r="8"/>',plus:'<path d="M5 12h14"/> <path d="M12 5v14"/>',eye:'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/> <circle cx="12" cy="12" r="3"/>',copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',sun:'<circle cx="12" cy="12" r="4"/> <path d="M12 2v2"/> <path d="M12 20v2"/> <path d="m4.93 4.93 1.41 1.41"/> <path d="m17.66 17.66 1.41 1.41"/> <path d="M2 12h2"/> <path d="M20 12h2"/> <path d="m6.34 17.66-1.41 1.41"/> <path d="m19.07 4.93-1.41 1.41"/>',moon:'<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',x:'<path d="M18 6 6 18"/> <path d="m6 6 12 12"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/>',logout:'<path d="m16 17 5-5-5-5"/> <path d="M21 12H9"/> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>'};
+function statusPill(s,r){const c={done:'ok',refused:'warn',failed:'bad',started:''}[s];return `<span class="pill ${c}" title="${r||''}"><i></i>${s}</span>`}
+
+/* ---------- theme ---------- */
+function setTheme(d){document.documentElement.classList.toggle('dark',d);localStorage.setItem('gw-dark',d?'1':'0');
+  $('#themeBtn').innerHTML=icon(d?I.sun:I.moon)+(d?'Light theme':'Dark theme'); if(location.hash.startsWith('#/map')||location.hash===''||location.hash==='#/')requestAnimationFrame(drawMap)}
+$('#themeBtn').onclick=()=>setTheme(!document.documentElement.classList.contains('dark'));
+setTheme(localStorage.getItem('gw-dark')!=='0'); /* dark by default */
+
+/* ---------- router ---------- */
+function crumbs(parts){$('#crumbs').innerHTML=parts.map((p,i)=>i===parts.length-1?`<b>${p[0]}</b>`:`<a href="${p[1]}">${p[0]}</a><span>/</span>`).join('')}
+function render(){
+  const h=(location.hash||'#/map').slice(2).split('/');const page=h[0]||'map';
+  $('#nav').innerHTML=NAV.map(n=>`<a href="#/${n[0]}" class="${(page===n[0]||(page==='app'&&n[0]==='apps')||(page==='request'&&n[0]==='requests')||(page==='person'&&n[0]==='people'))?'on':''}">${icon(n[2])}${n[1]}</a>`).join('');
+  $('#topRight').innerHTML='';
+  const fn={map:pMap,usage:pUsage,requests:pRequests,request:pRequest,apps:pApps,app:pApp,companies:pCompanies,people:pPeople,person:pPerson,audit:pAudit}[page]||pMap;
+  fn(h.slice(1)); applyState(page); window.scrollTo(0,0); window.mountUI&&mountUI();
+}
+window.setMetric=k=>{metric=k;pUsage();window.mountUI&&mountUI()};
+
+/* ---------- v2: prototype options, states, keyboard ---------- */
+let greenOpt=localStorage.getItem('gw-green')||'c', pageState='normal';
+const GREEN_HELP={a:'A. Green only on buttons. Healthy status turns grey/white.',b:'B. Green only means healthy. Buttons go back to white (dark) / black (light).',c:'C. Both green, told apart by shape: buttons are solid, status chips are a pale tint with a dot.'};
+function setGreen(v){greenOpt=v;localStorage.setItem('gw-green',v);document.documentElement.dataset.green=v;syncOpts();if(document.getElementById('map'))drawMap()}
+function syncOpts(){
+  document.querySelectorAll('#optGreen button').forEach(b=>b.classList.toggle('on',b.dataset.v===greenOpt));
+  document.querySelectorAll('#optState button').forEach(b=>b.classList.toggle('on',b.dataset.v===pageState));
+  const h=document.getElementById('optGreenHelp'); if(h)h.textContent=GREEN_HELP[greenOpt];
+}
+const STATE_PAGES={
+  map:['No apps sending requests yet','Once an app has a key and sends a request, it shows up on the map.','New app','newApp()'],
+  usage:['No usage yet','Cost, tokens and errors appear here after the first request goes through the gateway.',null],
+  requests:['No requests yet','Every request an app sends, including refused ones, will be listed here.',null],
+  apps:['No apps yet','Add an app to give it a key, limits and a budget.','New app','newApp()'],
+  companies:['No AI companies added','Add OpenAI, Anthropic or another company and its API key so apps can use it.','Add company','toast(\'Prototype: not built\')'],
+  people:['Only you so far','Invite people so they can see usage or manage apps.','Invite person','toast(\'Prototype: not built\')'],
+  audit:['Nothing has changed yet','Every change to apps, budgets, keys or people will be recorded here.',null],
+};
+function applyState(page){
+  const v=document.getElementById('view'); v.classList.remove('is-loading');
+  if(pageState==='normal'||!STATE_PAGES[page])return;
+  if(pageState==='loading'){v.classList.add('is-loading');v.setAttribute('aria-busy','true');return}
+  v.removeAttribute('aria-busy');
+  const head=v.querySelector('.page-head');
+  [...v.children].forEach(c=>{if(c!==head)c.remove()});
+  const [t,d,btn,act]=STATE_PAGES[page];
+  const box=document.createElement('div');
+  if(pageState==='empty'){
+    box.className='state-box';
+    box.innerHTML=`<div class="state-ic">${icon(I.plus,16)}</div><h3>${t}</h3><p>${d}</p>${btn?`<button class="btn primary" onclick="${act}">${btn}</button>`:''}`;
+  }else{
+    box.className='state-box err'; box.setAttribute('role','alert');
+    box.innerHTML=`<h3>Can't reach the gateway</h3><p>The dashboard couldn't load this page. Requests from apps may still be working. Check that the gateway is running, then try again.</p><button class="btn" onclick="setState('normal')">Try again</button>`;
+  }
+  v.appendChild(box);
+}
+window.setState=v=>{pageState=v;syncOpts();render()};
+function makeRowsKeyboard(){document.querySelectorAll('tr.click').forEach(t=>{t.tabIndex=0;t.setAttribute('role','link')})}
+document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.matches&&t.matches('tr.click')){e.preventDefault();t.click()}});
+new MutationObserver(makeRowsKeyboard).observe(document.getElementById('view'),{childList:true,subtree:true});
+document.getElementById('optGreen').onclick=e=>{const b=e.target.closest('button');if(b)setGreen(b.dataset.v)};
+document.getElementById('optState').onclick=e=>{const b=e.target.closest('button');if(b)setState(b.dataset.v)};
+document.documentElement.dataset.green=greenOpt; syncOpts();
+window.addEventListener('hashchange',render);
+window.addEventListener('resize',()=>{if(document.getElementById('map'))drawMap()});
+
+/* ---------- live map ---------- */
+function pMap(){
+  crumbs([['Live map']]);
+  $('#topRight').innerHTML=`<span class="pill ok"><i></i>Live · updated every 2 s</span>`;
+  $('#view').innerHTML=`
+  <div class="page-head"><div><h1>Live map</h1><p>Which apps are calling, and which AI company is answering, right now.</p></div><div class="sp"></div>
+    <div class="legend"><span><i></i>Requests flowing</span><span><i class="d"></i>Company down</span><span><i class="f"></i>No traffic</span></div></div>
+  <div class="card"><div class="map-wrap" id="map"></div></div>
+  <div class="grid g4" style="margin-top:14px">
+    <div class="card stat"><div class="l">Requests / min</div><div class="v">184</div><div class="d">across 3 apps</div></div>
+    <div class="card stat"><div class="l">Running now</div><div class="v">7</div><div class="d">waiting for a reply</div></div>
+    <div class="card stat"><div class="l">Errors, last 5 min</div><div class="v" style="color:var(--red)">3</div><div class="d">1 company down</div></div>
+    <div class="card stat"><div class="l">Switched to backup</div><div class="v">12</div><div class="d">last 5 min</div></div>
+  </div>`;
+  drawMap();
+}
+function drawMap(){
+  const m=document.getElementById('map');if(!m)return;
+  const W=m.clientWidth,H=m.clientHeight;
+  const x1=28,x3=W-28-212,x2=(W-240)/2;
+  const live=APPS.filter(a=>a.status!=='deleted');
+  const rates=[['62 req/min','$0.38/min'],['118 req/min','$0.71/min'],['4 req/min','$0.06/min']];
+  let html=`<div class="col-label" style="left:${x1}px">Apps</div><div class="col-label" style="left:${x2}px">Gateway</div><div class="col-label" style="left:${x3}px">AI companies</div>`;
+  const ys=[70,200,330];
+  live.forEach((a,i)=>{html+=`<a href="#/app/${a.id}" class="node click" id="n-${a.id}" style="left:${x1}px;top:${ys[i]}px">
+    <div class="nh"><div class="ic app-ic">${a.name[0]}</div><div><div class="nm">${a.name}</div><div class="sub">${a.devs.length} developer${a.devs.length===1?'':'s'}</div></div></div>
+    <div class="row"><span>Now</span><b>${rates[i][0]}</b></div></a>`});
+  html+=`<div class="node gw" id="n-gw" style="left:${x2}px;top:150px">
+    <div class="nh"><div class="ic" style="background:var(--accent);color:var(--accent-ink)">G</div><div><div class="nm">Gateway</div><div class="sub">checks key, limits, budget</div></div></div>
+    <div class="row"><span>Running</span><b>7</b></div>
+    <div class="row" style="border-top:0;margin-top:0;padding-top:3px"><span>Refused, last 5 min</span><b>9</b></div>
+    <div class="row" style="border-top:0;margin-top:0;padding-top:3px"><span>Avg. reply starts in</span><b>0.6 s</b></div></div>`;
+  COMPANIES.forEach((c,i)=>{const st=c.fake?`<span class="pill">fake</span>`:(c.down?`<span class="pill bad"><i></i>down</span>`:`<span class="pill ok"><i></i>up</span>`);
+    html+=`<div class="node click ${c.down?'down':''}" id="n-${c.id}" data-co="${c.id}" style="left:${x3}px;top:${ys[i]}px">
+    <div class="nh"><div class="ic" style="background:${c.bg}">${c.ic}</div><div style="flex:1"><div class="nm">${c.name}</div><div class="sub mono" style="font-size:12px">${c.models}</div></div>${st}</div>
+    <div class="row"><span>${c.fake?'Mode':'Answering'}</span><b>${c.fake?c.mode:(c.down?'—':(i===1?'96%':'88%')+' ok')}</b></div></div>`});
+  m.innerHTML=html+'<svg class="edges" id="edges"></svg>';
+  const r=id=>{const e=document.getElementById(id);return{l:e.offsetLeft,t:e.offsetTop,w:e.offsetWidth,h:e.offsetHeight}};
+  const g=r('n-gw');let svg='',labels='';
+  const curve=(ax,ay,bx,by)=>{const dx=(bx-ax)*.5;return `M${ax},${ay} C${ax+dx},${ay} ${bx-dx},${by} ${bx},${by}`};
+  live.forEach((a,i)=>{const n=r('n-'+a.id);const ax=n.l+n.w,ay=n.t+n.h/2,bx=g.l,by=g.t+g.h/2+(i-1)*18;
+    const p=curve(ax,ay,bx,by);const col='var(--ok-line)';
+    svg+=`<path d="${p}" fill="none" stroke="${col}" stroke-width="${i==2?1.5:2.5}" opacity=".85" ${i==2?'stroke-dasharray="2 4"':''}/>`;
+    if(i<2)svg+=`<circle class="flow" r="3.5" fill="${col}"><animateMotion dur="${1.6+i*.4}s" repeatCount="indefinite" path="${p}"/></circle>`;
+    labels+=`<div class="edge-label" style="left:${(ax+bx)/2}px;top:${(ay+by)/2-12}px">${rates[i][1]}</div>`});
+  const co=[['148 req/min','ok'],['36 req/min · backup',''],['no traffic','']];
+  COMPANIES.forEach((c,i)=>{const n=r('n-'+c.id);const ax=g.l+g.w,ay=g.t+g.h/2+(i-1)*18,bx=n.l,by=n.t+n.h/2;const p=curve(ax,ay,bx,by);
+    let stroke='var(--ok-line)',dash='',lab=co[i][0],cls='';
+    if(c.down){stroke='var(--red)';dash='stroke-dasharray="6 5"';lab='down · requests sent to Anthropic';cls='bad'}
+    if(c.fake){stroke='var(--faint)';dash='stroke-dasharray="2 4"'}
+    if(!c.down&&!c.fake&&COMPANIES[0].down&&i===1)lab='184 req/min · taking over';
+    svg+=`<path d="${p}" fill="none" stroke="${stroke}" stroke-width="${c.fake?1.5:2.5}" ${dash}/>`;
+    if(!c.down&&!c.fake)svg+=`<circle class="flow" r="3.5" fill="var(--ok-line)"><animateMotion dur="1.4s" repeatCount="indefinite" path="${p}"/></circle>`;
+    labels+=`<div class="edge-label ${cls}" style="left:${(ax+bx)/2}px;top:${(ay+by)/2-12}px">${lab}</div>`});
+  $('#edges').innerHTML=svg; m.insertAdjacentHTML('beforeend',labels);
+  m.querySelectorAll('[data-co]').forEach(el=>el.onclick=e=>{e.stopPropagation();openPop(el.dataset.co,el)});
+  m.onclick=()=>{const p=m.querySelector('.pop');if(p)p.remove()};
+}
+function openPop(id,el){
+  const m=$('#map');m.querySelector('.pop')?.remove();const c=COMPANIES.find(x=>x.id===id);
+  const body=c.fake?`<div class="muted" style="margin-bottom:8px">Fake provider for testing. Its mode is set on the Companies page.</div><a class="btn sm" href="#/companies">Open Companies</a>`
+   :`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="muted">State</span>${c.down?'<span class="pill bad"><i></i>down</span>':'<span class="pill ok"><i></i>up</span>'}</div>
+     <div class="muted" style="font-size:12px;margin-bottom:10px">${c.down?'Requests go to the backup company while it is marked down.':'Mark it down to send every request to the backup company.'}</div>
+     <button class="btn ${c.down?'primary':'danger'}" onclick="toggleCo('${id}')">${c.down?'Mark up':'Mark down'}</button>`;
+  m.insertAdjacentHTML('beforeend',`<div class="pop" style="left:${el.offsetLeft-262}px;top:${el.offsetTop}px" onclick="event.stopPropagation()">
+   <div class="card-h"><h3>${c.name}</h3><div class="sp"></div><button class="btn sm" onclick="this.closest('.pop').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></div><div class="card-b">${body}</div></div>`);
+}
+function toggleCo(id){const c=COMPANIES.find(x=>x.id===id);c.down=!c.down;toast(`${c.name} marked ${c.down?'down':'up'} · saved to the audit`);if($('#map'))drawMap();else render()}
+
+/* ---------- usage ---------- */
+let metric='Cost';
+function pUsage(){
+  crumbs([['Usage']]);
+  $('#topRight').innerHTML=`<span class="demo-tag">● Demo prices: costs use a pretend price list</span>`;
+  const days=['14 Dec','15','16','17','18','19','20'];
+  const series={Cost:[6.2,8.1,7.4,11.9,13.2,9.8,14.1],Tokens:[410,520,480,760,840,630,910],Requests:[380,460,430,690,760,590,820],Errors:[4,7,3,12,9,6,15]};
+  const per={Cost:[18.42,41.60,9.75,0.92],Tokens:[1.21,2.84,0.58,0.03],Requests:[1284,2310,212,48],Errors:[14,31,6,2]};
+  const fmt={Cost:v=>'$'+v.toFixed(2),Tokens:v=>v+'k',Requests:v=>v,Errors:v=>v}[metric];
+  const fmtBar={Cost:v=>'$'+v.toFixed(2),Tokens:v=>v.toFixed(2)+'M',Requests:v=>v,Errors:v=>v}[metric];
+  const tot=series[metric].reduce((a,b)=>a+b,0);
+  $('#view').innerHTML=`
+  <div class="page-head"><div><h1>Usage</h1><p>Added up from the request log. Last 7 days.</p></div><div class="sp"></div>
+    <div class="seg" id="seg" data-ui="seg">${['Cost','Tokens','Requests','Errors'].map(k=>`<button class="${k===metric?'on':''}">${k}</button>`).join('')}</div>
+    <select class="input"><option>Last 7 days</option><option>Last 30 days</option><option>This month</option></select></div>
+  <div class="grid g4" style="margin-bottom:24px">
+    <div class="card stat"><div class="l">Cost (demo)</div><div class="v">$70.70</div><div class="d">real cost $3.52</div></div>
+    <div class="card stat"><div class="l">Tokens</div><div class="v">4.66M</div><div class="d">in 3.1M · out 1.5M</div></div>
+    <div class="card stat"><div class="l">Requests</div><div class="v">3,854</div><div class="d">96.8% done</div></div>
+    <div class="card stat"><div class="l">Errors</div><div class="v">53</div><div class="d">refused 41 · failed 12</div></div>
+  </div>
+  <div class="grid usage-main">
+    <div class="card"><div class="card-h"><h3>${metric} per day</h3><div class="sp"></div><span class="muted num-t">${fmt(+tot.toFixed(2))} in 7 days</span></div>
+      <div class="card-b chart chart-main">${lineChart(days,series[metric],fmt)}</div></div>
+    <div class="card"><div class="card-h"><h3>${metric} per app</h3></div>
+      <div class="card-b">${rankList(APPS.map(a=>a.name),per[metric],fmtBar)}</div></div>
+  </div>
+  ${budgetCard()}
+  <div class="card"><div class="card-h"><h3>By app, model and day</h3><div class="sp"></div><button class="btn sm">Download CSV</button></div><div class="tbl"><table>
+    <thead><tr><th>Day</th><th>App</th><th>Model</th><th class="num">Requests</th><th class="num">Tokens</th><th class="num">Errors</th><th class="num">Cost (demo)</th><th class="num">Cost (real)</th></tr></thead><tbody>
+    ${[['20 Dec','Response summariser','gpt-4o-mini',512,'402k',9,6.10,.31],['20 Dec','Survey chat','gpt-4o',201,'188k',2,4.22,.21],['20 Dec','Survey chat','claude-sonnet-5-5',88,'96k',0,2.71,.13],['20 Dec','Market report writer','claude-sonnet-5-5',19,'71k',1,1.07,.05],['19 Dec','Response summariser','gpt-4o-mini',344,'291k',4,4.50,.22],['19 Dec','Survey chat','gpt-4o',190,'170k',2,3.98,.20],['19 Dec','Market report writer','claude-sonnet-5-5',22,'80k',0,1.32,.07]]
+      .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="mono">${r[2]}</td><td class="num">${r[3]}</td><td class="num">${r[4]}</td><td class="num">${r[5]}</td><td class="num">${money(r[6])}</td><td class="num muted">${money(r[7])}</td></tr>`).join('')}
+  </tbody></table></div></div>`;
+  $('#seg').querySelectorAll('button').forEach(b=>b.onclick=()=>setMetric(b.textContent));
+}
+function rankList(lbl,v,fmt){
+  // ranked list: the biggest gets the highlight (primary text), the rest stay grey
+  const rows=lbl.map((l,i)=>({l,v:v[i]})).sort((x,y)=>y.v-x.v),max=rows[0].v;
+  return `<div class="rank">${rows.map((r,i)=>`<div class="rank-row"><span>${r.l}</span><span class="num-t">${fmt(r.v)}</span>
+    <div class="rank-bar"><i style="width:${(r.v/max*100).toFixed(1)}%;background:${i===0?'var(--text)':'var(--rank-rest)'}"></i></div></div>`).join('')}</div>`;
+}
+function budgetCard(){
+  // monthly budget used, from BUDGETS: [company, monthly amount, left, reserved, alert]
+  const apps=APPS.filter(a=>a.status!=='deleted').map(a=>{
+    const rows=BUDGETS[a.id]||[];const month=rows.reduce((t,b)=>t+b[1],0);const spent=rows.reduce((t,b)=>t+Math.max(0,b[1]-b[2]-b[3]),0);
+    return {a,month,spent,pct:month?spent/month*100:0};}).sort((x,y)=>y.pct-x.pct);
+  const month=apps.reduce((t,x)=>t+x.month,0),spent=apps.reduce((t,x)=>t+x.spent,0),pct=spent/month*100;
+  const col=(x,i)=>x.pct>=90?'var(--red)':x.pct>=75?'var(--amber)':i===0?'var(--text)':'var(--rank-rest)';
+  return `<div class="card" style="margin-bottom:24px"><div class="card-h"><h3>Budget used this month</h3></div>
+    <div class="card-b budget-use">
+      <div class="budget-total"><div class="v num-t">${pct.toFixed(0)}%</div><div class="muted">${money(spent)} of ${money(month)}<br>across all apps</div></div>
+      <div class="budget-rows">${apps.map((x,i)=>`<div class="budget-row"><span>${x.a.name}</span><span class="muted num-t">${money(x.spent)} of ${money(x.month)}</span><span class="num-t">${x.pct.toFixed(0)}%</span>
+        <div class="bar"><i style="width:${Math.min(100,x.pct)}%;background:${col(x,i)}"></i></div></div>`).join('')}</div>
+    </div></div>`;
+}
+function lineChart(lbl,v,fmt){
+  const W=640,H=280,p={l:44,r:14,t:14,b:26},max=Math.max(...v)*1.15;
+  const X=i=>p.l+i*(W-p.l-p.r)/(v.length-1),Y=y=>H-p.b-y/max*(H-p.t-p.b);
+  let g='';for(let k=0;k<=4;k++){const y=max*k/4;g+=`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${p.l-8}" y="${Y(y)+3}" text-anchor="end">${fmt(+y.toFixed(y<10?1:0))}</text>`}
+  const pts=v.map((y,i)=>`${X(i)},${Y(y)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}"><g class="grid">${g}</g>
+   <polygon points="${p.l},${H-p.b} ${pts} ${W-p.r},${H-p.b}" fill="var(--text)" opacity=".06"/>
+   <polyline points="${pts}" fill="none" stroke="var(--text)" stroke-width="2" stroke-linejoin="round"/>
+   ${v.map((y,i)=>`<circle cx="${X(i)}" cy="${Y(y)}" r="3.2" fill="var(--panel)" stroke="var(--text)" stroke-width="2"><title>${lbl[i]}: ${fmt(y)}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${lbl[i]}</text>`).join('')}</svg>`;
+}
+function barChart(lbl,v,cols,fmt){
+  const W=420,H=230,p={l:10,r:10,t:22,b:40},max=Math.max(...v)*1.1,bw=(W-p.l-p.r)/v.length;
+  return `<svg viewBox="0 0 ${W} ${H}"><g class="grid"><line x1="${p.l}" x2="${W-p.r}" y1="${H-p.b}" y2="${H-p.b}"/></g>${v.map((y,i)=>{const h=y/max*(H-p.t-p.b),x=p.l+i*bw+bw*.18,w=bw*.64,top=H-p.b-h;
+    return `<rect x="${x}" y="${top}" width="${w}" height="${h}" rx="4" fill="${cols[i]}"/>
+    <text x="${x+w/2}" y="${top-6}" text-anchor="middle" style="fill:var(--text);font-weight:500;font-size:11px">${fmt(y)}</text>
+    <text x="${x+w/2}" y="${H-p.b+15}" text-anchor="middle">${lbl[i].split(' ')[0]}</text><text x="${x+w/2}" y="${H-p.b+28}" text-anchor="middle">${lbl[i].split(' ').slice(1).join(' ')}</text>`}).join('')}</svg>`;
+}
+
+/* ---------- requests ---------- */
+function pRequests(){
+  crumbs([['Requests']]);
+  $('#topRight').innerHTML=`<span class="demo-tag">● Demo prices</span>`;
+  $('#view').innerHTML=`
+  <div class="page-head"><div><h1>Requests</h1><p>Every request, including refused ones. Newest first.</p></div></div>
+  <div class="filters">
+    <div class="search">${icon(I.search)}<input class="input" placeholder="Search by request ID" id="rq"></div>
+    <select class="input" id="ra"><option value="">All apps</option>${APPS.map(a=>`<option>${a.name}</option>`).join('')}</select>
+    <select class="input" id="rs"><option value="">Any status</option><option>done</option><option>refused</option><option>failed</option><option>started</option></select>
+    <span class="muted" style="margin-left:auto" id="rc"></span>
+  </div>
+  <div class="tbl req-tbl"><table><thead><tr><th>Time</th><th>Request ID</th><th>App</th><th>Status</th><th class="num">Cost (demo)</th></tr></thead><tbody id="rb"></tbody></table></div>`;
+  const draw=()=>{const q=$('#rq').value.toLowerCase(),a=$('#ra').value,s=$('#rs').value;
+    const rows=REQS.filter(r=>r[0].includes(q)&&(!a||r[1]===a)&&(!s||r[3]===s));
+    $('#rc').textContent=rows.length+' of 3,854';
+    const app=r=>r[1]==='—'?'<span class="faint">unknown key</span>':`${r[1]}`;
+    const st=r=>statusPill(r[3],r[4])+(r[10]?' <span class="pill">switched</span>':'');
+    // Columns picked to answer: when, which request, which app, did it work (and why not), what it cost.
+    // Model, tokens, real cost and how long it took are on the request's own page.
+    $('#rb').innerHTML=rows.map(r=>`<tr class="click" onclick="location.hash='#/request/${r[0]}'"><td class="muted">${r[8]}</td><td class="mono">${r[0]}</td><td>${app(r)}</td><td>${st(r)}${r[4]?` <span class="why">${r[4]}</span>`:''}</td><td class="num">${r[5]?money(r[5],4):'—'}</td></tr>`).join('')||`<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No requests match</td></tr>`};
+  ['rq','ra','rs'].forEach(id=>$('#'+id).oninput=draw);draw();
+}
+function pRequest([id]){
+  const r=REQS.find(x=>x[0]===id)||REQS[0];
+  crumbs([['Requests','#/requests'],[r[0]]]);
+  $('#topRight').innerHTML=`<span class="demo-tag">● Demo prices</span>`;
+  const switched=!!r[10];
+  const steps=switched?[
+    ['Received','ok','from Survey chat','0 ms',0,0],['Key check','ok','key is valid','2 ms',1,0],['Limits','ok','12 of 60 per min','1 ms',2,0],['Reserve money','ok','$0.05 held','4 ms',3,0],
+    ['OpenAI · gpt-4o','bad','no reply in 1.5 s (timeout)','1,500 ms',4,0],['Anthropic (backup)','ok','switched here · reply complete, 1,420 tokens','580 ms',4,1],['Settle cost','ok','$0.0412 charged, rest freed','3 ms',5,1]]
+   :[['Received','ok','from '+r[1],'0 ms',0,0],['Key check',r[4]==='invalid key'?'bad':'ok',r[4]==='invalid key'?'unknown key':'key is valid','2 ms',1,0],['Limits',r[4]==='too many at once'?'bad':'ok',r[4]==='too many at once'?'10 of 10 running':'within limits','1 ms',2,0],['Reserve money',r[4]==='out of money'?'bad':'ok',r[4]==='out of money'?'not enough left':'money held','4 ms',3,0],['Company reply',r[3]==='failed'?'bad':'ok',r[3]==='failed'?'provider failed':'reply complete',r[9],4,0],['Settle cost','ok','cost charged','3 ms',5,0]];
+  let cut=steps.findIndex(s=>s[1]==='bad');const shown=(!switched&&cut>=0)?steps.slice(0,cut+1):steps;
+  $('#view').innerHTML=`
+  <div class="card" style="margin-bottom:14px"><div class="strip">
+    <div><div class="l">Request ID</div><div class="v mono">${r[0]}</div></div>
+    <div><div class="l">App</div><div class="v">${r[1]}</div></div>
+    <div><div class="l">Status</div><div class="v">${statusPill(r[3],r[4])}</div></div>
+    <div><div class="l">Cost (demo / real)</div><div class="v">${r[5]?money(r[5],4)+' / '+money(r[6],4):'—'}</div></div>
+    <div><div class="l">Took</div><div class="v">${r[9]}</div></div>
+    <div><div class="l">Time</div><div class="v">20 Dec, ${r[8]}</div></div></div></div>
+  <div class="card" style="margin-bottom:14px"><div class="card-h"><h3>Steps</h3><div class="sp"></div><span class="muted">left to right${switched?' · the switch to the backup branches off':''}</span></div>
+    <div class="trace" id="trace"></div></div>
+  <div class="grid g2">
+    <div class="card"><div class="card-h"><h3>Prompt</h3></div><div class="card-b"><div class="codebox">${r[1]==='Survey chat'?'The doctor answered: "I prescribe it mostly for patients over 60 who failed first-line treatment." Ask the next survey question.':'(prompt text)'}</div></div></div>
+    <div class="card"><div class="card-h"><h3>Reply</h3></div><div class="card-b"><div class="codebox">${r[3]==='done'?(r[1]==='Survey chat'?'Thank you. Roughly what share of those patients stay on the treatment after six months?':'(reply text)'):'<span class="faint">No reply: '+(r[4]||'still running')+'</span>'}</div></div></div>
+  </div>`;
+  const t=$('#trace');const SX=24,GX=184,SY=32,GY=150;let h='';
+  shown.forEach((s,i)=>{h+=`<div class="step ${s[1]}" id="st${i}" style="left:${SX+s[4]*GX}px;top:${SY+s[5]*GY}px"><div class="t">${s[1]==='ok'?'✓':'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg>'} ${s[0]}</div><div class="r">${s[2]}</div><div class="ms">${s[3]}</div></div>`});
+  t.innerHTML=h+'<svg id="tsvg"></svg>';t.style.minWidth=(SX+6*GX+20)+'px';
+  let p='';for(let i=1;i<shown.length;i++){let from=i-1;if(switched&&i===5)from=3;if(switched&&i===6)from=5;
+    const a=$('#st'+from),b=$('#st'+i);const ax=a.offsetLeft+a.offsetWidth,ay=a.offsetTop+a.offsetHeight/2,bx=b.offsetLeft,by=b.offsetTop+b.offsetHeight/2;
+    const bad=shown[from][1]==='bad';const dx=(bx-ax)/2;
+    p+=`<path d="M${ax},${ay} C${ax+dx},${ay} ${bx-dx},${by} ${bx},${by}" fill="none" stroke="${shown[i][1]==='bad'?'var(--red)':'var(--ok-line)'}" stroke-width="2" marker-end="url(#ah)"/>`;
+    }
+  $('#tsvg').innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10z" fill="var(--muted)"/></marker></defs>`+p;
+  $('#tsvg').setAttribute('width',SX+6*GX+20);$('#tsvg').setAttribute('height',330);
+}
+
+/* ---------- apps ---------- */
+function pApps(){
+  crumbs([['Apps']]);
+  $('#view').innerHTML=`
+  <div class="page-head"><div><h1>Apps</h1><p>Apps that call the AI through the gateway. Each has one gateway key.</p></div><div class="sp"></div>
+    <button class="btn primary" onclick="newApp()">${icon(I.plus,13)}New app</button></div>
+  <div class="filters"><div class="search">${icon(I.search)}<input class="input" id="aq" placeholder="Search apps by name, or any part of a key"></div></div>
+  <div class="card tbl"><table><thead><tr><th>App</th><th>Status</th><th>Key</th><th class="num">Developers</th><th class="num">Requests (7 d)</th><th class="num">Spent this month</th><th>Last used</th></tr></thead><tbody id="ab"></tbody></table></div>`;
+  const draw=()=>{const q=$('#aq').value.toLowerCase();
+    $('#ab').innerHTML=APPS.filter(a=>a.name.toLowerCase().includes(q)||(q.length>2&&a.key&&a.key.toLowerCase().includes(q))).map(a=>`<tr class="click ${a.status==='deleted'?'deleted':''}" onclick="location.hash='#/app/${a.id}'">
+      <td><b style="font-weight:500">${a.name}</b>${q.length>2&&a.key&&a.key.toLowerCase().includes(q)?' <span class="pill ok">key match</span>':''}</td>
+      <td>${a.status==='deleted'?'<span class="pill">deleted</span>':a.last.includes('month')?'<span class="pill warn"><i></i>unused 3 months</span>':'<span class="pill ok"><i></i>active</span>'}</td>
+      <td class="mono muted">${a.key?a.key.slice(0,8)+'••••••••':'cancelled'}</td><td class="num">${a.devs.length}</td><td class="num">${a.req.toLocaleString()}</td><td class="num">${money(a.cost)}</td><td class="muted">${a.last}</td></tr>`).join('')};
+  $('#aq').oninput=draw;draw();
+}
+function newApp(){
+  if(window.UI)return UI.openNewApp();
+  document.body.insertAdjacentHTML('beforeend',`<div class="scrim" onclick="if(event.target===this)this.remove()"><div class="modal">
+   <div class="mh"><h3>New app</h3><p>Register an app that already exists. You'll create its key on the app's page.</p></div>
+   <div class="frow"><label>Name</label><div><input class="input" placeholder="e.g. Survey chat"><div class="help">Must be unique. Old names of renamed apps stay taken.</div></div></div>
+   <div class="frow"><label>Developers</label><div><input class="input" placeholder="Name"><input class="input" style="margin-top:6px" placeholder="Email"><div class="help"><a style="text-decoration:underline">+ Add another developer</a></div></div></div>
+   <div class="form-foot"><button class="btn" onclick="this.closest('.scrim').remove()">Cancel</button><button class="btn primary" onclick="this.closest('.scrim').remove();toast('App saved. Create its key on the app page.')">Save app</button></div></div></div>`);
+}
+function pApp([id,sec]){
+  const a=APPS.find(x=>x.id===id)||APPS[0];const del=a.status==='deleted';
+  crumbs([['Apps','#/apps'],[a.name]]);
+  $('#topRight').innerHTML=`<span class="demo-tag">● Demo prices on budgets</span>`;
+  const dis=del?'disabled':'';
+  $('#view').innerHTML=`
+  <div class="page-head"><div style="display:flex;gap:10px;align-items:center"><div class="ic" style="width:30px;height:30px;border-radius:8px;background:var(--hover);color:var(--text);border:1px solid var(--border);display:grid;place-items:center;color:#fff;font-weight:600">${a.name[0]}</div>
+    <div><h1>${a.name} ${del?'<span class="pill">deleted</span>':''}</h1><p>Last used ${a.last}</p></div></div></div>
+
+  <div class="section-title">Details</div>
+  <div class="card section"><div class="frow"><label>App name</label><div><input class="input" value="${a.name}" ${dis}><div class="help">Renaming keeps old request IDs as they were.</div></div></div>
+   <div class="form-foot"><button class="btn danger" ${dis} onclick="toast('Prototype: would ask to confirm deleting')">Delete app</button><span style="flex:1"></span><button class="btn primary" ${dis} onclick="toast('Saved · logged in the audit')">Save</button></div></div>
+
+  <div class="section-title">Gateway key</div>
+  <div class="card section"><div class="frow"><label>Key</label><div>
+     ${a.key?`<div class="keybox"><input class="input" id="key" value="gw_live_••••••••••••••••••••" readonly><button class="btn" onclick="showKey('${a.key}')">${icon(I.eye,13)}Show</button><button class="btn" onclick="toast('Copied')">${icon(I.copy,13)}Copy</button></div>
+       <div class="help">Hidden until you click Show. Each look is saved in the audit.</div>`
+      :`<div class="muted" style="padding-top:5px">${del?'Key cancelled when the app was deleted.':'No key yet.'}</div>`}
+   </div></div>
+   <div class="form-foot">${a.key?`<button class="btn danger" onclick="toast('Prototype: would cancel this key and make a new one')">Cancel key and make a new one</button>`:`<button class="btn primary" ${dis} onclick="toast('Key created')">Create key</button>`}</div></div>
+
+  <div class="section-title">Developers</div>
+  <div class="card section"><div class="tbl"><table><thead><tr><th>Name</th><th>Email</th><th></th></tr></thead><tbody>
+    ${a.devs.map(d=>`<tr><td>${d[0]}</td><td class="muted">${d[1]}</td><td class="num"><button class="btn sm danger" ${dis} onclick="toast('Removing makes a new key for the others')">Remove</button></td></tr>`).join('')||`<tr><td colspan="3" class="muted">No developers.</td></tr>`}
+   </tbody></table></div>
+   <div class="form-foot" style="justify-content:flex-start"><input class="input" placeholder="Name" ${dis}><input class="input" placeholder="Email" ${dis}><button class="btn" ${dis} onclick="toast('Developer added')">${icon(I.plus,13)}Add developer</button></div></div>
+
+  <div class="section-title" id="budgets">Budgets <span class="demo-tag" style="margin-left:8px;text-transform:none;letter-spacing:0">● Demo prices</span></div>
+  <div class="card section">${BUDGETS[a.id].map(b=>{const[co,month,left,res,alert]=b;const low=left<alert;const spent=Math.max(0,month-left-res);const tot=Math.max(month,left+res+spent);
+    return `<div class="frow"><label>${co}${low?' <span class="pill warn" style="margin-left:4px"><i></i>low</span>':''}</label><div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:10px;max-width:420px">
+        <div><div class="help" style="margin:0 0 4px">Monthly amount</div><input class="input" value="${month.toFixed(2)}" ${dis}></div>
+        <div><div class="help" style="margin:0 0 4px">Alert when left drops to</div><input class="input" value="${alert.toFixed(2)}" ${dis}></div></div>
+      <div class="bar" style="margin-top:12px;max-width:420px"><i style="width:${left/tot*100}%;background:${low?'var(--amber)':'var(--ok-line)'}"></i><i style="width:${res/tot*100}%;background:var(--c1);opacity:.6"></i></div>
+      <div class="help"><b style="color:var(--text)">${money(left)} left</b> · ${money(res)} reserved by requests still waiting · unspent money carries into next month</div></div></div>`}).join('')}
+   <div class="form-foot"><button class="btn primary" ${dis} onclick="toast('Budgets saved · logged in the audit')">Save</button></div></div>
+
+  <div class="section-title">Limits</div>
+  <div class="card section">
+   <div class="frow"><label>Requests per minute</label><div><input class="input" value="${a.rpm}" ${dis}><div class="help">Applies straight away.</div></div></div>
+   <div class="frow"><label>Tokens per minute</label><div><input class="input" value="${a.tpm}" ${dis}></div></div>
+   <div class="frow"><label>Most running at once</label><div><input class="input" value="${a.run}" ${dis}><div class="help">Requests over this are refused with "too many at once".</div></div></div>
+   <div class="form-foot"><button class="btn primary" ${dis} onclick="toast('Limits saved')">Save</button></div></div>`;
+  if(sec==='budgets')setTimeout(()=>$('#budgets').scrollIntoView({behavior:'smooth'}),50);
+}
+function showKey(k){$('#key').value=k;toast('Key shown · this look is saved in the audit')}
+
+/* ---------- companies ---------- */
+function pCompanies(){
+  crumbs([['Companies']]);
+  const co=COMPANIES.filter(c=>!c.fake),fake=COMPANIES.find(c=>c.fake);
+  $('#view').innerHTML=`
+  <div class="page-head"><div><h1>Companies</h1><p>Mark a company down to send every request to the backup. Changes go in the audit.</p></div></div>
+  <div class="grid g2">
+   <div class="card"><div class="card-h"><h3>AI companies</h3></div>
+    ${co.map(c=>`<div class="frow" style="grid-template-columns:1fr auto;align-items:center"><div style="display:flex;gap:10px;align-items:center"><div class="ic" style="width:28px;height:28px;border-radius:6px;background:${c.bg};color:#fff;display:grid;place-items:center;font-weight:600">${c.ic}</div>
+      <div><b style="font-weight:500">${c.name}</b> ${c.down?'<span class="pill bad"><i></i>down</span>':'<span class="pill ok"><i></i>up</span>'}<div class="help" style="margin-top:2px">${c.models}</div></div></div>
+      <button class="btn ${c.down?'primary':'danger'}" onclick="toggleCo('${c.id}')">${c.down?'Mark up':'Mark down'}</button></div>`).join('')}</div>
+   <div class="card"><div class="card-h"><h3>Fake provider</h3><span class="pill">fake</span></div>
+    <div class="frow"><label>Northwind AI</label><div><select class="input" id="fm">${['Works normally','Fails every request','Never starts replying','Stops halfway through','Fails half the time','Slow (5 s before reply)'].map(m=>`<option ${m===fake.mode?'selected':''}>${m}</option>`).join('')}</select>
+      <div class="help">Model <span class="mono">northwind-1</span>. For testing; real prices never apply.</div></div></div>
+    <div class="form-foot"><button class="btn primary" onclick="COMPANIES[2].mode=$('#fm').value;toast('Mode saved · logged in the audit')">Save</button></div></div>
+  </div>`;
+}
+
+/* ---------- people ---------- */
+function pPeople(){
+  crumbs([['People']]);
+  const list=(title,cols,rows,cnt)=>`<div class="section-title">${title} <span class="faint">${cnt}</span></div><div class="card section tbl"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  $('#view').innerHTML=`<div class="page-head"><div><h1>People</h1><p>Who can open the dashboard. Click a person to approve, change their role or remove them.</p></div></div>
+  ${list('Waiting for approval',['Username','Email','Signed up'],PEOPLE.waiting.map(p=>`<tr class="click" onclick="location.hash='#/person/${p[0]}'"><td><b style="font-weight:500">${p[0]}</b> <span class="pill warn"><i></i>waiting</span></td><td class="muted">${p[1]}</td><td class="muted">${p[2]}</td></tr>`).join(''),PEOPLE.waiting.length)}
+  ${list('People',['Username','Email','Role','Status'],PEOPLE.people.map(p=>`<tr class="click ${p[3]==='removed'?'deleted':''}" onclick="location.hash='#/person/${p[0]}'"><td><b style="font-weight:500">${p[0]}</b></td><td class="muted">${p[1]}</td><td>${p[2]}</td><td>${p[3]==='removed'?'<span class="pill">removed</span>':'<span class="pill ok"><i></i>approved</span>'}</td></tr>`).join(''),PEOPLE.people.length)}
+  ${list('Blocked',['Username','Email','Blocked on'],PEOPLE.blocked.map(p=>`<tr class="click" onclick="location.hash='#/person/${p[0]}'"><td>${p[0]}</td><td class="muted">${p[1]}</td><td class="muted">${p[2]}</td></tr>`).join(''),PEOPLE.blocked.length)}`;
+}
+function pPerson([u]){
+  const w=PEOPLE.waiting.find(p=>p[0]===u),b=PEOPLE.blocked.find(p=>p[0]===u),p=PEOPLE.people.find(x=>x[0]===u)||(!w&&!b?PEOPLE.people[2]:null);
+  const name=u||p[0],email=(w||b||p)[1];
+  crumbs([['People','#/people'],[name]]);
+  let status,actions;
+  if(w){status='<span class="pill warn"><i></i>waiting</span>';actions=`<button class="btn danger" onclick="toast('Blocked: username and email can\\'t sign up again')">Reject and block</button><span style="flex:1"></span><button class="btn primary" onclick="toast('Approved as Viewer')">Approve as Viewer</button>`}
+  else if(b){status='<span class="pill bad"><i></i>blocked</span>';actions=`<span class="muted" style="margin-right:auto">Blocked people can't sign up again with this username or email.</span>`}
+  else if(p[3]==='removed'){status='<span class="pill">removed</span>';actions=`<span style="flex:1"></span><button class="btn primary" onclick="toast('Set back to approved, as a Viewer')">Approve again (as Viewer)</button>`}
+  else{status='<span class="pill ok"><i></i>approved</span>';actions=`<button class="btn danger" onclick="toast('Removed: logged out at once')">Remove</button><button class="btn" onclick="toast('Prototype: would set a new password')">Reset password</button><span style="flex:1"></span><button class="btn primary" onclick="toast('Role changed')">${p[2]==='Admin'?'Make Viewer':'Make Admin'}</button>`}
+  $('#view').innerHTML=`<div class="page-head"><div style="display:flex;gap:10px;align-items:center"><div class="avatar" style="width:32px;height:32px;font-size:13px">${name.slice(0,2).toUpperCase()}</div><div><h1>${name} ${status}</h1><p>${email}</p></div></div></div>
+  <div class="card section" style="max-width:760px">
+   <div class="frow"><label>Username</label><div style="padding-top:5px">${name}</div></div>
+   <div class="frow"><label>Email</label><div style="padding-top:5px">${email}<div class="help">Budget and 3-month alerts go here (admins only).</div></div></div>
+   <div class="frow"><label>Role</label><div style="padding-top:5px">${p&&!w?p[2]:'—'}</div></div>
+   <div class="form-foot">${actions}</div></div>
+  <div class="section-title">Recent changes about ${name}</div>
+  <div class="card tbl" style="max-width:760px"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody><tr><td class="muted">19 Dec 17:22</td><td>sanjeev</td><td>Approved as Viewer</td></tr><tr><td class="muted">19 Dec 09:10</td><td>${name}</td><td>Signed up</td></tr></tbody></table></div>`;
+}
+
+/* ---------- audit ---------- */
+function pAudit(){
+  crumbs([['Audit']]);
+  $('#view').innerHTML=`<div class="page-head"><div><h1>Audit</h1><p>Who did what and when. Kept forever.</p></div></div>
+  <div class="filters">
+   <select class="input" id="fw"><option value="">Anyone</option><option>sanjeev</option><option>maria.l</option><option value="—">The gateway</option></select>
+   <select class="input" id="fk"><option value="">Any kind of change</option>${[...new Set(AUDIT.map(a=>a[2]))].map(k=>`<option>${k}</option>`).join('')}</select>
+   <input class="input" type="date" value="2026-12-14"><span class="muted">to</span><input class="input" type="date" value="2026-12-20">
+   <span class="muted" style="margin-left:auto" id="fc"></span></div>
+  <div class="card tbl"><table><thead><tr><th>When</th><th>Who</th><th>Kind</th><th>What</th><th>Old value</th><th>New value</th></tr></thead><tbody id="fb"></tbody></table></div>`;
+  const draw=()=>{const w=$('#fw').value,k=$('#fk').value;const rows=AUDIT.filter(a=>(!w||a[1]===w)&&(!k||a[2]===k));$('#fc').textContent=rows.length+' entries';
+    $('#fb').innerHTML=rows.map(a=>`<tr><td class="muted">${a[0]}</td><td>${a[1]==='—'?'<span class="faint">gateway</span>':a[1]}</td><td><span class="pill">${a[2]}</span></td><td>${a[3]}</td><td class="muted">${a[4]||'—'}</td><td>${a[5]||'—'}</td></tr>`).join('')};
+  ['fw','fk'].forEach(id=>$('#'+id).oninput=draw);draw();
+}
+
+render();
+
+</script>
+
+<!-- ui-sdk parts, loaded without a build step. If they can't load (no internet), the plain controls above stay. -->
+<script type="module">
+const V='0.1.0-beta.26', base=`https://esm.sh/@ui-sdk/react@${V}/`, ext='?external=react,react-dom';
+const st=document.getElementById('uiStatus');
+try{
+  const [R,{createRoot},Sel,Seg,Dlg,Tst,Sw,Fld,Inp]=await Promise.all([
+    import('react'),import('react-dom/client'),
+    ...['select','segmented-control','dialog','toast','switch','field','input'].map(m=>import(base+m+ext))]);
+  const h=R.createElement,{useState}=R;
+
+  // Toasts
+  const toaster=Tst.createToaster();
+  const tHost=document.createElement('div');document.body.append(tHost);
+  createRoot(tHost).render(h(Tst.ToastRegion,{toaster},()=>h(Tst.Toast,null,h(Tst.ToastTitle))));
+  window.toast=m=>toaster(m);
+
+  // Theme switch in the sidebar
+  const tb=document.getElementById('themeBtn');tb.style.display='none';
+  const swHost=document.createElement('div');tb.after(swHost);
+  function ThemeSwitch(){const[d,setD]=useState(document.documentElement.classList.contains('dark'));
+    return h('label',{className:'theme-switch'},'Dark theme',h(Sw.Switch,{checked:d,onCheckedChange:v=>{setD(v);setTheme(v)}},h(Sw.SwitchThumb)))}
+  createRoot(swHost).render(h(ThemeSwitch));
+
+  // New app dialog
+  const dHost=document.createElement('div');document.body.append(dHost);let openDlg;
+  const field=(label,ph,help)=>h(Fld.Field,null,h(Fld.FieldLabel,null,label),h(Inp.Input,{placeholder:ph}),help&&h(Fld.FieldDescription,null,help));
+  function NewApp(){const[open,setOpen]=useState(false);openDlg=()=>setOpen(true);
+    return h(Dlg.Dialog,{open,onOpenChange:setOpen},h(Dlg.DialogBackdrop),h(Dlg.DialogContent,{className:'ui-dialog'},
+      h('div',{'data-slot':'stack'},h(Dlg.DialogTitle,null,'New app'),h(Dlg.DialogDescription,null,"Register an app that already exists. You'll create its key on the app's page.")),
+      field('Name','e.g. Survey chat','Must be unique. Old names of renamed apps stay taken.'),
+      field('Developer name','Name'),field('Developer email','Email'),
+      h('div',{'data-slot':'row'},h(Dlg.DialogClose,null,'Cancel'),
+        h(Dlg.DialogClose,{'data-variant':'solid',onClick:()=>toast('App saved. Create its key on the app page.')},'Save app'))))}
+  createRoot(dHost).render(h(NewApp));
+
+  function mountUI(){
+    // every <select class="input"> becomes a ui-sdk Select; the hidden original keeps the value, so page logic is unchanged
+    document.querySelectorAll('select.input:not([data-ui-done])').forEach(sel=>{
+      sel.dataset.uiDone=1;
+      const items=[...sel.options].map(o=>({value:o.value||'__all',label:o.textContent}));
+      const host=document.createElement('span');host.className='ui-host';sel.after(host);sel.style.display='none';
+      function S(){const[v,setV]=useState(sel.value||'__all');
+        return h(Sel.Select,{items,value:v,onValueChange:nv=>{if(nv==null)return;setV(nv);sel.value=nv==='__all'?'':nv;
+            sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}))}},
+          h(Sel.SelectTrigger,{'aria-label':items[0].label},h(Sel.SelectValue)),
+          h(Sel.SelectContent,null,items.map(it=>h(Sel.SelectItem,{key:it.value,value:it.value},it.label))))}
+      createRoot(host).render(h(S));
+    });
+    // Usage page metric pick becomes a ui-sdk Segmented control
+    const seg=document.querySelector('[data-ui="seg"]:not([data-ui-done])');
+    if(seg){seg.dataset.uiDone=1;const opts=[...seg.querySelectorAll('button')].map(b=>b.textContent),cur=seg.querySelector('.on').textContent;
+      seg.className='';seg.innerHTML='';
+      createRoot(seg).render(h(Seg.SegmentedControl,{'aria-label':'Metric',defaultValue:cur,onValueChange:v=>setTimeout(()=>setMetric(v),180)},
+        h(Seg.SegmentedControlIndicator),...opts.map(o=>h(Seg.SegmentedControlItem,{key:o,value:o},o))));}
+  }
+  window.UI={openNewApp:()=>openDlg()};window.mountUI=mountUI;mountUI();
+  st.innerHTML='ui-sdk parts: selects, the Usage metric pick, the New app dialog, toasts, the theme switch.';
+}catch(e){console.warn('ui-sdk did not load',e);st.textContent='ui-sdk could not load (no internet?), so plain controls are shown.'}
+</script>
+</body>
+</html>

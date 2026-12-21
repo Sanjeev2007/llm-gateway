@@ -1,0 +1,173 @@
+from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+import yaml
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SETTINGS_PATH = REPO_ROOT / "settings.yaml"
+VALID_PRICE_LISTS = ("real", "demo")
+
+
+class SettingsError(Exception):
+    """Raised when the settings file is missing or invalid."""
+
+
+@dataclass(frozen=True)
+class ModelPrice:
+    input_per_1m: Decimal
+    output_per_1m: Decimal
+
+    @property
+    def input_per_token(self) -> Decimal:
+        return self.input_per_1m / Decimal("1000000")
+
+    @property
+    def output_per_token(self) -> Decimal:
+        return self.output_per_1m / Decimal("1000000")
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    name: str
+    company: str
+    backup_model: str
+    real_price: ModelPrice
+    demo_price: ModelPrice
+
+
+@dataclass(frozen=True)
+class Settings:
+    company_name: str
+    port: int
+    database_url: str
+    price_list: str = "real"
+    models: dict[str, ModelConfig] = field(default_factory=dict)
+
+
+def get_settings_path() -> Path:
+    custom_path = os.environ.get("SETTINGS_FILE")
+    if custom_path:
+        return Path(custom_path)
+    return DEFAULT_SETTINGS_PATH
+
+
+def _parse_price(raw_price: object, label: str, settings_path: Path) -> ModelPrice:
+    if not isinstance(raw_price, dict):
+        raise SettingsError(f"Settings file {settings_path}: {label} must be a mapping with input_per_1m and output_per_1m.")
+
+    parsed: dict[str, Decimal] = {}
+    for key in ("input_per_1m", "output_per_1m"):
+        if key not in raw_price or raw_price[key] is None:
+            raise SettingsError(f"Settings file {settings_path}: {label} is missing {key}.")
+        try:
+            value = Decimal(str(raw_price[key]))
+        except InvalidOperation as exc:
+            raise SettingsError(f"Settings file {settings_path}: {label}.{key} is not a valid number: {raw_price[key]!r}.") from exc
+        if value < 0:
+            raise SettingsError(f"Settings file {settings_path}: {label}.{key} cannot be negative.")
+        parsed[key] = value
+
+    return ModelPrice(
+        input_per_1m=parsed["input_per_1m"],
+        output_per_1m=parsed["output_per_1m"],
+    )
+
+
+def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelConfig]:
+    if not isinstance(raw_models, dict) or not raw_models:
+        raise SettingsError(f"Settings file {settings_path} must define at least one model under 'models'.")
+
+    models: dict[str, ModelConfig] = {}
+    for model_name, entry in raw_models.items():
+        name = str(model_name).strip()
+        if not isinstance(entry, dict):
+            raise SettingsError(f"Settings file {settings_path}: model '{name}' must be a mapping.")
+
+        company = str(entry.get("company", "")).strip()
+        backup_model = str(entry.get("backup_model", "")).strip()
+        if not company:
+            raise SettingsError(f"Settings file {settings_path}: model '{name}' is missing 'company'.")
+        if not backup_model:
+            raise SettingsError(f"Settings file {settings_path}: model '{name}' is missing 'backup_model'.")
+
+        prices = entry.get("prices")
+        if not isinstance(prices, dict):
+            raise SettingsError(f"Settings file {settings_path}: model '{name}' is missing 'prices' (real and demo).")
+
+        real_price = _parse_price(prices.get("real"), f"models.{name}.prices.real", settings_path)
+        demo_price = _parse_price(prices.get("demo"), f"models.{name}.prices.demo", settings_path)
+
+        models[name] = ModelConfig(
+            name=name,
+            company=company,
+            backup_model=backup_model,
+            real_price=real_price,
+            demo_price=demo_price,
+        )
+
+    for name, cfg in models.items():
+        if cfg.backup_model not in models:
+            raise SettingsError(
+                f"Settings file {settings_path}: model '{name}' has backup_model '{cfg.backup_model}', "
+                "which is not in the models list."
+            )
+        if cfg.backup_model == name:
+            raise SettingsError(
+                f"Settings file {settings_path}: model '{name}' cannot be its own backup_model."
+            )
+
+    return models
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    load_dotenv(REPO_ROOT / ".env")
+    settings_path = path if path is not None else get_settings_path()
+
+    if not settings_path.exists():
+        raise SettingsError(
+            f"Settings file not found: {settings_path}. "
+            "Create settings.yaml (or set SETTINGS_FILE) before starting the gateway."
+        )
+
+    try:
+        raw = yaml.safe_load(settings_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise SettingsError(f"Settings file {settings_path} is not valid YAML: {exc}") from exc
+
+    if not isinstance(raw, dict):
+        raise SettingsError(f"Settings file {settings_path} must contain key/value settings.")
+
+    missing = [key for key in ("company_name", "port", "database_url", "price_list", "models") if not raw.get(key)]
+    if missing:
+        raise SettingsError(
+            f"Settings file {settings_path} is missing required field(s): {', '.join(missing)}."
+        )
+
+    try:
+        port = int(raw["port"])
+    except (TypeError, ValueError) as exc:
+        raise SettingsError(f"Settings file {settings_path} has an invalid port: {raw['port']!r}.") from exc
+
+    if not (1 <= port <= 65535):
+        raise SettingsError(f"Settings file {settings_path} port must be between 1 and 65535, got {port}.")
+
+    price_list = str(raw["price_list"]).strip()
+    if price_list not in VALID_PRICE_LISTS:
+        raise SettingsError(
+            f"Settings file {settings_path} has unknown price_list '{price_list}'. "
+            f"Expected one of: {', '.join(VALID_PRICE_LISTS)}."
+        )
+
+    models = _parse_models(raw["models"], settings_path)
+
+    return Settings(
+        company_name=str(raw["company_name"]).strip(),
+        port=port,
+        database_url=str(raw["database_url"]).strip(),
+        price_list=price_list,
+        models=models,
+    )

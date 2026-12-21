@@ -14,7 +14,7 @@
 | 5 | Cost per request | Work out cost from tokens in, tokens out and that model's price. Keep all the decimals. Two price lists, real and demo: the one in use counts towards budgets, and a request shows both costs | The real cost matches one worked out by hand (changed 18 Dec: the demo cost isn't checked by hand), and a $0.0002 request isn't saved as $0 |
 | 6 | Budget per app (ACID) | Give each app a separate monthly budget per company. Once one is spent, block that app from that company with a clear error, without affecting other apps. The app can choose the other company | Two requests together, money for one: exactly one passes |
 | 7 | Request log | Save every request, including blocked and failed ones: ID, app, model, status, tokens, cost, time taken, plus the full prompt and reply | Send 10 mixed requests, find 10 rows |
-| 8 | Fake provider | Act like a real one and, on command, answer normally, be slow, never start, stop halfway, give errors or say "too many requests". Costs nothing. A switch makes the gateway treat a real company as down | Switch to each mode and see that behaviour. Mark OpenAI as down, and the real Anthropic answers |
+| 8 | Fake provider | Act like a real one and, on command, answer normally, be slow, never start, stop halfway, give errors, say "too many requests", say "out of money" or say the request is written wrong. Costs no real money: it has a pretend price and its own budget per app, so budgets can be tested on it (changed 20 Dec: was "costs nothing", 6 modes). A switch makes the gateway treat a real company as down | Switch to each mode and see that behaviour. Mark OpenAI as down, and the real Anthropic answers |
 | 9 | Sign up and login | Sign-up asks for a username, password and email. First account becomes admin. Others wait for approval and see nothing until then. Passwords are never stored as plain text | A new account can't open any page until approved |
 | 10 | Roles | Admin does everything. Viewer only looks. The backend checks it, not just the screen. A removed person loses access straight away. The last admin can't step down or be removed | A viewer sends "create key" directly and gets refused. The only admin tries to become a viewer and gets refused |
 | 11 | Audit (ACID) | Record who did what and when for apps, keys, budgets, people and roles. The change and its record save together or not at all. Entries can't be edited in the dashboard. Only admins can see it | Force a failure midway: neither the change nor the record is saved |
@@ -34,6 +34,8 @@
 | 20 | Budget alerts | An admin sets an alert level, a dollar amount, for each app and company. When the money left drops to it, show a warning on the dashboard and email the admins once (changed 19 Dec: was "when spending reaches it"; one email per drop) | Spend past the level: the warning shows and the email arrives |
 
 ## How well it should work (non-functional)
+
+- Pop-up messages (toasts) go away by themselves, fading or sliding out. They never pile up on screen (20 Dec)
 - **Correct:** spending stays right even when requests arrive together
 - **Safe:** passwords and keys are never stored or shown in plain form where they don't need to be
 - **Fast:** the gateway's own checks add less than 100 ms
@@ -63,4 +65,4 @@ All of these must show up in the project's database. The aim is to use each one 
 - [x] A removed person loses access straight away
 - [x] There must always be at least one admin
 - [x] Are the other defaults OK? (monthly budgets, 2 retries, under 100 ms, block if the database is down) **Yes (18 Dec), except retries: 1, decided 17 Dec**
-- [ ] How to log the cost of a reply that was given up on (the exact token count may be missing)
+- [x] How to log the cost of a reply that was given up on (the exact token count may be missing). **Decided 17 Dec:** charged at our own estimate from the words received; 18 Dec: if the backup takes over, the first company's budget pays for its half

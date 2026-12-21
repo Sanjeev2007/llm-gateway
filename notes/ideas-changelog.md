@@ -6,6 +6,21 @@
 
 Each entry: what changed, from what to what, and why (if known).
 
+## 21 Dec 2026
+- **Building started before the mentor meeting.** Batches 1 to 3 are underway, as the mentor allowed on 20 Dec.
+- **Two coding agents, one workflow.** I switch between Claude Code and Antigravity (Gemini Neon / Carbon). Shared rules in `AGENTS.md`, the same apprentice skill and model table, and the notes stay the memory. Before, it was Claude Code only.
+
+## 20 Dec 2026
+- **Building in hybrid mode.** 12 learning batches get my full loop (locked keys and key check, check-and-reserve, login and roles, failover, rate limits). The other 59 batches are built and tested by the AI, and I do the check layer: explain question, test list on risky ones, a 10-minute hunt on backend bugs, a daily quiz. Changed from my full loop on every task, which didn't fit the days left. Target: the product without the live map by 27 Dec, 28 Dec as buffer, mentor session on 29 Dec. Rules: `notes/working-with-ai-blueprint.md`.
+- **Task list drafted: 107 tasks in 14 stages** (`notes/tasks.md`), from my notes only. It says what to build and how I'll check it. The implementation plan (how) comes after I finalise the list. Where v4 was drawn differently from a pick of mine, my pick won (cancel key in two steps, New app form with everything).
+- **The fake provider now has pretend money.** It gets a pretend price and a budget per app, so budgets are built and tested on it before any real credit is spent. It was free before.
+- **UI confirmed: prototype v4 is the final design.** Implementation was waiting on this, so building can now be planned. The earlier prototypes (v1 to v3) stay as history.
+- **Dashboard design now comes from research, not guesses.** Five research agents covered what a gateway dashboard should show and how top dashboards look. The prototype moved from a polish pass (v3) to a rebuild of the overview, usage, requests and request pages (v4). See `notes/12-dashboard-research.md`.
+- **Demo: 3 small real apps instead of 1 app plus scripts.** Veridian Insights, a made-up pharma research company, with a survey chat, a response summariser and a market report writer, each a one-page app. Changed from one real app (survey chat) with scripts pretending to be the other two. Costs extra build time outside the gateway.
+- **Stack chosen:** FastAPI, PostgreSQL (local), SQLAlchemy with Alembic, React + Vite.
+- **UI must be confirmed before implementation starts.** Building waits until the UI is confirmed.
+- **Development may start before the mentor's formal OK.** The mentor replied: meet on Tuesday 22 Dec, and start development before then if I have time. Changed from 18 Dec, when coding waited for the mentor's approval. My plan before Tuesday: close the open questions, write an implementation plan, define the tasks. Running them is optional.
+
 ## 19 Dec 2026
 - **UI flows drawn per role, on a whiteboard.** Plain boxes and arrows on one Claude whiteboard page, a block per role stacked top to bottom: New person, Admin, Viewer. Each role gets its own flow, because their flows are different. (First tried as 3 board pages, then changed to stacked blocks.) Every screen comes from my stories and my layout picks.
 - **Pages grew from 5 to 7.** People and Audit split into two pages, and a new Companies page holds the outage switch and the fake provider's mode.

@@ -43,12 +43,14 @@
 
 28-29 Dec: testing, fixes and the report.
 
-## Demo (company NOT decided yet)
-> The apps and names below are examples from a ZoomRx-style company. They change with the company. Also open: one real app plus scripts, or three small real apps.
-- **Real app (S-M):** one-page survey chat. You type an answer, AI asks the next question.
-- **Scripts:** pretend to be the summaries and market reports, and flood the gateway on command.
+## Demo: Veridian Insights, a pharma research company (decided 20 Dec)
+> Made-up company. Three small real apps, each one page that calls the AI through the gateway (decided 20 Dec; changed from one real app plus scripts). The timeline has no slot for them, so keep each page minimal.
+- **Survey chat:** you type a doctor's answer, AI asks the next question.
+- **Response summariser:** paste survey answers, get a summary.
+- **Market report writer:** pick a drug, get a short report.
+- **Flooding the gateway on command:** a "Send 50 at once" button on the response summariser page, so the flood is visible live (decided 20 Dec). Not the survey chat, which must keep working during the flood.
 - **Main part:** survey in use, another app floods the gateway, survey keeps working, OpenAI "fails" (fake provider, say it's simulated), Anthropic takes over, open the request's steps, show the audit.
-- **Last minute:** a second, empty copy (QuickBites) beside it. A MedInsight login fails there. Create an app, send one request, and it shows up only there.
+- **Last minute:** a second, empty copy (QuickBites) beside it. A Veridian Insights login fails there. Create an app, send one request, and it shows up only there.
 
 ## Money and the demo
 - **Real credit:** $5 each in OpenAI and Anthropic, auto-reload off. Build and test on the fake provider.
@@ -66,7 +68,7 @@
 - **Out:** model limits per key, teams, company single sign-on
 
 ## Still open
-- Demo company, and which apps it has
+- Nothing for the demo
 
 **Decided in the HLD:** the dashboard pages, the request ID format, and a live map page (extra, on top of the 20).
 

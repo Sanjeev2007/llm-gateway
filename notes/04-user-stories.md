@@ -41,7 +41,7 @@
 **As an** app developer, **I want** to send the same request format whichever company answers, **so that** switching company doesn't mean rewriting my app.
 
 - **Given** a request that works with an OpenAI model, **when** I change only the model name to an Anthropic model, **then** I get a reply in the same format.
-- **Given** a request that doesn't name a company, **when** the gateway receives it, **then** it goes to OpenAI (the default).
+- **Given** any request, **when** the gateway receives it, **then** the model name decides the company: an OpenAI model goes to OpenAI, an Anthropic model to Anthropic, `northwind-1` to the fake provider. The model is always required (US-01). *(Changed 20 Dec: was "a request that doesn't name a company goes to OpenAI".)*
 - **Given** a request that asks for Anthropic, **when** that app has Anthropic budget left, **then** Anthropic answers.
 - **Given** a request that doesn't ask for a long reply, **when** the gateway sends it on, **then** it asks the company for a short reply.
 
@@ -120,11 +120,12 @@
 
 - **Given** I'm an admin, **when** I set an app's OpenAI monthly amount to $50 and its Anthropic monthly amount to $20, **then** both are saved separately and go in the audit.
 - **Given** an app has $20 of its OpenAI budget left at the end of a month, **when** the next month's top-up comes, **then** the monthly $50 is added on top, so it has $70. Unspent money carries over. *(Changed 19 Dec: was "spending starts again from $0". Decided 18 Dec.)*
+- **Given** I set a new budget on 15 December, **when** its next top-up comes, **then** it comes on 15 January: the same day each month, counted from the day the budget was set. *(Added 20 Dec.)*
 - **Given** a month has ended, **when** I open the app's budget, **then** I still see that month's spending and what was added that month.
 - **Given** an app has $35 left in March, **when** I change its monthly amount from $50 to $20, **then** what's left stays $35, the new $20 is added at the next top-up ($55 in April), and March still shows $50 added.
 - **Given** an app's budget for a company hasn't been used for 3 months, **when** the 3 months pass, **then** the admins get an alert, on the dashboard and by email, and the monthly top-up for that budget stops by itself. *(Dashboard and email: decided 19 Dec.)*
 - **Given** an app's top-up has stopped, **when** it sends requests, **then** it can still spend what's left.
-- **Given** an app's top-up has stopped, **when** what's left reaches $0 (say on 10 May), **then** the top-up starts again, the $50 is added straight away, and from then on it comes on that date each month (10 June, not 1 June). So a budget's month doesn't always start on the 1st.
+- **Given** an app's top-up has stopped, **when** what's left reaches $0 (say on 10 May), **then** the top-up starts again, the $50 is added straight away, and from then on it comes on that date each month (10 June, not 1 June). So a budget's month doesn't always start on the 1st. "Reaches $0" means the money left can't cover a request: the $50 is added straight away and that request goes through. *(Decided 20 Dec.)*
 - **Given** I open an app's budget, **when** requests are still waiting for a reply, **then** I see the money left and, separately, the money reserved by those requests.
 - **Given** an admin deletes an app (US-07), **when** its next top-up date comes, **then** nothing is added: a deleted app's budgets stop topping up. *(Added 19 Dec, decided 18 Dec.)*
 
@@ -175,8 +176,8 @@
 **US-08a: Fake provider**
 **As an** app developer testing the gateway, **I want** a fake company that misbehaves on command, **so that** I can test every failure without spending real credit.
 
-- **Given** the fake provider is set to a mode (normal, slow, never starts, stops halfway, error, "too many requests"), **when** a request goes to it, **then** it behaves that way.
-- **Given** any request to the fake provider, **when** it's done, **then** it costs nothing.
+- **Given** the fake provider is set to a mode (normal, slow, never starts, stops halfway, error, "too many requests", "out of money", "written wrong"), **when** a request goes to it, **then** it behaves that way. *(Changed 20 Dec: "out of money" and "written wrong" added, so every line of US-13 can be tested on it.)*
+- **Given** any request to the fake provider, **when** it's done, **then** it costs no real money. It has a pretend price in the price lists, and each app has a Northwind AI budget, so every budget rule can be tested on it. *(Changed 20 Dec: was "it costs nothing".)*
 - **Given** the fake provider, **when** the gateway calls it, **then** it's called the same way as OpenAI and Anthropic, so tests use the real path.
 - **Given** I'm an admin, **when** I open the Companies page on the dashboard, **then** the fake provider has its own box, where I pick a mode and press Save. *(Added 19 Dec, from the 19 Dec decisions "The admin sets the fake provider's mode on the dashboard" and "The Companies page has two boxes".)*
 - **Given** I change the fake provider's mode, **when** I press Save, **then** the change goes in the audit. *(Added 19 Dec, from the 19 Dec decision "pick a mode, then press Save; the change goes in the audit".)*
@@ -336,7 +337,7 @@
 **As an** admin or viewer, **I want** a live picture of the apps, the gateway and the companies, with requests moving between them, **so that** I can see at a glance what's happening and where something is going wrong.
 
 - **Given** I open the Live map, **when** the page loads, **then** I see each app on one side, the gateway in the middle, and OpenAI and Anthropic on the other side, with lines joining them.
-- **Given** I open the Live map, **when** the page loads, **then** the fake provider is shown beside OpenAI and Anthropic, under the name **[fake provider name: not picked yet]**, with a "fake" label. It's always shown, in every copy of the gateway. *(Added 19 Dec. Shown and labelled: decided 18 Dec. Always shown: decided 19 Dec. The name is still open.)*
+- **Given** I open the Live map, **when** the page loads, **then** the fake provider is shown beside OpenAI and Anthropic, under the name **Northwind AI** (model `northwind-1`), with a "fake" label. It's always shown, in every copy of the gateway. *(Added 19 Dec. Shown and labelled: decided 18 Dec. Always shown: decided 19 Dec. Name picked 20 Dec.)*
 - **Given** an app has been deleted (US-07), **when** I open the Live map, **then** that app isn't shown. *(Decided 19 Dec.)*
 - **Given** an app sends a request, **when** it goes through the gateway, **then** the map shows it moving from the app to the gateway to the company that answers, without reloading the page.
 - **Given** a request switches to the backup, **when** it happens, **then** the map shows it moving to the other company.
@@ -413,7 +414,7 @@ Deleting an app (US-04b, US-06a, US-07)
 
 Live map (US-21)
 - [x] Is the fake provider always on the map, or only during the demo? **Always** (19 Dec)
-- [ ] Its realistic name (already in the to-do list).
+- [x] Its realistic name: **Northwind AI**, model `northwind-1` (20 Dec).
 
 App developers (US-04e)
 - [x] Must a new app have at least one developer? **Yes** (19 Dec; I first picked "no", which clashed with 18 Dec, and kept 18 Dec)

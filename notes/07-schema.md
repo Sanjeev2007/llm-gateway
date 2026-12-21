@@ -117,7 +117,7 @@ One per app per company (17 Dec: "each app has a separate budget for each compan
 | Attribute | What it holds | From my answer |
 |---|---|---|
 | app | Which app | 17 Dec decision |
-| company | Which company (OpenAI or Anthropic) | 17 Dec decision |
+| company | Which company (OpenAI, Anthropic, or the fake provider since 20 Dec) | 17 Dec decision; 20 Dec: "pretend price + budget" |
 | monthly_amount | Added every month, e.g. $50 | Q22: "50 should be added in Jan" |
 | alert_amount | The warning goes off when the money left is this amount or less (e.g. $40 or less left), Q95. Set by an admin, per app per company | Q93: "admin sets it per app per company, as a dollar amount" |
 
@@ -143,6 +143,8 @@ Rules from my answers:
 - Changing the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30).
 - A request is checked against the money that isn't reserved, straight away. Not enough: refused. A retry after earlier requests finish can go through (Q29).
 - With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
+- "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
+- A new budget tops up on the same day each month, counted from the day it was set: set 15 Dec, next 15 Jan (20 Dec).
 
 ## Companies
 OpenAI, Anthropic and the fake provider.
@@ -220,7 +222,7 @@ Relational, not NoSQL. My answers need:
 - tables that point at each other and are read through each other (Q116: a request's app is read through its key; Q46: who and when are read from the audit);
 - the same fixed fields on every row (every request has the same attributes).
 
-Which product (e.g. PostgreSQL or SQLite) is picked with the stack (to-do: "Choose the stack"). Needs: transactions, and two requests for one budget at once handled correctly (requirement 6).
+Product: **PostgreSQL** (picked 20 Dec with the stack): it locks only the one budget row during check-and-reserve. Needs: transactions, and two requests for one budget at once handled correctly (requirement 6).
 
 ### 2. Keys
 

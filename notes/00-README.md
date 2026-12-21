@@ -25,7 +25,9 @@
 - [[notes/hld/hld.canvas|hld.canvas]]: my HLD drawing (Obsidian Canvas)
 - [[notes/05-prompt-log|05-prompt-log]]: the prompts that mattered, what AI got wrong, what I did
 - [[notes/06-bug-notes|06-bug-notes]]: one entry per bug
-- [[notes/prompts-raw|prompts-raw]]: every prompt I type in Claude Code in this folder, saved automatically
+- [[notes/working-with-ai-blueprint|working-with-ai-blueprint]]: how I work with the AI on this build: hybrid mode, the learning loop, the AI-mode loop, and my testing and debugging rules
+- [[notes/prompts-raw|prompts-raw]]: every prompt I type in Claude Code in this folder, saved automatically (Antigravity adds its own, tagged [gemini])
+- `AGENTS.md` (repo root): the shared rules Claude Code and Antigravity both follow. `CLAUDE.md` only points to it. The apprentice skill reaches Antigravity through `.agents/skills/apprentice`, a link to `~/.claude/skills/apprentice`
 - `ui-references/`: screenshots I liked
 
 ## To-do
