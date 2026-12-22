@@ -23,3 +23,13 @@ One place that all of a company's apps call instead of calling OpenAI or Anthrop
 ## Setup
 
 Runs locally. Copy `.env.example` to `.env` and add your provider keys. `.env` is never committed.
+
+## Layout
+
+| Path | What's in it |
+|---|---|
+| `backend/` | Python API, database migrations, tests |
+| `frontend/` | Dashboard |
+| `notes/` | Design, UI, tasks and logs ([index](notes/README.md)) |
+| `settings.yaml` | Models and prices |
+| `test.sh` | Runs every test |

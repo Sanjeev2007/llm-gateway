@@ -1,6 +1,6 @@
 # Dashboard research (20 Dec 2026)
 
-Why: "no more guesswork". Five AI research agents looked into what a good dashboard shows and how good dashboards look. This file sums up what they found and what went into `notes/ui-prototype-v4.html`. Everything in v4 is a **trial for the prototype, not final**.
+Why: "no more guesswork". Five AI research agents looked into what a good dashboard shows and how good dashboards look. This file sums up what they found and what went into `notes/ui/old/ui-prototype-v4.html`. Everything in v4 is a **trial for the prototype, not final**.
 
 ## What the agents looked at
 

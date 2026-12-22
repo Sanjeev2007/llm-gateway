@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LLM Gateway — UI prototype v4 (admin)</title>
-<!-- Font (v3 trial, prototype only): Geist + Geist Mono, picked from unslop's type guide. v1/v2 keep the macOS system font -->
+<title>LLM Gateway — UI prototype v5</title>
+<!-- v5 = v4 with a new look (ui-references/05-threats-table.webp): Inter, 8px buttons, square-ish badges, tables boxed inside cards, two-line rows.
+     Plus what the design files already decided and v4 did not draw: full request details, Load more, the whole New app form, "Are you sure?" boxes, Login, Sign-up, Waiting, the viewer's view, and more (decisions log, 22 Dec).
+     Locked as the final design on 22 Dec, replacing v4 -->
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <!-- ui-sdk (https://ui-sdk.dev) default look, pinned because it's in beta -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@ui-sdk/core@0.1.0-beta.26/dist/web.css">
 <script type="importmap">{"imports":{
@@ -25,12 +27,12 @@
   --red:#c62a2f; /* v2: was #e5484d, now 4.9 on its chip */ --red-2:#fdecec; --amber:#a35200; /* v2: was #d9822b, now 5.1 on its chip */ --amber-2:#fdf3e6;
   --c1:#3e7bfa; --c2:#f2762e; --c3:#8e4ec6; --c4:#9ba1a6;
   --shadow:0 0 0 1px #00000014,0px 1px 1px #00000005,0px 4px 8px -4px #0000000a,0px 16px 24px -8px #0000000f; /* Vercel menu shadow */
-  --radius-card:12px; --radius:6px; /* Vercel: cards, menus, modals 12px; buttons, inputs 6px */
+  --radius-card:16px; --radius-in:12px; --radius:8px; --radius-chip:6px; /* v5, measured on the reference: cards 16, tables inside them 12, buttons and inputs 8, badges 6 */
   --mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-  --sans:"Geist",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
   color-scheme:light;
   /* point ui-sdk's tokens at this design */
-  --ui-font-sans:var(--sans); --ui-font-mono:var(--mono); --ui-font-size:13px; --ui-radius:6px;
+  --ui-font-sans:var(--sans); --ui-font-mono:var(--mono); --ui-font-size:13px; --ui-radius:8px;
   --ui-background:var(--panel); --ui-foreground:var(--text); --ui-muted:var(--hover); --ui-muted-foreground:var(--muted);
   --ui-border:var(--border2); --ui-input:var(--border2); --ui-ring:var(--muted); --ui-ring-border:var(--muted);
   --ui-primary:var(--btn); --ui-primary-foreground:var(--btn-ink); --ui-destructive:var(--red); --ui-shadow:var(--shadow);
@@ -137,13 +139,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tbl{overflow:auto}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px}
 .deleted td{color:var(--faint)}
-.req-tbl{overflow-x:auto} /* only scrolls on windows too narrow for it */
-.req-tbl table{border-top:1px solid var(--border)}
-.req-tbl th{background:none}
-.req-tbl th,.req-tbl td{padding-left:12px;padding-right:12px}
-.req-tbl th:first-child,.req-tbl td:first-child{padding-left:0}
-.req-tbl th:last-child,.req-tbl td:last-child{padding-right:0}
-.req-tbl .why{color:var(--muted);font-size:13px;margin-left:8px}
 .filters{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
 
 /* supabase-style form rows */
@@ -187,11 +182,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .legend i.f{border-top:2px dotted var(--faint)}
 
 /* request trace */
-.strip{display:grid;grid-template-columns:repeat(6,auto);gap:0;justify-content:start}
-.strip div{padding:12px 24px 12px 16px;border-right:1px solid var(--border)}
-.strip div:last-child{border-right:0}
-.strip .l{font-size:12px;color:var(--muted)}
-.strip .v{font-weight:500;margin-top:2px}
 .trace{position:relative;height:330px;overflow-x:auto}
 .trace svg{position:absolute;inset:0;pointer-events:none}
 .step{position:absolute;width:158px;padding:12px 12px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--panel)}
@@ -234,7 +224,7 @@ a:focus-visible,button:focus-visible,tr.click:focus-visible,[tabindex]:focus-vis
 tr.click:focus-visible{outline-offset:-2px}
 /* 4. loading: cards keep their shape, contents hidden, soft shimmer */
 #view.is-loading .card>*,#view.is-loading table tbody{visibility:hidden}
-#view.is-loading .card,#view.is-loading .req-tbl{position:relative;overflow:hidden}
+#view.is-loading .card{position:relative;overflow:hidden}
 #view.is-loading .card::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--hover),transparent);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
 @keyframes shimmer{from{background-position:150% 0}to{background-position:-50% 0}}
 @media (prefers-reduced-motion:reduce){#view.is-loading .card::after{animation:none;background:var(--hover);opacity:.5}}
@@ -286,7 +276,6 @@ b,strong{font-weight:500}
 .chart .grid line{stroke:var(--border);stroke-width:1}
 tbody tr:hover td{background:var(--hover)}           /* hover on every row helps the eye track (Carbon) */
 .tbl thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
-.req-tbl thead th{background:var(--bg)}
 td.num,th.num{font-variant-numeric:tabular-nums}
 .midcut{white-space:nowrap}
 .upd{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
@@ -328,8 +317,6 @@ td.num,th.num{font-variant-numeric:tabular-nums}
 .key{display:inline-flex;align-items:center;gap:8px}.key i{width:8px;height:8px;border-radius:2px;display:inline-block}
 .legend.inl{font-size:12px}
 .legend.wrap{flex-wrap:wrap;gap:8px 16px}
-.strip{display:flex!important;flex-wrap:wrap}
-.strip>div{min-width:120px}
 .legend .sw{width:16px;height:0;border-top:2px solid var(--text)}
 .legend .sw.dash{border-top:2px dashed var(--muted)}
 .legend .sw.lite{height:8px;border:0;background:var(--rank-rest);border-radius:2px}
@@ -380,9 +367,137 @@ html.dark{--c1:#5b8ffc;--c2:#4cbb6f;--c3:#a97ae0;--c4:#d9a03f}
 .chart text.dl{font-weight:500}
 .tip-tot{border-top:1px solid var(--border);margin-top:4px;padding-top:4px;color:var(--muted)}
 .ui-dialog [data-slot=stack]{display:grid;gap:6px;margin-bottom:8px}
+
+/* ================= v5: look only, from ui-references/05-threats-table.webp ================= */
+:root{--chip:#efefef;--chip-ink:#666666;--row-hover:#f8f8f8}
+html.dark{--chip:#202020;--chip-ink:#a1a1a1;--row-hover:#121212}
+body{font-optical-sizing:auto}
+.mono{font-family:var(--sans);font-size:13px;font-variant-numeric:tabular-nums} /* IDs in Inter like the reference; keys and code stay monospace */
+h1{letter-spacing:-.015em}
+/* badges: tinted block, no outline, no dot (the word says the status) */
+.pill{height:26px;padding:0 9px;margin:-3px 0;border:0;border-radius:var(--radius-chip);font-size:13px;background:var(--chip);color:var(--chip-ink)}
+.pill i{display:none}
+h1 .pill{vertical-align:middle;margin-left:4px;letter-spacing:0}
+.demo-tag{border-radius:var(--radius-chip)}
+/* round count next to a title ("Latest 50" in the reference) */
+.count{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:99px;background:var(--chip);color:var(--chip-ink);font-size:13px;font-weight:400;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.h-row{display:flex;align-items:center;gap:12px}
+/* controls */
+.seg{border-radius:9px} .seg button{border-radius:6px}
+.side-btn{border-radius:var(--radius)}
+/* cards: no line under the title; lists and tables sit in their own thin box */
+.card-h{padding:20px 20px 0;border-bottom:0;min-height:28px}
+.card-h h3{font-size:16px;letter-spacing:-.01em}
+.card-b{padding:16px 20px 20px}
+.stat{padding:20px}
+.card>.tbl,.card>.att,.card>.wf,.card>.inner,.card>.map-wrap{margin:16px 20px 20px;border:1px solid var(--border);border-radius:var(--radius-in)}
+.card>.att,.card>.wf,.card>.inner{overflow:hidden}
+.map-card .map-wrap{border-top:1px solid var(--border)}
+.card>.tbl:first-child{margin-top:20px}
+.card>.filters{padding:20px 20px 0;margin:0}
+.frow{padding:16px 20px}
+.form-foot{padding:16px 20px;background:none}
+.tbl+.form-foot{border-top:0;padding-top:0}
+.section{margin-bottom:24px}
+.section-title{font-size:16px;letter-spacing:-.01em;color:var(--text);margin:32px 0 12px}
+.pop .card-h{padding:12px 12px 0 16px} .pop .card-b{padding:12px 16px 16px}
+/* tables */
+th{font-weight:400;font-size:14px;padding:10px 16px;background:none}
+.tbl thead th{background:var(--panel)}
+thead th:first-child{color:var(--text);font-weight:500}
+td{padding:14px 16px;vertical-align:top;font-variant-numeric:tabular-nums}
+tbody tr:hover td,tbody tr.click:hover td{background:var(--row-hover)}
+table.li td,table.li th{padding:12px 16px}
+td.act{vertical-align:middle;text-align:right}
+.why{color:var(--muted);font-size:13px;margin-left:8px}
+/* two-line name cell: round initial, name, quieter second line */
+.name{display:flex;gap:12px;align-items:flex-start}
+.name .ini{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--chip);color:var(--chip-ink);font-size:11px;font-weight:600;line-height:1}
+.name b{display:block;font-weight:500}
+.name .sub{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.deleted .name .sub{color:var(--faint)}
+td.go,th.go{width:48px;padding-left:0;text-align:right;color:var(--faint)}
+td.go svg{display:inline-block;vertical-align:-3px}
+tr.click:hover td.go{color:var(--text)}
+/* the three People tables share column widths so they line up */
+.people table{table-layout:fixed;min-width:640px} .people th:first-child{width:46%}
+.att-row{padding:14px 16px} .wf-row{padding:10px 16px}
+.att-row:hover{background:var(--row-hover)}
+.dev-add{justify-content:flex-start}
+/* a request's facts: 4 x 2 grid, thin lines between */
+.facts{display:grid;grid-template-columns:2fr 1fr 1fr 1.2fr;gap:1px;background:var(--border);border-radius:15px;overflow:hidden}
+.facts>div{background:var(--panel);padding:16px 20px;min-width:0}
+.facts .l{font-size:13px;color:var(--faint)}
+.facts .v{font-weight:500;margin-top:4px;min-height:26px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.facts .v .pill{margin:0} .facts .v:has(.rid){flex-wrap:nowrap} .facts .icon-only{flex:none}
+.facts .s{font-size:13px;color:var(--faint);font-variant-numeric:tabular-nums}
+.facts>.reason{grid-column:1/-1;display:flex;gap:10px;align-items:flex-start;color:var(--muted)}
+.facts>.reason b{color:var(--text)} .facts>.reason svg{flex:none;margin-top:3px}
+.facts>.reason.warn{background:var(--amber-2)} .facts>.reason.warn svg{color:var(--amber)}
+.facts>.reason.bad{background:var(--red-2)} .facts>.reason.bad svg{color:var(--red)}
+@media (max-width:1000px){.facts{grid-template-columns:1fr 1fr}}
+.msgs{display:grid;gap:12px} .msgs .role{display:block;font-size:13px;color:var(--faint);margin-bottom:4px}
+td.part{padding-bottom:4px!important;border-bottom:0;white-space:normal} td.part b{display:block} td.part span{color:var(--faint);font-size:13px} td.part.only{padding-bottom:12px!important;border-bottom:1px solid var(--border)} tr:last-child td.part.only{border-bottom:0}
+/* login, sign-up, waiting: no sidebar */
+#auth{display:none} body.auth .app{display:none} body.auth #auth{display:flex;flex-direction:column;min-height:100vh}
+.auth-in{flex:1;display:grid;place-content:center;justify-items:center;gap:24px;padding:32px 16px}
+.auth-in .brand{border:0;padding:0}
+.auth-card{width:380px;max-width:92vw;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-card);padding:24px;display:grid;gap:16px}
+.auth-card h1{font-size:20px;margin:0} .auth-card p{margin:0;color:var(--muted)}
+.auth-card .btn{justify-content:center;width:100%}
+.auth-card [data-slot=field-error]{color:var(--red);font-size:13px}
+.auth-msg{padding:10px 12px;border-radius:var(--radius);background:var(--red-2);color:var(--red)} .auth-msg.info{background:var(--chip);color:var(--text)}
+.auth-alt{text-align:center;color:var(--muted)} .auth-alt a,.proto-note button{color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.proto-note button{border:0;background:none;padding:0;font:inherit;cursor:pointer} .proto-note button.on{text-decoration:none;font-weight:600}
+.proto-note .as{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+.val{padding-top:5px} .dev-row .val{padding:0}
+/* load more */
+#rb .name{white-space:normal} #rb .name .sub{white-space:nowrap} /* a long name wraps when the table is tight */
+.more{display:flex;justify-content:center;padding:0 20px 20px} .more[hidden]{display:none}
+/* app page: cancelled keys, months, developer email */
+.sublist{margin-top:14px;max-width:520px;border:1px solid var(--border);border-radius:var(--radius)}
+.sublist>div{display:flex;justify-content:space-between;gap:16px;padding:8px 12px;font-size:13px;border-top:1px solid var(--border);font-variant-numeric:tabular-nums}
+.sublist>div:first-child{border-top:0;color:var(--faint)}
+.name .sub:empty{display:none}
+.sublist .c3>*{flex:1} .sublist span:last-child{text-align:right}
+.dev-row{display:flex;gap:8px;align-items:center}
+.dev-row .input{width:240px}
+/* ui-sdk boxes */
+.ui-dialog{max-height:88vh;overflow:auto}
+.ui-dialog.wide{width:620px}
+.na-h{font-size:14px;font-weight:500;margin-top:8px} .na-h span{display:block;font-weight:400;font-size:13px;color:var(--faint)}
+.ui-dialog>.btn{align-self:flex-start;justify-self:start;height:28px}
+.ui-dialog.wide>[data-slot=row]{position:sticky;bottom:-24px;background:var(--panel);margin:8px 0 -24px;padding:12px 0 24px;border-top:1px solid var(--border)}
+/* calendar: ui-sdk draws its own arrows, and our table lines stay out */
+[data-slot=calendar-previous],[data-slot=calendar-next]{font-size:0}
+[data-slot=date-picker-content] :is(th,td){border:0;padding:2px;text-align:center;vertical-align:middle} [data-slot=date-picker-content] th{background:none}
+[data-slot=date-picker-content] thead th:first-child{font-weight:400;color:var(--faint)}
+.na-g{display:grid;grid-template-columns:1fr 1fr;gap:12px} .na-g3{grid-template-columns:repeat(3,1fr)}
+.na-co{display:grid;grid-template-columns:120px 1fr 1fr;gap:12px;align-items:start} .na-co>span{padding-top:28px;font-weight:500}
+.ui-dialog [data-slot=field-error]{color:var(--red);font-size:13px}
+.ui-host.date{width:150px}
+.ui-dialog [data-slot=row]{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.ui-dialog [data-slot=row] button{height:32px;padding:0 12px;margin:0;border-radius:var(--radius);font-size:14px;font-weight:500}
+.ui-dialog [data-slot=row] button[data-variant=solid]{color:var(--btn-ink)}
+.form-foot[hidden]{display:none}
+#aq{width:380px} /* the whole hint fits */
+#fb td:nth-child(4){white-space:normal;min-width:220px} /* audit: long texts wrap instead of pushing the table sideways */
+.input,.status-line{background:var(--panel)} .status-line.bad{background:var(--red-2)}
+/* second-level text one step lighter, as in the reference (still 4.5+ contrast) */
+th,.name .sub,td.muted,.why{color:var(--faint)}
+.frow+.form-foot{border-top:0} /* the row above already draws the line */
+.kpi{align-content:start}
+/* map boxes are small: compact badge, and model names break between names, not inside them */
+.node .pill{height:20px;padding:0 6px;margin:0;font-size:12px;align-self:flex-start}
+.node .mono span{display:block;white-space:nowrap}
 </style>
 </head>
 <body>
+<div id="auth"><div class="auth-in">
+  <div class="brand"><div class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h7M4 17h7M13 12h7M11 7l2 5-2 5"/></svg></div><div><b>LLM Gateway</b><span>Veridian Insights</span></div></div>
+  <div id="authRoot"><div class="auth-card"><p>Loading. This form needs the internet, because it uses ui-sdk.</p></div></div></div>
+  <div class="proto-note"><div class="as"></div><span id="authHint"></span></div>
+</div>
 <div class="app">
   <aside>
     <div class="brand">
@@ -392,9 +507,9 @@ html.dark{--c1:#5b8ffc;--c2:#4cbb6f;--c3:#a97ae0;--c4:#d9a03f}
     <nav id="nav"></nav>
     <div class="live" title="Live: traffic is flowing through the gateway"><svg width="28" height="8" viewBox="0 0 28 8"><path id="livePath" d="M1 4H27" stroke="var(--border)" stroke-width="1.5" stroke-linecap="round"/><circle class="flow" r="2.5" fill="var(--ok-line)"><animateMotion dur="1.6s" repeatCount="indefinite" path="M1 4H27"/></circle><circle class="flow-still" cx="14" cy="4" r="2.5" fill="var(--ok-line)"/></svg><span>Running · <span class="num-t">184</span> req/min</span></div>
     <div class="side-foot">
-      <div class="who"><div class="avatar">SA</div><div><div>sanjeev</div><div class="faint" style="font-size:12px">Admin</div></div></div>
+      <div class="who" id="who"></div>
       <button class="side-btn" id="themeBtn"></button>
-      <button class="side-btn" onclick="toast('Logged out (prototype: nothing happens)')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5"/> <path d="M21 12H9"/> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>Log out</button>
+      <button class="side-btn" onclick="logOut()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5"/> <path d="M21 12H9"/> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>Log out</button>
     </div>
   </aside>
   <main>
@@ -408,7 +523,7 @@ html.dark{--c1:#5b8ffc;--c2:#4cbb6f;--c3:#a97ae0;--c4:#d9a03f}
     <div class="topbar"><div class="crumbs" id="crumbs"></div><div class="sp"></div><div id="topRight"></div></div>
     <div class="content" id="view"></div>
     
-    <div class="proto-note">Prototype v4: made-up data, nothing is saved. Admin view. Font: Geist (trial). <span id="uiStatus">Loading ui-sdk…</span></div>
+    <div class="proto-note"><div class="as"></div>Prototype v5, the final design. Made-up data, nothing is saved. <span id="uiStatus">Loading ui-sdk…</span></div>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -427,31 +542,34 @@ const BUDGETS={
   report:[['OpenAI',40,30.25,0,10],['Anthropic',40,40.00,0,10]],
   pilot:[['OpenAI',10,9.08,0,2]],
 };
+APPS.forEach(a=>{if(a.id!=='pilot')BUDGETS[a.id].push(['Northwind AI',20,20,0,5])}); // pretend money
+const keyStart=k=>k.slice(0,12)+'…';
+const KEYLOG={survey:{looked:'maria.l, 20 Dec 13:55',old:[['gw_live_Rk8w…','sanjeev','20 Dec 11:40']]},summariser:{old:[]},report:{old:[]},pilot:{old:[['gw_live_Np4x…','maria.l','31 Oct 18:20']]}};
 const COMPANIES=[
-  {id:'openai',name:'OpenAI',ic:'O',bg:'#10a37f',down:false,models:'gpt-4o, gpt-4o-mini'},
-  {id:'anthropic',name:'Anthropic',ic:'A',bg:'#c96442',down:false,models:'claude-sonnet-5-5, claude-haiku-5-5'},
-  {id:'northwind',name:'Northwind AI',ic:'N',bg:'#6b7280',fake:true,mode:'Works normally',models:'northwind-1'},
+  {id:'openai',name:'OpenAI',ic:'O',bg:'#10a37f',down:false,models:'gpt-6-luna'},
+  {id:'anthropic',name:'Anthropic',ic:'A',bg:'#c96442',down:false,models:'claude-haiku-5-5'},
+  {id:'northwind',name:'Northwind AI',ic:'N',bg:'#6b7280',fake:true,mode:'Normal',models:'northwind-1'},
 ];
 const REQS=[
-  ['survey-chat_20261220_143212_8f3k','Survey chat','claude-sonnet-5-5','done','',0.0412,0.0021,1420,'14:32:12','2.1 s','switched'],
-  ['response-summariser_20261220_143210_2kd9','Response summariser','gpt-4o-mini','refused','out of money',0,0,0,'14:32:10','12 ms'],
-  ['response-summariser_20261220_143209_x7p1','Response summariser','gpt-4o-mini','done','',0.0188,0.0006,3210,'14:32:09','1.4 s'],
-  ['survey-chat_20261220_143158_q4ma','Survey chat','gpt-4o','done','',0.0351,0.0018,1190,'14:31:58','1.8 s'],
+  ['survey-chat_20261220_143212_8f3k','Survey chat','claude-haiku-5-5','done','',0.0412,0.0021,1420,'14:32:12','2.1 s','switched'],
+  ['response-summariser_20261220_143210_2kd9','Response summariser','gpt-6-luna','refused','over budget for OpenAI',0,0,0,'14:32:10','12 ms'],
+  ['response-summariser_20261220_143209_x7p1','Response summariser','gpt-6-luna','done','',0.0188,0.0006,3210,'14:32:09','1.4 s'],
+  ['survey-chat_20261220_143158_q4ma','Survey chat','gpt-6-luna','done','',0.0351,0.0018,1190,'14:31:58','1.8 s'],
   ['invalid_20261220_143150_m2zn','—','—','refused','invalid key',0,0,0,'14:31:50','3 ms'],
-  ['response-summariser_20261220_143144_77tb','Response summariser','gpt-4o-mini','refused','too many at once',0,0,0,'14:31:44','5 ms'],
-  ['market-report-writer_20261220_142901_hh3e','Market report writer','claude-sonnet-5-5','failed','both companies failed',0.0090,0.0004,610,'14:29:01','30.2 s'],
-  ['survey-chat_20261220_142755_c81d','Survey chat','gpt-4o','done','',0.0298,0.0015,1004,'14:27:55','1.6 s'],
-  ['response-summariser_20261220_142740_pp02','Response summariser','gpt-4o-mini','started','',0,0,0,'14:27:40','…'],
-  ['survey-chat_20261220_142701_r9vv','Survey chat','gpt-4o','done','',0.0330,0.0017,1120,'14:27:01','1.7 s'],
+  ['response-summariser_20261220_143144_77tb','Response summariser','gpt-6-luna','refused','too many at once',0,0,0,'14:31:44','5 ms'],
+  ['market-report-writer_20261220_142901_hh3e','Market report writer','claude-haiku-5-5','failed','both companies failed',0.0090,0.0004,610,'14:29:01','30.2 s'],
+  ['survey-chat_20261220_142755_c81d','Survey chat','gpt-6-luna','done','',0.0298,0.0015,1004,'14:27:55','1.6 s'],
+  ['response-summariser_20261220_142740_pp02','Response summariser','gpt-6-luna','started','',0,0,0,'14:27:40','…'],
+  ['survey-chat_20261220_142701_r9vv','Survey chat','gpt-6-luna','done','',0.0330,0.0017,1120,'14:27:01','1.7 s'],
 ];
 const PEOPLE={
   waiting:[['dev.kumar','kumar@veridian.com','2 h ago']],
   people:[['sanjeev','sanjeev@veridian.com','Admin','approved'],['maria.l','maria@veridian.com','Admin','approved'],['raj.ops','raj@veridian.com','Viewer','approved'],['old.intern','intern@veridian.com','Viewer','removed']],
-  blocked:[['spam123','spam123@mail.com','18 Dec 2026']],
+  blocked:[['spam123','spam123@mail.com','19 Dec 2026','sanjeev']],
 };
 const AUDIT=[
   ['20 Dec 14:30','sanjeev','Outage switch','OpenAI marked down','up','down'],
-  ['20 Dec 14:28','sanjeev','Fake provider','Northwind AI mode','Works normally','Fails every request'],
+  ['20 Dec 14:28','sanjeev','Fake provider','Northwind AI mode','Normal','Error'],
   ['20 Dec 14:10','—','Company down','OpenAI found down by a request','',''],
   ['20 Dec 13:55','maria.l','Key looked at','Survey chat key shown','',''],
   ['20 Dec 12:02','sanjeev','Budget','Response summariser · Anthropic monthly','$50.00','$30.00'],
@@ -476,6 +594,8 @@ const appBy=name=>APPS.find(a=>a.name===name);
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2200)}
 const icon=(p,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const I={clock:'<circle cx="12" cy="12" r="10"/> <path d="M12 6v6l4 2"/>',info:'<circle cx="12" cy="12" r="10"/> <path d="M12 16v-4"/> <path d="M12 8h.01"/>',check:'<path d="M20 6 9 17l-5-5"/>',minus:'<path d="M5 12h14"/>',search:'<path d="m21 21-4.34-4.34"/> <circle cx="11" cy="11" r="8"/>',plus:'<path d="M5 12h14"/> <path d="M12 5v14"/>',eye:'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/> <circle cx="12" cy="12" r="3"/>',copy:'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',sun:'<circle cx="12" cy="12" r="4"/> <path d="M12 2v2"/> <path d="M12 20v2"/> <path d="m4.93 4.93 1.41 1.41"/> <path d="m17.66 17.66 1.41 1.41"/> <path d="M2 12h2"/> <path d="M20 12h2"/> <path d="m6.34 17.66-1.41 1.41"/> <path d="m19.07 4.93-1.41 1.41"/>',moon:'<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',x:'<path d="M18 6 6 18"/> <path d="m6 6 12 12"/>',alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/> <path d="M12 9v4"/> <path d="M12 17h.01"/>',logout:'<path d="m16 17 5-5-5-5"/> <path d="M21 12H9"/> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>'};
+const arrow=`<td class="go">${icon('<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',16)}</td>`; // v5: opens-the-row arrow
+const nameCell=(ini,title,sub,extra='')=>`<div class="name"><span class="ini" aria-hidden="true">${ini}</span><div><b>${title}${extra}</b><span class="sub">${sub}</span></div></div>`; // v5: two-line cell
 function statusPill(s,r){const c={done:'ok',refused:'warn',failed:'bad',started:''}[s];return `<span class="pill ${c}" title="${r||''}"><i></i>${s}</span>`}
 
 /* ---------- theme ---------- */
@@ -484,14 +604,72 @@ function setTheme(d){document.documentElement.classList.toggle('dark',d);localSt
 $('#themeBtn').onclick=()=>setTheme(!document.documentElement.classList.contains('dark'));
 setTheme(localStorage.getItem('gw-dark')!=='0'); /* dark by default */
 
+/* ---------- who is logged in ---------- */
+const same=(a,b)=>a.trim().toLowerCase()===b.trim().toLowerCase(); // capitals don't count
+const ME={name:'sanjeev'};
+const person=n=>n&&PEOPLE.people.find(p=>same(p[0],n)&&p[3]==='approved');
+const waits=n=>n&&PEOPLE.waiting.find(p=>same(p[0],n));
+const isViewer=()=>(person(ME.name)||[])[2]!=='Admin';
+const go=h=>location.hash===h?render():location.hash=h;
+window.logOut=()=>{ME.name=null;go('#/login')};
+window.viewAs=(n,h)=>{ME.name=n;go(h)};
+let poll;
+// returns true when Login, Sign-up or Waiting took over the screen
+function gate(page){
+  clearInterval(poll);
+  const waiting=waits(ME.name),inn=person(ME.name),out=ME.name&&!waiting&&!inn;
+  const auth=waiting?'waiting':page==='signup'?'signup':page==='login'||!inn?'login':'';
+  if(out)ME.name=null;
+  if(auth)history.replaceState(null,'','#/'+auth);
+  document.body.classList.toggle('auth',!!auth);
+  // prototype only: jump between the views
+  const now=auth||(isViewer()?'viewer':'admin'),b=(k,l,js)=>`<button class="${now===k?'on':''}" onclick="${js}">${l}</button>`;
+  document.querySelectorAll('.proto-note .as').forEach(e=>e.innerHTML='<span>View as:</span>'+b('admin','Admin',"viewAs('sanjeev','#/map')")+b('viewer','Viewer',"viewAs('raj.ops','#/map')")+b('login','Login','logOut()')+b('signup','Sign-up',"viewAs(null,'#/signup')")+b('waiting','Waiting',"viewAs((PEOPLE.waiting[0]||newWaiting())[0],'#/waiting')"));
+  if(!auth)return false;
+  $('#authHint').innerHTML={login:'Try: sanjeev (admin), raj.ops (viewer), dev.kumar (waiting), spam123 (blocked). Any password works, except the word "wrong". Don\'t type a real one.',
+    signup:'Try a name that is taken (raj.ops) or blocked (spam123). Don\'t type a real password.',
+    waiting:'This screen checks every 3 seconds. Pretend an admin answers: <button onclick="protoAnswer(true)">Approve</button> or <button onclick="protoAnswer(false)">Reject and block</button>'}[auth];
+  window.authNow=[auth,out?"You've been logged out":''];window.UI&&UI.auth(...authNow);
+  if(auth==='waiting')poll=setInterval(()=>{if(!waits(ME.name))go('#/map')},3000);
+  return true;
+}
+const newWaiting=()=>{const w=['new.person','new@veridian.com','just now'];PEOPLE.waiting.push(w);return w};
+window.protoAnswer=ok=>{const i=PEOPLE.waiting.findIndex(p=>same(p[0],ME.name)),w=PEOPLE.waiting.splice(i,1)[0];if(!w)return;
+  ok?PEOPLE.people.push([w[0],w[1],'Viewer','approved']):PEOPLE.blocked.push([w[0],w[1],'20 Dec 2026','sanjeev']);
+  AUDIT.unshift(['20 Dec 14:32','sanjeev','Person',ok?`Approved ${w[0]} as Viewer`:`Blocked ${w[0]}`,'waiting',ok?'approved':'rejected']);toast('Answered. The screen notices at its next check')};
+// both return the messages to show: {username, email, password, form}, or nothing when it worked
+window.tryLogin=f=>{const e={};if(!f.username.trim())e.username='username needed';if(!f.password)e.password='password needed';if(Object.keys(e).length)return e;
+  if(f.password!=='wrong'){if(waits(f.username))return{form:'Your account is still waiting for approval'};const p=person(f.username);if(p){ME.name=p[0];go('#/map');return}}
+  return{form:'wrong username or password'}};
+window.trySignup=f=>{const e={},u=f.username.trim(),m=f.email.trim();if(!u)e.username='username needed';if(!m)e.email='email needed';if(f.password.length<8)e.password=f.password?'must be at least 8 characters':'password needed';if(Object.keys(e).length)return e;
+  if(PEOPLE.blocked.some(p=>same(p[0],u)||same(p[1],m)))return{form:'This username or email is blocked'};
+  const all=[...PEOPLE.people,...PEOPLE.waiting];if(all.some(p=>same(p[0],u)))e.username='already taken';if(all.some(p=>same(p[1],m)))e.email='already taken';if(Object.keys(e).length)return e;
+  PEOPLE.waiting.push([esc(u),esc(m),'just now']);ME.name=esc(u);go('#/waiting')};
+// a viewer sees values only: no boxes, no buttons
+function asViewer(page,arg){
+  const v=$('#view'),all=s=>v.querySelectorAll(s),rm=s=>all(s).forEach(e=>e.remove()),text=(el,t)=>{const d=document.createElement('div');d.className='val';d.textContent=t;el.replaceWith(d)};
+  if(!['apps','app','companies','people','person','map'].includes(page))return;
+  rm('.page-head .btn,.form-foot,.state-box .btn.primary');
+  if(page==='apps')$('#aq').placeholder='Search apps by name';
+  if(page==='app'&&appOf(arg)){const k=v.querySelector('.keybox');if(k){k.nextElementSibling.remove();text(k,keyStart(appOf(arg).key))}
+    rm('.dev-row .btn,input.input+.help');all('input.input').forEach(i=>text(i,/\.\d\d$/.test(i.value)?'$'+i.value:i.value))}
+  if(page==='companies'){rm('.frow .btn');all('select').forEach(x=>text(x,x.value));v.querySelector('.page-head p').textContent="Which AI companies are up or down, and the fake provider's mode."}
+  if(page==='people')v.querySelector('.page-head p').textContent='Who can open the dashboard.';
+  if(page==='person'){const c=all('.card');c.length>1&&c[c.length-1].remove()} // "Recent changes" comes from the audit
+}
+
 /* ---------- router ---------- */
 function crumbs(parts){$('#crumbs').innerHTML=parts.map((p,i)=>i===parts.length-1?`<b>${p[0]}</b>`:`<a href="${p[1]}">${p[0]}</a><span>/</span>`).join('')}
 function render(){
-  const h=(location.hash||'#/map').slice(2).split('/');const page=h[0]||'map';
-  $('#nav').innerHTML=NAV.map(n=>`<a href="#/${n[0]}" class="${(page===n[0]||(page==='app'&&n[0]==='apps')||(page==='request'&&n[0]==='requests')||(page==='person'&&n[0]==='people'))?'on':''}">${icon(n[2])}${n[1]}</a>`).join('');
+  const h=(location.hash||'#/map').slice(2).split('/').map(decodeURIComponent);let page=h[0]||'map';
+  if(gate(page))return;
+  if(page==='waiting'){page='map';history.replaceState(null,'','#/map')}
+  const viewer=isViewer(),me=person(ME.name);
+  $('#who').innerHTML=`<div class="avatar">${me[0].slice(0,2).toUpperCase()}</div><div><div>${me[0]}</div><div class="faint" style="font-size:12px">${me[2]}</div></div>`;
+  $('#nav').innerHTML=NAV.filter(n=>!viewer||n[0]!=='audit').map(n=>`<a href="#/${n[0]}" class="${(page===n[0]||(page==='app'&&n[0]==='apps')||(page==='request'&&n[0]==='requests')||(page==='person'&&n[0]==='people'))?'on':''}">${icon(n[2])}${n[1]}</a>`).join('');
   $('#topRight').innerHTML='';
-  const fn={map:pMap,usage:pUsage,requests:pRequests,request:pRequest,apps:pApps,app:pApp,companies:pCompanies,people:pPeople,person:pPerson,audit:pAudit}[page]||pMap;
-  fn(h.slice(1)); applyState(page); window.scrollTo(0,0); window.mountUI&&mountUI();
+  const fn={map:pMap,usage:pUsage,requests:pRequests,request:pRequest,apps:pApps,app:pApp,companies:pCompanies,people:pPeople,person:pPerson,audit:viewer?pNoAudit:pAudit}[page]||pMap;
+  fn(h.slice(1)); applyState(viewer&&page==='audit'?'':page); if(viewer)asViewer(page,h[1]); window.scrollTo(0,0); window.mountUI&&mountUI();
 }
 window.setMetric=k=>{metric=k;pUsage();window.mountUI&&mountUI()};
 
@@ -509,8 +687,8 @@ const STATE_PAGES={
   usage:['No usage yet','Cost, tokens and errors appear here after the first request goes through the gateway.',null],
   requests:['No requests yet','Every request an app sends, including refused ones, will be listed here.',null],
   apps:['No apps yet','Add an app to give it a key, limits and a budget.','New app','newApp()'],
-  companies:['No AI companies added','Add OpenAI, Anthropic or another company and its API key so apps can use it.','Add company','toast(\'Prototype: not built\')'],
-  people:['Only you so far','Invite people so they can see usage or manage apps.','Invite person','toast(\'Prototype: not built\')'],
+  companies:['No AI companies added','Add OpenAI, Anthropic or another company and its API key so apps can use it.',null],
+  people:['Only you so far','People who sign up will be listed here.',null],
   audit:['Nothing has changed yet','Every change to apps, budgets, keys or people will be recorded here.',null],
 };
 function applyState(page){
@@ -541,7 +719,39 @@ window.addEventListener('resize',()=>{if(document.getElementById('map'))drawMap(
 
 /* ---------- v4 helpers (from the dashboard research) ---------- */
 const NOW_S=14*3600+32*60+20; // demo "now": 14:32:20
-const relTime=t=>{const [h,m,s]=t.split(':').map(Number);const d=NOW_S-(h*3600+m*60+s);return d<60?d+' s ago':Math.round(d/60)+' min ago'};
+const relAgo=d=>d<60?d+' s ago':d<3600?Math.round(d/60)+' min ago':d<86400?Math.round(d/3600)+' h ago':d<172800?'yesterday':Math.round(d/86400)+' days ago';
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],p2=n=>String(n).padStart(2,'0');
+const at=ago=>new Date(Date.UTC(2026,11,20,14,32,20)-ago*1000);
+const dayOf=d=>d.getUTCDate()+' '+MON[d.getUTCMonth()],clockOf=d=>[d.getUTCHours(),d.getUTCMinutes(),d.getUTCSeconds()].map(p2).join(':');
+const whenOf=r=>({rel:r[11]>6048e2?r[12]:relAgo(r[11]),full:`${r[12]} 2026, ${r[8]}`});
+const PAGE=50; // lists show the newest 50, then "Load more" (22 Dec)
+// sample rows so "Load more" has something to load: 3,854 requests, 41 refused, 12 failed, like the Usage page
+(()=>{let x=7;const rnd=()=>(x=(x*16807)%2147483647)/2147483647;
+  REQS.forEach(r=>{const[h,m,s]=r[8].split(':').map(Number);r[11]=NOW_S-(h*3600+m*60+s);r[12]='20 Dec'});
+  const names=[...Array(1280).fill('Survey chat'),...Array(2305).fill('Response summariser'),...Array(211).fill('Market report writer')];
+  for(let i=names.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[names[i],names[j]]=[names[j],names[i]]}
+  const add=(name,ago,i,plain)=>{const d=at(ago),slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),ch='abcdefghjkmnpqrstuvwxyz23456789',rand=Array.from({length:4},()=>ch[Math.floor(rnd()*ch.length)]).join('');
+    const refused=!plain&&i%100===37,failed=!plain&&i%345===13,sw=!plain&&!refused&&!failed&&i%29===4,claude=name==='Market report writer';
+    const tok=refused?0:Math.round((name==='Response summariser'?2400:name==='Market report writer'?2600:950)*(.6+rnd()*.8)),rate=name==='Response summariser'?5.9e-6:1.5e-5;
+    const reason=refused?['too many at once','over budget for '+(claude?'Anthropic':'OpenAI'),'too many requests'][Math.floor(i/100)%3]:failed?'both companies failed':'';
+    const took=refused?Math.round(3+rnd()*9)+' ms':((failed?22:sw?2:claude?3.4:1)+rnd()*(claude?3:1.2)).toFixed(1)+' s';
+    REQS.push([`${slug}_${d.getUTCFullYear()}${p2(d.getUTCMonth()+1)}${p2(d.getUTCDate())}_${clockOf(d).replace(/:/g,'')}_${rand}`,name,(claude!==sw)?'claude-haiku-5-5':'gpt-6-luna',refused?'refused':failed?'failed':'done',reason,tok*rate,tok*rate/20,tok,clockOf(d),took,sw?'switched':undefined,ago,dayOf(d)])};
+  let ago=330;names.forEach((n,i)=>{ago+=20+Math.floor(rnd()*278);add(n,ago,i)});
+  for(let j=0;j<48;j++)add('Old pilot app',4320000+j*2900+Math.floor(rnd()*900),j,true);
+  // older audit entries
+  const T=[['Budget',a=>a+' · OpenAI monthly','$40.00','$50.00'],['Key looked at',a=>a+' key shown','',''],['Limits',a=>a+' tokens per minute','40000','60000'],['Outage switch',()=>'Anthropic marked up','down','up'],['Outage switch',()=>'Anthropic marked down','up','down'],['Fake provider',()=>'Northwind AI mode','Slow','Normal'],['Fake provider',()=>'Northwind AI mode','Normal','Slow'],['Budget',a=>a+' · Anthropic alert level','$5.00','$10.00'],['Limits',a=>a+' most running at once','3','5']];
+  const who=['sanjeev','maria.l'],an=APPS.slice(0,3).map(a=>a.name);
+  for(let i=0;i<120;i++){const k=T[i%T.length],d=at(84000+i*3650+Math.floor(rnd()*1500));AUDIT.push([`${dayOf(d)} ${clockOf(d).slice(0,5)}`,who[Math.floor(i/3)%2],k[0],k[1](an[Math.floor(i/T.length)%3]),k[2],k[3]])}
+})();
+const log=(kind,what,o='',n='')=>AUDIT.unshift(['20 Dec 14:32',ME.name,kind,what,o,n]);
+const auditDay=a=>{const[d,m]=a[0].split(' ');return `2026-${p2(MON.indexOf(m)+1)}-${p2(+d)}`};
+const CO_OF=m=>m.startsWith('gpt')?'OpenAI':m.startsWith('claude')?'Anthropic':m.startsWith('northwind')?'Northwind AI':'';
+const BACKUP={'gpt-6-luna':'claude-haiku-5-5','claude-haiku-5-5':'gpt-6-luna'}; // the settings file's pairs
+const money4=v=>v>0&&v<.0001?'<$0.0001':money(v,4);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const notFound=(what,href,back)=>`<div class="state-box"><h3>${what} not found</h3><p>Nothing here has that address.</p><a class="btn" href="${href}">Go to ${back}</a></div>`;
+// "Are you sure?" box: a ui-sdk Alert Dialog (the browser's own box if ui-sdk can't load)
+const ask=(title,text,fn)=>window.UI?UI.ask(title,text,fn):window.confirm(title+'\n\n'+text)&&fn();
 const midCut=(s,a=14,b=6)=>s.length>a+b+1?`<span class="midcut" title="${s}">${s.slice(0,a)}…${s.slice(-b)}</span>`:s;
 const fmtK=n=>n>=1e6?(n/1e6).toFixed(2).replace(/\.?0+$/,'')+'M':n>=1e3?(n/1e3).toFixed(1).replace(/\.0$/,'')+'k':String(n);
 function spark(v,w=96,h=28,col="var(--muted)",dot="var(--text)"){const mx=Math.max(...v),mn=Math.min(...v),X=i=>i*(w-4)/(v.length-1)+2,Y=y=>h-3-(y-mn)/(mx-mn||1)*(h-6);
@@ -616,7 +826,7 @@ function bullet(month,spent,res,alertLeft,proj,appCol){const pct=v=>Math.min(100
   return `<div class="bullet" role="img" aria-label="Spent $${spent.toFixed(2)} of $${month}, $${res.toFixed(2)} held, projected $${proj.toFixed(2)} by month end">
     <i class="b-proj" style="width:${pct(proj)}%"></i><i class="b-spent" style="width:${pct(spent)}%;background:${col}"></i><i class="b-res" style="left:${pct(spent)}%;width:${pct(res)}%"></i><i class="b-alert" style="left:${ap}%"></i></div>`}
 const DAY=20,DAYS=31;
-function budgetRows(){const out=[];APPS.filter(a=>a.status!=='deleted').forEach(a=>(BUDGETS[a.id]||[]).forEach(b=>{const[co,month,left,res,alert]=b;const spent=Math.max(0,month-left-res);
+function budgetRows(){const out=[];APPS.filter(a=>a.status!=='deleted').forEach(a=>(BUDGETS[a.id]||[]).filter(b=>b[0]!=='Northwind AI'&&b[1]>0).forEach(b=>{const[co,month,left,res,alert]=b;const spent=Math.max(0,month-left-res);
   const proj=spent/DAY*DAYS;const runDay=spent>0?Math.floor(DAY+(month-spent-res)/(spent/DAY)):null;out.push({a,co,month,left,res,alert,spent,proj,runDay})}));return out}
 
 /* ---------- live map ---------- */
@@ -642,7 +852,7 @@ function pMap(){
   </div>
   <div class="card map-card"><div class="card-h"><h3>Traffic now</h3><div class="sp"></div><div class="legend"><span><i></i>Requests flowing</span><span><i class="d"></i>Company down</span><span><i class="f"></i>No traffic</span></div></div><div class="map-wrap" id="map"></div></div>
   <div class="grid ov-row">
-    <div class="card"><div class="card-h"><h3>Needs attention</h3><div class="sp"></div><span class="muted num-t">${att.length}</span></div>
+    <div class="card"><div class="card-h"><h3>Needs attention</h3><span class="count">${att.length}</span></div>
       <div class="att">${att.map(x=>`<a class="att-row ${x[0]}" href="${x[3]}"><span class="att-ic">${icon(x[0]==='info'?I.info:I.alert,16)}</span><span><b>${x[1]}</b><span class="muted">${x[2]}</span></span><span class="att-go">${x[4]}</span></a>`).join('')}</div></div>
     <div class="card"><div class="card-h"><h3>Limit headroom</h3><div class="sp"></div><span class="muted">requests per minute</span></div>
       <div class="card-b head">${heads.map(([n,u,l])=>{const p=u/l*100;return `<div class="head-row"><span>${n}</span><span class="num-t ${p>=95?'w':''}">${u} of ${l}</span><div class="bar"><i style="width:${p}%;background:${p>=95?'var(--amber)':'var(--text)'}"></i></div></div>`}).join('')}</div></div>
@@ -668,7 +878,7 @@ function drawMap(){
     <div class="row" style="border-top:0;margin-top:0;padding-top:3px"><span>Avg. reply starts in</span><b>0.6 s</b></div></div>`;
   COMPANIES.forEach((c,i)=>{const st=c.fake?`<span class="pill">fake</span>`:(c.down?`<span class="pill bad"><i></i>down</span>`:`<span class="pill ok"><i></i>up</span>`);
     html+=`<div class="node click ${c.down?'down':''}" id="n-${c.id}" data-co="${c.id}" style="left:${x3}px;top:${ys[i]}px">
-    <div class="nh"><div class="ic" style="background:${c.bg}">${c.ic}</div><div style="flex:1"><div class="nm">${c.name}</div><div class="sub mono" style="font-size:12px">${c.models}</div></div>${st}</div>
+    <div class="nh"><div class="ic" style="background:${c.bg}">${c.ic}</div><div style="flex:1"><div class="nm">${c.name}</div><div class="sub mono" style="font-size:12px">${c.models.split(/, /).map(x=>`<span>${x}</span>`).join(``)}</div></div>${st}</div>
     <div class="row"><span>${c.fake?'Mode':'Answering'}</span><b>${c.fake?c.mode:(c.down?'—':(i===1?'96%':'88%')+' ok')}</b></div></div>`});
   m.innerHTML=html+'<svg class="edges" id="edges"></svg>';
   const r=id=>{const e=document.getElementById(id);return{l:e.offsetLeft,t:e.offsetTop,w:e.offsetWidth,h:e.offsetHeight}};
@@ -696,12 +906,14 @@ function openPop(id,el){
   const m=$('#map');m.querySelector('.pop')?.remove();const c=COMPANIES.find(x=>x.id===id);
   const body=c.fake?`<div class="muted" style="margin-bottom:8px">Fake provider for testing. Its mode is set on the Companies page.</div><a class="btn sm" href="#/companies">Open Companies</a>`
    :`<div style="display:flex;justify-content:space-between;margin-bottom:10px"><span class="muted">State</span>${c.down?'<span class="pill bad"><i></i>down</span>':'<span class="pill ok"><i></i>up</span>'}</div>
-     <div class="muted" style="font-size:12px;margin-bottom:10px">${c.down?'Requests go to the backup company while it is marked down.':'Mark it down to send every request to the backup company.'}</div>
-     <button class="btn ${c.down?'primary':'danger'}" onclick="toggleCo('${id}')">${c.down?'Mark up':'Mark down'}</button>`;
+     <div class="muted" style="font-size:12px;margin-bottom:10px">${c.down?'Requests go to the backup company while it is marked down.':isViewer()?'Requests go to it as normal.':'Mark it down to send every request to the backup company.'}</div>
+     ${isViewer()?'':`<button class="btn ${c.down?'primary':'danger'}" onclick="toggleCo('${id}')">${c.down?'Mark up':'Mark down'}</button>`}`;
   m.insertAdjacentHTML('beforeend',`<div class="pop" style="left:${el.offsetLeft-262}px;top:${el.offsetTop}px" onclick="event.stopPropagation()">
    <div class="card-h"><h3>${c.name}</h3><div class="sp"></div><button class="btn sm" onclick="this.closest('.pop').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></button></div><div class="card-b">${body}</div></div>`);
 }
-function toggleCo(id){const c=COMPANIES.find(x=>x.id===id);c.down=!c.down;toast(`${c.name} marked ${c.down?'down':'up'} · saved to the audit`);if($('#map'))drawMap();else render()}
+function toggleCo(id){const c=COMPANIES.find(x=>x.id===id),other=COMPANIES.find(x=>!x.fake&&x.id!==id);
+  const go=()=>{c.down=!c.down;log('Outage switch',`${c.name} marked ${c.down?'down':'up'}`,c.down?'up':'down',c.down?'down':'up');toast(`${c.name} marked ${c.down?'down':'up'}`);if($('#map'))drawMap();else render()};
+  c.down?go():ask(`Mark ${c.name} down?`,`Requests to ${c.name} will go to ${other.name}, and be charged to that budget, until you mark it up.`,go)}
 
 /* ---------- usage ---------- */
 let metric='Cost';
@@ -714,7 +926,7 @@ function pUsage(){
   const per={Cost:[18.42,41.60,9.75,0.92],Tokens:[1.21,2.84,0.58,0.03],Requests:[1284,2310,212,48]};
   const fmt={Cost:(v,x)=>'$'+(x?v.toFixed(2):v.toFixed(0)),Tokens:v=>Math.round(v)+'k',Requests:v=>Math.round(v)}[metric];
   const shares=per[metric].map(v=>v/per[metric].reduce((a,b)=>a+b,0)),wob=[[1,.9,1.1,1,.95,1.05,1],[.95,1.1,.9,1.05,1,.9,1.1],[1.2,.8,1.1,.9,1.15,1,.85],[1,1,1.2,.8,1,1.1,.9]];
-  const appSeries=APPS.map((a,k)=>({name:a.name,color:a.color,v:series[metric].map((t,i)=>t*shares[k]*wob[k][i])}));
+  const used=APPS.filter(a=>!a.fresh);const appSeries=used.map((a,k)=>({name:a.name,color:a.color,v:series[metric].map((t,i)=>t*shares[k]*wob[k][i])}));
   const fmtBar={Cost:v=>'$'+v.toFixed(2),Tokens:v=>v.toFixed(2)+'M',Requests:v=>v.toLocaleString('en')}[metric];
   const tot=series[metric].reduce((a,b)=>a+b,0),ptot=prevS[metric].reduce((a,b)=>a+b,0),chg=((tot/ptot-1)*100).toFixed(0);
   const totF={Cost:'$'+tot.toFixed(2),Tokens:fmtK(tot*1000),Requests:tot.toLocaleString('en')}[metric];
@@ -733,7 +945,7 @@ function pUsage(){
     <div class="card"><div class="card-h"><div><h3>${metric} per day, by app</h3><div class="sub-h"><b class="num-t">${totF}</b> in 7 days · <span class="num-t">${chg>0?'+':''}${chg}%</span> vs the 7 days before</div></div><div class="sp"></div>
       </div>
       <div class="card-b chart">${multiChart(days,appSeries,fmt,{H:300})}</div></div>
-    <div class="card"><div class="card-h"><h3>${metric} per app</h3></div><div class="card-b">${rankList(APPS.map(a=>a.name),per[metric],fmtBar)}</div></div>
+    <div class="card"><div class="card-h"><h3>${metric} per app</h3></div><div class="card-b">${rankList(used.map(a=>a.name),per[metric],fmtBar)}</div></div>
   </div>
   <div class="grid g2 small-charts">
     <div class="card"><div class="card-h"><div><h3>Errors per day</h3><div class="sub-h"><span class="key"><i style="background:var(--red)"></i>Failed 12</span><span class="key"><i style="background:var(--rank-rest)"></i>Refused 41</span></div></div></div>
@@ -767,61 +979,83 @@ function pRequests(){
   crumbs([['Requests']]);
   $('#topRight').innerHTML=`<span class="demo-tag">Demo prices</span>`;
   $('#view').innerHTML=`
-  <div class="page-head"><div><h1>Requests</h1><p>Every request, including refused ones. Newest first.</p></div></div>
-  <div class="filters">
+  <div class="page-head"><div><h1 class="h-row">Requests <span class="count" id="rc"></span></h1><p>Every request, including refused ones. Newest first.</p></div></div>
+  <div class="card"><div class="filters">
     <div class="search">${icon(I.search)}<input class="input" placeholder="Search by request ID" id="rq"></div>
     <select class="input" id="ra"><option value="">All apps</option>${APPS.map(a=>`<option>${a.name}</option>`).join('')}</select>
     <select class="input" id="rs"><option value="">Any status</option><option>done</option><option>refused</option><option>failed</option><option>started</option></select>
-    <span class="muted" style="margin-left:auto" id="rc"></span>
   </div>
-  <div class="tbl req-tbl"><table><thead><tr><th>Time</th><th>Request ID</th><th>App</th><th>Status</th><th class="num">Tokens</th><th class="num">Cost (demo)</th><th class="num">Took</th></tr></thead><tbody id="rb"></tbody></table></div>`;
+  <div class="tbl"><table><thead><tr><th>Request</th><th>Status</th><th class="num">Tokens</th><th class="num">Cost (demo)</th><th class="num">Took</th><th>Time</th><th class="go"></th></tr></thead><tbody id="rb"></tbody></table></div><div class="more" id="rm"><button class="btn">Load more</button></div></div>`;
+  let shown=PAGE;
   const draw=()=>{const q=$('#rq').value.toLowerCase(),a=$('#ra').value,s=$('#rs').value;
     const rows=REQS.filter(r=>r[0].includes(q)&&(!a||r[1]===a)&&(!s||r[3]===s));
-    $('#rc').textContent=rows.length+' of 3,854';
-    const app=r=>r[1]==='—'?'<span class="faint">unknown key</span>':r[1];
+    $('#rc').textContent=rows.length?`${Math.min(shown,rows.length).toLocaleString('en')} of ${rows.length.toLocaleString('en')}`:'0';$('#rm').hidden=shown>=rows.length;
+    const app=r=>r[1]==='—'?'<span class="faint">unknown key</span>':r[1]+((appBy(r[1])||{}).status==='deleted'?' <span class="faint" style="font-weight:400">(deleted)</span>':'');
     const st=r=>statusPill(r[3],r[4])+(r[10]?' <span class="pill">backup</span>':'')+(r[4]?` <span class="why">${r[4]}</span>`:'');
     const tok=r=>{if(!r[7])return '—';const i=Math.round(r[7]*.7);return `${fmtK(i)} → ${fmtK(r[7]-i)}`};
-    $('#rb').innerHTML=rows.map(r=>`<tr class="click" onclick="location.hash='#/request/${r[0]}'"><td class="muted" title="20 Dec ${r[8]}">${relTime(r[8])}</td><td class="mono">${midCut(r[0])}</td><td>${app(r)}</td><td>${st(r)}</td><td class="num">${tok(r)}</td><td class="num">${r[5]?money(r[5],4):'—'}</td><td class="num muted">${r[9]==='…'?'—':r[9]}</td></tr>`).join('')||`<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">No requests match</td></tr>`};
-  ['rq','ra','rs'].forEach(id=>$('#'+id).oninput=draw);draw();
+    $('#rb').innerHTML=rows.slice(0,shown).map(r=>`<tr class="click" onclick="location.hash='#/request/${r[0]}'"><td>${nameCell(r[1]==='—'?'?':r[1][0],app(r),midCut(r[0]))}</td><td>${st(r)}</td><td class="num">${tok(r)}</td><td class="num">${r[5]?money4(r[5]):'—'}</td><td class="num muted">${r[9]==='…'?'—':r[9]}</td><td class="muted" title="${whenOf(r).full}">${whenOf(r).rel}</td>${arrow}</tr>`).join('')||`<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">No requests match</td></tr>`};
+  ['rq','ra','rs'].forEach(id=>$('#'+id).oninput=()=>{shown=PAGE;draw()});$('#rm button').onclick=()=>{shown+=PAGE;draw()};draw();
 }
+const PROMPTS={ // sample messages per app: [role, text] and the reply
+  'Survey chat':[[['System','You run a survey with doctors about how they prescribe. Ask one short question at a time.'],['Assistant','Which patients do you usually prescribe it to?'],['User','I prescribe it mostly for patients over 60 who failed first-line treatment.']],'Thank you. Roughly what share of those patients stay on the treatment after six months?'],
+  'Response summariser':[[['System','Summarise the survey answers in two sentences. Keep every number.'],['User','1. About 70% of my patients stay on it.\n2. Most stop within three months because of nausea.\n3. I switch them if there is no change after eight weeks.']],'Doctors report that about 70% of patients stay on the treatment, and those who stop mostly do so within three months because of nausea. One doctor switches patients who show no change after eight weeks.'],
+  'Market report writer':[[['System','You write market reports for pharma companies. Plain language, no advice.'],['User','Write the opening paragraph of a report on second-line treatments, from the attached summary.']],'Second-line treatments are mostly given to patients over 60 whose first treatment did not work. Doctors in this survey named side effects as the main reason patients stop.'],
+  'Old pilot app':[[['User','Say hello to the survey team.']],'Hello, survey team!'],
+  '—':[[['User','Hi, is this working?']],'']};
 function pRequest([id]){
-  const r=REQS.find(x=>x[0]===id)||REQS[0];
-  crumbs([['Requests','#/requests'],[r[0]]]);
+  const r=REQS.find(x=>x[0]===id);
+  crumbs([['Requests','#/requests'],[r?r[0]:'Not found']]);
+  if(!r){$('#view').innerHTML=notFound('Request','#/requests','Requests');return}
   $('#topRight').innerHTML=`<span class="demo-tag">Demo prices</span>`;
-  const switched=!!r[10];
-  const tookMs=r[9].endsWith(' s')?parseFloat(r[9])*1000:r[9].endsWith('ms')?parseFloat(r[9]):0;
-  // [name, ok|bad|skip, detail, start ms, duration ms]
-  let steps;
-  if(switched)steps=[['Received','ok','from Survey chat',0,0],['Key check','ok','key is valid',0,2],['Limits','ok','12 of 80 per min',2,1],['Hold money','ok','$0.05 held',3,4],
-    ['OpenAI · gpt-4o','bad','no reply in 1.5 s, timed out',7,1500],['Anthropic · claude-sonnet-5-5 (backup)','ok','reply complete',1507,580],['Settle cost','ok','$0.0412 charged, rest freed',2087,3]];
-  else{const k=r[4]==='invalid key',l=r[4]==='too many at once',m=r[4]==='out of money',f=r[3]==='failed';
-    steps=[['Received','ok','from '+(r[1]==='—'?'unknown app':r[1]),0,0],['Key check',k?'bad':'ok',k?'unknown key':'key is valid',0,2],['Limits',l?'bad':'ok',l?'10 of 10 already running':'within limits',2,1],['Hold money',m?'bad':'ok',m?'not enough left':'money held',3,4],
-      ['AI company · '+r[2],f?'bad':r[3]==='started'?'run':'ok',f?'both companies failed':r[3]==='started'?'waiting for reply':'reply complete',7,Math.max(0,tookMs-10)],['Settle cost','ok','cost charged',Math.max(7,tookMs-3),3]];
-    const cut=steps.findIndex(s=>s[1]==='bad');if(cut>=0)steps=steps.slice(0,cut+1).concat(steps.slice(cut+1).map(s=>[s[0],'skip','skipped',null,0]));}
-  const total=Math.max(...steps.map(s=>s[3]===null?0:s[3]+s[4]),1);
-  const inT=Math.round(r[7]*.7),outT=r[7]-inT,inC=r[5]*inT/(inT+4*outT),outC=r[5]-inC,rinC=r[6]*inT/(inT+4*outT),routC=r[6]-rinC;
+  const [rid,appName,model,status,reason,demo,real,tokens,,tookTxt,sw]=r,a=appBy(appName),w=whenOf(r),switched=!!sw,failed=status==='failed',running=status==='started';
+  const took=tookTxt.endsWith(' s')?parseFloat(tookTxt)*1000:tookTxt.endsWith('ms')?parseFloat(tookTxt):0;
+  // one entry per try at a company, like the parts table: company, model, ok|bad|run, what happened, tokens, demo, real, start, length
+  const asked=switched?BACKUP[model]:model,part=(m,st,note,t,d,rl,from,len)=>({co:CO_OF(m),model:m,st,note,t,d,rl,from,len});
+  const parts=status==='refused'?[]:switched?[part(asked,'bad','no reply in 1.5 s, timed out',0,0,0,7,1500),part(model,'ok','reply complete',tokens,demo,real,1507,Math.max(1,Math.round(took-1520)))]
+    :failed?[part(asked,'bad','reply stopped halfway',tokens,demo,real,7,Math.round(took-10020)),part(BACKUP[asked],'bad','no reply in 10 s, timed out',0,0,0,Math.round(took-10013),10000)]
+    :[part(model,running?'run':'ok',running?'waiting for reply':'reply complete',tokens,demo,real,7,Math.max(0,Math.round(took-10)))];
+  // steps: [name, ok|bad|skip|run, detail, start ms, length ms]
+  const bad={'invalid key':1,'too many at once':2,'too many requests':2}[reason]||(reason.startsWith('over budget')?3:0),held='$'+(Math.ceil(demo*120)/100).toFixed(2);
+  let steps=[['Received','ok','from '+(a?appName:'an unknown app'),0,0],['Key check',bad===1?'bad':'ok',bad===1?'unknown key':'key is valid',0,2],
+    ['Limits',bad===2?'bad':'ok',bad===2?(reason==='too many at once'?`${a.run} of ${a.run} already running`:`${a.rpm} of ${a.rpm} this minute`):'within limits',2,1],
+    ['Hold money',bad===3?'bad':'ok',bad===3?'not enough left':demo?held+' held':'money held',3,4]];
+  if(bad)steps=steps.slice(0,bad+1).concat(steps.slice(bad+1),[[asked==='—'?'AI company':`${CO_OF(asked)} · ${asked}`],['Settle cost']]).map((x,i)=>i>bad?[x[0],'skip','skipped',null,0]:x);
+  else steps=steps.concat(parts.map((p,i)=>[`${p.co} · ${p.model}${i?' (backup)':''}`,p.st,p.note,p.from,p.len]),[running?['Settle cost','skip','waits for the reply',null,0]:['Settle cost','ok',money4(demo)+' charged, rest freed',Math.max(7,Math.round(took-3)),3]]);
+  const total=Math.max(...steps.map(x=>x[3]===null?0:x[3]+x[4]),1);
+  // the reason, in plain words
+  const why=status==='refused'?['warn',`Refused: ${reason}.`,{1:"The key doesn't belong to any app, so the request was stopped at the first check.",2:reason==='too many at once'?`The app already had ${a&&a.run} requests running, which is its limit.`:`The app had already sent ${a&&a.rpm} requests that minute, which is its limit.`,3:`The app doesn't have enough ${CO_OF(asked)} budget left to cover this request, so nothing was sent.`}[bad]]
+    :failed?['bad','Failed: both companies failed.',`${parts[0].co}'s reply stopped halfway, then ${parts[1].co} didn't reply in 10 s. The app got an error with the request ID.`]
+    :switched?['','Answered by the backup.',`${parts[0].co} didn't reply in 1.5 s, so the request went to ${parts[1].co}.`]:null;
+  const last=parts[parts.length-1],by=!parts.length?['No company','stopped before one was called']:failed?['Nobody','both companies were tried']:running?['Waiting for '+last.co,last.model]:[last.co,last.model];
+  const key=!a?['Not recognised','']:a.key?[keyStart(a.key),'']:KEYLOG[a.id]&&KEYLOG[a.id].old[0]?[KEYLOG[a.id].old[0][0],'cancelled']:['—',''];
+  const fact=(l,v,x='')=>`<div><div class="l">${l}</div><div class="v">${v}</div>${x?`<div class="s">${x}</div>`:''}</div>`;
+  const partRows=p=>{const i=Math.round(p.t*.7),o=p.t-i,k=i+4*o,row=(l,t,d,rl,c='')=>`<tr class="${c}"><td>${l}</td><td class="num">${t.toLocaleString('en')}</td><td class="num">${money4(d)}</td><td class="num muted">${money4(rl)}</td></tr>`;
+    return `<tr><td class="part ${p.t?'':'only'}" colspan="4"><b>${p.co} · ${p.model}</b><span>${p.st==='run'?'still running, cost not known yet':p.note+(p.t?'':': no tokens, nothing charged')}</span></td></tr>`+(p.t?row('Input',i,p.d*i/k,p.rl*i/k)+row('Output',o,p.d*4*o/k,p.rl*4*o/k)+row('Total',p.t,p.d,p.rl,'tot'):'')};
+  const [msgs,reply]=PROMPTS[appName]||PROMPTS['Old pilot app'];
   $('#view').innerHTML=`
-  <div class="card" style="margin-bottom:24px"><div class="strip">
-    <div><div class="l">Request ID</div><div class="v mono">${r[0]} <button class="btn sm icon-only" title="Copy ID" onclick="navigator.clipboard&&navigator.clipboard.writeText('${r[0]}');toast('Copied')">${icon(I.copy,14)}</button></div></div>
-    <div><div class="l">App</div><div class="v">${r[1]}</div></div>
-    <div><div class="l">Status</div><div class="v">${statusPill(r[3],r[4])}${switched?' <span class="pill">backup</span>':''}</div></div>
-    <div><div class="l">Took</div><div class="v num-t">${r[9]}</div></div>
-    <div><div class="l">Time</div><div class="v" title="20 Dec 2026, ${r[8]}">${relTime(r[8])}</div></div></div></div>
+  <div class="card" style="margin-bottom:24px"><div class="facts">
+    ${fact('Request ID',`<span class="rid">${rid}</span><button class="btn sm icon-only" title="Copy ID" aria-label="Copy request ID" onclick="navigator.clipboard&&navigator.clipboard.writeText('${rid}');toast('Copied')">${icon(I.copy,14)}</button>`)}
+    ${fact('App',a?a.name+(a.status==='deleted'?' <span class="pill">deleted</span>':''):'<span class="faint">unknown key</span>')}
+    ${fact('Key',key[0],key[1])}
+    ${fact('Time',w.full,w.rel===r[12]?'':w.rel)}
+    ${fact('Status',statusPill(status,reason)+(switched?' <span class="pill">backup</span>':''))}
+    ${fact('Answered by',by[0],by[1])}
+    ${fact('Took',running?'—':tookTxt,running?'still running':'')}
+    ${fact('Cost (demo)',demo?money4(demo):'—',demo?'real '+money4(real):running?'not known yet':'nothing charged')}
+    ${why?`<div class="reason ${why[0]}">${icon(why[0]?I.alert:I.info,16)}<span><b>${why[1]}</b> ${why[2]}</span></div>`:''}
+  </div></div>
   <div class="card" style="margin-bottom:24px"><div class="card-h"><h3>Steps</h3><div class="sp"></div><span class="muted">bar = when each step ran and for how long, out of <span class="num-t">${total.toLocaleString('en')} ms</span></span></div>
-    <div class="wf">${steps.map(s=>{const left=s[3]===null?0:s[3]/total*100,w=s[3]===null?0:Math.max(.4,s[4]/total*100);
-      return `<div class="wf-row ${s[1]}"><span class="wf-st">${s[1]==='ok'?icon(I.check,14):s[1]==='bad'?icon(I.x,14):s[1]==='run'?icon(I.clock,14):icon(I.minus,14)}</span><span class="wf-n">${s[0]}<span class="muted">${s[2]}</span></span>
-        <span class="wf-track">${s[3]===null?'':`<i style="left:${left}%;width:${w}%"></i>`}</span><span class="wf-ms num-t muted">${s[3]===null?'—':s[4].toLocaleString('en')+' ms'}</span></div>`}).join('')}</div></div>
+    <div class="wf">${steps.map(x=>{const left=x[3]===null?0:x[3]/total*100,wd=x[3]===null?0:Math.max(.4,x[4]/total*100);
+      return `<div class="wf-row ${x[1]}"><span class="wf-st">${icon({ok:I.check,bad:I.x,run:I.clock,skip:I.minus}[x[1]],14)}</span><span class="wf-n">${x[0]}<span class="muted">${x[2]}</span></span>
+        <span class="wf-track">${x[3]===null?'':`<i style="left:${Math.min(left,99.6)}%;width:${wd}%"></i>`}</span><span class="wf-ms num-t muted">${x[3]===null||x[1]==='run'?'—':x[4].toLocaleString('en')+' ms'}</span></div>`}).join('')}</div></div>
   <div class="grid usage-main" style="margin-bottom:24px">
     <div class="grid g2" style="gap:24px">
-      <div class="card"><div class="card-h"><h3>Prompt</h3></div><div class="card-b"><div class="codebox">${r[1]==='Survey chat'?'The doctor answered: "I prescribe it mostly for patients over 60 who failed first-line treatment." Ask the next survey question.':'(prompt text)'}</div></div></div>
-      <div class="card"><div class="card-h"><h3>Reply</h3></div><div class="card-b"><div class="codebox">${r[3]==='done'?(r[1]==='Survey chat'?'Thank you. Roughly what share of those patients stay on the treatment after six months?':'(reply text)'):'<span class="faint">No reply: '+(r[4]||'still running')+'</span>'}</div></div></div>
+      <div class="card"><div class="card-h"><h3>Prompt</h3></div><div class="card-b msgs">${msgs.map(m=>`<div><span class="role">${m[0]}</span><div class="codebox">${m[1]}</div></div>`).join('')}</div></div>
+      <div class="card"><div class="card-h"><h3>Reply</h3></div><div class="card-b"><div class="codebox">${status==='done'?reply:`<span class="faint">No reply: ${reason||'still running'}</span>`}</div></div></div>
     </div>
     <div class="card"><div class="card-h"><h3>Tokens and cost</h3></div><div class="tbl"><table class="li">
       <thead><tr><th></th><th class="num">Tokens</th><th class="num">Demo</th><th class="num">Real</th></tr></thead><tbody>
-      ${r[7]?`<tr><td>Input</td><td class="num">${inT.toLocaleString('en')}</td><td class="num">${money(inC,4)}</td><td class="num muted">${money(rinC,4)}</td></tr>
-      <tr><td>Output</td><td class="num">${outT.toLocaleString('en')}</td><td class="num">${money(outC,4)}</td><td class="num muted">${money(routC,4)}</td></tr>
-      <tr class="tot"><td>Total</td><td class="num">${r[7].toLocaleString('en')}</td><td class="num">${money(r[5],4)}</td><td class="num muted">${money(r[6],4)}</td></tr>`
-      :`<tr><td colspan="4" class="muted">No tokens used: the request stopped before reaching an AI company.</td></tr>`}
+      ${parts.length?parts.map(partRows).join(''):`<tr><td colspan="4" class="muted" style="white-space:normal">No tokens used: the request stopped before reaching an AI company.</td></tr>`}
       </tbody></table></div></div>
   </div>`;
 }
@@ -829,77 +1063,90 @@ function pRequest([id]){
 /* ---------- apps ---------- */
 function pApps(){
   crumbs([['Apps']]);
+  $('#topRight').innerHTML=`<span class="demo-tag">Demo prices on spending</span>`;
   $('#view').innerHTML=`
   <div class="page-head"><div><h1>Apps</h1><p>Apps that call the AI through the gateway. Each has one gateway key.</p></div><div class="sp"></div>
     <button class="btn primary" onclick="newApp()">${icon(I.plus,13)}New app</button></div>
-  <div class="filters"><div class="search">${icon(I.search)}<input class="input" id="aq" placeholder="Search apps by name, or any part of a key"></div></div>
-  <div class="card tbl"><table><thead><tr><th>App</th><th>Status</th><th>Key</th><th class="num">Developers</th><th class="num">Requests (7 d)</th><th class="num">Spent this month</th><th>Last used</th></tr></thead><tbody id="ab"></tbody></table></div>`;
-  const draw=()=>{const q=$('#aq').value.toLowerCase();
-    $('#ab').innerHTML=APPS.filter(a=>a.name.toLowerCase().includes(q)||(q.length>2&&a.key&&a.key.toLowerCase().includes(q))).map(a=>`<tr class="click ${a.status==='deleted'?'deleted':''}" onclick="location.hash='#/app/${a.id}'">
-      <td><b style="font-weight:500">${a.name}</b>${q.length>2&&a.key&&a.key.toLowerCase().includes(q)?' <span class="pill ok">key match</span>':''}</td>
+  <div class="card"><div class="filters"><div class="search">${icon(I.search)}<input class="input" id="aq" placeholder="Search apps by name, or any part of a key"></div></div>
+  <div class="tbl"><table><thead><tr><th>App</th><th>Status</th><th class="num">Developers</th><th class="num">Requests (7 d)</th><th class="num">Spent this month</th><th>Last used</th><th class="go"></th></tr></thead><tbody id="ab"></tbody></table></div></div>`;
+  const draw=byKey=>{const q=$('#aq').value.toLowerCase(),hit=a=>byKey===true&&q.length>2&&a.key&&a.key.toLowerCase().includes(q);
+    $('#ab').innerHTML=APPS.filter(a=>a.name.toLowerCase().includes(q)||hit(a)).map(a=>`<tr class="click ${a.status==='deleted'?'deleted':''}" onclick="location.hash='#/app/${a.id}'">
+      <td>${nameCell(a.name[0],a.name,a.key?keyStart(a.key):(KEYLOG[a.id]||{old:[]}).old.length?'key cancelled':'no key yet',hit(a)?' <span class="pill ok">key match</span>':'')}</td>
       <td>${a.status==='deleted'?'<span class="pill">deleted</span>':a.last.includes('month')?'<span class="pill warn"><i></i>unused 3 months</span>':'<span class="pill ok"><i></i>active</span>'}</td>
-      <td class="mono muted">${a.key?a.key.slice(0,8)+'••••••••':'cancelled'}</td><td class="num">${a.devs.length}</td><td class="num">${a.req.toLocaleString()}</td><td class="num">${money(a.cost)}</td><td class="muted">${a.last}</td></tr>`).join('')};
-  $('#aq').oninput=draw;draw();
+      <td class="num">${a.devs.length}</td><td class="num">${a.req.toLocaleString()}</td><td class="num">${money(a.cost)}</td><td class="muted">${a.last}</td>${arrow}</tr>`).join('')||'<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">No apps match</td></tr>'};
+  $('#aq').oninput=()=>draw();draw();
+  $('#aq').onkeydown=e=>{if(e.key!=='Enter'||isViewer())return;draw(true);const q=e.target.value.toLowerCase();if(q.length>2)APPS.filter(a=>a.key&&a.key.toLowerCase().includes(q)).forEach(a=>log('Key looked at',`${a.name} found by its key`))};
 }
 
-window.saveNewApp=(name,dn,de)=>{name=(name||'').trim()||'New app';if(APPS.some(a=>a.name.toLowerCase()===name.toLowerCase())){toast('That name is taken');return false}
-  const id='app'+Date.now().toString(36);APPS.push({id,name,color:'var(--c4)',key:null,devs:dn||de?[[dn||'—',de||'—']]:[],rpm:10,tpm:5000,run:2,req:0,cost:0,status:'active',last:'never',fresh:true});BUDGETS[id]=[];
-  toast('App saved. Next: create its key.');location.hash='#/app/'+id;return true};
-window.createKey=id=>{const a=APPS.find(x=>x.id===id);const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';a.key='gw_live_'+Array.from({length:20},()=>c[Math.floor(Math.random()*c.length)]).join('');a.justMade=true;render();toast('Key created · logged in the audit')};
-function newApp(){
-  if(window.UI)return UI.openNewApp();
-  document.body.insertAdjacentHTML('beforeend',`<div class="scrim" onclick="if(event.target===this)this.remove()"><div class="modal">
-   <div class="mh"><h3>New app</h3><p>Register an app that already exists. You'll create its key on the app's page.</p></div>
-   <div class="frow"><label>Name</label><div><input class="input" id="naName" placeholder="e.g. Survey chat"><div class="help">Must be unique. Old names of renamed apps stay taken.</div></div></div>
-   <div class="frow"><label>Developers</label><div><input class="input" id="naDev" placeholder="Name"><input class="input" id="naEmail" style="margin-top:6px" placeholder="Email"><div class="help"><a style="text-decoration:underline">+ Add another developer</a></div></div></div>
-   <div class="form-foot"><button class="btn" onclick="this.closest('.scrim').remove()">Cancel</button><button class="btn primary" onclick="if(saveNewApp($('#naName').value,$('#naDev').value,$('#naEmail').value))this.closest('.scrim').remove()">Save app</button></div></div></div>`);
-}
+// f: {name, devs:[[name,email]], budgets:[[company,month,alert]], rpm, tpm, run}
+const slugOf=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+window.nameProblem=n=>!n.trim()?'name needed':!slugOf(n)?'the name needs a letter or a number':APPS.some(a=>slugOf(a.name)===slugOf(n))?'app name already taken':'';
+window.saveNewApp=f=>{const id='app'+Date.now().toString(36);
+  APPS.push({id,name:esc(f.name.trim()),color:'var(--c4)',key:null,devs:f.devs.map(d=>d.map(esc)),rpm:f.rpm,tpm:f.tpm,run:f.run,req:0,cost:0,status:'active',last:'never',fresh:true});
+  BUDGETS[id]=f.budgets.map(([co,m,al])=>[co,m,m,0,al]);KEYLOG[id]={old:[]};log('App',`Created ${esc(f.name.trim())}`);
+  toast('App saved. Next: create its key.');location.hash='#/app/'+id};
+const newKey=()=>{const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';return 'gw_live_'+Array.from({length:20},()=>c[Math.floor(Math.random()*c.length)]).join('')};
+const appOf=id=>APPS.find(x=>x.id===id);
+function dropKey(a){if(!a.key)return false;KEYLOG[a.id].old.unshift([keyStart(a.key),ME.name,'20 Dec 14:32']);KEYLOG[a.id].looked=null;a.key=null;return true}
+window.createKey=id=>{const a=appOf(id);a.key=newKey();a.justMade=true;log('Key',`Key created for ${a.name}`);render();toast('Key created · logged in the audit')};
+window.cancelKey=id=>{const a=appOf(id);ask(`Cancel ${a.name}'s key?`,'The app stops working at once, until a new key is created.',()=>{dropKey(a);log('Key',`${a.name} key cancelled`);render();toast('Key cancelled · logged in the audit')})};
+window.lookKey=(id,copy)=>{const a=appOf(id);KEYLOG[id].looked=ME.name+', just now';log('Key looked at',`${a.name} key ${copy?'copied':'shown'}`);if(!copy)$('#key').value=a.key;$('#looked').textContent=`Last looked at by ${ME.name}, just now.`;if(copy&&navigator.clipboard)navigator.clipboard.writeText(a.key);toast(`Key ${copy?'copied':'shown'} · this look is saved in the audit`)};
+window.delApp=id=>{const a=appOf(id);ask(`Delete ${a.name}?`,"It can't be undone. Its key is cancelled, its top-ups stop, and its developers are taken off.",()=>{dropKey(a);a.status='deleted';a.devs=[];log('App',`Deleted ${a.name}`);render();toast('App deleted · logged in the audit')})};
+window.dropDev=(id,i)=>{const a=appOf(id),n=a.devs[i][0],had=!!a.key;ask(`Remove ${n} from ${a.name}?`,had?"The app's key is cancelled and a new one is made. You need to send it to the others.":'The app has no working key, so no new one is made.',()=>{a.devs.splice(i,1);if(dropKey(a)){a.key=newKey();a.justMade=true}log('Developer',`Removed ${n} from ${a.name}${had?' (new key made)':''}`);render();toast(had?'Developer removed · copy the new key':'Developer removed')})};
+window.saveDev=(id,i)=>{const a=appOf(id),d=a.devs[i],v=$('#dev'+i).value.trim();if(!v||v===d[1])return;log('Developer',`${d[0]}'s email`,d[1],esc(v));d[1]=esc(v);toast('Email saved · every app they are on shows it')};
+window.addDev=id=>{const a=appOf(id),n=$('#dn').value.trim(),e=$('#de').value.trim();if(!n||!e){toast('Fill in the name and the email');return}a.devs.push([esc(n),esc(e)]);log('Developer',`Added ${esc(n)} to ${a.name}`);render();toast('Developer added')};
+function newApp(){window.UI?UI.openNewApp():toast('The New app form needs the internet (it uses ui-sdk)')}
 function pApp([id,sec]){
-  const a=APPS.find(x=>x.id===id)||APPS[0];const del=a.status==='deleted';const once=a.justMade;a.justMade=false; // full key shows one time only
+  const a=appOf(id);
+  if(!a){crumbs([['Apps','#/apps'],['Not found']]);$('#view').innerHTML=notFound('App','#/apps','Apps');return}
+  const del=a.status==='deleted',once=a.justMade,kl=KEYLOG[a.id];a.justMade=false; // full key shows one time only
   crumbs([['Apps','#/apps'],[a.name]]);
   $('#topRight').innerHTML=`<span class="demo-tag">● Demo prices on budgets</span>`;
   const dis=del?'disabled':'';
   $('#view').innerHTML=`
-  <div class="page-head"><div style="display:flex;gap:10px;align-items:center"><div class="ic" style="width:30px;height:30px;border-radius:8px;background:var(--hover);color:var(--text);border:1px solid var(--border);display:grid;place-items:center;color:#fff;font-weight:600">${a.name[0]}</div>
+  <div class="page-head"><div style="display:flex;gap:10px;align-items:center"><div class="ic" style="width:30px;height:30px;border-radius:8px;background:var(--hover);color:var(--text);border:1px solid var(--border);display:grid;place-items:center;font-weight:600">${a.name[0]}</div>
     <div><h1>${a.name} ${del?'<span class="pill">deleted</span>':''}</h1><p>Last used ${a.last}</p></div></div></div>
 
   <div class="section-title">Details</div>
   <div class="card section"><div class="frow"><label>App name</label><div><input class="input" value="${a.name}" ${dis}><div class="help">Renaming keeps old request IDs as they were.</div></div></div>
-   <div class="form-foot"><button class="btn danger" ${dis} onclick="toast('Prototype: would ask to confirm deleting')">Delete app</button><span style="flex:1"></span><button class="btn primary" ${dis} onclick="toast('Saved · logged in the audit')">Save</button></div></div>
+   <div class="form-foot"${del?' hidden':''}><button class="btn danger" onclick="delApp('${a.id}')">Delete app</button><span style="flex:1"></span><button class="btn primary" ${dis} onclick="toast('Saved · logged in the audit')">Save</button></div></div>
 
   <div class="section-title">Gateway key</div>
   <div class="card section"><div class="frow"><label>Key</label><div>
-     ${once?`<div class="keybox"><input class="input mono" value="${a.key}" readonly><button class="btn" onclick="toast('Copied')">${icon(I.copy,13)}Copy</button></div><div class="help">Copy it and give it to the developers. Later it stays hidden until you click Show, and each look goes in the audit.</div>`:a.key?`<div class="keybox"><input class="input" id="key" value="gw_live_••••••••••••••••••••" readonly><button class="btn" onclick="showKey('${a.key}')">${icon(I.eye,13)}Show</button><button class="btn" onclick="toast('Copied')">${icon(I.copy,13)}Copy</button></div>
-       <div class="help">Hidden until you click Show. Each look is saved in the audit.</div>`
+     ${once?`<div class="keybox"><input class="input mono" value="${a.key}" readonly><button class="btn" onclick="toast('Copied')">${icon(I.copy,13)}Copy</button></div><div class="help">Copy it and give it to the developers. Later it stays hidden until you click Show, and each look goes in the audit.</div>`:a.key?`<div class="keybox"><input class="input" id="key" value="gw_live_••••••••••••••••••••" readonly><button class="btn" onclick="lookKey('${a.id}')">${icon(I.eye,13)}Show</button><button class="btn" onclick="lookKey('${a.id}',true)">${icon(I.copy,13)}Copy</button></div>
+       <div class="help"><span id="looked">${kl.looked?`Last looked at by ${kl.looked}.`:'Nobody has looked at it yet.'}</span> Each look, or copy, is saved in the audit.</div>`
       :`<div class="muted" style="padding-top:5px">${del?'Key cancelled when the app was deleted.':'No key yet. The app can\'t call the gateway until you create one.'}</div>`}
+     ${kl.old.length?`<div class="sublist"><div class="c3"><span>Cancelled keys</span><span>By</span><span>When</span></div>${kl.old.map(k=>`<div class="c3"><span>${k[0]}</span><span>${k[1]}</span><span>${k[2]}</span></div>`).join('')}</div>`:''}
    </div></div>
-   <div class="form-foot">${a.key?`<button class="btn danger" onclick="toast('Prototype: would cancel this key and make a new one')">Cancel key and make a new one</button>`:`<button class="btn primary" ${dis} onclick="createKey('${a.id}')">Create key</button>`}</div></div>
+   ${del?'':`<div class="form-foot">${a.key?`<button class="btn danger" onclick="cancelKey('${a.id}')">Cancel key</button>`:`<button class="btn primary" onclick="createKey('${a.id}')">Create key</button>`}</div>`}</div>
 
   <div class="section-title">Developers</div>
-  <div class="card section"><div class="tbl"><table><thead><tr><th>Name</th><th>Email</th><th></th></tr></thead><tbody>
-    ${a.devs.map(d=>`<tr><td>${d[0]}</td><td class="muted">${d[1]}</td><td class="num"><button class="btn sm danger" ${dis} onclick="toast('Removing makes a new key for the others')">Remove</button></td></tr>`).join('')||`<tr><td colspan="3" class="muted">No developers.</td></tr>`}
+  <div class="card section"><div class="tbl"><table><thead><tr><th>Name</th><th style="width:1%">Email</th></tr></thead><tbody>
+    ${a.devs.map((d,i)=>`<tr><td style="vertical-align:middle">${nameCell(d[0][0],d[0],'')}</td><td class="act"><div class="dev-row"><input class="input" id="dev${i}" value="${d[1]}" aria-label="${d[0]}'s email"><button class="btn" onclick="saveDev('${a.id}',${i})">Save</button><button class="btn danger" onclick="dropDev('${a.id}',${i})">Remove</button></div></td></tr>`).join('')||`<tr><td colspan="2" class="muted">No developers.</td></tr>`}
    </tbody></table></div>
-   <div class="form-foot" style="justify-content:flex-start"><input class="input" placeholder="Name" ${dis}><input class="input" placeholder="Email" ${dis}><button class="btn" ${dis} onclick="toast('Developer added')">${icon(I.plus,13)}Add developer</button></div></div>
+   ${del?'':`<div class="form-foot dev-add"><input class="input" id="dn" placeholder="Name" aria-label="Developer name"><input class="input" id="de" placeholder="Email" aria-label="Developer email"><button class="btn" onclick="addDev('${a.id}')">${icon(I.plus,13)}Add developer</button></div>`}</div>
 
   <div class="section-title" id="budgets">Budgets <span class="demo-tag" style="margin-left:8px;text-transform:none;letter-spacing:0">● Demo prices</span></div>
-  <div class="card section">${BUDGETS[a.id].map(b=>{const[co,month,left,res,alert]=b;const low=left<alert;const spent=Math.max(0,month-left-res);const tot=Math.max(month,left+res+spent);
-    return `<div class="frow"><label>${co}${low?' <span class="pill warn" style="margin-left:4px"><i></i>low</span>':''}</label><div>
+  <div class="card section">${BUDGETS[a.id].map(b=>{const[co,month,left,res,alert]=b;const low=left<alert;const spent=Math.max(0,month-left-res);const tot=Math.max(month,left+res+spent)||1,fake=co==='Northwind AI';
+    const past=a.fresh?[]:del?[['October 2026',month,spent]]:[['November 2026',month,fake?0:month*1.236],['October 2026',month,fake?0:month*.764]];
+    return `<div class="frow"><label>${co}${fake?' <span class="pill" style="margin-left:4px">fake</span>':''}${low?' <span class="pill warn" style="margin-left:4px"><i></i>low</span>':''}</label><div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:10px;max-width:420px">
         <div><div class="help" style="margin:0 0 4px">Monthly amount</div><input class="input" value="${month.toFixed(2)}" ${dis}></div>
         <div><div class="help" style="margin:0 0 4px">Alert when left drops to</div><input class="input" value="${alert.toFixed(2)}" ${dis}></div></div>
       <div class="bar" style="margin-top:12px;max-width:420px"><i style="width:${left/tot*100}%;background:${low?'var(--amber)':'var(--ok-line)'}"></i><i style="width:${res/tot*100}%;background:var(--c1);opacity:.6"></i></div>
-      <div class="help"><b style="color:var(--text)">${money(left)} left</b> · ${money(res)} reserved by requests still waiting · unspent money carries into next month</div></div></div>`}).join('')}
-   <div class="form-foot"><button class="btn primary" ${dis} onclick="toast('Budgets saved · logged in the audit')">Save</button></div></div>
+      <div class="help"><b style="color:var(--text)">${money(left)} left</b> · ${money(res)} reserved by requests still waiting · unspent money carries into next month</div>
+      <div class="sublist"><div class="c3"><span>Past months</span><span>Added</span><span>Spent</span></div>${past.map(p=>`<div class="c3"><span>${p[0]}</span><span>${money(p[1])}</span><span>${money(p[2])}</span></div>`).join('')||'<div><span class="muted">None yet</span></div>'}</div></div></div>`}).join('')}
+   <div class="form-foot"${del?' hidden':''}><button class="btn primary" onclick="toast('Budgets saved · logged in the audit')">Save</button></div></div>
 
   <div class="section-title">Limits</div>
   <div class="card section">
    <div class="frow"><label>Requests per minute</label><div><input class="input" value="${a.rpm}" ${dis}><div class="help">Applies straight away.</div></div></div>
    <div class="frow"><label>Tokens per minute</label><div><input class="input" value="${a.tpm}" ${dis}></div></div>
    <div class="frow"><label>Most running at once</label><div><input class="input" value="${a.run}" ${dis}><div class="help">Requests over this are refused with "too many at once".</div></div></div>
-   <div class="form-foot"><button class="btn primary" ${dis} onclick="toast('Limits saved')">Save</button></div></div>`;
+   <div class="form-foot"${del?' hidden':''}><button class="btn primary" onclick="toast('Limits saved')">Save</button></div></div>`;
   if(sec==='budgets')setTimeout(()=>$('#budgets').scrollIntoView({behavior:'smooth'}),50);
 }
-function showKey(k){$('#key').value=k;toast('Key shown · this look is saved in the audit')}
+
 
 /* ---------- companies ---------- */
 function pCompanies(){
@@ -908,58 +1155,68 @@ function pCompanies(){
   $('#view').innerHTML=`
   <div class="page-head"><div><h1>Companies</h1><p>Mark a company down to send every request to the backup. Changes go in the audit.</p></div></div>
   <div class="grid g2">
-   <div class="card"><div class="card-h"><h3>AI companies</h3></div>
+   <div class="card"><div class="card-h"><h3>AI companies</h3></div><div class="inner">
     ${co.map(c=>`<div class="frow" style="grid-template-columns:1fr auto;align-items:center"><div style="display:flex;gap:10px;align-items:center"><div class="ic" style="width:28px;height:28px;border-radius:6px;background:${c.bg};color:#fff;display:grid;place-items:center;font-weight:600">${c.ic}</div>
       <div><b style="font-weight:500">${c.name}</b> ${c.down?'<span class="pill bad"><i></i>down</span>':'<span class="pill ok"><i></i>up</span>'}<div class="help" style="margin-top:2px">${c.models}</div></div></div>
-      <button class="btn ${c.down?'primary':'danger'}" onclick="toggleCo('${c.id}')">${c.down?'Mark up':'Mark down'}</button></div>`).join('')}</div>
+      <button class="btn ${c.down?'primary':'danger'}" onclick="toggleCo('${c.id}')">${c.down?'Mark up':'Mark down'}</button></div>`).join('')}</div></div>
    <div class="card"><div class="card-h"><h3>Fake provider</h3><span class="pill">fake</span></div>
-    <div class="frow"><label>Northwind AI</label><div><select class="input" id="fm">${['Works normally','Fails every request','Never starts replying','Stops halfway through','Fails half the time','Slow (5 s before reply)'].map(m=>`<option ${m===fake.mode?'selected':''}>${m}</option>`).join('')}</select>
-      <div class="help">Model <span class="mono">northwind-1</span>. For testing; real prices never apply.</div></div></div>
-    <div class="form-foot"><button class="btn primary" onclick="COMPANIES[2].mode=$('#fm').value;toast('Mode saved · logged in the audit')">Save</button></div></div>
+    <div class="frow"><label>Northwind AI</label><div><select class="input" id="fm">${['Normal','Slow','Never starts','Stops halfway','Error','Too many requests','Out of money','Written wrong'].map(m=>`<option ${m===fake.mode?'selected':''}>${m}</option>`).join('')}</select>
+      <div class="help">Model <span class="mono">northwind-1</span>. For testing. Goes back to normal after a restart.</div></div></div>
+    <div class="form-foot"><button class="btn primary" onclick="const c=COMPANIES[2],m=$('#fm').value;if(m!==c.mode)log('Fake provider','Northwind AI mode',c.mode,m);c.mode=m;toast('Mode saved · logged in the audit')">Save</button></div></div>
   </div>`;
 }
 
 /* ---------- people ---------- */
 function pPeople(){
   crumbs([['People']]);
-  const list=(title,cols,rows,cnt)=>`<div class="section-title">${title} <span class="faint">${cnt}</span></div><div class="card section tbl"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const list=(title,cols,rows,cnt)=>`<div class="card section"><div class="card-h"><h3>${title}</h3><span class="count">${cnt}</span></div><div class="tbl people"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}<th class="go"></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   $('#view').innerHTML=`<div class="page-head"><div><h1>People</h1><p>Who can open the dashboard. Click a person to approve, change their role or remove them.</p></div></div>
-  ${list('Waiting for approval',['Username','Email','Signed up'],PEOPLE.waiting.map(p=>`<tr class="click" onclick="location.hash='#/person/${p[0]}'"><td><b style="font-weight:500">${p[0]}</b> <span class="pill warn"><i></i>waiting</span></td><td class="muted">${p[1]}</td><td class="muted">${p[2]}</td></tr>`).join(''),PEOPLE.waiting.length)}
-  ${list('People',['Username','Email','Role','Status'],PEOPLE.people.map(p=>`<tr class="click ${p[3]==='removed'?'deleted':''}" onclick="location.hash='#/person/${p[0]}'"><td><b style="font-weight:500">${p[0]}</b></td><td class="muted">${p[1]}</td><td>${p[2]}</td><td>${p[3]==='removed'?'<span class="pill">removed</span>':'<span class="pill ok"><i></i>approved</span>'}</td></tr>`).join(''),PEOPLE.people.length)}
-  ${list('Blocked',['Username','Email','Blocked on'],PEOPLE.blocked.map(p=>`<tr class="click" onclick="location.hash='#/person/${p[0]}'"><td>${p[0]}</td><td class="muted">${p[1]}</td><td class="muted">${p[2]}</td></tr>`).join(''),PEOPLE.blocked.length)}`;
+  ${list('Waiting for approval',['Username','Status','Signed up'],PEOPLE.waiting.map(p=>`<tr class="click" onclick="location.hash='#/person/${p[0]}'"><td>${nameCell(p[0][0].toUpperCase(),p[0],p[1])}</td><td><span class="pill warn"><i></i>waiting</span></td><td class="muted">${p[2]}</td>${arrow}</tr>`).join(''),PEOPLE.waiting.length)}
+  ${list('People',['Username','Status','Role'],PEOPLE.people.map(p=>`<tr class="click ${p[3]==='removed'?'deleted':''}" onclick="location.hash='#/person/${p[0]}'"><td>${nameCell(p[0][0].toUpperCase(),p[0],p[1])}</td><td>${p[3]==='removed'?'<span class="pill">removed</span>':'<span class="pill ok"><i></i>approved</span>'}</td><td class="muted">${p[2]}</td>${arrow}</tr>`).join(''),PEOPLE.people.length)}
+  ${list('Blocked',['Username','Status','Blocked by','Blocked on'],PEOPLE.blocked.map(p=>`<tr class="click" onclick="location.hash='#/person/${p[0]}'"><td>${nameCell(p[0][0].toUpperCase(),p[0],p[1])}</td><td><span class="pill bad"><i></i>blocked</span></td><td class="muted">${p[3]}</td><td class="muted">${p[2]}</td>${arrow}</tr>`).join(''),PEOPLE.blocked.length)}`;
 }
+// changes to a person; each one goes in the audit
+window.personDo=(act,u)=>{const P=PEOPLE,at=(l,n)=>l.findIndex(p=>p[0]===n),wi=at(P.waiting,u),pi=at(P.people,u),bi=at(P.blocked,u),p=P.people[pi];
+  const done=(what,msg,o='',n='')=>{log('Person',what,o,n);render();toast(msg)},lastAdmin=()=>p[2]==='Admin'&&P.people.filter(x=>x[2]==='Admin'&&x[3]==='approved').length===1&&(toast('there must always be at least one admin'),true);
+  ({approve(){const w=P.waiting.splice(wi,1)[0];P.people.push([w[0],w[1],'Viewer','approved']);done(`Approved ${u} as Viewer`,'Approved as Viewer','waiting','approved')},
+    reject(){ask(`Reject and block ${u}?`,"Their username and email can't sign up again until an admin removes them from the blocked list.",()=>{const w=P.waiting.splice(wi,1)[0];P.blocked.push([w[0],w[1],'20 Dec 2026',ME.name]);done(`Blocked ${u}`,'Rejected and blocked','waiting','rejected')})},
+    remove(){if(!lastAdmin())ask(`Remove ${u}?`,"They're logged out at once. Their username and email stay taken.",()=>{p[3]='removed';p[2]='Viewer';done(`Removed ${u}`,'Removed: logged out at once','approved','removed')})},
+    back(){p[3]='approved';p[2]='Viewer';done(`Approved ${u} again`,'Approved again, as a Viewer','removed','approved')},
+    role(){const o=p[2],n=o==='Admin'?'Viewer':'Admin';if(n==='Viewer'&&lastAdmin())return;p[2]=n;done(`${u}'s role`,`${u} is now ${n==='Admin'?'an Admin':'a Viewer'}`,o,n)},
+    unblock(){ask(`Remove ${u} from the blocked list?`,'Their old sign-up is deleted, and they can sign up again.',()=>{P.blocked.splice(bi,1);log('Person',`Removed ${u} from the blocked list`);location.hash='#/people';toast('Removed from the blocked list')})}})[act]()};
 function pPerson([u]){
-  const w=PEOPLE.waiting.find(p=>p[0]===u),b=PEOPLE.blocked.find(p=>p[0]===u),p=PEOPLE.people.find(x=>x[0]===u)||(!w&&!b?PEOPLE.people[2]:null);
+  const w=PEOPLE.waiting.find(p=>p[0]===u),b=PEOPLE.blocked.find(p=>p[0]===u),p=PEOPLE.people.find(x=>x[0]===u);
+  if(!w&&!b&&!p){crumbs([['People','#/people'],['Not found']]);$('#view').innerHTML=notFound('Person','#/people','People');return}
   const name=u||p[0],email=(w||b||p)[1];
   crumbs([['People','#/people'],[name]]);
   let status,actions;
-  if(w){status='<span class="pill warn"><i></i>waiting</span>';actions=`<button class="btn danger" onclick="toast('Blocked: username and email can\\'t sign up again')">Reject and block</button><span style="flex:1"></span><button class="btn primary" onclick="toast('Approved as Viewer')">Approve as Viewer</button>`}
-  else if(b){status='<span class="pill bad"><i></i>blocked</span>';actions=`<span class="muted" style="margin-right:auto">Blocked people can't sign up again with this username or email.</span>`}
-  else if(p[3]==='removed'){status='<span class="pill">removed</span>';actions=`<span style="flex:1"></span><button class="btn primary" onclick="toast('Set back to approved, as a Viewer')">Approve again (as Viewer)</button>`}
-  else{status='<span class="pill ok"><i></i>approved</span>';actions=`<button class="btn danger" onclick="toast('Removed: logged out at once')">Remove</button><button class="btn" onclick="toast('Prototype: would set a new password')">Reset password</button><span style="flex:1"></span><button class="btn primary" onclick="toast('Role changed')">${p[2]==='Admin'?'Make Viewer':'Make Admin'}</button>`}
+  if(w){status='<span class="pill warn"><i></i>waiting</span>';actions=`<button class="btn danger" onclick="personDo('reject','${name}')">Reject and block</button><span style="flex:1"></span><button class="btn primary" onclick="personDo('approve','${name}')">Approve as Viewer</button>`}
+  else if(b){status='<span class="pill bad"><i></i>blocked</span>';actions=`<span class="muted" style="margin-right:auto">Blocked people can't sign up again with this username or email.</span><button class="btn" onclick="personDo('unblock','${name}')">Remove from blocked list</button>`}
+  else if(p[3]==='removed'){status='<span class="pill">removed</span>';actions=`<span style="flex:1"></span><button class="btn primary" onclick="personDo('back','${name}')">Approve again (as Viewer)</button>`}
+  else{status='<span class="pill ok"><i></i>approved</span>';actions=`<button class="btn danger" onclick="personDo('remove','${name}')">Remove</button><button class="btn" onclick="toast('Prototype: would set a new password')">Reset password</button><span style="flex:1"></span><button class="btn primary" onclick="personDo('role','${name}')">${p[2]==='Admin'?'Make Viewer':'Make Admin'}</button>`}
   $('#view').innerHTML=`<div class="page-head"><div style="display:flex;gap:10px;align-items:center"><div class="avatar" style="width:32px;height:32px;font-size:13px">${name.slice(0,2).toUpperCase()}</div><div><h1>${name} ${status}</h1><p>${email}</p></div></div></div>
   <div class="card section" style="max-width:760px">
    <div class="frow"><label>Username</label><div style="padding-top:5px">${name}</div></div>
    <div class="frow"><label>Email</label><div style="padding-top:5px">${email}<div class="help">Budget and 3-month alerts go here (admins only).</div></div></div>
    <div class="frow"><label>Role</label><div style="padding-top:5px">${p&&!w?p[2]:'—'}</div></div>
    <div class="form-foot">${actions}</div></div>
-  <div class="section-title">Recent changes about ${name}</div>
-  <div class="card tbl" style="max-width:760px"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody><tr><td class="muted">19 Dec 17:22</td><td>sanjeev</td><td>Approved as Viewer</td></tr><tr><td class="muted">19 Dec 09:10</td><td>${name}</td><td>Signed up</td></tr></tbody></table></div>`;
+  <div class="card" style="max-width:760px"><div class="card-h"><h3>Recent changes about ${name}</h3></div><div class="tbl"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody>${AUDIT.filter(x=>x[2]==='Person'&&x[3].includes(name)).map(x=>`<tr><td class="muted">${x[0]}</td><td>${x[1]}</td><td>${x[3]}${x[4]?` <span class="muted">(${x[4]} → ${x[5]})</span>`:''}</td></tr>`).join('')}<tr><td class="muted">${w?w[2]==='just now'?'20 Dec 14:32':'20 Dec 12:32':name==='raj.ops'||b?'19 Dec 09:10':'14 Dec 09:10'}</td><td>${name}</td><td>Signed up</td></tr></tbody></table></div></div>`;
 }
 
 /* ---------- audit ---------- */
+function pNoAudit(){crumbs([['Audit']]);$('#view').innerHTML='<div class="state-box"><h3>Only admins can see the audit</h3><a class="btn" href="#/map">Go to Live map</a></div>'}
 function pAudit(){
   crumbs([['Audit']]);
-  $('#view').innerHTML=`<div class="page-head"><div><h1>Audit</h1><p>Who did what and when. Kept forever.</p></div></div>
-  <div class="filters">
+  $('#view').innerHTML=`<div class="page-head"><div><h1 class="h-row">Audit <span class="count" id="fc"></span></h1><p>Who did what and when. Kept forever.</p></div></div>
+  <div class="card"><div class="filters">
    <select class="input" id="fw"><option value="">Anyone</option><option>sanjeev</option><option>maria.l</option><option value="—">The gateway</option></select>
    <select class="input" id="fk"><option value="">Any kind of change</option>${[...new Set(AUDIT.map(a=>a[2]))].map(k=>`<option>${k}</option>`).join('')}</select>
-   <input class="input" type="date" value="2026-12-14"><span class="muted">to</span><input class="input" type="date" value="2026-12-20">
-   <span class="muted" style="margin-left:auto" id="fc"></span></div>
-  <div class="card tbl"><table><thead><tr><th>When</th><th>Who</th><th>Kind</th><th>What</th><th>Old value</th><th>New value</th></tr></thead><tbody id="fb"></tbody></table></div>`;
-  const draw=()=>{const w=$('#fw').value,k=$('#fk').value;const rows=AUDIT.filter(a=>(!w||a[1]===w)&&(!k||a[2]===k));$('#fc').textContent=rows.length+' entries';
-    $('#fb').innerHTML=rows.map(a=>`<tr><td class="muted">${a[0]}</td><td>${a[1]==='—'?'<span class="faint">gateway</span>':a[1]}</td><td><span class="pill">${a[2]}</span></td><td>${a[3]}</td><td class="muted">${a[4]||'—'}</td><td>${a[5]||'—'}</td></tr>`).join('')};
-  ['fw','fk'].forEach(id=>$('#'+id).oninput=draw);draw();
+   <input class="input" type="date" id="fa" aria-label="From date" value="2026-12-14"><span class="muted">to</span><input class="input" type="date" id="fz" aria-label="To date" value="2026-12-20"></div>
+  <div class="tbl"><table><thead><tr><th>When</th><th>Who</th><th>Kind</th><th>What</th><th>Old value</th><th>New value</th></tr></thead><tbody id="fb"></tbody></table></div><div class="more" id="fm2"><button class="btn">Load more</button></div></div>`;
+  let shown=PAGE;
+  const draw=()=>{const w=$('#fw').value,k=$('#fk').value;const from=$('#fa').value,to=$('#fz').value,rows=AUDIT.filter(a=>(!w||a[1]===w)&&(!k||a[2]===k)&&(!from||auditDay(a)>=from)&&(!to||auditDay(a)<=to));$('#fc').textContent=rows.length>shown?`${shown} of ${rows.length} entries`:rows.length+(rows.length===1?' entry':' entries');$('#fm2').hidden=shown>=rows.length;
+    $('#fb').innerHTML=rows.slice(0,shown).map(a=>`<tr><td class="muted">${a[0]}</td><td>${a[1]==='—'?'<span class="faint">gateway</span>':a[1]}</td><td><span class="pill">${a[2]}</span></td><td>${a[3]}</td><td class="muted">${a[4]||'—'}</td><td>${a[5]||'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">Nothing matches these filters</td></tr>'};
+  ['fw','fk','fa','fz'].forEach(id=>$('#'+id).oninput=()=>{shown=PAGE;draw()});$('#fm2 button').onclick=()=>{shown+=PAGE;draw()};draw();
 }
 
 render();
@@ -971,9 +1228,9 @@ render();
 const V='0.1.0-beta.26', base=`https://esm.sh/@ui-sdk/react@${V}/`, ext='?external=react,react-dom';
 const st=document.getElementById('uiStatus');
 try{
-  const [R,{createRoot},Sel,Seg,Dlg,Tst,Sw,Fld,Inp]=await Promise.all([
+  const [R,{createRoot},Sel,Seg,Dlg,Tst,Sw,Fld,Inp,Alr,Dat]=await Promise.all([
     import('react'),import('react-dom/client'),
-    ...['select','segmented-control','dialog','toast','switch','field','input'].map(m=>import(base+m+ext))]);
+    ...['select','segmented-control','dialog','toast','switch','field','input','alert-dialog','date-picker'].map(m=>import(base+m+ext))]);
   const h=R.createElement,{useState}=R;
 
   // Toasts
@@ -989,17 +1246,57 @@ try{
     return h('label',{className:'theme-switch'},'Dark theme',h(Sw.Switch,{checked:d,onCheckedChange:v=>{setD(v);setTheme(v)}},h(Sw.SwitchThumb)))}
   createRoot(swHost).render(h(ThemeSwitch));
 
-  // New app dialog
-  const dHost=document.createElement('div');document.body.append(dHost);let openDlg;
-  const field=(label,ph,help)=>h(Fld.Field,null,h(Fld.FieldLabel,null,label),h(Inp.Input,{placeholder:ph}),help&&h(Fld.FieldDescription,null,help));
-  function NewApp(){const[open,setOpen]=useState(false);openDlg=()=>setOpen(true);
-    return h(Dlg.Dialog,{open,onOpenChange:setOpen},h(Dlg.DialogBackdrop),h(Dlg.DialogContent,{className:'ui-dialog'},
+  const host=()=>{const d=document.createElement('div');document.body.append(d);return createRoot(d)};
+
+  // "Are you sure?" box
+  let openAsk;
+  function Ask(){const[q,setQ]=useState({}),[open,setOpen]=useState(false);openAsk=(title,text,fn)=>{setQ({title,text,fn});setOpen(true)};
+    return h(Alr.AlertDialog,{open,onOpenChange:setOpen},h(Alr.AlertDialogBackdrop),h(Alr.AlertDialogContent,{className:'ui-dialog'},
+      h('div',{'data-slot':'stack'},h(Alr.AlertDialogTitle,null,q.title),h(Alr.AlertDialogDescription,null,q.text)),
+      h('div',{'data-slot':'row'},h(Alr.AlertDialogClose,null,'Cancel'),h(Alr.AlertDialogClose,{'data-variant':'solid',value:'confirm',onClick:()=>q.fn&&q.fn()},'Confirm'))))}
+  host().render(h(Ask));
+
+  // New app form: everything an app needs (19 and 22 Dec)
+  let openDlg;
+  const EMPTY=()=>({name:'',devs:[['','']],b:{OpenAI:['',''],Anthropic:['',''],'Northwind AI':['','']},rpm:'60',tpm:'60000',run:'5'});
+  function F({label,help,err,...inp}){return h(Fld.Field,{invalid:!!err},h(Fld.FieldLabel,null,label),h(Inp.Input,inp),help&&h(Fld.FieldDescription,null,help),err&&h(Fld.FieldError,{match:true},err))}
+  function NewApp(){const[open,setOpen]=useState(false),[f,setF]=useState(EMPTY),[e,setE]=useState({});
+    openDlg=()=>{setF(EMPTY());setE({});setOpen(true)};
+    const up=p=>setF(o=>({...o,...p})),on=fn=>ev=>{const v=ev.target.value;fn(v)},num=v=>v.trim()!==''&&!isNaN(v)&&+v>=0;
+    const save=()=>{const x={},devs=f.devs.map(d=>d.map(t=>t.trim())).filter(d=>d[0]||d[1]),np=nameProblem(f.name);if(np)x.name=np;
+      if(!devs.length)x.dev='at least one developer is needed';else if(devs.some(d=>!d[0]||!d[1]))x.dev='each developer needs a name and an email';
+      for(const c in f.b){if(!num(f.b[c][0]))x[c]='amount needed';if(f.b[c][1].trim()&&!num(f.b[c][1]))x[c+'a']='must be a number'}
+      for(const k of['rpm','tpm','run'])if(!/^[1-9]\d*$/.test(f[k].trim()))x[k]='must be 1 or more';
+      setE(x);if(Object.keys(x).length)return;setOpen(false);
+      saveNewApp({name:f.name,devs,budgets:Object.entries(f.b).map(([c,v])=>[c,+v[0],+v[1]||0]),rpm:+f.rpm,tpm:+f.tpm,run:+f.run})};
+    return h(Dlg.Dialog,{open,onOpenChange:setOpen},h(Dlg.DialogBackdrop),h(Dlg.DialogContent,{className:'ui-dialog wide'},
       h('div',{'data-slot':'stack'},h(Dlg.DialogTitle,null,'New app'),h(Dlg.DialogDescription,null,"Register an app that already exists. You'll create its key on the app's page.")),
-      field('Name','e.g. Survey chat','Must be unique. Old names of renamed apps stay taken.'),
-      field('Developer name','Name'),field('Developer email','Email'),
-      h('div',{'data-slot':'row'},h(Dlg.DialogClose,null,'Cancel'),
-        h(Dlg.DialogClose,{'data-variant':'solid',onClick:e=>{const v=[...document.querySelectorAll('.ui-dialog input')].map(i=>i.value);saveNewApp(v[0],v[1],v[2])}},'Save app'))))}
-  createRoot(dHost).render(h(NewApp));
+      h(F,{label:'Name',placeholder:'e.g. Survey chat',help:'Must be unique. Old names of renamed apps stay taken.',err:e.name,value:f.name,onChange:on(v=>up({name:v}))}),
+      h('div',{className:'na-h'},'Developers'),
+      ...f.devs.map((d,i)=>h('div',{className:'na-g',key:i},...['Name','Email'].map((l,k)=>h(F,{key:l,label:'Developer '+l.toLowerCase(),placeholder:l,err:i===f.devs.length-1&&k===0?e.dev:'',value:d[k],onChange:on(v=>up({devs:f.devs.map((o,j)=>j===i?o.map((t,m)=>m===k?v:t):o)}))})))),
+      h('button',{type:'button',className:'btn sm',onClick:()=>up({devs:[...f.devs,['','']]})},'+ Add another developer'),
+      h('div',{className:'na-h'},'Budgets, in dollars',h('span',null,"Every company needs a monthly amount. $0 means the app can't use it.")),
+      ...Object.keys(f.b).map(c=>h('div',{className:'na-co',key:c},h('span',null,c,c==='Northwind AI'&&h('div',{className:'faint',style:{fontWeight:400,fontSize:13}},'fake, pretend money')),
+        ...['Monthly amount','Alert when left drops to'].map((l,k)=>h(F,{key:l,label:l,'aria-label':c+' '+l.toLowerCase(),inputMode:'decimal',placeholder:'0.00',err:e[c+(k?'a':'')],value:f.b[c][k],onChange:on(v=>up({b:{...f.b,[c]:f.b[c].map((t,m)=>m===k?v:t)}}))})))),
+      h('div',{className:'na-h'},'Limits'),
+      h('div',{className:'na-g na-g3'},...[['rpm','Requests per minute'],['tpm','Tokens per minute'],['run','Most running at once']].map(([k,l])=>h(F,{key:k,label:l,inputMode:'numeric',err:e[k],value:f[k],onChange:on(v=>up({[k]:v}))}))),
+      h('div',{'data-slot':'row'},h(Dlg.DialogClose,null,'Cancel'),h('button',{type:'button',className:'btn primary',onClick:save},'Save app'))))}
+  host().render(h(NewApp));
+
+  // Login, Sign-up and Waiting
+  let setAuth;
+  function Auth(){const E={username:'',password:'',email:''},[v,setV]=useState(window.authNow||['login','']),[f,setF]=useState(E),[e,setE]=useState({});
+    setAuth=(p,m)=>{setV([p,m]);setF(E);setE({})};
+    const [page,msg]=v,up=page==='signup';
+    if(page==='waiting')return h('div',{className:'auth-card'},h('h1',null,'Waiting for approval'),h('p',null,`You've signed up as ${ME.name}. An admin has to approve you first. The dashboard opens by itself once they do.`),h('button',{className:'btn',onClick:logOut},'Log out'));
+    const field=(k,label,o)=>h(F,{key:page+k,label,name:k,err:e[k],value:f[k],onChange:ev=>{const t=ev.target.value;setF(x=>({...x,[k]:t}))},...o});
+    return h('form',{className:'auth-card',noValidate:true,onSubmit:ev=>{ev.preventDefault();setV([page,'']);setE((up?trySignup:tryLogin)(f)||{})}},
+      h('h1',null,up?'Sign up':'Log in'),
+      msg&&h('div',{className:'auth-msg info',role:'status'},msg),e.form&&h('div',{className:'auth-msg',role:'alert'},e.form),
+      field('username','Username',{autoComplete:'off'}),field('password','Password',{type:'password',autoComplete:'off',help:up?'At least 8 characters.':null}),up&&field('email','Email',{type:'email',autoComplete:'off'}),
+      h('button',{type:'submit',className:'btn primary'},up?'Sign up':'Log in'),
+      h('div',{className:'auth-alt'},up?'Already have an account? ':'',h('a',{href:up?'#/login':'#/signup'},up?'Log in':'Sign up')))}
+  createRoot(document.getElementById('authRoot')).render(h(Auth));
 
   function mountUI(){
     // every <select class="input"> becomes a ui-sdk Select; the hidden original keeps the value, so page logic is unchanged
@@ -1014,6 +1311,13 @@ try{
           h(Sel.SelectContent,null,items.map(it=>h(Sel.SelectItem,{key:it.value,value:it.value},it.label))))}
       createRoot(host).render(h(S));
     });
+    // date boxes become ui-sdk Date Pickers; the hidden original keeps the value
+    document.querySelectorAll('input[type=date]:not([data-ui-done])').forEach(inp=>{
+      inp.dataset.uiDone=1;const el=document.createElement('span');el.className='ui-host date';inp.after(el);inp.style.display='none';
+      createRoot(el).render(h(Dat.DatePicker,{locale:'en-GB',defaultValue:inp.value,onValueChange:v=>{inp.value=v||'';inp.dispatchEvent(new Event('input',{bubbles:true}))}},
+        h('div',{'data-slot':'row'},h(Dat.DatePickerInput,{'aria-label':inp.getAttribute('aria-label')}),h(Dat.DatePickerTrigger,{'data-variant':'ghost','aria-label':'Open calendar'},h('span',{style:{display:'flex'},dangerouslySetInnerHTML:{__html:icon('<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',16)}}))),
+        h(Dat.DatePickerContent)));
+    });
     // Usage page metric pick becomes a ui-sdk Segmented control
     const seg=document.querySelector('[data-ui="seg"]:not([data-ui-done])');
     if(seg){seg.dataset.uiDone=1;const opts=[...seg.querySelectorAll('button')].map(b=>b.textContent),cur=seg.querySelector('.on').textContent;
@@ -1021,8 +1325,8 @@ try{
       createRoot(seg).render(h(Seg.SegmentedControl,{'aria-label':'Metric',defaultValue:cur,onValueChange:v=>setTimeout(()=>setMetric(v),180)},
         h(Seg.SegmentedControlIndicator),...opts.map(o=>h(Seg.SegmentedControlItem,{key:o,value:o},o))));}
   }
-  window.UI={openNewApp:()=>openDlg()};window.mountUI=mountUI;mountUI();
-  st.innerHTML='ui-sdk parts: selects, the Usage metric pick, the New app dialog, toasts, the theme switch.';
+  window.UI={openNewApp:()=>openDlg(),ask:(t,x,fn)=>openAsk(t,x,fn),auth:(p,m)=>setAuth&&setAuth(p,m)};window.mountUI=mountUI;mountUI();
+  st.innerHTML='ui-sdk parts: selects, date pickers, the Usage metric pick, the New app, Login and Sign-up forms, &quot;Are you sure?&quot; boxes, toasts, the theme switch.';
 }catch(e){console.warn('ui-sdk did not load',e);st.textContent='ui-sdk could not load (no internet?), so plain controls are shown.'}
 </script>
 </body>

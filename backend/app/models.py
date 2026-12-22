@@ -1,4 +1,4 @@
-"""The gateway's tables (from notes/07-schema.md)."""
+"""The gateway's tables (from notes/design/07-schema.md)."""
 from datetime import datetime
 from decimal import Decimal
 

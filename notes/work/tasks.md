@@ -1,7 +1,7 @@
 # Tasks (draft, 20 Dec 2026)
 
 > **Draft for my review. Nothing is built until I accept this list.**
-> Written by AI only from my notes: scope, requirements, user stories, schema, decisions log, UI flows and the locked UI (v4). No features of AI's own.
+> Written by AI only from my notes: scope, requirements, user stories, schema, decisions log, UI flows and the locked UI (v5). No features of AI's own.
 > This file says **what** to build and how I'll know it works. **How** to build each task goes in the implementation plan, written after this list is final.
 > Where two notes disagreed, my latest pick was used. Where v4 was only drawn differently from something I picked, I was asked (20 Dec). Every such case is listed at the bottom under "Clashes and recommendations".
 
@@ -9,9 +9,9 @@
 
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
-- **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v4 = the locked UI prototype).
+- **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the locked UI prototype, which replaced v4 on 22 Dec).
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
-- **(v4 extra)** = it's in the locked v4 design but in no user story. Still in the list, but the first to cut if time runs short.
+- **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.
 - **Model · Effort** = which AI model builds the task and how hard it thinks (added 20 Dec). Opus where a quiet bug costs money, leaks a key or lets the wrong person in. Sonnet for the rest. Haiku for near copies. If a task's tests fail twice, redo it one step up (effort first, then model).
 - **Batch · Mode** = tasks are built and tested in batches. Each batch runs in one mode: learning, ai or ai-screen (added 20 Dec). The table is under "Batches and modes".
@@ -39,7 +39,9 @@
 
 ## Batches and modes
 
-Added 20 Dec, with the hybrid decision. The rules are in `notes/working-with-ai-blueprint.md`. 71 batches: **12 learning, 16 ai-screen, 43 ai** (6 of the ai ones are AI-only by my choice). Batches run in task order. `/apprentice task N` runs batch N.
+> **Replaced 22 Dec** for tasks 16–66 and 102: the groups and order are in `building-workflow.md`. The model and effort on each task still count.
+
+Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-with-ai-blueprint.md`. 71 batches: **12 learning, 16 ai-screen, 43 ai** (6 of the ai ones are AI-only by my choice). Batches run in task order. `/apprentice task N` runs batch N.
 
 | # | Tasks | Batch | Mode | My check |
 |---|---|---|---|---|
@@ -111,7 +113,7 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/working-with-ai-
 | 66 | 99 | Empty, loading, error screens | ai-screen | click |
 | 67 | 100 | Second copy from settings | ai | results |
 | 68 | 101 | Demo data | ai | results |
-| 69 | 102, 103, 105 | Three demo pages | ai-screen | click |
+| 69 | 102, 103, 105 | Three demo pages (102 is built in Phase 1, after 66) | ai-screen | click |
 | 70 | 104, 106 | Send 50, AI unavailable, second copy | ai-screen | click |
 | 71 | 107 | README | ai | results |
 
@@ -236,12 +238,12 @@ One request goes in, the fake provider answers, and it's saved with its cost. No
 - Build: the gateway asks the company for a short reply unless the app asks for a long one. This gives the most a request can cost.
 - Done when: a request that doesn't ask for a length → the reply stops at the short limit. A request that asks for a long reply → it's allowed to run longer.
 - From: US-02, 17 Dec
-- Open Q2
+- Q2 answered 22 Dec: short is 500 tokens, long is up to 4,000, asked for with `max_tokens`. More is cut to 4,000
 - Model: Sonnet · Effort: low
 
 **18. Check and reserve in one step**
-- Build: before calling the company, work out the most the request can cost, check it against the money left minus what's reserved, reserve it and save the reserved amount on the request. All in one database step.
-- Done when: a budget with money for exactly one request, two requests sent at the same moment → exactly one passes. The other is refused with "over budget for Northwind AI" and told it can choose another company, and it's saved as refused. The month's "reserved" equals the waiting request's reserved amount.
+- Build: before calling the company, work out the most the request can cost, check it against the money left minus what's reserved, reserve it and save the reserved amount on the request. All in one database step. An app with no budget at that company gets "no budget for …" (22 Dec).
+- Done when: a budget with money for exactly one request, two requests sent at the same moment → exactly one passes. The other is refused with "over budget for Northwind AI" and told it can choose another company, and it's saved as refused. The month's "reserved" equals the waiting request's reserved amount. An app with no budget at Northwind AI → "no budget for Northwind AI".
 - From: US-06b, US-06c, schema (transactions)
 - Model: Opus · Effort: xhigh
 
@@ -264,8 +266,8 @@ One request goes in, the fake provider answers, and it's saved with its cost. No
 - Model: Sonnet · Effort: high
 
 **22. Monthly top-up with carry-over**
-- Build: when a budget's month ends, a new month starts: the monthly amount is added and what was left is carried over. The old month stays as it was.
-- Done when: $20 left at the end of a month with $50 monthly → the new month shows $20 carried over, $50 added, $70 to spend. The old month still shows what was added and spent. A budget set on 15 Dec gets its next top-up on 15 Jan, not 1 Jan.
+- Build: when a budget's month ends, a new month starts: the monthly amount is added and what was left is carried over. The old month stays as it was, except that it pays for a request still waiting at that moment: only the free money carries over, and what that request doesn't use is added when it's done (22 Dec).
+- Done when: $20 left at the end of a month with $50 monthly → the new month shows $20 carried over, $50 added, $70 to spend. The old month still shows what was added and spent. A budget set on 15 Dec gets its next top-up on 15 Jan, not 1 Jan. A request still waiting at the top-up → the old month pays its cost, and what it didn't use shows up in the new month.
 - From: US-06a, 18 Dec (carry-over), 20 Dec (same day each month)
 - Q3 answered 22 Dec: tests use a test-only "today" in the settings file
 - Model: Opus · Effort: high
@@ -333,15 +335,15 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **32. Login, Sign-up and Waiting screens**
-- Build: the three screens with their messages and links: "Sign up" and "Already have an account? Log in", the waiting message with Log out, and "This username or email is blocked" (it shows once task 37 exists).
-- Done when: someone not logged in always lands on Login. The first person signs up and goes straight in. The second lands on the Waiting screen and can't open any other page.
+- Build: the three screens with their messages and links: "Sign up" and "Already have an account? Log in", the waiting message with Log out, and "This username or email is blocked" (it shows once task 37 exists). The Waiting screen checks every few seconds and lets the person in once they're approved (22 Dec).
+- Done when: someone not logged in always lands on Login. The first person signs up and goes straight in. The second lands on the Waiting screen and can't open any other page. I approve someone on the Waiting screen → the dashboard opens for them without reloading.
 - From: US-09a, US-09c, 19 Dec (screens)
 - Model: Sonnet · Effort: medium
 
 **33. Dashboard shell**
-- Build: the left sidebar in the order Live map, Usage, Requests, Apps, Companies, People, Audit, with Log out at the bottom, the light/dark toggle, v4's colours and Geist fonts. Each page is an empty placeholder for now. Viewers don't get Audit.
-- Done when: as an admin I can click through all 7 pages; as a viewer I see 6 and typing the Audit address doesn't show it. Log out works. A login that the gateway ended sends me to Login with "You've been logged out".
-- From: 19 Dec (menu, landing page), v4, 20 Dec (theme, font)
+- Build: the left sidebar in the order Live map, Usage, Requests, Apps, Companies, People, Audit, with Log out at the bottom, the light/dark toggle, v5's colours and Inter font. Each page is an empty placeholder for now, except the Live map: it shows v5's map with the prototype's made-up numbers and a small label, "Preview: example numbers", and everyone lands on it (22 Dec). Viewers don't get Audit.
+- Done when: as an admin I can click through all 7 pages; as a viewer I see 6 and typing the Audit address doesn't show it. Log out works. A login that the gateway ended sends me to Login with "You've been logged out". After logging in I land on the Live map preview, with its label.
+- From: 19 Dec (menu, landing page), v5, 20 Dec (theme), 22 Dec (font)
 - Model: Sonnet · Effort: high
 
 **34. Shared pieces: pop-up messages and the "Are you sure?" box**
@@ -387,27 +389,27 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: high
 
 **41. An admin sets a new password**
-- Build: an admin sets a new password for a person.
-- Done when: the person logs in with the new password and the old one fails. The audit records that it was changed, never the password.
+- Build: an admin sets a new password for a person. All of that person's logins end (22 Dec).
+- Done when: the person logs in with the new password and the old one fails. The audit records that it was changed, never the password. The person's open logins end.
 - From: US-09c (no "forgot password" page)
 - Model: Opus · Effort: medium
 
 **42. People page and Person page**
-- Build: the People page with three lists (Waiting, People, Blocked), removed people marked "removed". Clicking a person opens their page with the buttons that fit their status: Approve, Reject, change role, new password, Remove, Bring back, Remove from blocked list. Final actions ask "Are you sure?".
+- Build: the People page with three lists (Waiting, People, Blocked), removed people marked "removed". Clicking a person opens their page with the buttons that fit their status: Approve, Reject, change role, new password, Remove, Bring back, Remove from blocked list. Final actions ask "Are you sure?". The Person page also lists "Recent changes" about that person from the audit, for admins only (22 Dec).
 - Done when: I do each action from the Person page and the lists update. As a viewer I see both pages with no buttons.
-- From: US-09b, US-10, 19 Dec, v4
+- From: US-09b, US-10, 19 Dec, v5
 - Model: Sonnet · Effort: medium
 
 **43. Audit page**
 - Build: the list of audit records with filters for who, kind of change and dates. Admins only, checked on the backend. No way to edit or delete.
 - Done when: the changes from tasks 36–41 are all listed with who, what, when, old and new value. Each filter narrows the list. A viewer calling the audit address directly is refused.
-- From: US-11, 19 Dec (filters), v4
+- From: US-11, 19 Dec (filters), v5
 - Model: Sonnet · Effort: medium
 
 ## Stage F: Apps, developers, keys
 
 **44. Add an app**
-- Build: the Developers table and the link between developers and apps. An admin adds an app with everything in one go: a name, at least one developer (name and email), each company's monthly amount and alert level, and the limits and cap (60 requests a minute, 60,000 tokens a minute and 5 at once unless changed). The app starts with no key. All of it saves together or not at all.
+- Build: the Developers table and the link between developers and apps. An admin adds an app with everything in one go: a name, at least one developer (name and email), a monthly amount and alert level for OpenAI, Anthropic and Northwind AI ($0 = can't use it), and the limits and cap (60 requests a minute, 60,000 tokens a minute and 5 at once unless changed). The app starts with no key. All of it saves together or not at all.
 - Done when: an app with no developer is refused. A taken name, "invalid", or a name another app used before → "app name already taken". A saved app has its developers, its budgets with a first month each, and its limits. The audit records the new app and its developer.
 - From: US-04e, US-06a, US-07, US-15, US-19, 19 Dec (the form has everything, confirmed 20 Dec), schema (Apps, Developers)
 - Model: Opus · Effort: medium
@@ -438,13 +440,13 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: medium
 
 **49. Add a developer to an app**
-- Build: an admin types a name and email. If the email is already a developer's, that same developer is linked, and their name changes to the typed one.
-- Done when: a new developer is listed on the app, and the audit keeps their name and email as typed. Adding the same email to a second app creates no second developer. A different name with a known email → the name changes, and the audit records it.
+- Build: an admin types a name and email. If the email is already a developer's, that same developer is linked, and their name changes to the typed one. An admin can also change a developer's email: once, and every app shows it (22 Dec).
+- Done when: a new developer is listed on the app, and the audit keeps their name and email as typed. Adding the same email to a second app creates no second developer. A different name with a known email → the name changes, and the audit records it. I change a developer's email → every app they're on shows the new one, and an email that's taken is refused.
 - From: US-04e [DBMS candidate key]
 - Model: Sonnet · Effort: medium
 
 **50. Remove a developer from an app**
-- Build: removing a developer cancels the app's key and makes a new one, in one database step. A developer left on no apps is dropped from the developer list.
+- Build: removing a developer cancels the app's key and makes a new one, in one database step. A developer left on no apps is dropped from the developer list. If the app has no working key, no new one is made (22 Dec).
 - Done when: after removing one, the old key is refused, a new key exists and the audit shows the removal with their name and email. Removing the only developer still makes the new key, and I can add a new developer later. A developer on no apps is gone from the list but still in the audit.
 - From: US-04e, schema (transactions)
 - Model: Sonnet · Effort: high
@@ -462,20 +464,20 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **53. Apps page: the list**
-- Build: the Apps page with the list from v4 (app, status, start of the key, developers, requests in 7 days, spent this month, last used) and a search box that filters app names while typing. Deleted apps stay, marked deleted.
+- Build: the Apps page with the list from v5 (app with the start of the key under it, status, developers, requests in 7 days, spent this month, last used) and a search box that filters app names while typing. Deleted apps stay, marked deleted. "Demo prices" shows next to the spending when that list is in use (22 Dec).
 - Done when: all apps show, a deleted one is marked, and typing part of a name narrows the list. A viewer sees the same list.
-- From: US-07, 19 Dec (search), v4 (columns: v4 extra)
+- From: US-07, 19 Dec (search), v5 (columns: v5 extra)
 - Model: Sonnet · Effort: medium
 
 **54. New app form**
 - Build: the New app button and form with everything: name, developer name and email, add another developer, each company's monthly amount and alert level, and the limits and cap filled in at 60, 60,000 and 5. After saving, the app's page opens. Viewers don't see the button.
 - Done when: I add an app with two developers and budgets, and land on its page, which shows them and says it has no key yet. The refusals from task 44 show as messages on the form.
-- From: US-04e, 19 Dec (the form has everything; saved with no key), v4 (look)
+- From: US-04e, 19 Dec (the form has everything; saved with no key), v5 (look)
 - See clash 3
 - Model: Sonnet · Effort: high
 
 **55. Key search on the Apps page**
-- Build: in the same search box, admins can type any part of a key and press Enter. Nothing about keys shows while typing. Each key shown counts as a look.
+- Build: in the same search box, admins can type any part of a key and press Enter. At least 3 characters after `gw_` are needed (22 Dec). Nothing about keys shows while typing. The result is the app with a "key match" mark, not the full key. Each match counts as a look.
 - Done when: part of a key + Enter → the matching app shows, with a new audit record for that look. While typing, only app names filter. As a viewer, Enter finds no keys, and calling the key search directly is refused.
 - From: US-04d, 19 Dec
 - Model: Opus · Effort: medium
@@ -483,20 +485,20 @@ Needs the $5 credits bought first (it's on my to-do list).
 **56. App page: Details and Key sections**
 - Build: the app's name with Save, Delete app, and the key section: Create key (full key shown once with Copy), then hidden with Show and Copy, "last looked at", Cancel key, and the list of cancelled keys.
 - Done when: I rename, create a key, show it, cancel it and delete an app from this page, each final action asking "Are you sure?". Viewers see the name and only the start of the key, with no buttons.
-- From: US-04a, US-04b, US-04d, 19 Dec (one page with sections), v4
+- From: US-04a, US-04b, US-04d, 19 Dec (one page with sections), v5
 - Model: Sonnet · Effort: medium
 
 **57. App page: Developers section**
-- Build: the list of current developers with Remove, and the name and email boxes with Add developer.
-- Done when: I add and remove a developer here. Remove asks "Are you sure?" and says a new key will be made. Viewers see the list with no buttons.
-- From: US-04e, v4
-- See clash 9
+- Build: the list of current developers with Remove, and the name and email boxes with Add developer. Each row's email can be changed with Save (22 Dec).
+- Done when: I add and remove a developer here. Remove asks "Are you sure?" and says a new key will be made. Viewers see the list with no buttons. I can change a developer's email here.
+- From: US-04e, v5
+- Clash 9 answered 22 Dec: build it
 - Model: Sonnet · Effort: medium
 
 **58. App page: Budgets section**
 - Build: for each company: monthly amount and alert level with Save, money left, money reserved by waiting requests, and each past month's added and spent. The "Demo prices" label shows when the demo list is in use.
 - Done when: the numbers match the database. While a slow request is waiting, "reserved" shows its amount, then goes back to 0. Viewers see values only.
-- From: US-06a, 19 Dec (demo label), v4
+- From: US-06a, 19 Dec (demo label), v5
 - Model: Sonnet · Effort: medium
 
 **59. Deleted app page**
@@ -520,7 +522,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **62. Requests go to the other company while one is down**
-- Build: a request for a company marked down goes straight to its backup model. Money is reserved from the app's budget at the backup company first.
+- Build: a request for a company marked down goes straight to its backup model. Money is reserved from the app's budget at the backup company first. If both are marked down, it's refused with "both companies are down" (22 Dec).
 - Done when: OpenAI marked down → an OpenAI request is answered by Anthropic, charged to the Anthropic budget. Not enough Anthropic budget → "over budget for Anthropic" and nothing is sent. Marked up again → OpenAI answers.
 - From: US-08b, US-14, 17 Dec (reserve before switching)
 - Model: Opus · Effort: high
@@ -534,20 +536,30 @@ Needs the $5 credits bought first (it's on my to-do list).
 **64. Companies page**
 - Build: two boxes. One with OpenAI and Anthropic, each up or down, with Mark down (asks "Are you sure?") and Mark up (straight away). One with Northwind AI, labelled fake: pick a mode, then Save.
 - Done when: I mark OpenAI down and up, and change the fake mode, all from this page. Viewers see both boxes with no buttons.
-- From: US-08a, US-08b, 19 Dec, v4
+- From: US-08a, US-08b, 19 Dec, v5
 - Model: Sonnet · Effort: medium
 
 **65. Requests page: the list**
-- Build: every request, newest first, with v4's columns: time, request ID, app, status with the reason, tokens in → out, cost, how long it took. A "backup" mark when the backup answered. The "Demo prices" label when in use.
+- Build: every request, newest first, with v5's columns: app with the request ID under it, status with the reason, tokens in → out, cost, how long it took, time. A "backup" mark when the backup answered. The "Demo prices" label when in use.
 - Done when: 10 mixed requests (fine, refused, failed) → 10 rows, each matching the database. A made-up-key request shows as an unknown key.
-- From: US-07, v4 (columns)
+- From: US-07, v5 (columns)
 - See clash 4
 - Model: Sonnet · Effort: medium
 
 **66. Request page**
 - Build: one request's page: a summary strip (ID with copy, app, key start, status, time taken, time), the full prompt and reply, and a table of tokens and cost per part, demo and real. A refused or failed request shows its reason. A deleted app is marked deleted. The steps come in task 80.
 - Done when: clicking a row opens it. The cost table adds up to the request's cost by hand. A request that used the backup shows both parts.
-- From: US-07, US-05, 19 Dec, v4
+- From: US-07, US-05, 19 Dec, v5
+- Model: Sonnet · Effort: medium
+
+## First demo app (moved from Stage M, 22 Dec)
+
+**102. Survey chat**
+- Build: one page: I type a doctor's answer and the AI asks the next question, through the gateway. The page talks to its own small server, which holds the gateway key and calls the gateway (22 Dec).
+- Done when: I type an answer and get a next question, and the request shows up in the dashboard under Survey chat.
+- From: scope (demo)
+- Q10 answered 22 Dec: its own small server
+- Moved to Phase 1 on 22 Dec, after task 66. The app itself is added in the dashboard, so it doesn't need task 101
 - Model: Sonnet · Effort: medium
 
 ---
@@ -622,7 +634,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 **77. App page: Limits section**
 - Build: the three values with Save. A change works from the next request and goes in the audit.
 - Done when: I lower a limit and the very next request over it is refused. The audit shows the old and new value. Viewers see values only.
-- From: US-15, US-19, 19 Dec, v4
+- From: US-15, US-19, 19 Dec, v5
 - Model: Sonnet · Effort: medium
 
 ## Stage J: Trace and search
@@ -640,9 +652,9 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **80. Request page: the steps**
-- Build: on the request page, every step in order as v4's waterfall: received, key check, limits, reserve, each try at a company, settle. Each shows passed or failed and how long it took. Steps after a failed one are greyed out as skipped.
+- Build: on the request page, every step in order as v5's waterfall: received, key check, limits, reserve, each try at a company, settle. Each shows passed or failed and how long it took. Steps after a failed one are greyed out as skipped.
 - Done when: a request that used the backup shows both companies' tries in order with the reason for the switch. A blocked request's steps end at the check that blocked it.
-- From: US-16, v4 (waterfall)
+- From: US-16, v5 (waterfall)
 - See clash 5
 - Model: Sonnet · Effort: high
 
@@ -655,7 +667,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 **82. Requests page: search and filters**
 - Build: the search box for a request ID and the picks for app and status, with a count of results.
 - Done when: each filter narrows the list, and a search with no match says so.
-- From: US-18, v4
+- From: US-18, v5
 - Model: Sonnet · Effort: medium
 
 ## Stage K: Usage, alerts, live map
@@ -669,26 +681,26 @@ Needs the $5 credits bought first (it's on my to-do list).
 **84. Usage page: the pick and the main chart**
 - Build: the Cost / Tokens / Requests pick, the period pick, and the main line chart per day with one line per app. The "Demo prices" label when in use.
 - Done when: switching the pick redraws the chart, and each day's total matches task 83's numbers.
-- From: US-17, 19 Dec, v4 (period pick: v4 extra)
+- From: US-17, 19 Dec, v5 (period pick: v5 extra)
 - See clash 6
 - Model: Sonnet · Effort: high
 
 **85. Usage page: per-app bars and the table**
 - Build: the ranked "per app" bars and the "By app" table (requests, tokens, cost, answered, median reply time, last request), with Download CSV.
 - Done when: the table's totals equal the request log added up by hand. The CSV holds the same rows.
-- From: US-17, v4 (CSV, answered, reply time: v4 extra)
+- From: US-17, v5 (CSV, answered, reply time: v5 extra)
 - Model: Sonnet · Effort: medium
 
 **86. Usage page: errors and reply time charts**
 - Build: errors per day as stacked columns (refused, failed), and reply time per day as two lines (median and p95, the time 95 out of 100 replies beat).
 - Done when: one day's refused and failed counts match the request log.
-- From: US-17 (errors), v4 (reply time: v4 extra)
+- From: US-17 (errors), v5 (reply time: v5 extra)
 - Model: Sonnet · Effort: medium
 
-**87. Usage page: the top tiles and "Budget this month"** (v4 extra)
+**87. Usage page: the top tiles and "Budget this month"** (v5 extra)
 - Build: the four number tiles with the change from the period before, and the budget bars per app and company: spent, reserved, alert level and the day the money runs out at this rate.
 - Done when: each bar's spent and reserved match the app's Budgets section.
-- From: v4
+- From: v5
 - Model: Sonnet · Effort: medium
 
 **88. Budget alerts: when a warning starts and ends**
@@ -712,9 +724,9 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: medium
 
 **91. Live map: the picture**
-- Build: the Live map page: each app on one side, the gateway in the middle, OpenAI, Anthropic and Northwind AI (labelled "fake") on the other, joined by lines as in v4. Deleted apps aren't shown. A company marked down shows as down. A blocked app shows as blocked, with the reason.
+- Build: the Live map page, replacing the preview from task 33 (22 Dec): each app on one side, the gateway in the middle, OpenAI, Anthropic and Northwind AI (labelled "fake") on the other, joined by lines as in v5. Deleted apps aren't shown. A company marked down shows as down. A blocked app shows as blocked, with the reason.
 - Done when: the map shows my apps and all three companies. I mark OpenAI down → it shows as down. An app that's over budget shows as blocked, with the reason.
-- From: US-21, 19 Dec, v4
+- From: US-21, 19 Dec, v5
 - Open Q9
 - Model: Opus · Effort: high
 
@@ -731,14 +743,14 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: US-21, 18–19 Dec
 - Model: Sonnet · Effort: medium
 
-**94. Live map: status line, tiles, "Needs attention", limit headroom** (v4 extra)
+**94. Live map: status line, tiles, "Needs attention", limit headroom** (v5 extra)
 - Build: the one-line status, four number tiles, the "Needs attention" list (company down, low budget, app at its limit, unused 3 months) and the bars of requests per minute against each app's limit.
 - Done when: with OpenAI marked down and one budget low, both are in "Needs attention" and the status line says OpenAI is down. With nothing wrong, the list is empty.
-- From: v4
+- From: v5
 - Model: Sonnet · Effort: medium
 
 **95. Admins and viewers land on the Live map**
-- Build: after logging in, both roles land on the Live map.
+- Build: after logging in, both roles land on the Live map. (Since 22 Dec they already land on its preview from task 33, so this only checks it with the real map.)
 - Done when: an admin and a viewer both see the Live map first.
 - From: 19 Dec
 - Model: Sonnet · Effort: low
@@ -764,9 +776,9 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **99. Empty, loading and error screens**
-- Build: each page's "nothing yet", "loading" and "can't reach the gateway" screens, as v3 shows them.
+- Build: each page's "nothing yet", "loading" and "can't reach the gateway" screens, as v5 has them (type `setState("empty")`, `"loading"` or `"error"` in the browser console).
 - Done when: a fresh copy with no apps shows the empty screens. With the backend stopped, each page shows the error screen with "Try again".
-- From: 20 Dec (v3 shows how they look), scope "pages start empty"
+- From: 20 Dec (v5 has them), scope "pages start empty"
 - Model: Sonnet · Effort: medium
 
 **100. A second copy from the settings file only**
@@ -783,12 +795,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: scope (demo), 20 Dec
 - Model: Sonnet · Effort: medium
 
-**102. Survey chat**
-- Build: one page: I type a doctor's answer and the AI asks the next question, through the gateway.
-- Done when: I type an answer and get a next question, and the request shows up in the dashboard under Survey chat.
-- From: scope (demo)
-- Open Q10
-- Model: Sonnet · Effort: medium
+**102. Survey chat:** moved to Phase 1 (22 Dec), after task 66. Its small server is reused by tasks 103 and 105.
 
 **103. Response summariser**
 - Build: one page: I paste survey answers and get a summary.
@@ -809,7 +816,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **106. "AI is unavailable", and the second copy**
-- Build: each demo page shows "AI is unavailable, try again" when the gateway can't be reached. A QuickBites settings file for the second, empty copy.
+- Build: each demo page shows "AI is unavailable, try again" when the gateway can't be reached. (Survey chat already does since task 102.) A QuickBites settings file for the second, empty copy.
 - Done when: with the gateway stopped, all three pages show that message. With QuickBites running beside Veridian, a Veridian login fails there, and an app I create there shows only there.
 - From: US-NF3, scope (demo, last minute)
 - Model: Sonnet · Effort: medium
@@ -828,21 +835,19 @@ After 107, mine to do, not tasks for AI: re-run every test, my own code review p
 
 # Open questions
 
-None of these stop the list from being reviewed. Each names the tasks it holds up. Q1, Q2, Q7, Q9 (how updates arrive) and Q10 can wait for the implementation plan. Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
+None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
 
 | # | Question | Quick picks | Holds up |
 |---|---|---|---|
-| Q1 | Which models go in the settings file? v4 shows made-up examples (two OpenAI, two Anthropic, `northwind-1`). Real prices get looked up from each company's pricing page when we build | One cheap + one strong per company / one per company | 5 |
-| Q2 | How short is a "short reply", and how long can a "long" one be? A number of tokens, kept in the settings file | — | 17, 18 |
-| Q6 | What is `northwind-1`'s backup? With a real model, testing a switch always spends real credit | A second fake model that always answers / a real model | 69–73 |
 | Q7 | How are the alert emails sent? | A Gmail app password in `.env` / something else | 90 |
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
-| Q10 | Demo pages: do they call the gateway straight from the browser (the key is visible in the page) or through a small server of their own? | Browser / small server | 102–105 |
 
 # Clashes and recommendations
 
 Suggestions only. Nothing here is in the list unless it says so. I accept or reject each, with a reason for the decisions log.
+
+*v4 below is the UI prototype that was final until 22 Dec. v5 replaced it: it has the same pages, and draws my picks in 2, 3 and 7.*
 
 **Where my notes disagreed, and what the list uses (the latest)**
 
@@ -857,11 +862,11 @@ Suggestions only. Nothing here is in the list unless it says so. I accept or rej
 
 **Things I'd raise**
 
-9. **Changing a developer's email.** US-04e says it's changed in one place, and the UI flows had a Save on each developer row. v4's Developers section only has Remove and Add. *Not in the list.* Recommendation: add a small task for it, or drop that line from US-04e.
-10. **"Recent changes about this person"** on v4's Person page reads from the audit, which viewers can't see. Recommendation: admins only. *Not in the list until I say.*
-11. **Request IDs and app names.** v4 shows `survey-chat_…` for "Survey chat". Recommendation: the ID uses the name in lowercase with hyphens, and "name already taken" compares that form, so "Survey chat" and "survey-chat" can't both exist.
+9. **Changing a developer's email.** US-04e says it's changed in one place, and the UI flows had a Save on each developer row. v4's Developers section only has Remove and Add. *Answered 22 Dec: built, in tasks 49 (backend) and 57 (Save on each row).*
+10. **"Recent changes about this person"** on v4's Person page reads from the audit, which viewers can't see. Recommendation: admins only. *Answered 22 Dec: accepted, admins only. In task 42.*
+11. **Request IDs and app names.** v4 shows `survey-chat_…` for "Survey chat". Recommendation: the ID uses the name in lowercase with hyphens, and "name already taken" compares that form, so "Survey chat" and "survey-chat" can't both exist. *Answered 22 Dec: accepted. Only letters and numbers count in names, so "Survey chat!" is taken too, and in the ID everything else becomes a hyphen. A name with no letter or number, like "!!!", is refused.*
 12. **Feature order vs phases.** Three things sit in Phase 1 in the scope but need Phase 2 pieces, so the list moves them: switching while a company is marked down needs a basic backup (task 62, kept in Phase 1); charging a half-written reply needs the timeout (task 73, Phase 2); the 3-month alert needs the alert tasks (88–90, Phase 2).
 13. **v4 extras.** Tasks 87 and 94, and parts of 53, 84, 85 and 86, are in v4 but in no story. They're marked so they can go last or be cut.
-14. **Time.** This is 107 tasks. Phase 1 is 66 of them, due 23 Dec, and each task has my predict, test and review steps. That doesn't fit. Options: move the dates, run several small tasks as one loop, or cut (v4 extras first, then the demo down to one app). My call, and worth raising with my mentor on 22 Dec. *Resolved 20 Dec by the hybrid decision: 12 learning batches, the rest AI mode (see `notes/working-with-ai-blueprint.md`).*
+14. **Time.** This is 107 tasks. Phase 1 is 66 of them, due 23 Dec, and each task has my predict, test and review steps. That doesn't fit. Options: move the dates, run several small tasks as one loop, or cut (v4 extras first, then the demo down to one app). My call, and worth raising with my mentor on 22 Dec. *Resolved 20 Dec by the hybrid decision: 12 learning batches, the rest AI mode (see `notes/work/working-with-ai-blueprint.md`).*
 15. **Real credits.** Stage D can't start without the $5 credits. Everything before it runs on the fake provider.
-16. **Northwind money in totals.** With a Northwind budget, fake spending would show up in Usage and "Budget this month". Recommendation: keep it in, labelled fake, since the fake provider is always shown anyway.
+16. **Northwind money in totals.** With a Northwind budget, fake spending would show up in Usage and "Budget this month". Recommendation: keep it in, labelled fake, since the fake provider is always shown anyway. *Answered 22 Dec for the Apps page (task 53): kept in. The Usage page is Phase 2.*
