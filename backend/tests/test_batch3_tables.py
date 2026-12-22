@@ -1,9 +1,12 @@
 """Batch 3, task 8: Companies, Apps, Keys tables and their rules."""
+import asyncio
+
 import pytest
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 from sqlalchemy.exc import IntegrityError
 
-from tests.helpers import running_gateway
+from tests.conftest import TEST_DATABASE_URL
+from tests.helpers import make_settings, running_gateway
 
 
 async def _add_app(conn, name: str) -> int:
@@ -76,3 +79,37 @@ async def test_restart_does_not_duplicate_companies_or_reset_outage_switch(engin
         down = await conn.scalar(text("SELECT is_down FROM companies WHERE name = 'openai'"))
     assert count == 3
     assert down is True
+
+
+async def _start_database_door(port: int = 0) -> asyncio.Server:
+    """A port that leads to the test database. Closed, the database looks stopped."""
+    database = make_url(TEST_DATABASE_URL)
+
+    async def copy(reader, writer):
+        while block := await reader.read(65536):
+            writer.write(block)
+        writer.close()
+
+    async def connect(reader, writer):
+        to_database = await asyncio.open_connection(database.host, database.port)
+        await asyncio.gather(copy(reader, to_database[1]), copy(to_database[0], writer))
+
+    return await asyncio.start_server(connect, "127.0.0.1", port)
+
+
+async def test_companies_are_filled_once_the_database_is_back(engine, monkeypatch):
+    monkeypatch.setattr("app.companies.RETRY_SECONDS", 0.05)
+    door = await _start_database_door()
+    port = door.sockets[0].getsockname()[1]
+    door.close()
+    url = make_url(TEST_DATABASE_URL).set(host="127.0.0.1", port=port).render_as_string(hide_password=False)
+
+    async with running_gateway(make_settings(database_url=url)) as client:
+        assert (await client.get("/health")).json()["database"] == "down"
+        door = await _start_database_door(port)
+        async with asyncio.timeout(5):
+            async with engine.connect() as conn:
+                while await conn.scalar(text("SELECT count(*) FROM companies")) < 3:
+                    await asyncio.sleep(0.05)
+        assert (await client.get("/health")).json()["database"] == "ok"
+    door.close()
