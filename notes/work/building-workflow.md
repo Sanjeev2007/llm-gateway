@@ -1,6 +1,6 @@
 # How the rest of Phase 1 gets built: orchestrator and subagents
 
-> Agreed 22 Dec 2026. Covers tasks 16 to 66 and 102. **Not started: it starts only when I say so.**
+> Agreed 22 Dec 2026, loop changed later that day (I explain after the build, not before). Covers tasks 16 to 66 and 102. Round 0 is done, round 1 started 22 Dec.
 > It replaces the batches and modes in `tasks.md` and the hybrid loop in `working-with-ai-blueprint.md`.
 > It works in Claude Code. Codex and Antigravity build one task at a time, and never while a round is running.
 
@@ -19,7 +19,7 @@ One main session (the **orchestrator**) runs each round. It builds the tasks I m
 
 ### Tasks I follow closely (10)
 
-Built by the orchestrator in the main session, one at a time. It explains each step before moving on.
+Built by the orchestrator in the main session, one at a time. After each one it gives me a short note on what was built and why, then goes on.
 
 | Tasks | What |
 |---|---|
@@ -48,12 +48,12 @@ Task 18 is marked xhigh in `tasks.md`. I turn the session up for it, then back t
 
 ## The loop for each round
 
-1. **Before.** I read "How it works" in the round's design file and say in my own words what should happen. The orchestrator corrects what's off. It asks any open question now, not halfway.
-2. **During.** I follow the key tasks. Subagents work without asking me anything: a question goes to the orchestrator, which asks me only if my notes don't answer it.
+1. **Before.** The orchestrator asks only about decisions my notes don't cover. I don't have to explain or predict anything.
+2. **During.** After each key task I get a short note. Subagents work without asking me anything: a question goes to the orchestrator, which asks me only if my notes don't answer it.
 3. **Joining.** The orchestrator checks each result (below), joins it and runs `./test.sh` on everything together.
-4. **Walkthrough.** It takes me through one real request, step by step, showing which code runs. The review note is `notes/review/pr-N.md`.
-5. **Questions.** 3 to 5 that a reviewer might ask, one at a time.
-6. **My test.** The "By hand" table of the design file.
+4. **Walkthrough. Never skipped.** It takes me through one real request, step by step, showing which code runs. The review note is `notes/review/pr-N.md`.
+5. **My test.** The "By hand" table of the design file: what to run, what I should see, what I got. The results go in the PR.
+6. **Quiz.** Questions a reviewer might ask, to make sure I understood what was built. As many as the round needs, about 6 to 10, short, and never a long list. They cover why it's built this way, what happens when it fails, and what I'd see in a given case. Wrong or half answers are explained and asked once more in another way.
 7. **OK.** The next round starts only when I've tested it, can explain it and say OK. If I can't explain something yet, we stay on it.
 
 ## Instructions for the orchestrator
