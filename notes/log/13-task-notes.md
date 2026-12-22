@@ -34,3 +34,4 @@ Batch 4 (task 10) · model: opus · bugs: none
 Batch 5 (tasks 11, 12, 14) · model: opus · bugs: a broken character in a message crashed the reply (found by a test, fixed)
 Batch 6 (task 13) · model: opus · bugs: none
 Batch 7 (task 15) · model: opus · bugs: none
+Round 0 (fixes F1–F7, clean-ups C1–C7 on PR 2) · model: opus · bugs: none
