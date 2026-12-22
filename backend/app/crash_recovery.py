@@ -1,5 +1,6 @@
 """Crash recovery on startup: fail unfinished requests and release their reserved money (US-06c)."""
 import asyncio
+from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 
@@ -48,17 +49,16 @@ async def recover_crashed_requests(
             )
         )
 
-        # Release in budget_month_id order so locks never wait on each other.
-        releases = sorted(
-            (req.budget_month_id, req.reserved_amount)
-            for req in crashed
-            if req.budget_month_id is not None and req.reserved_amount is not None
-        )
-        for budget_month_id, reserved_amount in releases:
+        # Sum by budget_month_id so many crashed requests in one month update it once, in id order.
+        totals_by_month: dict[int, Decimal] = defaultdict(Decimal)
+        for req in crashed:
+            if req.budget_month_id is not None and req.reserved_amount is not None:
+                totals_by_month[req.budget_month_id] += req.reserved_amount
+        for budget_month_id, total_reserved in sorted(totals_by_month.items()):
             await settle_request(
                 session,
                 budget_month_id=budget_month_id,
-                reserved_amount=reserved_amount,
+                reserved_amount=total_reserved,
                 cost=Decimal(0),
             )
         return len(crashed)

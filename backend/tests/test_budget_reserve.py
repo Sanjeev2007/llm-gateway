@@ -6,9 +6,8 @@ from sqlalchemy import text
 
 from app.budgets import max_request_cost
 from app.providers.base import Provider, ProviderChunk
-from app.settings import DEFAULT_SETTINGS_PATH, load_settings
 from scripts.seed import seed
-from tests.helpers import FakeProvider, running_gateway, send
+from tests.helpers import FakeProvider, make_settings, running_gateway, send
 
 
 class HoldingProvider(Provider):
@@ -36,7 +35,7 @@ async def _set_northwind_budget(engine, added: Decimal, monthly_amount: Decimal 
 
 
 async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_key):
-    settings = load_settings(DEFAULT_SETTINGS_PATH)
+    settings = make_settings()
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     # Exactly enough for one request, not two.
     await _set_northwind_budget(engine, one_cost)
@@ -88,7 +87,7 @@ async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_ke
 
 
 async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
-    settings = load_settings(DEFAULT_SETTINGS_PATH)
+    settings = make_settings()
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     allow_count = 5
     await _set_northwind_budget(engine, one_cost * allow_count)

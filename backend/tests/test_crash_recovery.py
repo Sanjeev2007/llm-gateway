@@ -41,28 +41,29 @@ async def test_startup_fails_started_requests_and_releases_money(engine, app_key
     await _insert_started_request(
         engine, request_id="survey-chat_20261222_100000_aaaa", reserved_amount=Decimal("0.05"), sent_at=old_time
     )
+    await _insert_started_request(
+        engine, request_id="survey-chat_20261222_100000_aaab", reserved_amount=Decimal("0.03"), sent_at=old_time
+    )
 
     async with running_gateway():
         pass
 
     async with engine.connect() as conn:
-        req = (
+        reqs = (await conn.execute(text("SELECT status, reason FROM requests ORDER BY request_id"))).all()
+        parts = (
             await conn.execute(
-                text("SELECT status, reason FROM requests WHERE request_id = 'survey-chat_20261222_100000_aaaa'")
+                text("SELECT failed, error, ended_at, tokens_in, tokens_out, real_cost FROM parts ORDER BY id")
             )
-        ).one()
-        part = (
-            await conn.execute(
-                text("SELECT failed, error, ended_at, tokens_in, tokens_out, real_cost FROM parts")
-            )
-        ).one()
+        ).all()
         spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
 
-    assert req == ("failed", "gateway crashed")
-    assert part.failed is True
-    assert part.error == "gateway crashed"
-    assert part.ended_at is not None
-    assert (part.tokens_in, part.tokens_out, part.real_cost) == (None, None, None)
+    assert reqs == [("failed", "gateway crashed"), ("failed", "gateway crashed")]
+    assert len(parts) == 2
+    for part in parts:
+        assert part.failed is True
+        assert part.error == "gateway crashed"
+        assert part.ended_at is not None
+        assert (part.tokens_in, part.tokens_out, part.real_cost) == (None, None, None)
     assert (spent, reserved) == (0, 0)
 
 
