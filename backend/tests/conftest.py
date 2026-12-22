@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import text
 
 from app.db import create_engine_for_url
+from app.key_lock import lock_key, make_key
 
 TEST_DATABASE_URL = "postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_test"
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -42,3 +43,13 @@ async def engine():
         await conn.execute(text("TRUNCATE keys, apps, companies RESTART IDENTITY CASCADE"))
     yield eng
     await eng.dispose()
+
+
+@pytest.fixture
+async def app_key(engine, key_secret):
+    """An app called "Survey chat" with one working key. Gives the readable key."""
+    plain = make_key()
+    async with engine.begin() as conn:
+        app_id = await conn.scalar(text("INSERT INTO apps (name) VALUES ('Survey chat') RETURNING id"))
+        await conn.execute(text("INSERT INTO keys (key, app_id) VALUES (:k, :a)"), {"k": lock_key(plain), "a": app_id})
+    return plain

@@ -139,13 +139,14 @@ def test_northwind_script_runs_and_prints_reply_and_tokens():
     assert "Tokens out:" in result.stdout
 
 
-async def test_chat_completions_returns_openai_format_reply():
+async def test_chat_completions_returns_openai_format_reply(app_key):
     app = create_app(_sample_settings())
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.post(
                 "/v1/chat/completions",
+                headers={"Authorization": f"Bearer {app_key}"},
                 json={
                     "model": "northwind-1",
                     "messages": [{"role": "user", "content": "Hello gateway"}],
@@ -185,13 +186,15 @@ class SpyProvider(Provider):
         ({"model": "not-a-real-model", "messages": [{"role": "user", "content": "Hi"}]}, "unknown model"),
     ],
 )
-async def test_bad_requests_return_400_without_calling_provider(payload, expected_fragment):
+async def test_bad_requests_return_400_without_calling_provider(app_key, payload, expected_fragment):
     spy = SpyProvider()
     app = create_app(_sample_settings(), providers={"northwind": spy})
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/v1/chat/completions", json=payload)
+            response = await client.post(
+                "/v1/chat/completions", headers={"Authorization": f"Bearer {app_key}"}, json=payload
+            )
 
     assert response.status_code == 400
     assert "bad request" in response.json()["error"]["message"]

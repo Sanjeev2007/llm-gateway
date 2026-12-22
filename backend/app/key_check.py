@@ -1,0 +1,49 @@
+"""Key check: which app is calling, and is its key still working?"""
+from dataclasses import dataclass
+import hmac
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.key_lock import KeySecretError, unlock_key
+from app.models import App, Key
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class KeyMatch:
+    key_id: int
+    app_id: int
+    app_name: str
+    cancelled: bool
+
+
+def key_from_header(authorization: str | None) -> str | None:
+    """'Bearer gw_...' -> 'gw_...', the header OpenAI's own libraries send."""
+    scheme, _, value = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    return value.strip() or None
+
+
+async def find_key(session: AsyncSession, plain_key: str | None) -> KeyMatch | None:
+    """Find the stored key that matches, or None for a missing or made-up key.
+
+    Stored keys are encrypted and the same key never encrypts to the same text
+    twice, so the database can't look one up. Every key is unlocked and compared.
+    """
+    if not plain_key:
+        return None
+
+    rows = await session.execute(select(Key.id, Key.key, Key.cancelled, App.id, App.name).join(App))
+    for key_id, locked, cancelled, app_id, app_name in rows:
+        try:
+            stored = unlock_key(locked)
+        except KeySecretError:
+            log.warning("Key %s can't be unlocked with the secret in .env, so it was skipped.", key_id)
+            continue
+        if hmac.compare_digest(stored.encode(), plain_key.encode()):
+            return KeyMatch(key_id=key_id, app_id=app_id, app_name=app_name, cancelled=cancelled)
+    return None

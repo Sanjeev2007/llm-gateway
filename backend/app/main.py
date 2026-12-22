@@ -10,6 +10,9 @@ import uvicorn
 
 from app.companies import fill_companies
 from app.db import check_database, create_engine_for_url, create_session_factory
+from app.errors import invalid_key, key_cancelled
+from app.key_check import find_key, key_from_header
+from app.key_lock import KeySecretError, check_secret
 from app.providers import Provider, build_providers
 from app.settings import Settings, SettingsError, load_settings
 
@@ -77,6 +80,14 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
+        # The key check comes before anything else (US-04c).
+        async with app.state.session_factory() as session:
+            key = await find_key(session, key_from_header(request.headers.get("authorization")))
+        if key is None:
+            return invalid_key().to_response()
+        if key.cancelled:
+            return key_cancelled().to_response()
+
         try:
             body = await request.json()
         except Exception:
@@ -151,7 +162,8 @@ def create_app(
 def main() -> None:
     try:
         settings = load_settings()
-    except SettingsError as exc:
+        check_secret()  # without it no app's key can be checked
+    except (SettingsError, KeySecretError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 

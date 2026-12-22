@@ -34,6 +34,11 @@ def _fernet(secret: str | None = None) -> Fernet:
         raise KeySecretError(f"{SECRET_ENV_NAME} is not a valid secret: {exc}") from exc
 
 
+def check_secret() -> None:
+    """Raise KeySecretError if the secret in .env is missing or not valid."""
+    _fernet()
+
+
 def lock_key(plain_key: str, secret: str | None = None) -> str:
     """Encrypt a key for storing in the database."""
     return _fernet(secret).encrypt(plain_key.encode()).decode()
