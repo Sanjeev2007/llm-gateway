@@ -6,5 +6,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "==> Running backend tests"
 uv run --directory "$ROOT_DIR/backend" pytest
 
+echo "==> Checking frontend types"
+npm --prefix "$ROOT_DIR/frontend" run typecheck
+
 echo "==> Running frontend tests"
 npm --prefix "$ROOT_DIR/frontend" test
