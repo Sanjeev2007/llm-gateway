@@ -1,11 +1,12 @@
 """One request, from arriving to the reply: key check, budget reserve, log, company, log again."""
 from datetime import datetime
+from decimal import Decimal
 import logging
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from app.budgets import reserve_for_request
+from app.budgets import reserve_for_request, settle_request
 from app.chat_format import format_reply, parse_chat_request
 from app.errors import GatewayError, invalid_key, key_cancelled, not_implemented, provider_failed
 from app.key_check import KeyMatch, find_key, key_from_header
@@ -82,11 +83,23 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         error = provider_failed()
         async with state.session_factory() as session, session.begin():
             await fail_part(session, part_id, failure, ended_at=state.clock.now())
+            await settle_request(
+                session,
+                budget_month_id=reservation.budget_month_id,
+                reserved_amount=reservation.reserved_amount,
+                cost=Decimal(0),
+            )
             await finish_request(session, request_id, status="failed", reason=error.reason)
         return error.to_response(request_id)
 
     received_at = state.clock.now()
     async with state.session_factory() as session, session.begin():
-        await finish_part(session, part_id, chat.model, result, ended_at=received_at)
+        real_cost = await finish_part(session, part_id, chat.model, result, ended_at=received_at)
+        await settle_request(
+            session,
+            budget_month_id=reservation.budget_month_id,
+            reserved_amount=reservation.reserved_amount,
+            cost=real_cost,
+        )
         await finish_request(session, request_id, status="done", reply=result.reply, received_at=received_at)
     return JSONResponse(format_reply(request_id, sent_at, result))

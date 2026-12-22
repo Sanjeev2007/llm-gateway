@@ -28,7 +28,8 @@ async def start_part(session: AsyncSession, request_id: str, model: ModelConfig,
 
 async def finish_part(
     session: AsyncSession, part_id: int, model: ModelConfig, result: ProviderResult, ended_at: datetime
-) -> None:
+) -> Decimal:
+    real_cost = model.real_price.cost(result.tokens_in, result.tokens_out)
     await session.execute(
         update(Part)
         .where(Part.id == part_id)
@@ -36,9 +37,10 @@ async def finish_part(
             ended_at=ended_at,
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
-            real_cost=model.real_price.cost(result.tokens_in, result.tokens_out),
+            real_cost=real_cost,
         )
     )
+    return real_cost
 
 
 async def fail_part(session: AsyncSession, part_id: int, failure: ProviderError, ended_at: datetime) -> None:

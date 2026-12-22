@@ -85,3 +85,20 @@ async def reserve_for_request(
 
     month.reserved = month.reserved + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)
+
+
+async def settle_request(
+    session: AsyncSession,
+    *,
+    budget_month_id: int,
+    reserved_amount: Decimal,
+    cost: Decimal,
+) -> None:
+    """Charge the real cost and release the reservation on the month the request started in."""
+    month = await session.scalar(
+        select(BudgetMonth).where(BudgetMonth.id == budget_month_id).with_for_update()
+    )
+    if month is None:
+        raise RuntimeError(f"Budget month {budget_month_id} vanished before settling.")
+    month.spent = month.spent + cost
+    month.reserved = month.reserved - reserved_amount

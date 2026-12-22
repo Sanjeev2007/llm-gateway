@@ -97,6 +97,22 @@ async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
     async with running_gateway(providers={"northwind": provider}) as client:
         tasks = [asyncio.create_task(send(client, app_key, "Hi")) for _ in range(20)]
         await asyncio.wait_for(provider.all_waiting.wait(), timeout=5)
+        # Wait until all 15 over-budget requests have been refused while the 5 winners are still held.
+        pending = set(tasks)
+        deadline = asyncio.get_running_loop().time() + 5
+        while len(pending) > allow_count:
+            remaining = deadline - asyncio.get_running_loop().time()
+            assert remaining > 0
+            _, pending = await asyncio.wait(pending, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+
+        async with engine.connect() as conn:
+            waiting_reserved = await conn.scalar(text("SELECT reserved FROM budget_months"))
+            started_reserved = await conn.scalar(
+                text("SELECT coalesce(sum(reserved_amount), 0) FROM requests WHERE status = 'started'")
+            )
+            assert waiting_reserved == one_cost * allow_count
+            assert started_reserved == waiting_reserved
+
         provider.release.set()
         responses = await asyncio.gather(*tasks)
 
@@ -105,11 +121,9 @@ async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
     assert (ok_count, refused_count) == (allow_count, 20 - allow_count)
 
     async with engine.connect() as conn:
-        month_reserved = await conn.scalar(text("SELECT reserved FROM budget_months"))
-        total_reserved = await conn.scalar(text("SELECT coalesce(sum(reserved_amount), 0) FROM requests"))
-        assert month_reserved == one_cost * allow_count
-        assert total_reserved == month_reserved
-        assert month_reserved <= one_cost * allow_count
+        month_reserved, month_spent = (await conn.execute(text("SELECT reserved, spent FROM budget_months"))).one()
+        assert month_reserved == 0
+        assert month_spent <= one_cost * allow_count
 
 
 async def test_app_with_no_budget_gets_no_budget_error(engine, app_key):
