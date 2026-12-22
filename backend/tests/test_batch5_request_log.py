@@ -106,6 +106,22 @@ async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_
         assert row.received_at is None
 
 
+async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_key):
+    async with running_gateway() as client:
+        response = await send(client, app_key, stream=True)
+    [row] = await _rows(engine)
+    assert response.status_code == 400
+    assert response.json()["error"]["message"] == "bad request: streaming is not supported"
+    assert (row.status, row.reason) == ("refused", "bad request: streaming is not supported")
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM parts")) == 0
+
+
+async def test_stream_false_gets_a_normal_reply(app_key):
+    async with running_gateway() as client:
+        assert (await send(client, app_key, stream=False)).status_code == 200
+
+
 @pytest.mark.parametrize("body", [b"", b"not json", b"[1]", b'"\\u0000"', b"\x00\xff", b"[" * 100_000])
 async def test_a_body_that_is_not_a_request_is_a_saved_bad_request(engine, app_key, body):
     async with running_gateway() as client:

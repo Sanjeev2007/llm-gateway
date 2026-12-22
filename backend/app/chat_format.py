@@ -45,6 +45,9 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
             raise bad_request("each message must have non-empty content")
         cleaned.append({"role": clean_text(role.strip()), "content": clean_text(content)})
 
+    if body.get("stream"):
+        raise bad_request("streaming is not supported")
+
     model_config = settings.models.get(model)
     if model_config is None:
         raise bad_request(f"unknown model '{model}'")
