@@ -4,7 +4,8 @@ import re
 import secrets
 import string
 
-INVALID_APP = "invalid"  # goes where the app name goes when the key is made up (Q114)
+# Goes where the app name goes when the key is made up: no key, so no app to name.
+INVALID_APP = "invalid"
 _RANDOM_CHARS = string.ascii_lowercase + string.digits
 
 

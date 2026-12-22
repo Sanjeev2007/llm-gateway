@@ -44,7 +44,7 @@ async def finish_part(
 async def fail_part(session: AsyncSession, part_id: int, failure: ProviderError, ended_at: datetime) -> None:
     values: dict = {"ended_at": ended_at, "failed": True, "error": str(failure)}
     if not failure.words_received:
-        # It failed before writing anything: no model, no prices, zero tokens, zero cost (Q76, Q77).
+        # It failed before writing anything: no model, no prices, zero tokens, zero cost.
         values |= {
             "model": None,
             "input_price": None,

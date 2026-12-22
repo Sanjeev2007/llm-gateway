@@ -1,6 +1,6 @@
 """Gateway keys: make one, lock it, unlock it.
 
-Keys are stored locked (encrypted), not hashed (decided 18 Dec), so an admin
+Keys are stored locked (encrypted), not hashed, so an admin
 can see a key any time. The secret lives in .env as GATEWAY_KEY_SECRET.
 """
 import os
@@ -8,7 +8,7 @@ import secrets
 
 from cryptography.fernet import Fernet, InvalidToken
 
-KEY_PREFIX = "gw_"  # decided 21 Dec (batch 3, 4a)
+KEY_PREFIX = "gw_"  # shows at a glance that it is a gateway key, not a company's key
 SECRET_ENV_NAME = "GATEWAY_KEY_SECRET"
 
 

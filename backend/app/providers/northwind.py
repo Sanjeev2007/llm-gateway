@@ -34,7 +34,7 @@ class NorthwindProvider(Provider):
     company = "northwind"
 
     def __init__(self) -> None:
-        # Kept in memory only, so a restart goes back to normal (18 Dec).
+        # Kept in memory only, so a restart goes back to normal.
         self.mode = DEFAULT_MODE
 
     async def stream_chat(

@@ -50,7 +50,8 @@ async def finish_request(
     reply: str | None = None,
     received_at: datetime | None = None,
 ) -> None:
-    """Write how the request ended. Status and reason are written once and never change after (Q86)."""
+    """Write how the request ended. Status and reason repeat what the parts say, which is
+    safe because they are written once and never change after."""
     await session.execute(
         update(Request)
         .where(Request.request_id == request_id)

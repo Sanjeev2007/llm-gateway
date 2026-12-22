@@ -26,9 +26,9 @@ class Company(Base):
 
     __tablename__ = "companies"
 
-    # Name used in settings.yaml (e.g. "openai"). Decided 21 Dec (batch 3, 1a).
+    # The name used in settings.yaml (e.g. "openai"), so the two can be matched.
     name: Mapped[str] = mapped_column(Text, primary_key=True)
-    # Outage switch: whether an admin has marked it down right now (Q37).
+    # Outage switch: whether an admin has marked it down right now.
     is_down: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
 
@@ -36,9 +36,9 @@ class App(Base):
     __tablename__ = "apps"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # Unique: a second app with a taken name is refused (Q109, Q111).
+    # Unique: a second app with a taken name is refused, even if the first one was deleted.
     name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    # A deleted app is kept, so old requests still show its name (Q110).
+    # A deleted app is kept, so old requests still show its name.
     deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
 
@@ -47,15 +47,15 @@ class Key(Base):
 
     # The key itself is encrypted and may be replaced, so an id is used instead.
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # The key, stored locked (encrypted) with GATEWAY_KEY_SECRET from .env (Q9).
+    # Stored locked (encrypted) with GATEWAY_KEY_SECRET from .env, so an admin can see it again.
     key: Mapped[str] = mapped_column(Text, nullable=False)
     # Which app the key belongs to. Must point at a real app (foreign key).
     app_id: Mapped[int] = mapped_column(ForeignKey("apps.id"), nullable=False)
-    # Whether the key has been cancelled. Checked on every request (Q47).
+    # Checked on every request, so a cancelled key stops working at once.
     cancelled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
     __table_args__ = (
-        # One working key per app (17/18 Dec). Cancelled keys don't count.
+        # One working key per app. Cancelled keys don't count.
         Index(
             "one_working_key_per_app",
             "app_id",
@@ -72,7 +72,8 @@ class Request(Base):
 
     # e.g. survey-chat_20261221_101500_8f3k. Never changes, even if the app is renamed.
     request_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    # Which key sent it. Empty for a made-up key. The app is read through the key (Q117).
+    # Which key sent it. Empty for a made-up key. The app is read through the key,
+    # so the two can never disagree.
     key_id: Mapped[int | None] = mapped_column(ForeignKey("keys.id"))
     status: Mapped[str] = mapped_column(Text, nullable=False)
     # Why it was refused or failed, in plain words.
@@ -80,7 +81,7 @@ class Request(Base):
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     reply: Mapped[str | None] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # Empty when no reply came back. Time taken is worked out, not stored (Q35).
+    # Empty when no reply came back. Time taken is worked out from the two times, not stored.
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
@@ -92,7 +93,7 @@ class Request(Base):
 
 
 class Part(Base):
-    """One try at a company (Q69, Q75)."""
+    """One try at a company. A retry, or a try at the backup, is a part of its own, with its own cost."""
 
     __tablename__ = "parts"
 
@@ -103,7 +104,7 @@ class Part(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     failed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     error: Mapped[str | None] = mapped_column(Text)
-    # Model and prices are empty when the try failed before writing anything (Q76).
+    # Model and prices are empty when the try failed before writing anything: no model answered.
     model: Mapped[str | None] = mapped_column(Text)
     tokens_in: Mapped[int | None] = mapped_column(Integer)
     tokens_out: Mapped[int | None] = mapped_column(Integer)
