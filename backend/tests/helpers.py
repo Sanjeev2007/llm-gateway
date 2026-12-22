@@ -60,7 +60,7 @@ class FakeProvider(Provider):
         self.error = error
         self.called = False
 
-    async def stream_chat(self, model, messages):
+    async def stream_chat(self, model, messages, max_tokens: int = 500):
         self.called = True
         for chunk in self.chunks:
             yield chunk

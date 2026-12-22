@@ -2,6 +2,8 @@ company_name: Veridian Insights
 port: 8000
 database_url: postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway
 price_list: real
+short_reply_limit: 500
+long_reply_limit: 4000
 
 models:
   gpt-6-luna:

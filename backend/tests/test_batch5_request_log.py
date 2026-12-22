@@ -35,7 +35,7 @@ async def test_saved_as_started_before_the_company_is_called(engine, app_key):
     seen = []
 
     class LooksAtTheLog(Provider):
-        async def stream_chat(self, model, messages):
+        async def stream_chat(self, model, messages, max_tokens=500):
             seen.extend((r.status, r.received_at) for r in await _rows(engine))
             yield ProviderChunk(text="ok", tokens_in=1, tokens_out=1)
 
