@@ -35,3 +35,7 @@ def bad_request(detail: str) -> GatewayError:
 def provider_failed() -> GatewayError:
     # Which company failed and how is on the part, not in the reason: the app can't do anything with it.
     return GatewayError("provider_failed", "provider failed", 502)
+
+
+def not_implemented(company: str) -> GatewayError:
+    return GatewayError("not_implemented", f"provider '{company}' is not implemented yet", 501)

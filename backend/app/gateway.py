@@ -4,11 +4,11 @@ import logging
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from app.chat_format import ChatRequest, format_reply, parse_chat_request
-from app.errors import GatewayError, invalid_key, key_cancelled, provider_failed
+from app.chat_format import format_reply, parse_chat_request
+from app.errors import GatewayError, invalid_key, key_cancelled, not_implemented, provider_failed
 from app.key_check import KeyMatch, find_key, key_from_header
 from app.parts import fail_part, finish_part, start_part
-from app.providers.base import ProviderError, ProviderResult
+from app.providers.base import ProviderError
 from app.request_log import finish_request, save_request
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,9 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         if key.cancelled:
             raise key_cancelled()
         chat = parse_chat_request(raw_body, state.settings)
+        provider = state.providers.get(chat.model.company)
+        if provider is None:
+            raise not_implemented(chat.model.company)
     except GatewayError as error:
         async with state.session_factory() as session, session.begin():
             request_id = await save_request(
@@ -50,7 +53,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         part_id = await start_part(session, request_id, chat.model, started_at=state.clock.now())
 
     try:
-        result = await _ask_company(app, chat)
+        result = await provider.chat(model=chat.model.name, messages=chat.messages)
     except ProviderError as failure:
         log.warning("%s: %s failed: %s", request_id, chat.model.company, failure)
         error = provider_failed()
@@ -64,10 +67,3 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         await finish_part(session, part_id, chat.model, result, ended_at=received_at)
         await finish_request(session, request_id, status="done", reply=result.reply, received_at=received_at)
     return JSONResponse(format_reply(request_id, sent_at, result))
-
-
-async def _ask_company(app: FastAPI, chat: ChatRequest) -> ProviderResult:
-    provider = app.state.providers.get(chat.model.company)
-    if provider is None:
-        raise ProviderError(f"{chat.model.company} is not connected yet")
-    return await provider.chat(model=chat.model.name, messages=chat.messages)
