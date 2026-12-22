@@ -1,4 +1,4 @@
-"""Monthly budget top-ups with carry-over and 3-month inactivity stop (US-06a).
+"""Monthly budget top-ups with carry-over, 3-month stop and restart (US-06a).
 
 One function brings a budget up to date: requests, gateway startup and dashboard pages
 all call bring_budget_up_to_date so there is no background scheduler and one rule everywhere.
@@ -72,6 +72,38 @@ async def _last_used_before(session: AsyncSession, month_ids: list[int], before:
     return last_sent.astimezone(UTC).date() if last_sent is not None else None
 
 
+async def _append_month(
+    session: AsyncSession,
+    *,
+    budget: Budget,
+    previous: BudgetMonth,
+    starts_on: date,
+) -> BudgetMonth:
+    new_month = BudgetMonth(
+        budget_id=budget.id,
+        starts_on=starts_on,
+        carried_over=month_left(previous) - previous.reserved,
+        added=budget.monthly_amount,
+        spent=Decimal(0),
+        reserved=Decimal(0),
+        alert_sent=False,
+    )
+    session.add(new_month)
+    await session.flush()
+    return new_month
+
+
+async def restart_stopped_budget(
+    session: AsyncSession,
+    *,
+    budget: Budget,
+    current_month: BudgetMonth,
+    today: date,
+) -> BudgetMonth:
+    """Restart a stopped budget today with its monthly amount, carrying over only free money."""
+    return await _append_month(session, budget=budget, previous=current_month, starts_on=today)
+
+
 async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: date) -> BudgetState:
     """Add any missed monthly top-ups for one budget up to `today`, stopping after 3 unused months.
 
@@ -113,18 +145,7 @@ async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: 
     while next_due <= today:
         if next_due >= stop_on:
             return BudgetState(current_month=latest, stopped=True, months_added=added_count)
-        new_month = BudgetMonth(
-            budget_id=budget.id,
-            starts_on=next_due,
-            carried_over=month_left(latest) - latest.reserved,
-            added=budget.monthly_amount,
-            spent=Decimal(0),
-            reserved=Decimal(0),
-            alert_sent=False,
-        )
-        session.add(new_month)
-        await session.flush()
-        latest = new_month
+        latest = await _append_month(session, budget=budget, previous=latest, starts_on=next_due)
         added_count += 1
         next_due = next_month_date(latest.starts_on, anchor_day)
 

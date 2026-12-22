@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import no_budget, over_budget
 from app.models import Budget, BudgetMonth
 from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
-from app.top_ups import bring_budget_up_to_date, month_left
+from app.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
@@ -77,7 +77,10 @@ async def reserve_for_request(
     needed = max_request_cost(model, messages, max_tokens, settings.price_list)
     free = left - month.reserved
     if needed > free:
-        raise over_budget(model.company, other_real_companies(settings, model.company))
+        if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
+            month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
+        else:
+            raise over_budget(model.company, other_real_companies(settings, model.company))
 
     month.reserved = month.reserved + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)

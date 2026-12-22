@@ -440,3 +440,155 @@ async def test_stopped_budget_can_spend_what_is_left_without_restarting_top_ups(
     months = await _all_months(engine)
     assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
     assert months[-1].spent > 0
+
+
+# --- Task 24: Stopped top-up starts again when the money runs out ---
+
+
+async def test_stopped_budget_restarts_when_money_cannot_cover_request_and_follows_new_date(engine, app_key):
+    settings = make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 5, 10))
+    # Budget started 1 Jan ($50 monthly), stopped on 1 Apr -> last month is 1 Mar; leave only $0.01 left.
+    await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
+    async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 4, 15))):
+        pass
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE budget_months SET spent = carried_over + added - :left WHERE starts_on = :d"),
+            {"left": Decimal("0.01"), "d": date(2026, 3, 1)},
+        )
+
+    fake = FakeProvider(ProviderChunk(text="restarted", tokens_in=10, tokens_out=10))
+    async with running_gateway(settings, providers={"northwind": fake}) as client:
+        response = await send(client, app_key, "Hi")
+
+    assert response.status_code == 200
+    months = await _all_months(engine)
+    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1), date(2026, 5, 10)]
+    restarted = months[-1]
+    assert restarted.carried_over == Decimal("0.01")
+    assert restarted.added == Decimal(50)
+    assert restarted.spent == Decimal("0.0025")
+    assert restarted.reserved == Decimal(0)
+
+    # Next top-up follows the restart date: nothing on 1 June, top-up arrives on 10 June.
+    async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 6, 1))):
+        pass
+    assert len(await _all_months(engine)) == 4
+
+    async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 6, 10))):
+        pass
+    months_after = await _all_months(engine)
+    assert [m.starts_on for m in months_after] == [
+        date(2026, 1, 1),
+        date(2026, 2, 1),
+        date(2026, 3, 1),
+        date(2026, 5, 10),
+        date(2026, 6, 10),
+    ]
+
+
+async def test_stopped_budget_refuses_and_stays_stopped_when_even_top_up_cannot_cover_request(engine, app_key):
+    # Monthly amount is $0.05 and $0.01 is left: total $0.06 cannot cover a demo request (~$0.10).
+    await _set_single_month(
+        engine, starts_on=date(2026, 1, 1), added=Decimal("0.05"), monthly_amount=Decimal("0.05")
+    )
+    async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 4, 15))):
+        pass
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE budget_months SET spent = carried_over + added - :left WHERE starts_on = :d"),
+            {"left": Decimal("0.01"), "d": date(2026, 3, 1)},
+        )
+
+    spy = FakeProvider(ProviderChunk(text="never", tokens_in=1, tokens_out=1))
+    async with running_gateway(
+        make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 5, 10)),
+        providers={"northwind": spy},
+    ) as client:
+        response = await send(client, app_key, "Hi")
+
+    assert response.status_code == 402
+    assert response.json()["error"]["type"] == "over_budget"
+    assert spy.called is False
+
+    # No new month added, and budget remains stopped.
+    months = await _all_months(engine)
+    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+
+    session_factory = create_session_factory(engine)
+    async with session_factory() as session, session.begin():
+        budget = await session.scalar(select(Budget).with_for_update())
+        state = await bring_budget_up_to_date(session, budget, date(2026, 5, 10))
+    assert state.stopped is True
+
+
+async def test_waiting_request_on_old_stopped_month_settles_old_and_carries_unused_to_restarted_month(
+    engine, app_key
+):
+    settings = make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 5, 10))
+    one_reserve = max_request_cost(
+        settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500, DEMO_PRICE_LIST
+    )
+    # Leave enough in the stopped 1 Mar month for ONE request plus $0.02, so the first request runs on
+    # 1 Mar and a concurrent second request on 10 May triggers the restart with $0.02 free carried over.
+    initial_left = one_reserve + Decimal("0.02")
+    await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
+    async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 4, 15))):
+        pass
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE budget_months SET spent = carried_over + added - :left WHERE starts_on = :d"),
+            {"left": initial_left, "d": date(2026, 3, 1)},
+        )
+
+    first_waiting = asyncio.Event()
+    release_first = asyncio.Event()
+
+    class HoldFirst(Provider):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def stream_chat(self, model, messages, max_tokens=500):
+            self.calls += 1
+            if self.calls == 1:
+                first_waiting.set()
+                await release_first.wait()
+                # Demo cost: 100 in ($0.005) + 100 out ($0.02) = $0.025
+                yield ProviderChunk(text="first", tokens_in=100, tokens_out=100)
+            else:
+                # Demo cost: 20 in ($0.001) + 10 out ($0.002) = $0.003
+                yield ProviderChunk(text="second", tokens_in=20, tokens_out=10)
+
+    async with running_gateway(settings, providers={"northwind": HoldFirst()}) as client:
+        first_task = asyncio.create_task(send(client, app_key, "Hi"))
+        await asyncio.wait_for(first_waiting.wait(), timeout=5)
+
+        # Second request on the same day cannot fit in the remaining $0.02 free, so it restarts the budget today.
+        second_resp = await send(client, app_key, "Hi")
+        assert second_resp.status_code == 200
+
+        months_mid = await _all_months(engine)
+        assert [m.starts_on for m in months_mid] == [
+            date(2026, 1, 1),
+            date(2026, 2, 1),
+            date(2026, 3, 1),
+            date(2026, 5, 10),
+        ]
+        assert months_mid[2].reserved == one_reserve
+        assert months_mid[3].carried_over == Decimal("0.02")
+        assert months_mid[3].added == Decimal(50)
+
+        # First request finishes: settles in 1 Mar and moves its unused reserve into 10 May's carried_over.
+        release_first.set()
+        assert (await first_task).status_code == 200
+
+    first_cost = Decimal("0.025")
+    second_cost = Decimal("0.003")
+    mar_month, may_month = (await _all_months(engine))[-2:]
+
+    assert mar_month.reserved == Decimal(0)
+    assert month_left(mar_month) == initial_left - first_cost
+    assert may_month.carried_over == initial_left - first_cost
+    assert may_month.added == Decimal(50)
+    assert may_month.spent == second_cost
+    assert may_month.reserved == Decimal(0)
