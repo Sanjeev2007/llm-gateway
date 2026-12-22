@@ -15,6 +15,7 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class KeyMatch:
     key_id: int
+    app_id: int
     app_name: str
     cancelled: bool
 
@@ -36,13 +37,13 @@ async def find_key(session: AsyncSession, plain_key: str | None) -> KeyMatch | N
     if not plain_key:
         return None
 
-    rows = await session.execute(select(Key.id, Key.key, Key.cancelled, App.name).join(App))
-    for key_id, locked, cancelled, app_name in rows:
+    rows = await session.execute(select(Key.id, Key.app_id, Key.key, Key.cancelled, App.name).join(App))
+    for key_id, app_id, locked, cancelled, app_name in rows:
         try:
             stored = unlock_key(locked)
         except KeySecretError:
             log.warning("Key %s can't be unlocked with the secret in .env, so it was skipped.", key_id)
             continue
         if hmac.compare_digest(stored.encode(), plain_key.encode()):
-            return KeyMatch(key_id=key_id, app_name=app_name, cancelled=cancelled)
+            return KeyMatch(key_id=key_id, app_id=app_id, app_name=app_name, cancelled=cancelled)
     return None

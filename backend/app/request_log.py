@@ -1,5 +1,6 @@
 """Writing to the request log (US-07)."""
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
@@ -19,6 +20,8 @@ async def save_request(
     prompt: str,
     sent_at: datetime,
     reason: str | None = None,
+    reserved_amount: Decimal | None = None,
+    budget_month_id: int | None = None,
 ) -> str:
     """Add the request's row and give its ID. If the ID is taken, another random part is tried."""
     for _ in range(20):
@@ -31,6 +34,8 @@ async def save_request(
                 status=status,
                 reason=reason,
                 prompt=clean_text(prompt),
+                reserved_amount=reserved_amount,
+                budget_month_id=budget_month_id,
                 sent_at=sent_at,
             )
             .on_conflict_do_nothing(index_elements=[Request.request_id])
