@@ -55,6 +55,8 @@ def create_app(
         yield
         for task in retries:
             task.cancel()
+        if retries:
+            await asyncio.gather(*retries, return_exceptions=True)
         await engine.dispose()
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)

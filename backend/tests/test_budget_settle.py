@@ -8,8 +8,7 @@ from sqlalchemy import text
 from app import gateway
 from app.budgets import max_request_cost
 from app.providers.base import Provider, ProviderChunk, ProviderError
-from app.settings import DEFAULT_SETTINGS_PATH, load_settings
-from tests.helpers import FakeProvider, running_gateway, send
+from tests.helpers import FakeProvider, make_settings, running_gateway, send
 
 
 async def test_settle_charges_exact_cost_and_releases_reserved(engine, app_key):
@@ -85,7 +84,7 @@ async def test_failed_request_releases_all_reserved_money(engine, app_key):
 
 
 async def test_retry_after_waiting_request_finishes_and_releases_extra_succeeds(engine, app_key):
-    settings = load_settings(DEFAULT_SETTINGS_PATH)
+    settings = make_settings()
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     # Enough to reserve one request, plus a little extra so after settling the tiny real cost a second fits.
     async with engine.begin() as conn:
@@ -122,7 +121,7 @@ async def test_retry_after_waiting_request_finishes_and_releases_extra_succeeds(
 
 
 async def test_real_cost_above_reserved_charges_full_cost_and_releases_reserved(engine, app_key):
-    settings = load_settings(DEFAULT_SETTINGS_PATH)
+    settings = make_settings()
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE budget_months SET added = :a"), {"a": one_cost})
