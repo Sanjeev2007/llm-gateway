@@ -5,13 +5,15 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.budgets import max_request_cost, month_left
 from app.clock import Clock
+from app.db import create_session_factory
+from app.models import Budget
 from app.providers.base import Provider, ProviderChunk, ProviderError
 from app.settings import DEMO_PRICE_LIST, SettingsError, load_settings
-from app.top_ups import bring_all_budgets_up_to_date
+from app.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
 
 
@@ -363,3 +365,78 @@ async def test_waiting_request_cannot_be_double_spent_by_new_month_before_it_set
         release_first.set()
         assert (await first_task).status_code == 200
         assert (await send(client, app_key, "Hi")).status_code == 200
+
+
+# --- Task 23: Unused for 3 months: the top-up stops ---
+
+
+async def test_never_used_budget_stops_top_ups_after_3_months(engine, app_key):
+    await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
+
+    # Jump 5 months ahead: Feb 1 (1 mo) and Mar 1 (2 mo) are added; Apr 1 (3 mo unused) stops top-ups.
+    async with running_gateway(make_settings(test_today=date(2026, 6, 15))):
+        pass
+
+    months = await _all_months(engine)
+    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+
+    # Verify derived stopped state directly from bring_budget_up_to_date.
+    session_factory = create_session_factory(engine)
+    async with session_factory() as session, session.begin():
+        budget = await session.scalar(select(Budget).with_for_update())
+        state = await bring_budget_up_to_date(session, budget, date(2026, 6, 15))
+    assert state.stopped is True
+    assert state.current_month.starts_on == date(2026, 3, 1)
+
+
+async def test_used_once_then_unused_for_3_months_stops_top_ups(engine, app_key):
+    await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
+    fake = FakeProvider(ProviderChunk(text="ok", tokens_in=10, tokens_out=10))
+
+    # One passed request on 15 Jan -> 3 months from 15 Jan is 15 Apr.
+    async with running_gateway(make_settings(test_today=date(2026, 1, 15)), providers={"northwind": fake}) as client:
+        assert (await send(client, app_key, "Hi")).status_code == 200
+
+    # On 1 Jun: Feb 1, Mar 1, Apr 1 (< 15 Apr) were added, but May 1 (>= 15 Apr) stops.
+    async with running_gateway(make_settings(test_today=date(2026, 6, 1))):
+        pass
+
+    months = await _all_months(engine)
+    assert [m.starts_on for m in months] == [
+        date(2026, 1, 1),
+        date(2026, 2, 1),
+        date(2026, 3, 1),
+        date(2026, 4, 1),
+    ]
+
+
+async def test_refused_requests_do_not_count_as_used(engine, app_key):
+    await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
+
+    # A bad request on 15 Feb is refused before budget check (budget_month_id is NULL) and does not reset inactivity.
+    async with running_gateway(make_settings(test_today=date(2026, 2, 15))) as client:
+        bad = await send(client, app_key, "Hi", model="no-such-model")
+        assert bad.status_code == 400
+
+    async with running_gateway(make_settings(test_today=date(2026, 5, 1))):
+        pass
+
+    months = await _all_months(engine)
+    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+
+
+async def test_stopped_budget_can_spend_what_is_left_without_restarting_top_ups(engine, app_key):
+    await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
+    fake = FakeProvider(ProviderChunk(text="ok", tokens_in=10, tokens_out=10))
+
+    # Advance past 3 unused months (15 Apr): stopped at Mar 1 with $150 left.
+    async with running_gateway(make_settings(test_today=date(2026, 4, 15)), providers={"northwind": fake}) as client:
+        assert (await send(client, app_key, "Hi")).status_code == 200
+
+    # Spending on 15 Apr used Mar 1's leftover money; jumping to 15 May must NOT un-stop or add Apr/May months!
+    async with running_gateway(make_settings(test_today=date(2026, 5, 15)), providers={"northwind": fake}) as client:
+        assert (await send(client, app_key, "Hi")).status_code == 200
+
+    months = await _all_months(engine)
+    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+    assert months[-1].spent > 0

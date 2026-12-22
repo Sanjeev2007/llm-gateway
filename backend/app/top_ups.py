@@ -1,4 +1,4 @@
-"""Monthly budget top-ups with carry-over (US-06a).
+"""Monthly budget top-ups with carry-over and 3-month inactivity stop (US-06a).
 
 One function brings a budget up to date: requests, gateway startup and dashboard pages
 all call bring_budget_up_to_date so there is no background scheduler and one rule everywhere.
@@ -6,22 +6,24 @@ all call bring_budget_up_to_date so there is no background scheduler and one rul
 import asyncio
 import calendar
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from itertools import pairwise
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.clock import Clock
-from app.models import App, Budget, BudgetMonth
+from app.models import App, Budget, BudgetMonth, Request
 
 RETRY_SECONDS = 5.0
+UNUSED_MONTHS_BEFORE_STOP = 3
 
 
 @dataclass(frozen=True)
 class BudgetState:
     current_month: BudgetMonth | None
+    stopped: bool = False
     months_added: int = 0
 
 
@@ -43,18 +45,39 @@ def next_month_date(current: date, anchor_day: int) -> date:
     return add_months(current, 1, anchor_day=anchor_day)
 
 
-def _anchor_day(months: list[BudgetMonth]) -> int:
+def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
+    """Return (anchor_day, cycle_start) for the current active top-up cycle.
+
+    A month whose start date breaks the expected monthly cadence marks a restart,
+    which resets both the anchor day and the start of the active cycle.
+    """
     anchor_day = months[0].starts_on.day
+    cycle_start = months[0].starts_on
     for prev, curr in pairwise(months):
         if curr.starts_on != next_month_date(prev.starts_on, anchor_day):
             anchor_day = curr.starts_on.day
-    return anchor_day
+            cycle_start = curr.starts_on
+    return anchor_day, cycle_start
+
+
+async def _last_used_before(session: AsyncSession, month_ids: list[int], before: date) -> date | None:
+    """Latest UTC date a request passed the budget check for this budget strictly before `before`."""
+    cutoff = datetime(before.year, before.month, before.day, tzinfo=UTC)
+    last_sent = await session.scalar(
+        select(func.max(Request.sent_at)).where(
+            Request.budget_month_id.in_(month_ids),
+            Request.sent_at < cutoff,
+        )
+    )
+    return last_sent.astimezone(UTC).date() if last_sent is not None else None
 
 
 async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: date) -> BudgetState:
-    """Add any missed monthly top-ups for one budget up to `today`.
+    """Add any missed monthly top-ups for one budget up to `today`, stopping after 3 unused months.
 
     Caller must already hold SELECT ... FOR UPDATE on `budget`.
+    "Stopped" is derived rather than stored: a top-up date passed with 3 months of no passed
+    requests before it, so no new month was added.
     """
     # Lock existing months in ascending id order to match settle_request and prevent deadlocks.
     locked_months = (
@@ -70,7 +93,7 @@ async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: 
 
     months = sorted(locked_months, key=lambda m: (m.starts_on, m.id))
     latest = months[-1]
-    anchor_day = _anchor_day(months)
+    anchor_day, cycle_start = _active_cycle(months)
     next_due = next_month_date(latest.starts_on, anchor_day)
 
     if next_due > today or budget.monthly_amount <= 0:
@@ -80,8 +103,16 @@ async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: 
     if is_deleted:
         return BudgetState(current_month=latest)
 
+    # Only requests strictly before the due date count, so spending remaining money after a stop
+    # cannot retroactively un-stop the budget.
+    last_used = await _last_used_before(session, [m.id for m in months], next_due)
+    last_activity = max(last_used, cycle_start) if last_used is not None else cycle_start
+    stop_on = add_months(last_activity, UNUSED_MONTHS_BEFORE_STOP)
+
     added_count = 0
     while next_due <= today:
+        if next_due >= stop_on:
+            return BudgetState(current_month=latest, stopped=True, months_added=added_count)
         new_month = BudgetMonth(
             budget_id=budget.id,
             starts_on=next_due,
