@@ -4,8 +4,8 @@ These rules apply the same way to all of them.
 
 **Goal:** Phase 1 complete (tasks 1–66 in `notes/tasks.md`), demo on Thu 24 Dec 2026. Build the tasks in order, one agent at a time. No Phase 2 work. Before starting, check which tasks are already done: look at the open PRs and `git log`.
 
-1. **How we work.** The AI writes all the code (approved by my mentor). I test by hand and explain it in code review. This replaces the apprentice process: don't use the apprentice skill, even if it's listed. Ignore the learning / ai tags in `notes/work/tasks.md`.
-2. **Read `notes/` before anything else** (index: `notes/README.md`): `design/` (`01-scope`, `03-requirements`, `04-user-stories`, `07-schema`, `hld/`), `work/` (`tasks.md`, `11-test-cases`), `log/` (`13-task-notes`, `06-bug-notes`, `02-decisions-log`). The notes are the memory, not the chat.
+1. **How we work.** The AI writes all the code (approved by my mentor). I test by hand and explain it in code review. This replaces the apprentice process: don't use the apprentice skill, even if it's listed. Ignore the learning / ai tags in `notes/tasks.md`.
+2. **Read `notes/` before anything else:** `01-scope`, `03-requirements`, `04-user-stories`, `07-schema`, `hld/`, `tasks.md`, `13-task-notes`, `06-bug-notes`, `11-test-cases`, `02-decisions-log`. The notes are the memory, not the chat.
 3. **My design wins.** Follow my design files and decisions log. The latest decision wins. Nothing outside the scope: list ideas under "Flagged, not built".
 4. **Tests.** Write tests for every task. Run `./test.sh` after each batch and fix failures. Never weaken a test to make it pass.
 5. **Commits.** One commit per batch. Never commit `.env` or print keys.
