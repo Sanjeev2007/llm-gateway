@@ -2,22 +2,17 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
+function health(database: string) {
+  return Response.json({ status: "ok", company_name: "Veridian Insights", database });
+}
+
 describe("Dashboard health screen", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it("shows company name and gateway ok when backend responds", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          status: "ok",
-          company_name: "Veridian Insights",
-          database: "ok",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      )
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(health("ok"));
 
     render(<App />);
 
@@ -26,16 +21,7 @@ describe("Dashboard health screen", () => {
   });
 
   it("shows database down when backend reports database down", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          status: "ok",
-          company_name: "Veridian Insights",
-          database: "down",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      )
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(health("down"));
 
     render(<App />);
 
@@ -59,9 +45,7 @@ describe("Dashboard health screen", () => {
   it("loads the page when Try again is pressed and the gateway is back", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(
-        Response.json({ status: "ok", company_name: "Veridian Insights", database: "ok" })
-      );
+      .mockResolvedValueOnce(health("ok"));
 
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));

@@ -15,7 +15,7 @@ async function loadHealth(): Promise<HealthState> {
   try {
     const res = await fetch("/health");
     if (!res.ok) {
-      throw new Error(`Gateway returned HTTP ${res.status}`);
+      return { kind: "error" };
     }
     return { kind: "ready", data: await res.json() };
   } catch {

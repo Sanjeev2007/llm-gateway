@@ -1,24 +1,16 @@
 """Batch 6, task 13: one part per try, with tokens, prices and the real cost."""
+from dataclasses import replace
 from decimal import Decimal
 
 from sqlalchemy import text
 
-from app.providers.base import Provider, ProviderChunk, ProviderError
-from app.settings import ModelConfig, ModelPrice
-from tests.helpers import make_settings, running_gateway, send
+from app.providers.base import ProviderChunk, ProviderError
+from app.settings import ModelPrice
+from tests.helpers import FakeProvider, make_settings, running_gateway, send
 
 
-class Fixed(Provider):
-    """Answers with a set number of tokens."""
-
-    company = "northwind"
-
-    def __init__(self, tokens_in, tokens_out):
-        self.tokens = (tokens_in, tokens_out)
-
-    async def stream_chat(self, model, messages, **_):
-        yield ProviderChunk(text="ok")
-        yield ProviderChunk(tokens_in=self.tokens[0], tokens_out=self.tokens[1])
+def _answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
+    return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
 
 
 async def _parts(engine):
@@ -29,13 +21,12 @@ async def _parts(engine):
 def _settings_with_price(input_price: str, output_price: str):
     settings = make_settings()
     price = ModelPrice(Decimal(input_price), Decimal(output_price))
-    models = dict(settings.models)
-    models["northwind-1"] = ModelConfig("northwind-1", "northwind", "gpt-6-luna", real_price=price, demo_price=price)
-    return make_settings(models=models)
+    northwind = replace(settings.models["northwind-1"], real_price=price)
+    return replace(settings, models=settings.models | {"northwind-1": northwind})
 
 
 async def test_cost_matches_the_sum_worked_out_by_hand(engine, app_key):
-    async with running_gateway(_settings_with_price("3", "15"), {"northwind": Fixed(1000, 200)}) as client:
+    async with running_gateway(_settings_with_price("3", "15"), {"northwind": _answers_with(1000, 200)}) as client:
         await send(client, app_key)
     [part] = await _parts(engine)
     # 1000 x $3/1M = $0.003, 200 x $15/1M = $0.003
@@ -46,16 +37,16 @@ async def test_cost_matches_the_sum_worked_out_by_hand(engine, app_key):
 
 
 async def test_tiny_cost_keeps_all_its_decimals(engine, app_key):
-    async with running_gateway(_settings_with_price("0.10", "0.123456789"), {"northwind": Fixed(1, 1)}) as client:
+    async with running_gateway(_settings_with_price("0.10", "0.123456789"), {"northwind": _answers_with(1, 1)}) as client:
         await send(client, app_key)
     [part] = await _parts(engine)
     assert part.real_cost == Decimal("0.000000223456789")
 
 
 async def test_a_price_change_does_not_change_old_parts(engine, app_key):
-    async with running_gateway(_settings_with_price("3", "15"), {"northwind": Fixed(1000, 200)}) as client:
+    async with running_gateway(_settings_with_price("3", "15"), {"northwind": _answers_with(1000, 200)}) as client:
         await send(client, app_key)
-    async with running_gateway(_settings_with_price("30", "150"), {"northwind": Fixed(1000, 200)}) as client:
+    async with running_gateway(_settings_with_price("30", "150"), {"northwind": _answers_with(1000, 200)}) as client:
         await send(client, app_key)
     old, new = await _parts(engine)
     assert (old.input_price, old.output_price, old.real_cost) == (3, 15, Decimal("0.006"))
@@ -63,14 +54,8 @@ async def test_a_price_change_does_not_change_old_parts(engine, app_key):
 
 
 async def test_a_try_that_wrote_nothing_has_no_model_no_prices_and_zero_cost(engine, app_key):
-    class Fails(Provider):
-        company = "northwind"
-
-        async def stream_chat(self, model, messages, **_):
-            raise ProviderError("500 server error")
-            yield
-
-    async with running_gateway(providers={"northwind": Fails()}) as client:
+    fails = FakeProvider(error=ProviderError("500 server error"))
+    async with running_gateway(providers={"northwind": fails}) as client:
         await send(client, app_key)
     [part] = await _parts(engine)
     assert (part.failed, part.error) == (True, "500 server error")
@@ -79,14 +64,8 @@ async def test_a_try_that_wrote_nothing_has_no_model_no_prices_and_zero_cost(eng
 
 
 async def test_a_try_that_broke_off_halfway_has_unknown_cost(engine, app_key):
-    class BreaksOff(Provider):
-        company = "northwind"
-
-        async def stream_chat(self, model, messages, **_):
-            yield ProviderChunk(text="half a")
-            raise ProviderError("connection lost")
-
-    async with running_gateway(providers={"northwind": BreaksOff()}) as client:
+    breaks_off = FakeProvider(ProviderChunk(text="half a"), error=ProviderError("connection lost"))
+    async with running_gateway(providers={"northwind": breaks_off}) as client:
         await send(client, app_key)
     [part] = await _parts(engine)
     assert part.failed is True and part.model == "northwind-1"

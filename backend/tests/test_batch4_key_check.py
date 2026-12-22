@@ -4,17 +4,7 @@ import pytest
 from sqlalchemy import text
 
 from app.key_lock import lock_key, make_key
-from app.providers.base import Provider, ProviderChunk
-from tests.helpers import running_gateway, send
-
-
-class SpyProvider(Provider):
-    company = "northwind"
-    called = False
-
-    async def stream_chat(self, model, messages, **_):
-        self.called = True
-        yield ProviderChunk(text="ok", tokens_in=1, tokens_out=1)
+from tests.helpers import FakeProvider, running_gateway, send
 
 
 async def test_working_key_gets_a_reply(app_key):
@@ -25,7 +15,7 @@ async def test_working_key_gets_a_reply(app_key):
 
 @pytest.mark.parametrize("header", [None, "", "Bearer", "Bearer ", "Bearer gw_made_up", "Basic abc", "Bearer ключ"])
 async def test_missing_or_made_up_key_is_invalid_and_nothing_is_sent(app_key, header):
-    spy = SpyProvider()
+    spy = FakeProvider()
     async with running_gateway(providers={"northwind": spy}) as client:
         headers = {} if header is None else {"Authorization": header.encode()}
         response = await client.post("/v1/chat/completions", headers=headers, json={})
@@ -43,7 +33,7 @@ async def test_part_of_a_key_is_invalid(app_key):
 async def test_cancelled_key_is_refused_and_nothing_is_sent(engine, app_key):
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE keys SET cancelled = true"))
-    spy = SpyProvider()
+    spy = FakeProvider()
     async with running_gateway(providers={"northwind": spy}) as client:
         response = await send(client, app_key)
     assert response.status_code == 401

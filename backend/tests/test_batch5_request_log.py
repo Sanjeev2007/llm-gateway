@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.providers.base import Provider, ProviderChunk, ProviderError
 from app.request_ids import make_request_id
-from tests.helpers import running_gateway, send
+from tests.helpers import FakeProvider, post_chat, running_gateway, send
 
 ID_SHAPE = r"_\d{8}_\d{6}_[a-z0-9]{4}"
 
@@ -35,9 +35,7 @@ async def test_saved_as_started_before_the_company_is_called(engine, app_key):
     seen = []
 
     class LooksAtTheLog(Provider):
-        company = "northwind"
-
-        async def stream_chat(self, model, messages, **_):
+        async def stream_chat(self, model, messages):
             seen.extend((r.status, r.received_at) for r in await _rows(engine))
             yield ProviderChunk(text="ok", tokens_in=1, tokens_out=1)
 
@@ -48,14 +46,7 @@ async def test_saved_as_started_before_the_company_is_called(engine, app_key):
 
 @pytest.mark.parametrize("failure", [ProviderError("server error"), RuntimeError("a bug in the gateway")])
 async def test_company_failure_is_saved_as_failed(engine, app_key, failure):
-    class Fails(Provider):
-        company = "northwind"
-
-        async def stream_chat(self, model, messages, **_):
-            raise failure
-            yield
-
-    async with running_gateway(providers={"northwind": Fails()}) as client:
+    async with running_gateway(providers={"northwind": FakeProvider(error=failure)}) as client:
         response = await send(client, app_key)
     [row] = await _rows(engine)
     assert response.status_code == 502
@@ -82,11 +73,7 @@ async def test_database_refuses_an_unknown_status(engine):
 async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_error(engine, app_key):
     async with running_gateway() as client:
         made_up = await send(client, "gw_made_up")
-        no_model = await client.post(
-            "/v1/chat/completions",
-            headers={"Authorization": f"Bearer {app_key}"},
-            json={"messages": [{"role": "user", "content": "Hi"}]},
-        )
+        no_model = await post_chat(client, app_key, json={"messages": [{"role": "user", "content": "Hi"}]})
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE keys SET cancelled = true"))
         cancelled = await send(client, app_key)
@@ -136,9 +123,7 @@ async def test_stream_false_gets_a_normal_reply(app_key):
 @pytest.mark.parametrize("body", [b"", b"not json", b"[1]", b'"\\u0000"', b"\x00\xff", b"[" * 100_000])
 async def test_a_body_that_is_not_a_request_is_a_saved_bad_request(engine, app_key, body):
     async with running_gateway() as client:
-        response = await client.post(
-            "/v1/chat/completions", headers={"Authorization": f"Bearer {app_key}"}, content=body
-        )
+        response = await post_chat(client, app_key, content=body)
     assert response.status_code == 400
     assert response.json()["error"]["message"].startswith("bad request: ")
     assert len(await _rows(engine)) == 1
@@ -146,9 +131,9 @@ async def test_a_body_that_is_not_a_request_is_a_saved_bad_request(engine, app_k
 
 async def test_odd_characters_in_a_message_do_not_break_the_log(engine, app_key):
     async with running_gateway() as client:
-        response = await client.post(
-            "/v1/chat/completions",
-            headers={"Authorization": f"Bearer {app_key}"},
+        response = await post_chat(
+            client,
+            app_key,
             content=rb'{"model": "northwind-1", "messages": [{"role": "user", "content": "a \u0000 b \ud800 c"}]}',
         )
     assert response.status_code == 200

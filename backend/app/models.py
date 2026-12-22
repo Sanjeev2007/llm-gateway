@@ -16,6 +16,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from app.request_ids import INVALID_APP
+
 
 class Base(DeclarativeBase):
     pass
@@ -48,8 +50,8 @@ class App(Base):
         # "Survey chat" and "survey-chat" are one name, or their request IDs would look the same.
         # A deleted app's name stays taken.
         Index("one_app_per_simple_name", text(SIMPLE_NAME_SQL), unique=True),
-        # "invalid" starts the request IDs of made-up keys.
-        CheckConstraint(f"{SIMPLE_NAME_SQL} NOT IN ('', 'invalid')", name="app_name_allowed"),
+        # INVALID_APP starts the request IDs of made-up keys.
+        CheckConstraint(f"{SIMPLE_NAME_SQL} NOT IN ('', '{INVALID_APP}')", name="app_name_allowed"),
     )
 
 

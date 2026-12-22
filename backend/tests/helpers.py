@@ -8,6 +8,7 @@ import httpx
 import yaml
 
 from app.main import create_app
+from app.providers.base import Provider, ProviderChunk
 from app.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from tests.conftest import TEST_DATABASE_URL
 
@@ -51,7 +52,28 @@ async def running_gateway(settings: Settings | None = None, providers=None):
             yield client
 
 
-async def send(client, key, content="Hi", model="northwind-1", **extra):
+class FakeProvider(Provider):
+    """Sends these pieces, then fails if given an error. `called` says if it was asked at all."""
+
+    def __init__(self, *chunks: ProviderChunk, error: Exception | None = None) -> None:
+        self.chunks = chunks
+        self.error = error
+        self.called = False
+
+    async def stream_chat(self, model, messages):
+        self.called = True
+        for chunk in self.chunks:
+            yield chunk
+        if self.error:
+            raise self.error
+
+
+async def post_chat(client, key, **body):
+    """Post any body as this key's app: `json=` or `content=`, as in httpx."""
     headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return await client.post("/v1/chat/completions", headers=headers, **body)
+
+
+async def send(client, key, content="Hi", model="northwind-1", **extra):
     body = {"model": model, "messages": [{"role": "user", "content": content}], **extra}
-    return await client.post("/v1/chat/completions", headers=headers, json=body)
+    return await post_chat(client, key, json=body)

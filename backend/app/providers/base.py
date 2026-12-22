@@ -25,12 +25,9 @@ class ProviderResult:
     tokens_in: int
     tokens_out: int
     model: str
-    company: str
 
 
 class Provider(ABC):
-    company: str
-
     @abstractmethod
     def stream_chat(self, model: str, messages: list[dict[str, str]]) -> AsyncIterator[ProviderChunk]:
         """Yield reply pieces and final token counts from the provider."""
@@ -63,5 +60,4 @@ class Provider(ABC):
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             model=model,
-            company=self.company,
         )

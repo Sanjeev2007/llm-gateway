@@ -2,10 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from app.providers.base import Provider, ProviderChunk
 from app.providers.northwind import NorthwindProvider
 from app.settings import DEFAULT_SETTINGS_PATH, SettingsError, load_settings
-from tests.helpers import running_gateway, send, write_settings_file
+from tests.helpers import FakeProvider, post_chat, running_gateway, send, write_settings_file
 
 
 def test_repo_settings_loads_all_three_models():
@@ -66,17 +65,6 @@ async def test_chat_completions_returns_openai_format_reply(app_key):
     )
 
 
-class SpyProvider(Provider):
-    company = "northwind"
-
-    def __init__(self) -> None:
-        self.called = False
-
-    async def stream_chat(self, model: str, messages: list[dict[str, str]]):
-        self.called = True
-        yield ProviderChunk(text="ok", tokens_in=1, tokens_out=1)
-
-
 @pytest.mark.parametrize(
     ("payload", "expected_fragment"),
     [
@@ -87,11 +75,9 @@ class SpyProvider(Provider):
     ],
 )
 async def test_bad_requests_return_400_without_calling_provider(app_key, payload, expected_fragment):
-    spy = SpyProvider()
+    spy = FakeProvider()
     async with running_gateway(providers={"northwind": spy}) as client:
-        response = await client.post(
-            "/v1/chat/completions", headers={"Authorization": f"Bearer {app_key}"}, json=payload
-        )
+        response = await post_chat(client, app_key, json=payload)
 
     assert response.status_code == 400
     assert "bad request" in response.json()["error"]["message"]
@@ -119,7 +105,7 @@ async def test_a_list_of_text_parts_is_joined_into_one_message(app_key):
     ],
 )
 async def test_a_message_part_that_is_not_text_is_a_bad_request(app_key, content):
-    spy = SpyProvider()
+    spy = FakeProvider()
     async with running_gateway(providers={"northwind": spy}) as client:
         response = await send(client, app_key, content)
 

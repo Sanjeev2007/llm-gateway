@@ -11,7 +11,8 @@ from app.companies import fill_companies, fill_companies_once_possible
 from app.db import check_database, create_engine_for_url, create_session_factory
 from app.gateway import handle_chat
 from app.key_lock import KeySecretError, check_secret
-from app.providers import Provider, build_providers
+from app.providers import build_providers
+from app.providers.base import Provider
 from app.settings import Settings, SettingsError, load_settings
 
 

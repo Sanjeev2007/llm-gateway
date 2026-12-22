@@ -10,8 +10,8 @@ import pytest
 from sqlalchemy import make_url, text
 
 from app.db import create_engine_for_url
-from app.key_lock import lock_key, make_key
 from app.models import Base
+from scripts.seed import seed
 
 # Agents that work at the same time each set their own, so they don't empty each other's tables.
 TEST_DATABASE_URL = os.environ.get(
@@ -71,8 +71,4 @@ async def engine():
 @pytest.fixture
 async def app_key(engine, key_secret):
     """An app called "Survey chat" with one working key. Gives the readable key."""
-    plain = make_key()
-    async with engine.begin() as conn:
-        app_id = await conn.scalar(text("INSERT INTO apps (name) VALUES ('Survey chat') RETURNING id"))
-        await conn.execute(text("INSERT INTO keys (key, app_id) VALUES (:k, :a)"), {"k": lock_key(plain), "a": app_id})
-    return plain
+    return await seed(engine, "Survey chat")

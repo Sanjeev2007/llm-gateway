@@ -31,8 +31,6 @@ async def _silence() -> None:
 
 
 class NorthwindProvider(Provider):
-    company = "northwind"
-
     def __init__(self) -> None:
         # Kept in memory only, so a restart goes back to normal.
         self.mode = DEFAULT_MODE
@@ -46,13 +44,8 @@ class NorthwindProvider(Provider):
         if mode == "never_starts":
             await _silence()
 
-        prompt_text = " ".join(m.get("content", "") for m in messages).strip()
-        last_user_message = ""
-        for message in reversed(messages):
-            if message.get("role") == "user":
-                last_user_message = message.get("content", "").strip()
-                break
-
+        prompt_text = " ".join(m["content"] for m in messages).strip()
+        last_user_message = next((m["content"].strip() for m in reversed(messages) if m["role"] == "user"), "")
         reply = f"Northwind AI ({model}) received: {last_user_message or prompt_text}"
         words = reply.split(" ")
         pause = min(SLOW_SECONDS_PER_WORD, SLOW_SECONDS_TOTAL / len(words)) if mode == "slow" else 0
