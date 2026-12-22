@@ -28,3 +28,9 @@ Happened:
 I was wrong about:
 Rejected:
 Can I explain it?:
+
+## From batch 4 on (new process, 22 Dec: the AI writes all the code, I test by hand and review)
+Batch 4 (task 10) · model: opus · bugs: none
+Batch 5 (tasks 11, 12, 14) · model: opus · bugs: a broken character in a message crashed the reply (found by a test, fixed)
+Batch 6 (task 13) · model: opus · bugs: none
+Batch 7 (task 15) · model: opus · bugs: none
