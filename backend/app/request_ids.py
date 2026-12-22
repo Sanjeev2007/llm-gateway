@@ -11,8 +11,7 @@ _RANDOM_CHARS = string.ascii_lowercase + string.digits
 
 def app_slug(app_name: str) -> str:
     """'Survey chat' -> 'survey-chat', the form used inside request IDs."""
-    slug = re.sub(r"[\W_]+", "-", app_name.lower()).strip("-")
-    return slug or "app"
+    return re.sub(r"[\W_]+", "-", app_name.lower()).strip("-")
 
 
 def make_request_id(app_name: str | None, sent_at: datetime) -> str:

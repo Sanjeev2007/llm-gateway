@@ -32,14 +32,25 @@ class Company(Base):
     is_down: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
 
+# An app's name with only its letters and numbers, in lowercase. The same as simple_name() in app_names.py.
+SIMPLE_NAME_SQL = "regexp_replace(lower(name), '[^[:alnum:]]', '', 'g')"
+
+
 class App(Base):
     __tablename__ = "apps"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # Unique: a second app with a taken name is refused, even if the first one was deleted.
-    name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     # A deleted app is kept, so old requests still show its name.
     deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+
+    __table_args__ = (
+        # "Survey chat" and "survey-chat" are one name, or their request IDs would look the same.
+        # A deleted app's name stays taken.
+        Index("one_app_per_simple_name", text(SIMPLE_NAME_SQL), unique=True),
+        # "invalid" starts the request IDs of made-up keys.
+        CheckConstraint(f"{SIMPLE_NAME_SQL} NOT IN ('', 'invalid')", name="app_name_allowed"),
+    )
 
 
 class Key(Base):

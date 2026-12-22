@@ -6,19 +6,15 @@ import argparse
 import asyncio
 import sys
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.app_names import AppNameError, check_app_name
 from app.db import create_engine_for_url, create_session_factory
 from app.key_lock import KeySecretError, lock_key, make_key
 from app.models import App, Key
 from app.settings import SettingsError, load_settings
 
 DEFAULT_APP_NAME = "App 1"
-
-
-class SeedError(Exception):
-    pass
 
 
 async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
@@ -28,9 +24,7 @@ async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
 
     session_factory = create_session_factory(engine)
     async with session_factory() as session, session.begin():
-        taken = await session.scalar(select(App.id).where(App.name == app_name))
-        if taken is not None:
-            raise SeedError(f"App '{app_name}' already exists, so the seed was not run again.")
+        await check_app_name(session, app_name)
         app = App(name=app_name)
         session.add(app)
         await session.flush()  # gives the app its id
@@ -52,7 +46,7 @@ async def main() -> int:
     engine = create_engine_for_url(settings.database_url)
     try:
         plain_key = await seed(engine, args.name)
-    except (SeedError, KeySecretError) as exc:
+    except (AppNameError, KeySecretError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     finally:
