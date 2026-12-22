@@ -54,12 +54,12 @@ Task 18 is marked xhigh in `tasks.md`. I turn the session up for it, then back t
 4. **Walkthrough. Never skipped.** It takes me through one real request, step by step, showing which code runs. The review note is `notes/review/pr-N.md`.
 5. **My test.** The "By hand" table of the design file: what to run, what I should see, what I got. The results go in the PR.
 6. **Quiz.** Questions a reviewer might ask, to make sure I understood what was built. As many as the round needs, about 6 to 10, short, and never a long list. They cover why it's built this way, what happens when it fails, and what I'd see in a given case. Wrong or half answers are explained and asked once more in another way.
-7. **OK.** The next round starts only when I've tested it, can explain it and say OK. If I can't explain something yet, we stay on it.
+7. **Start.** The next round starts only when I say to start it, like "start round 1". Before that I've tested this one and can explain it. If I can't explain something yet, we stay on it.
 
 ## Instructions for the orchestrator
 
 1. Read `AGENTS.md`, this file and the round's design files. Check `git log` and the open PRs for what's done.
-2. Don't start a round without my OK. Don't begin the next one early, even if agents are free.
+2. **Only start a round when I say to start it, like "start round 1".** A "yes", "ok" or "agreed" to anything else, such as a change to a file, is not a start. Not even if your own question mentioned starting. If it isn't clear, don't start. This also covers preparing it: no subagents, folders, branches or databases for a round before I start it.
 3. Start a subagent with the **model and effort written on its task** in `tasks.md`. Always set both, or it runs on the orchestrator's more expensive model.
 4. Put neighbouring tasks with the same model in one subagent, so the notes are read once. Use a new one when the model changes.
 5. Give each subagent its own folder (a git worktree) and its own test database, like `llm_gateway_test_102`. Two agents never change the same file. Only one agent at a time adds a table change (Alembic), because each one follows the one before.
