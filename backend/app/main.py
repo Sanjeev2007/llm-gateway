@@ -8,6 +8,7 @@ import uvicorn
 from app import dashboard_companies
 from app.clock import Clock
 from app.companies import fill_companies, fill_companies_once_possible
+from app.crash_recovery import recover_crashed_requests, recover_once_possible
 from app.db import check_database, create_engine_for_url, create_session_factory
 from app.gateway import handle_chat
 from app.key_lock import KeySecretError, check_secret
@@ -35,17 +36,25 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         print(format_loaded_models(loaded_settings), flush=True)
-        retry = None
+        startup_time = app.state.clock.now()
+        retries: list[asyncio.Task] = []
         try:
             await fill_companies(engine, loaded_settings)
         except Exception as exc:  # noqa: BLE001 - see below
             # Database down or tables not made yet: the gateway still starts,
             # and /health reports the database as down.
             print(f"Warning: could not fill companies table yet: {exc}", file=sys.stderr, flush=True)
-            retry = asyncio.create_task(fill_companies_once_possible(engine, loaded_settings))
+            retries.append(asyncio.create_task(fill_companies_once_possible(engine, loaded_settings)))
+        try:
+            await recover_crashed_requests(session_factory, recovered_at=startup_time)
+        except Exception as exc:  # noqa: BLE001 - same as above: keep starting while database is down
+            print(f"Warning: could not run crash recovery yet: {exc}", file=sys.stderr, flush=True)
+            retries.append(
+                asyncio.create_task(recover_once_possible(session_factory, app.state.clock, started_before=startup_time))
+            )
         yield
-        if retry:
-            retry.cancel()
+        for task in retries:
+            task.cancel()
         await engine.dispose()
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)
