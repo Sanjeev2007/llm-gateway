@@ -1,8 +1,8 @@
 # User stories and acceptance criteria (reviewed 18 Dec 2026)
 
-> **Reviewed by me on 18 Dec. Updated 19 Dec** to match the 18 Dec decisions: locked keys (US-04a, new US-04d), carry-over budgets (US-06a), deleting an app (US-04b, US-06a, US-07), blocked email (US-09b), companies found down in the audit (US-11), fake provider on the live map (US-21). Later on 19 Dec: answers to the new questions (keys on the app page, deleted apps, 3-month alert, alert emails in US-20, fake provider always on the map) and a new US-04e for app developers. Later still on 19 Dec: audit details in US-11, the Companies page in US-08a and US-08b, and no new key when an app is deleted (US-07). Lines changed on 19 Dec are marked. A few questions at the bottom are still open. Written by AI from [[notes/03-requirements|03-requirements]], [[notes/01-scope|01-scope]] and the decisions in [[notes/02-decisions-log|02-decisions-log]].
+> **Reviewed by me on 18 Dec. Updated 19 Dec** to match the 18 Dec decisions: locked keys (US-04a, new US-04d), carry-over budgets (US-06a), deleting an app (US-04b, US-06a, US-07), blocked email (US-09b), companies found down in the audit (US-11), fake provider on the live map (US-21). Later on 19 Dec: answers to the new questions (keys on the app page, deleted apps, 3-month alert, alert emails in US-20, fake provider always on the map) and a new US-04e for app developers. Later still on 19 Dec: audit details in US-11, the Companies page in US-08a and US-08b, and no new key when an app is deleted (US-07). Lines changed on 19 Dec are marked. A few questions at the bottom are still open. Written by AI from [[notes/design/03-requirements|03-requirements]], [[notes/design/01-scope|01-scope]] and the decisions in [[notes/log/02-decisions-log|02-decisions-log]].
 > **?** = AI wasn't sure. Listed again in "Questions for me" at the bottom.
-> **[DBMS]** = added 18 Dec for the DBMS topics in [[notes/03-requirements|03-requirements]]. They make sure the database prevents problems. Only topics you can see from the outside are here. Keys, functional dependencies, normalization and ER mapping go in the table design.
+> **[DBMS]** = added 18 Dec for the DBMS topics in [[notes/design/03-requirements|03-requirements]]. They make sure the database prevents problems. Only topics you can see from the outside are here. Keys, functional dependencies, normalization and ER mapping go in the table design.
 
 ## The format
 
@@ -68,7 +68,7 @@
 - **Given** an app has a working key, **when** I open the app's page, **then** the key is hidden until I click to see it. *(Decided 19 Dec.)*
 - **Given** an app has a working key, **when** I click to see it, at any time after it was made, **then** I see the full key. *(Replaces "shown once", 18 Dec.)*
 - **Given** I'm an admin, **when** I type any part of a key and press Enter, **then** I see the keys that contain it. Nothing shows while I'm still typing.
-- **Given** I click to see a key, or it comes up in a search, **when** it's shown, **then** an audit record saves who looked and when, with the app and when that key was made, never the key itself. Each key shown in the search results counts as a look.
+- **Given** I click to see a key, or it comes up in a search, **when** it's shown, **then** an audit record saves who looked and when, with the app and when that key was made, never the key itself. Each key shown in the search results counts as a look. *(Changed 22 Dec: the results show the app with a "key match" mark, not the full key. A match still counts as a look.)*
 - **Given** a key has been looked at, **when** another admin opens it, **then** they see when it was last looked at and by whom (read from the audit).
 - **Given** I'm a viewer, **when** I open an app's page, **then** I see only the start of its key (like `gw_8f3k…`), never the full key. *(Decided 19 Dec.)*
 - **Given** I'm a viewer, **when** I try to see a full key or search keys, even by calling the backend directly, **then** I'm refused.
@@ -133,6 +133,7 @@
 **As an** admin, **I want** an app to be blocked from a company once its budget there is spent, **so that** spending never goes over the limit I set.
 
 - **Given** an app has no OpenAI budget left, **when** it sends an OpenAI request, **then** it gets "over budget for OpenAI", the request is not sent, and it's told it can choose Anthropic.
+- **Given** an app has no budget at all at Anthropic, or $0 a month and nothing left, **when** it sends an Anthropic request, **then** it gets "no budget for Anthropic" and the request is not sent. *(Added 22 Dec.)*
 - **Given** one app is over budget, **when** another app sends a request, **then** the other app isn't affected.
 - **Given** an app has money left for exactly one request, **when** two requests arrive at the same moment, **then** exactly one passes and the other is refused (the check and the reserve are one step in the database).
 

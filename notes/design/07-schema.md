@@ -2,7 +2,7 @@
 
 > Built only from my answers to AI's questions, one at a time. AI writes the attributes from what I said. Nothing here is AI's own idea.
 > **Open** = my answer didn't cover it yet. Decided later, by me.
-> Each answer is also logged in [[notes/02-decisions-log|02-decisions-log]].
+> Each answer is also logged in [[notes/log/02-decisions-log|02-decisions-log]].
 > Features covered so far: 4 (gateway key per app), plus the key search and developers that came out of it; 5 (cost); 6 (budgets); 7 (request log); 8 (fake provider, outage switch); 9 (sign up and login); 10 (roles); 11 (audit); 12 (early timeout); 13 (retries); 14 (backup); 15 (limits); 16 (trace); 17 (usage page: nothing stored, totals are added up from the request log, Q88); 18 (search: ID and status are on the request, app is read through the key); 19 (cap on running requests); 20 (budget alerts); 1, 2, 3 (nothing in the database, see below).
 > Costs and prices keep all their decimals (decided 17 Dec), so $0.0002 is never saved as $0.
 
@@ -18,16 +18,16 @@ One row per gateway key, working or cancelled.
 Rules from my answers:
 - Who created or cancelled a key, and when, is only in the audit and read from there (Q46).
 - One working key per app (17/18 Dec decision).
-- Admins can search keys by any part of the key. The search runs on Enter only. Each key shown in the results counts as a look, and each look is an audit record (Q62, Q63).
+- Admins can search keys by any part of the key. The search runs on Enter only. The results show the app with a "key match" mark, not the full key (22 Dec). Each match counts as a look, and each look is an audit record (Q62, Q63).
 
 ## Apps
 Only what my answers so far said. The rest comes with later features.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| name | The app's name, e.g. App 1. Unique: a second app with a taken name is refused, even if the old one was deleted (Q111). "invalid" is a reserved name and is refused (Q115). An admin can rename an app; its old request IDs keep the old name (Q118). Old names stay taken, so no two apps' IDs ever start the same (Q119). Old names are read from the audit's rename records (from), not stored again (Q120) | Q107: "name"; Q109: "app name already taken" |
+| name | The app's name, e.g. App 1. Unique: a second app with a taken name is refused, even if the old one was deleted (Q111). Only letters and numbers are compared, so "Survey chat", "survey-chat" and "Survey chat!" are one name, and a name needs at least one letter or number (22 Dec). "invalid" is a reserved name and is refused (Q115). An admin can rename an app; its old request IDs keep the old name (Q118). Old names stay taken, so no two apps' IDs ever start the same (Q119). Old names are read from the audit's rename records (from), not stored again (Q120) | Q107: "name"; Q109: "app name already taken" |
 | deleted | Yes or no. A deleted app is kept, so old requests still show its name and that it was deleted | Q110: "the app name and that it was deleted" |
-| requests_per_minute | How many requests the app may send per minute. Set by an admin; a change applies straight away | Q80: "admin sets them per app, new limits apply straight away" |
+| requests_per_minute | Saved with the app from task 44, used from task 74, like the two below (22 Dec). How many requests the app may send per minute. Set by an admin; a change applies straight away | Q80: "admin sets them per app, new limits apply straight away" |
 | tokens_per_minute | How many tokens the app may use per minute. Same rules | Q80 |
 | max_running | Most requests the app may have running at once. On restart after a crash, requests still "started" are marked failed with reason "gateway crashed" (Q90), and the money reserved for them goes back to the budget (Q91). Set by an admin. How many are running = its requests with status "started", counted, not stored | Q89: "admin sets it per app, counts requests with status started" |
 
@@ -41,7 +41,7 @@ Everyone who works on an app (not dashboard users). Each one is stored once (Q10
 | Attribute | What it holds | From my answer |
 |---|---|---|
 | name | Their name | Q100: "name and email" |
-| email | Their email. Unique: adding a developer with a taken email is refused (19 Dec decision). Changed in one place only | Q100; Q101: "her email is stored once" |
+| email | Their email. Capitals don't count (22 Dec). Unique: adding a developer with a taken email is refused (19 Dec decision). Changed in one place only | Q100; Q101: "her email is stored once" |
 
 Which developer works on which app: a link between the two, holding only who works on each app now. Recorded by the admin when adding the app; developers can be added and removed (Q4–5: "a field that stores who is working on the app", "ability to remove and add devs").
 
@@ -64,6 +64,7 @@ Only what my answers so far said. The rest comes with features 5 to 20.
 | prompt | The full request the app sent | 17 Dec decision: keep the full prompt and reply |
 | reply | The full reply sent back | 17 Dec decision |
 | reserved_amount | How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
+| budget_month | Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
 | sent_at | When the app sent the request (when it reached the gateway) | Q35: "time sent" |
 | received_at | When the reply came back. Empty when no reply came back, e.g. refused (Q36). Time taken = received_at − sent_at, worked out, not stored | Q35: "time received"; follow-up: time taken is the difference |
 
@@ -130,11 +131,11 @@ One per budget per month, so past months stay visible. A "month" starts on the t
 | Attribute | What it holds | From my answer |
 |---|---|---|
 | budget | Which app's budget at which company | Q22 follow-up: December's spending still visible in January |
-| starts_on | The day this month's $50 was added, e.g. 10 May. The next one starts a month later, e.g. 10 June | Q22 follow-up, Q27: "10 June" |
+| starts_on | The day this month's $50 was added, e.g. 10 May. The next one starts a month later, e.g. 10 June. Set on the 31st: the last day of a shorter month, then the 31st again (22 Dec) | Q22 follow-up, Q27: "10 June" |
 | added | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
 | spent | What was spent that month | Q22 follow-up |
 | reserved | Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the reserved_amount of the requests still "started", added up. Every start and finish updates both in the same transaction, so they can't drift (Q125).  Money held right now by requests still waiting for a reply | Q28: "they should be able to see that 2 is reserved" |
-| carried_over | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored once at the top-up and never changed | Q121, Q122: "store it on each budget month" |
+| carried_over | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
 | alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
 
 Rules from my answers:
@@ -145,6 +146,9 @@ Rules from my answers:
 - With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
 - "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
 - A new budget tops up on the same day each month, counted from the day it was set: set 15 Dec, next 15 Jan (20 Dec).
+- A request still waiting at a top-up is paid by the old month, the one it was sent in (22 Dec).
+- "Not used for 3 months" means no request passed the budget check. That the top-up has stopped isn't stored, it's worked out (22 Dec).
+- The gateway was off for several top-up dates: every missed month is added (22 Dec).
 
 ## Companies
 OpenAI, Anthropic and the fake provider.
@@ -184,9 +188,9 @@ Everyone with a dashboard account.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| username | Name they log in with. Unique, even among removed people. Can't be changed once signed up (Q127) | Q45; Q55: "already taken" |
-| email | Their email (for budget alerts). Unique, even among removed people | Q45; 17 Dec decision; Q55 |
-| password | Stored as a hash, never as plain text | Requirement 9 |
+| username | Name they log in with. Unique, even among removed people. Capitals don't count: "Raj" and "raj" are the same (22 Dec). Can't be changed once signed up (Q127) | Q45; Q55: "already taken" |
+| email | Their email (for budget alerts). Unique, even among removed people. Capitals don't count (22 Dec) | Q45; 17 Dec decision; Q55 |
+| password | Stored as a hash (Argon2, 22 Dec), never as plain text | Requirement 9 |
 | role | Admin or viewer | Requirement 10 |
 | status | Waiting, approved, rejected or removed | 18 Dec to-do note; Q54: "add a 4th status called removed" |
 
@@ -232,7 +236,7 @@ Product: **PostgreSQL** (picked 20 Dec with the stack): it locks only the one bu
 | Developers | developer id | email (unique, 19 Dec decision) | none | Email is unique (19 Dec decision) but can change (Q101), so it's the alternate key, not the primary key. Name isn't unique |
 | Developer ↔ app link | (developer, app) | none | developer → Developers, app → Apps | One row per developer per app, current only (Q101–103) |
 | Keys | key id | none | app → Apps | The key itself is encrypted (Q9) and may be replaced; an id is used instead. One working key per app (Q6) |
-| Requests | request_id | none | key → Keys (empty for a made-up key, Q13) | request_id is already unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
+| Requests | request_id | none | key → Keys (empty for a made-up key, Q13), budget_month → Budget months (empty if nothing was reserved, 22 Dec) | request_id is already unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
 | Parts | part id | none | request → Requests, company → Companies | Several parts per request (Q69, Q75); nothing answered makes one part unique by itself |
 | Checks | (request, check) | none | request → Requests | Each check happens once per request (Q84) |
 | Budgets | budget id | (app, company) | app → Apps, company → Companies | One budget per app per company (17 Dec) |
@@ -268,6 +272,7 @@ erDiagram
     COMPANIES ||--o{ BUDGETS : "budget at"
     BUDGETS ||--o{ BUDGET_MONTHS : "one per top-up"
     KEYS ||--o{ REQUESTS : sends
+    BUDGET_MONTHS |o--o{ REQUESTS : "holds money for"
     REQUESTS ||--o{ PARTS : "one per try"
     COMPANIES ||--o{ PARTS : answers
     REQUESTS ||--o{ CHECKS : "one per check"
@@ -305,12 +310,12 @@ Primary keys are indexed automatically. Key search by any part of the key (Q12) 
 ### 8. Transactions and ACID
 Each of these succeeds or fails as one:
 - **Request starts:** check money left minus reserved, then reserve and set reserved_amount on the request (Q28–29, Q124–125). Two requests together, money for one: exactly one passes (requirement 6).
-- **Request ends:** settle the real cost into spent, take its reserved_amount off reserved, write status and reason (Q86, Q125).
+- **Request ends:** settle the real cost into spent, take its reserved_amount off reserved, write status and reason (Q86, Q125). If a new month started while it waited, what it didn't use is added to the new month's carried_over in the same transaction (22 Dec).
 - **Crash recovery:** requests still "started" → failed with "gateway crashed", and their reserved money released (Q90–91).
 - **Any admin change and its audit record** save together or not at all (requirement 11).
 - **Removing a developer:** remove the link, cancel the key, make the new key, write the audit records (Q6, Q103).
 - **Deleting an app:** mark it deleted, cancel its key, stop its top-ups (Q110, Q112).
-- **Top-up:** new budget month with added and carried_over (Q22, Q122); alert_sent starts as no (Q99).
+- **Top-up:** new budget month with added and carried_over (Q22, Q122), where carried_over is the money that isn't reserved (22 Dec); alert_sent starts as no (Q99).
 
 ## Not in the database
 - Feature 1, one endpoint: just one address in the code. The key on each request tells which app it is.

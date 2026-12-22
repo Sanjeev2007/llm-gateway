@@ -45,7 +45,7 @@
 
 ## Demo: Veridian Insights, a pharma research company (decided 20 Dec)
 > Made-up company. Three small real apps, each one page that calls the AI through the gateway (decided 20 Dec; changed from one real app plus scripts). The timeline has no slot for them, so keep each page minimal.
-- **Survey chat:** you type a doctor's answer, AI asks the next question.
+- **Survey chat:** you type a doctor's answer, AI asks the next question. Built in Phase 1, after task 66, so the 24 Dec demo has a real app (22 Dec).
 - **Response summariser:** paste survey answers, get a summary.
 - **Market report writer:** pick a drug, get a short report.
 - **Flooding the gateway on command:** a "Send 50 at once" button on the response summariser page, so the flood is visible live (decided 20 Dec). Not the survey chat, which must keep working during the flood.
