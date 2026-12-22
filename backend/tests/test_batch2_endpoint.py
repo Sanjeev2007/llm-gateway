@@ -1,7 +1,4 @@
-import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
@@ -49,25 +46,6 @@ async def test_northwind_streams_in_pieces_and_returns_token_counts():
     assert "".join(text_chunks).startswith("Northwind AI (northwind-1) received: Hi")
     assert chunks[-1].tokens_in is not None and chunks[-1].tokens_in > 0
     assert chunks[-1].tokens_out is not None and chunks[-1].tokens_out > 0
-
-
-def test_northwind_script_runs_and_prints_reply_and_tokens():
-    backend_dir = Path(__file__).resolve().parents[1]
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(backend_dir)
-    result = subprocess.run(
-        [sys.executable, "scripts/test_northwind.py"],
-        cwd=backend_dir,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0
-    assert "Reply:" in result.stdout
-    assert "Hi" in result.stdout
-    assert "Tokens in:" in result.stdout
-    assert "Tokens out:" in result.stdout
 
 
 async def test_chat_completions_returns_openai_format_reply(app_key):

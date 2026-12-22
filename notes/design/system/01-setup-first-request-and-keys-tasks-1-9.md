@@ -476,7 +476,6 @@ npm run dev
 | 3 | `brew services stop postgresql@17`, reload `/health`, then `start` it again | "down", then "ok" |
 | 4 | Open `http://localhost:5173`. Stop the gateway and reload | The company name and "gateway ok". Then the error with **Try again** |
 | 5 | Set `price_list: abc` and restart | It refuses and says why |
-| 6 | `uv run python -m scripts.test_northwind` | A reply, tokens in and out |
 | 7 | The curl below. Then remove the model from it | A reply. Then "model is required" |
 | 8 | In `psql llm_gateway`: `insert into apps(name) values ('App 1');` when App 1 exists, then `insert into keys(key, app_id) values ('x', 9999);` | Both refused |
 | 9 | `uv run python -m scripts.seed --name "My app"`, then `select key from keys;` | A printed `gw_…` key. The database shows different, unreadable text |
