@@ -1,6 +1,6 @@
 # How the rest of Phase 1 gets built: orchestrator and subagents
 
-> Agreed 22 Dec 2026, loop changed later that day (I explain after the build, not before). Covers tasks 16 to 66 and 102. Round 0 is done, round 1 started 22 Dec.
+> Agreed 22 Dec 2026, loop changed later that day (I explain after the build, not before). Covers tasks 16 to 66 and 102. Round 0 is done. **Round 1 is not started: it starts only when I say so.**
 > It replaces the batches and modes in `tasks.md` and the hybrid loop in `working-with-ai-blueprint.md`.
 > It works in Claude Code. Codex and Antigravity build one task at a time, and never while a round is running.
 
