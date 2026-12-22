@@ -35,7 +35,7 @@ def create_app(
         print(format_loaded_models(loaded_settings), flush=True)
         try:
             await fill_companies(engine, loaded_settings)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - see below
             # Database down or tables not made yet: the gateway still starts,
             # and /health reports the database as down.
             print(f"Warning: could not fill companies table: {exc}", file=sys.stderr, flush=True)

@@ -1,5 +1,5 @@
 """Batch 5, tasks 11, 12, 14: every request is saved, and every error has its reason and ID."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import re
 
 import pytest
@@ -132,7 +132,7 @@ async def test_odd_characters_in_a_message_do_not_break_the_log(engine, app_key)
 async def test_a_taken_id_gets_another_random_part(engine, app_key, monkeypatch):
     randoms = iter("aaaa" + "aaaa" + "bbbb")
     monkeypatch.setattr("app.request_ids.secrets.choice", lambda _: next(randoms))
-    fixed = datetime(2026, 12, 21, 10, 15, tzinfo=timezone.utc)
+    fixed = datetime(2026, 12, 21, 10, 15, tzinfo=UTC)
     async with running_gateway() as client:
         monkeypatch.setattr(client.app.state.clock, "now", lambda: fixed)
         assert (await send(client, app_key)).status_code == 200

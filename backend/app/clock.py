@@ -1,7 +1,7 @@
 """The gateway's clock. Everything that needs the time asks here."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 class Clock:
     def now(self) -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)

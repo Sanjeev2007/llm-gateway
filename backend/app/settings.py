@@ -6,7 +6,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 import yaml
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SETTINGS_PATH = REPO_ROOT / "settings.yaml"
 VALID_PRICE_LISTS = ("real", "demo")
@@ -23,11 +22,11 @@ class ModelPrice:
 
     @property
     def input_per_token(self) -> Decimal:
-        return self.input_per_1m / Decimal("1000000")
+        return self.input_per_1m / Decimal(1000000)
 
     @property
     def output_per_token(self) -> Decimal:
-        return self.output_per_1m / Decimal("1000000")
+        return self.output_per_1m / Decimal(1000000)
 
     def cost(self, tokens_in: int, tokens_out: int) -> Decimal:
         """Dollars for this many tokens, with every decimal kept."""

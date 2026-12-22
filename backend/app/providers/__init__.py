@@ -8,4 +8,4 @@ def build_providers() -> dict[str, Provider]:
     }
 
 
-__all__ = ["Provider", "ProviderChunk", "ProviderError", "ProviderResult", "NorthwindProvider", "build_providers"]
+__all__ = ["NorthwindProvider", "Provider", "ProviderChunk", "ProviderError", "ProviderResult", "build_providers"]

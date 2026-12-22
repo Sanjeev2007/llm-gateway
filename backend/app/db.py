@@ -23,5 +23,5 @@ async def check_database(engine: AsyncEngine, timeout_seconds: float = 2.0) -> b
     try:
         await asyncio.wait_for(_ping(), timeout=timeout_seconds)
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 - whatever went wrong, the database can't be used
         return False
