@@ -20,6 +20,7 @@ __pycache__/
 # javascript
 node_modules/
 dist/
+*.tsbuildinfo
 
 # local databases
 *.db
