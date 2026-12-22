@@ -9,39 +9,39 @@ interface HealthResponse {
 type HealthState =
   | { kind: "loading" }
   | { kind: "ready"; data: HealthResponse }
-  | { kind: "error"; message: string };
+  | { kind: "error" };
+
+async function loadHealth(): Promise<HealthState> {
+  try {
+    const res = await fetch("/health");
+    if (!res.ok) {
+      throw new Error(`Gateway returned HTTP ${res.status}`);
+    }
+    return { kind: "ready", data: await res.json() };
+  } catch {
+    return { kind: "error" };
+  }
+}
 
 export default function App() {
   const [state, setState] = useState<HealthState>({ kind: "loading" });
 
   useEffect(() => {
     let cancelled = false;
-
-    async function fetchHealth() {
-      try {
-        const res = await fetch("/health");
-        if (!res.ok) {
-          throw new Error(`Gateway returned HTTP ${res.status}`);
-        }
-        const data: HealthResponse = await res.json();
-        if (!cancelled) {
-          setState({ kind: "ready", data });
-        }
-      } catch {
-        if (!cancelled) {
-          setState({
-            kind: "error",
-            message: "Cannot reach the gateway. Make sure the backend is running.",
-          });
-        }
+    loadHealth().then((loaded) => {
+      if (!cancelled) {
+        setState(loaded);
       }
-    }
-
-    fetchHealth();
+    });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  async function tryAgain() {
+    setState({ kind: "loading" });
+    setState(await loadHealth());
+  }
 
   return (
     <main className="health-page">
@@ -60,9 +60,16 @@ export default function App() {
         )}
 
         {state.kind === "error" && (
-          <p className="error-line" role="alert">
-            {state.message}
-          </p>
+          <div role="alert">
+            <h1 className="status-line">Can't reach the gateway</h1>
+            <p className="error-text">
+              The dashboard couldn't load this page. Requests from apps may still be working. Check
+              that the gateway is running, then try again.
+            </p>
+            <button className="try-again" onClick={tryAgain}>
+              Try again
+            </button>
+          </div>
         )}
       </section>
     </main>

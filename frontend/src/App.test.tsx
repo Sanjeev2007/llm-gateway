@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -43,13 +43,30 @@ describe("Dashboard health screen", () => {
     expect(screen.getByText("Database: down")).toBeInTheDocument();
   });
 
-  it("shows a clear error when the backend is stopped", async () => {
+  it("says it can't reach the gateway when the backend is stopped", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     render(<App />);
 
+    expect(await screen.findByText("Can't reach the gateway")).toBeInTheDocument();
     expect(
-      await screen.findByText("Cannot reach the gateway. Make sure the backend is running.")
+      screen.getByText(
+        "The dashboard couldn't load this page. Requests from apps may still be working. Check that the gateway is running, then try again."
+      )
     ).toBeInTheDocument();
+  });
+
+  it("loads the page when Try again is pressed and the gateway is back", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(
+        Response.json({ status: "ok", company_name: "Veridian Insights", database: "ok" })
+      );
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("Veridian Insights · gateway ok")).toBeInTheDocument();
+    expect(screen.queryByText("Can't reach the gateway")).not.toBeInTheDocument();
   });
 });
