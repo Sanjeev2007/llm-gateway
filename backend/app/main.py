@@ -15,6 +15,7 @@ from app.key_lock import KeySecretError, check_secret
 from app.providers import build_providers
 from app.providers.base import Provider
 from app.settings import Settings, SettingsError, load_settings
+from app.top_ups import bring_all_budgets_up_to_date, bring_all_budgets_up_to_date_once_possible
 
 
 def format_loaded_models(settings: Settings) -> str:
@@ -52,6 +53,11 @@ def create_app(
             retries.append(
                 asyncio.create_task(recover_once_possible(session_factory, app.state.clock, started_before=startup_time))
             )
+        try:
+            await bring_all_budgets_up_to_date(session_factory, app.state.clock.today())
+        except Exception as exc:  # noqa: BLE001 - same as above: keep starting while database is down
+            print(f"Warning: could not bring budgets up to date yet: {exc}", file=sys.stderr, flush=True)
+            retries.append(asyncio.create_task(bring_all_budgets_up_to_date_once_possible(session_factory, app.state.clock)))
         yield
         for task in retries:
             task.cancel()
@@ -61,7 +67,7 @@ def create_app(
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)
     app.state.settings = loaded_settings
-    app.state.clock = Clock()
+    app.state.clock = Clock(today=loaded_settings.test_today)
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.providers = provider_registry

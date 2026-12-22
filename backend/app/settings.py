@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import os
 from pathlib import Path
@@ -61,6 +62,7 @@ class Settings:
     short_reply_limit: int = 500
     long_reply_limit: int = 4000
     models: dict[str, ModelConfig] = field(default_factory=dict)
+    test_today: date | None = None
 
 
 def get_settings_path() -> Path:
@@ -157,6 +159,24 @@ def _parse_reply_limits(raw: dict, settings_path: Path) -> tuple[int, int]:
     return short_limit, long_limit
 
 
+def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, date) and not isinstance(raw_value, datetime):
+        return raw_value
+    if isinstance(raw_value, str):
+        cleaned = raw_value.strip()
+        try:
+            parsed = date.fromisoformat(cleaned)
+        except ValueError as exc:
+            raise SettingsError(
+                f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}."
+            ) from exc
+        if cleaned == parsed.isoformat():
+            return parsed
+    raise SettingsError(f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}.")
+
+
 def load_settings(path: Path | None = None) -> Settings:
     load_dotenv(REPO_ROOT / ".env")
     settings_path = path if path is not None else get_settings_path()
@@ -199,6 +219,7 @@ def load_settings(path: Path | None = None) -> Settings:
 
     short_reply_limit, long_reply_limit = _parse_reply_limits(raw, settings_path)
     models = _parse_models(raw["models"], settings_path)
+    test_today = _parse_test_today(raw.get("test_today"), settings_path)
 
     return Settings(
         company_name=str(raw["company_name"]).strip(),
@@ -208,4 +229,5 @@ def load_settings(path: Path | None = None) -> Settings:
         short_reply_limit=short_reply_limit,
         long_reply_limit=long_reply_limit,
         models=models,
+        test_today=test_today,
     )
