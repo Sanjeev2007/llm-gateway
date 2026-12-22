@@ -53,7 +53,7 @@ Task 18 is marked xhigh in `tasks.md`. I turn the session up for it, then back t
 3. **Joining.** The orchestrator checks each result (below), joins it and runs `./test.sh` on everything together.
 4. **Walkthrough. Never skipped.** It takes me through one real request, step by step, showing which code runs. The review note is `notes/review/pr-N.md`.
 5. **My test.** The "By hand" table of the design file: what to run, what I should see, what I got. The results go in the PR.
-6. **Quiz.** Questions a reviewer might ask, to make sure I understood what was built. As many as the round needs, about 6 to 10, short, and never a long list. They cover why it's built this way, what happens when it fails, and what I'd see in a given case. Wrong or half answers are explained and asked once more in another way.
+6. **Quiz.** Questions a reviewer might ask, to make sure I understood what was built. No fixed number: it depends on how many features the round built. Every feature is covered, so that I can explain anything I get asked. Short questions, and no two about the same thing. They cover why it's built this way, what happens when it fails, and what I'd see in a given case. Wrong or half answers are explained and asked once more in another way.
 7. **Start.** The next round starts only when I say to start it, like "start round 1". Before that I've tested this one and can explain it. If I can't explain something yet, we stay on it.
 
 ## Instructions for the orchestrator

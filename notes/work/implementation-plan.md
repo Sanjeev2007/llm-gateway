@@ -192,7 +192,7 @@ The [code rules](code-rules.md) count for every task. These are the spots where 
 1. All tests pass on the joined branch: `./test.sh`.
 2. The code is checked against the [code rules](code-rules.md), and `/simplify` has run once per PR (PRs 3a, 3b, 5 and 7 also get `/code-review medium`). All tests ran again after that.
 3. I get the review note, `notes/review/pr-N.md`. It isn't committed. It also says what was simplified, and what a reviewer may still ask about.
-4. The walkthrough, then my "By hand" checks, then the quiz (about 6 to 10 short questions).
+4. The walkthrough, then my "By hand" checks, then the quiz (short questions, covering every feature the round built).
 5. The PRs stay drafts until I mark them ready.
 
 ## 6. Round 0: fixes on PR 2
