@@ -53,7 +53,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         part_id = await start_part(session, request_id, chat.model, started_at=state.clock.now())
 
     try:
-        result = await provider.chat(model=chat.model.name, messages=chat.messages)
+        result = await provider.chat(model=chat.model.name, messages=chat.messages, max_tokens=chat.max_tokens)
     except ProviderError as failure:
         log.warning("%s: %s failed: %s", request_id, chat.model.company, failure)
         error = provider_failed()

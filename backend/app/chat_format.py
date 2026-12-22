@@ -13,6 +13,15 @@ from app.text import clean_text
 class ChatRequest:
     model: ModelConfig
     messages: list[dict[str, str]]
+    max_tokens: int
+
+
+def _parse_max_tokens(raw_max_tokens: object, settings: Settings) -> int:
+    if raw_max_tokens is None:
+        return settings.short_reply_limit
+    if isinstance(raw_max_tokens, bool) or not isinstance(raw_max_tokens, int) or raw_max_tokens <= 0:
+        raise bad_request("max_tokens must be a whole number above 0")
+    return min(raw_max_tokens, settings.long_reply_limit)
 
 
 def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
@@ -48,10 +57,12 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
     if body.get("stream"):
         raise bad_request("streaming is not supported")
 
+    max_tokens = _parse_max_tokens(body.get("max_tokens"), settings)
+
     model_config = settings.models.get(model)
     if model_config is None:
         raise bad_request(f"unknown model '{model}'")
-    return ChatRequest(model=model_config, messages=cleaned)
+    return ChatRequest(model=model_config, messages=cleaned, max_tokens=max_tokens)
 
 
 def _text_of(content: object) -> str:
@@ -75,7 +86,7 @@ def format_reply(request_id: str, sent_at: datetime, result: ProviderResult) -> 
             {
                 "index": 0,
                 "message": {"role": "assistant", "content": result.reply},
-                "finish_reason": "stop",
+                "finish_reason": result.finish_reason,
             }
         ],
         "usage": {

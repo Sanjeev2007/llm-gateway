@@ -17,6 +17,7 @@ class ProviderChunk:
     text: str = ""
     tokens_in: int | None = None
     tokens_out: int | None = None
+    finish_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -25,27 +26,35 @@ class ProviderResult:
     tokens_in: int
     tokens_out: int
     model: str
+    finish_reason: str = "stop"
 
 
 class Provider(ABC):
     @abstractmethod
-    def stream_chat(self, model: str, messages: list[dict[str, str]]) -> AsyncIterator[ProviderChunk]:
+    def stream_chat(
+        self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
+    ) -> AsyncIterator[ProviderChunk]:
         """Yield reply pieces and final token counts from the provider."""
 
-    async def chat(self, model: str, messages: list[dict[str, str]]) -> ProviderResult:
+    async def chat(
+        self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
+    ) -> ProviderResult:
         """Collect the pieces into one full reply. Any failure comes out as a ProviderError."""
         pieces: list[str] = []
         tokens_in = 0
         tokens_out = 0
+        finish_reason = "stop"
 
         try:
-            async for chunk in self.stream_chat(model, messages):
+            async for chunk in self.stream_chat(model, messages, max_tokens=max_tokens):
                 if chunk.text:
                     pieces.append(chunk.text)
                 if chunk.tokens_in is not None:
                     tokens_in = chunk.tokens_in
                 if chunk.tokens_out is not None:
                     tokens_out = chunk.tokens_out
+                if chunk.finish_reason is not None:
+                    finish_reason = chunk.finish_reason
         except ProviderError as error:
             error.words_received = "".join(pieces)
             raise
@@ -60,4 +69,5 @@ class Provider(ABC):
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             model=model,
+            finish_reason=finish_reason,
         )

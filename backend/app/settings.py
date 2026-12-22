@@ -40,6 +40,8 @@ class Settings:
     port: int
     database_url: str
     price_list: str = "real"
+    short_reply_limit: int = 500
+    long_reply_limit: int = 4000
     models: dict[str, ModelConfig] = field(default_factory=dict)
 
 
@@ -118,6 +120,25 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
     return models
 
 
+def _parse_reply_limit(raw_value: object, name: str, settings_path: Path) -> int:
+    if isinstance(raw_value, bool) or not isinstance(raw_value, int) or raw_value <= 0:
+        raise SettingsError(
+            f"Settings file {settings_path}: {name} must be a whole number above 0, got {raw_value!r}."
+        )
+    return raw_value
+
+
+def _parse_reply_limits(raw: dict, settings_path: Path) -> tuple[int, int]:
+    short_limit = _parse_reply_limit(raw["short_reply_limit"], "short_reply_limit", settings_path)
+    long_limit = _parse_reply_limit(raw["long_reply_limit"], "long_reply_limit", settings_path)
+    if short_limit > long_limit:
+        raise SettingsError(
+            f"Settings file {settings_path}: short_reply_limit ({short_limit}) "
+            f"cannot be above long_reply_limit ({long_limit})."
+        )
+    return short_limit, long_limit
+
+
 def load_settings(path: Path | None = None) -> Settings:
     load_dotenv(REPO_ROOT / ".env")
     settings_path = path if path is not None else get_settings_path()
@@ -137,6 +158,7 @@ def load_settings(path: Path | None = None) -> Settings:
         raise SettingsError(f"Settings file {settings_path} must contain key/value settings.")
 
     missing = [key for key in ("company_name", "port", "database_url", "price_list", "models") if not raw.get(key)]
+    missing += [key for key in ("short_reply_limit", "long_reply_limit") if raw.get(key) is None]
     if missing:
         raise SettingsError(
             f"Settings file {settings_path} is missing required field(s): {', '.join(missing)}."
@@ -157,6 +179,7 @@ def load_settings(path: Path | None = None) -> Settings:
             f"Expected one of: {', '.join(VALID_PRICE_LISTS)}."
         )
 
+    short_reply_limit, long_reply_limit = _parse_reply_limits(raw, settings_path)
     models = _parse_models(raw["models"], settings_path)
 
     return Settings(
@@ -164,5 +187,7 @@ def load_settings(path: Path | None = None) -> Settings:
         port=port,
         database_url=str(raw["database_url"]).strip(),
         price_list=price_list,
+        short_reply_limit=short_reply_limit,
+        long_reply_limit=long_reply_limit,
         models=models,
     )

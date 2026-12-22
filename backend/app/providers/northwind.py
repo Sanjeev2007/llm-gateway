@@ -36,7 +36,7 @@ class NorthwindProvider(Provider):
         self.mode = DEFAULT_MODE
 
     async def stream_chat(
-        self, model: str, messages: list[dict[str, str]]
+        self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> AsyncIterator[ProviderChunk]:
         mode = self.mode  # a change while this reply is being written doesn't affect it
         if mode in _REFUSALS:
@@ -47,7 +47,9 @@ class NorthwindProvider(Provider):
         prompt_text = " ".join(m["content"] for m in messages).strip()
         last_user_message = next((m["content"].strip() for m in reversed(messages) if m["role"] == "user"), "")
         reply = f"Northwind AI ({model}) received: {last_user_message or prompt_text}"
-        words = reply.split(" ")
+        cut = _estimate_tokens(reply) > max_tokens
+        words = reply.split()[:max_tokens] if cut else reply.split(" ")
+        tokens_out = len(words) if cut else _estimate_tokens(reply)
         pause = min(SLOW_SECONDS_PER_WORD, SLOW_SECONDS_TOTAL / len(words)) if mode == "slow" else 0
 
         for index, word in enumerate(words):
@@ -56,4 +58,8 @@ class NorthwindProvider(Provider):
             await asyncio.sleep(pause)
             yield ProviderChunk(text=word if index == 0 else f" {word}")
 
-        yield ProviderChunk(tokens_in=_estimate_tokens(prompt_text), tokens_out=_estimate_tokens(reply))
+        yield ProviderChunk(
+            tokens_in=_estimate_tokens(prompt_text),
+            tokens_out=tokens_out,
+            finish_reason="length" if cut else "stop",
+        )
