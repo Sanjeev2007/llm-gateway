@@ -97,3 +97,32 @@ async def test_bad_requests_return_400_without_calling_provider(app_key, payload
     assert "bad request" in response.json()["error"]["message"]
     assert expected_fragment in response.json()["error"]["message"]
     assert spy.called is False
+
+
+async def test_a_list_of_text_parts_is_joined_into_one_message(app_key):
+    parts = [{"type": "text", "text": "Hello"}, {"type": "text", "text": "gateway"}]
+    async with running_gateway() as client:
+        response = await send(client, app_key, parts)
+
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"].endswith("received: Hello\ngateway")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [],
+        [{"type": "text", "text": " "}],
+        [{"type": "text"}],
+        ["Hello"],
+        [{"type": "text", "text": "Hello"}, {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}],
+    ],
+)
+async def test_a_message_part_that_is_not_text_is_a_bad_request(app_key, content):
+    spy = SpyProvider()
+    async with running_gateway(providers={"northwind": spy}) as client:
+        response = await send(client, app_key, content)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["message"] == "bad request: each message must have non-empty content"
+    assert spy.called is False

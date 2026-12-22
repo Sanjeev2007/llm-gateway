@@ -38,10 +38,10 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
         if not isinstance(message, dict):
             raise bad_request("each message must be an object with role and content")
         role = message.get("role")
-        content = message.get("content")
+        content = _text_of(message.get("content"))
         if not isinstance(role, str) or not role.strip():
             raise bad_request("each message must have a non-empty role")
-        if not isinstance(content, str) or not content.strip():
+        if not content.strip():
             raise bad_request("each message must have non-empty content")
         cleaned.append({"role": clean_text(role.strip()), "content": clean_text(content)})
 
@@ -49,6 +49,17 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
     if model_config is None:
         raise bad_request(f"unknown model '{model}'")
     return ChatRequest(model=model_config, messages=cleaned)
+
+
+def _text_of(content: object) -> str:
+    """The text of a message, sent as plain text or as a list of text parts.
+    Empty if any of it isn't text, so nothing the app sent is dropped silently."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    texts = [part.get("text") if isinstance(part, dict) and part.get("type") == "text" else None for part in content]
+    return "\n".join(texts) if all(isinstance(text, str) for text in texts) else ""
 
 
 def format_reply(request_id: str, sent_at: datetime, result: ProviderResult) -> dict:
