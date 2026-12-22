@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from app.chat_format import ChatRequest, format_reply, parse_chat_request
 from app.errors import GatewayError, invalid_key, key_cancelled, provider_failed
 from app.key_check import KeyMatch, find_key, key_from_header
+from app.parts import fail_part, finish_part, start_part
 from app.providers.base import ProviderError, ProviderResult
 from app.request_log import finish_request, save_request
 
@@ -46,6 +47,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         request_id = await save_request(
             session, app_name=key.app_name, key_id=key.key_id, status="started", prompt=prompt, sent_at=sent_at
         )
+        part_id = await start_part(session, request_id, chat.model, started_at=state.clock.now())
 
     try:
         result = await _ask_company(app, chat)
@@ -53,11 +55,13 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         log.warning("%s: %s failed: %s", request_id, chat.model.company, failure)
         error = provider_failed()
         async with state.session_factory() as session, session.begin():
+            await fail_part(session, part_id, failure, ended_at=state.clock.now())
             await finish_request(session, request_id, status="failed", reason=error.reason)
         return error.to_response(request_id)
 
     received_at = state.clock.now()
     async with state.session_factory() as session, session.begin():
+        await finish_part(session, part_id, chat.model, result, ended_at=received_at)
         await finish_request(session, request_id, status="done", reply=result.reply, received_at=received_at)
     return JSONResponse(format_reply(request_id, sent_at, result))
 

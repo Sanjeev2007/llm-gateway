@@ -1,0 +1,58 @@
+"""Parts: one row per try at a company, with its tokens, prices and cost (US-05)."""
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Part
+from app.providers.base import ProviderError, ProviderResult
+from app.settings import ModelConfig
+
+
+async def start_part(session: AsyncSession, request_id: str, model: ModelConfig, started_at: datetime) -> int:
+    """Save the try before the company is called. The prices are copied here, so a
+    later price change in the settings file never changes an old request."""
+    part = Part(
+        request_id=request_id,
+        company=model.company,
+        started_at=started_at,
+        model=model.name,
+        input_price=model.real_price.input_per_1m,
+        output_price=model.real_price.output_per_1m,
+    )
+    session.add(part)
+    await session.flush()
+    return part.id
+
+
+async def finish_part(
+    session: AsyncSession, part_id: int, model: ModelConfig, result: ProviderResult, ended_at: datetime
+) -> None:
+    await session.execute(
+        update(Part)
+        .where(Part.id == part_id)
+        .values(
+            ended_at=ended_at,
+            tokens_in=result.tokens_in,
+            tokens_out=result.tokens_out,
+            real_cost=model.real_price.cost(result.tokens_in, result.tokens_out),
+        )
+    )
+
+
+async def fail_part(session: AsyncSession, part_id: int, failure: ProviderError, ended_at: datetime) -> None:
+    values: dict = {"ended_at": ended_at, "failed": True, "error": str(failure)}
+    if not failure.words_received:
+        # It failed before writing anything: no model, no prices, zero tokens, zero cost (Q76, Q77).
+        values |= {
+            "model": None,
+            "input_price": None,
+            "output_price": None,
+            "tokens_in": 0,
+            "tokens_out": 0,
+            "real_cost": Decimal(0),
+        }
+    # With words received, tokens and cost stay empty (unknown). Charging an
+    # estimate for a half-written reply is task 73, in Phase 2.
+    await session.execute(update(Part).where(Part.id == part_id).values(**values))
