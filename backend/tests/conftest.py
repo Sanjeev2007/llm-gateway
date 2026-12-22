@@ -40,7 +40,7 @@ def key_secret(monkeypatch):
 async def engine():
     eng = create_engine_for_url(TEST_DATABASE_URL)
     async with eng.begin() as conn:
-        await conn.execute(text("TRUNCATE keys, apps, companies RESTART IDENTITY CASCADE"))
+        await conn.execute(text("TRUNCATE parts, requests, keys, apps, companies RESTART IDENTITY CASCADE"))
     yield eng
     await eng.dispose()
 

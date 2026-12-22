@@ -1,0 +1,72 @@
+"""OpenAI's request and reply format, the one format every app uses."""
+from dataclasses import dataclass
+from datetime import datetime
+import json
+
+from app.errors import bad_request
+from app.providers.base import ProviderResult
+from app.settings import ModelConfig, Settings
+from app.text import clean_text
+
+
+@dataclass(frozen=True)
+class ChatRequest:
+    model: ModelConfig
+    messages: list[dict[str, str]]
+
+
+def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
+    """Check the request. Raises a "bad request" error that says what's wrong."""
+    try:
+        body = json.loads(raw_body)
+    except (ValueError, RecursionError):
+        raise bad_request("request body must be valid JSON") from None
+    if not isinstance(body, dict):
+        raise bad_request("request body must be a JSON object")
+
+    model = body.get("model")
+    if not isinstance(model, str) or not model.strip():
+        raise bad_request("model is required")
+    model = model.strip()
+
+    messages = body.get("messages")
+    if not isinstance(messages, list) or len(messages) == 0:
+        raise bad_request("messages must be a non-empty list")
+
+    cleaned: list[dict[str, str]] = []
+    for message in messages:
+        if not isinstance(message, dict):
+            raise bad_request("each message must be an object with role and content")
+        role = message.get("role")
+        content = message.get("content")
+        if not isinstance(role, str) or not role.strip():
+            raise bad_request("each message must have a non-empty role")
+        if not isinstance(content, str) or not content.strip():
+            raise bad_request("each message must have non-empty content")
+        cleaned.append({"role": clean_text(role.strip()), "content": clean_text(content)})
+
+    model_config = settings.models.get(model)
+    if model_config is None:
+        raise bad_request(f"unknown model '{model}'")
+    return ChatRequest(model=model_config, messages=cleaned)
+
+
+def format_reply(request_id: str, sent_at: datetime, result: ProviderResult) -> dict:
+    return {
+        "id": request_id,
+        "object": "chat.completion",
+        "created": int(sent_at.timestamp()),
+        "model": result.model,
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": result.reply},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {
+            "prompt_tokens": result.tokens_in,
+            "completion_tokens": result.tokens_out,
+            "total_tokens": result.tokens_in + result.tokens_out,
+        },
+    }

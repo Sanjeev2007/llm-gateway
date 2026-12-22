@@ -1,17 +1,14 @@
 from contextlib import asynccontextmanager
 import sys
-import time
-import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 import uvicorn
 
+from app.clock import Clock
 from app.companies import fill_companies
 from app.db import check_database, create_engine_for_url, create_session_factory
-from app.errors import invalid_key, key_cancelled
-from app.key_check import find_key, key_from_header
+from app.gateway import handle_chat
 from app.key_lock import KeySecretError, check_secret
 from app.providers import Provider, build_providers
 from app.settings import Settings, SettingsError, load_settings
@@ -22,13 +19,6 @@ def format_loaded_models(settings: Settings) -> str:
     for cfg in settings.models.values():
         lines.append(f"  - {cfg.name} (company: {cfg.company}, backup: {cfg.backup_model})")
     return "\n".join(lines)
-
-
-def _bad_request(detail: str) -> JSONResponse:
-    return JSONResponse(
-        status_code=400,
-        content={"error": {"type": "bad_request", "message": f"bad request: {detail}"}},
-    )
 
 
 def create_app(
@@ -54,6 +44,7 @@ def create_app(
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)
     app.state.settings = loaded_settings
+    app.state.clock = Clock()
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.providers = provider_registry
@@ -80,81 +71,7 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
-        # The key check comes before anything else (US-04c).
-        async with app.state.session_factory() as session:
-            key = await find_key(session, key_from_header(request.headers.get("authorization")))
-        if key is None:
-            return invalid_key().to_response()
-        if key.cancelled:
-            return key_cancelled().to_response()
-
-        try:
-            body = await request.json()
-        except Exception:
-            return _bad_request("request body must be valid JSON")
-
-        if not isinstance(body, dict):
-            return _bad_request("request body must be a JSON object")
-
-        model = body.get("model")
-        if not isinstance(model, str) or not model.strip():
-            return _bad_request("model is required")
-        model = model.strip()
-
-        messages = body.get("messages")
-        if not isinstance(messages, list) or len(messages) == 0:
-            return _bad_request("messages must be a non-empty list")
-
-        cleaned_messages: list[dict[str, str]] = []
-        for message in messages:
-            if not isinstance(message, dict):
-                return _bad_request("each message must be an object with role and content")
-            role = message.get("role")
-            content = message.get("content")
-            if not isinstance(role, str) or not role.strip():
-                return _bad_request("each message must have a non-empty role")
-            if not isinstance(content, str) or not content.strip():
-                return _bad_request("each message must have non-empty content")
-            cleaned_messages.append({"role": role.strip(), "content": content})
-
-        model_cfg = app.state.settings.models.get(model)
-        if model_cfg is None:
-            return _bad_request(f"unknown model '{model}'")
-
-        provider = app.state.providers.get(model_cfg.company)
-        if provider is None:
-            return JSONResponse(
-                status_code=501,
-                content={
-                    "error": {
-                        "type": "provider_not_configured",
-                        "message": f"provider '{model_cfg.company}' is not implemented yet",
-                    }
-                },
-            )
-
-        result = await provider.chat(model=model, messages=cleaned_messages)
-        return {
-            "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
-            "object": "chat.completion",
-            "created": int(time.time()),
-            "model": result.model,
-            "choices": [
-                {
-                    "index": 0,
-                    "message": {
-                        "role": "assistant",
-                        "content": result.reply,
-                    },
-                    "finish_reason": "stop",
-                }
-            ],
-            "usage": {
-                "prompt_tokens": result.tokens_in,
-                "completion_tokens": result.tokens_out,
-                "total_tokens": result.tokens_in + result.tokens_out,
-            },
-        }
+        return await handle_chat(app, await request.body(), request.headers.get("authorization"))
 
     return app
 

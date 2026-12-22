@@ -29,6 +29,10 @@ class ModelPrice:
     def output_per_token(self) -> Decimal:
         return self.output_per_1m / Decimal("1000000")
 
+    def cost(self, tokens_in: int, tokens_out: int) -> Decimal:
+        """Dollars for this many tokens, with every decimal kept."""
+        return tokens_in * self.input_per_token + tokens_out * self.output_per_token
+
 
 @dataclass(frozen=True)
 class ModelConfig:

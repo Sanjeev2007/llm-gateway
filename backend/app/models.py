@@ -1,5 +1,19 @@
-"""Tables: Companies, Apps, Keys (from notes/07-schema.md)."""
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, Text, false, text
+"""The gateway's tables (from notes/07-schema.md)."""
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    Text,
+    false,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -49,3 +63,54 @@ class Key(Base):
             postgresql_where=text("cancelled = false"),
         ),
     )
+
+
+class Request(Base):
+    """One row per request an app sends, whatever happened to it."""
+
+    __tablename__ = "requests"
+
+    # e.g. survey-chat_20261221_101500_8f3k. Never changes, even if the app is renamed.
+    request_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    # Which key sent it. Empty for a made-up key. The app is read through the key (Q117).
+    key_id: Mapped[int | None] = mapped_column(ForeignKey("keys.id"))
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    # Why it was refused or failed, in plain words.
+    reason: Mapped[str | None] = mapped_column(Text)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    reply: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Empty when no reply came back. Time taken is worked out, not stored (Q35).
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("status IN ('started', 'done', 'failed', 'refused')", name="known_request_status"),
+        Index("requests_status", "status"),
+        Index("requests_key_sent_at", "key_id", "sent_at"),
+        Index("requests_sent_at", "sent_at"),
+    )
+
+
+class Part(Base):
+    """One try at a company (Q69, Q75)."""
+
+    __tablename__ = "parts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[str] = mapped_column(ForeignKey("requests.request_id"), nullable=False)
+    company: Mapped[str] = mapped_column(ForeignKey("companies.name"), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    error: Mapped[str | None] = mapped_column(Text)
+    # Model and prices are empty when the try failed before writing anything (Q76).
+    model: Mapped[str | None] = mapped_column(Text)
+    tokens_in: Mapped[int | None] = mapped_column(Integer)
+    tokens_out: Mapped[int | None] = mapped_column(Integer)
+    # Real prices when the request was sent, in dollars per 1 million tokens, as in
+    # settings.yaml. Numeric without a size keeps every decimal.
+    input_price: Mapped[Decimal | None] = mapped_column(Numeric)
+    output_price: Mapped[Decimal | None] = mapped_column(Numeric)
+    real_cost: Mapped[Decimal | None] = mapped_column(Numeric)
+
+    __table_args__ = (Index("parts_request", "request_id"),)

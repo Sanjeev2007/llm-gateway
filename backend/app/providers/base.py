@@ -2,6 +2,15 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+from app.text import clean_text
+
+
+class ProviderError(Exception):
+    """A try at a company failed. The text says how, and is saved on the part."""
+
+    # What had arrived before it failed. Empty means nothing was written.
+    words_received: str = ""
+
 
 @dataclass(frozen=True)
 class ProviderChunk:
@@ -27,20 +36,30 @@ class Provider(ABC):
         """Yield reply pieces and final token counts from the provider."""
 
     async def chat(self, model: str, messages: list[dict[str, str]]) -> ProviderResult:
+        """Collect the pieces into one full reply. Any failure comes out as a ProviderError."""
         pieces: list[str] = []
         tokens_in = 0
         tokens_out = 0
 
-        async for chunk in self.stream_chat(model, messages):
-            if chunk.text:
-                pieces.append(chunk.text)
-            if chunk.tokens_in is not None:
-                tokens_in = chunk.tokens_in
-            if chunk.tokens_out is not None:
-                tokens_out = chunk.tokens_out
+        try:
+            async for chunk in self.stream_chat(model, messages):
+                if chunk.text:
+                    pieces.append(chunk.text)
+                if chunk.tokens_in is not None:
+                    tokens_in = chunk.tokens_in
+                if chunk.tokens_out is not None:
+                    tokens_out = chunk.tokens_out
+        except ProviderError as error:
+            error.words_received = "".join(pieces)
+            raise
+        except Exception as exc:
+            # Only the kind of error: its text could hold anything, even a key.
+            error = ProviderError(f"unexpected error: {type(exc).__name__}")
+            error.words_received = "".join(pieces)
+            raise error from exc
 
         return ProviderResult(
-            reply="".join(pieces),
+            reply=clean_text("".join(pieces)),
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             model=model,
