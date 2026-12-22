@@ -170,6 +170,7 @@ flowchart TD
     Q -->|no| Z[New month starts today:<br/>monthly amount added, request goes through]
 ```
 
+- There is no background job. A missing month is added whenever the budget is used: before a request, when the gateway starts, and when a page shows the budget (22 Dec).
 - A budget's month runs from the day it was set: 15 Dec, then 15 Jan. Never moved to the 1st.
 - Set on the 31st: the top-up comes on the last day of a shorter month, then on the 31st again.
 - The gateway was off for more than one top-up date: each missed month is added when it's back.
@@ -222,6 +223,7 @@ Only one month per budget per start date. `carried_over` and `reserved` are deli
 | Table | New column |
 |---|---|
 | `requests` | `reserved_amount`: how much this request reserved |
+| `requests` | `budget_month_id`: which budget month holds that money. Empty if nothing was reserved (22 Dec) |
 | `parts` | `demo_cost`: empty when the real price list is in use |
 
 ### Settings file

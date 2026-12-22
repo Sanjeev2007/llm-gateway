@@ -309,6 +309,7 @@ A blank "Why" means none was recorded.
 
 - **Build:** one check that every dashboard address uses: logged in? approved? admin where needed?
 - **Done when:** with no login, every dashboard address refuses me. As a viewer, I call an admin-only address directly → refused.
+- **Note:** Northwind's mode address (task 15) becomes admin-only here (22 Dec). Task 60 adds the audit record.
 - **From:** US-10
 
 #### 32. Login, Sign-up and Waiting screens

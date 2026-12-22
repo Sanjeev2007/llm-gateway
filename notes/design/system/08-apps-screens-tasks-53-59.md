@@ -145,7 +145,7 @@ Title **Apps**: "Apps that call the AI through the gateway. Each has one gateway
 | Column | Shows |
 |---|---|
 | App | The name, with the start of the key under it, like `gw_8f3k…`; "no key"; or "cancelled" |
-| Status | active, unused 3 months, or deleted |
+| Status | active, unused 3 months, or deleted. "unused 3 months" only if no request passed a budget check at any company (22 Dec) |
 | Developers | How many |
 | Requests (7 d) | A count |
 | Spent this month | Dollars |

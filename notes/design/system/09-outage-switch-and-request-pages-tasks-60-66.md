@@ -122,7 +122,7 @@ No new tables or columns.
 |---|---|
 | `companies` | `name`, `is_down` |
 | `audit_records` | `who`, `what`, `company`, `from`, `to`, `when` |
-| `requests` | `request_id`, `key_id`, `status`, `reason`, `prompt`, `reply`, `reserved_amount`, `sent_at`, `received_at` |
+| `requests` | `request_id`, `key_id`, `status`, `reason`, `prompt`, `reply`, `reserved_amount`, `budget_month_id`, `sent_at`, `received_at` |
 | `parts` | `company`, `model`, `started_at`, `ended_at`, `failed`, `error`, `tokens_in`, `tokens_out`, `input_price`, `output_price`, `real_cost`, `demo_cost` |
 
 | Shown | Worked out from |
@@ -295,6 +295,7 @@ The requests list uses v5's columns. The 19 Dec list (with company and model as 
 #### 60. Fake provider's mode: admins only, in the audit
 
 - **Build:** lock the mode address from task 15 to admins, and record each change in the audit.
+- **Note:** the lock itself is already there from task 31 (22 Dec). What's left here is the audit record.
 - **Done when:** a viewer is refused. An admin's change shows in the audit with the old and new mode.
 - **From:** US-08a, US-11
 
@@ -334,6 +335,7 @@ The requests list uses v5's columns. The 19 Dec list (with company and model as 
 
 - **Build:** one request's page: a summary strip (ID with copy, app, key start, status, time taken, time), the full prompt and reply, and a table of tokens and cost per part, demo and real. A refused or failed request shows its reason. A deleted app is marked deleted. The steps come in task 80.
 - **Done when:** clicking a row opens it. The cost table adds up to the request's cost by hand. A request that used the backup shows both parts.
+- **Note:** the page shows every part there is. In Phase 1 a request that went to the backup has one part, plus the line "OpenAI was marked down". Two parts come with retries and backups in Phase 2 (22 Dec).
 - **From:** US-07, US-05, 19 Dec, v5
 
 ## 11. Testing

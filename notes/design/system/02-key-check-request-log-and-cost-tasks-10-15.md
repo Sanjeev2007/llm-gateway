@@ -17,7 +17,7 @@ Every request needs a working gateway key. Every request is saved, also the refu
 | Saving every request: started, done, failed, refused | Showing requests on the dashboard (tasks 65 and 66) |
 | One part per try at a company, with tokens, prices and real cost | The demo cost (task 21) and charging a budget (task 19) |
 | One shape for every error, with the request ID | Retry and backup (tasks 67–70) |
-| Northwind's other 7 modes, set through one address | Making that address admin-only and in the audit (task 60) |
+| Northwind's other 7 modes, set through one address | Making that address admin-only (task 31) and in the audit (task 60) |
 | | Giving up on a silent company after 10 seconds (tasks 71 and 72) |
 | | Charging a half-written reply (task 73) |
 
@@ -280,7 +280,7 @@ The message is the same text as `reason` on the row.
 | Out | `{ "mode": "error" }` |
 | Error | An unknown mode is refused and changes nothing |
 
-**Known gap:** anyone who can reach the gateway can set the mode until task 60 makes it admin-only.
+**Known gap:** anyone who can reach the gateway can set the mode until task 31 makes it admin-only.
 
 ## 7. UI
 
@@ -392,11 +392,11 @@ A blank "Why" means none was recorded.
 - **Done when:** I set each mode and send a request → I see that behaviour. I restart → it answers normally again.
 - **From:** US-08a, 20 Dec (8 modes), 18 Dec (mode isn't kept)
 
-### What must change in the code
+### What changed in round 0
 
-| # | Change | Built now on PR 2 |
+| # | Now | Before |
 |---|---|---|
-| 1 | The six changes from tasks 1–9 | See that file's section 10. They go on this branch |
+| 1 | The six changes from tasks 1–9 | See that file's section 10 |
 | 2 | A company that isn't connected yet: "not implemented yet", 501, saved as refused (22 Dec) | "provider failed", 502 |
 
 ## 11. Testing
@@ -413,8 +413,9 @@ A blank "Why" means none was recorded.
 | Cost equals the sum by hand; tiny costs keep all decimals; a price change leaves old parts alone | Parts tests |
 | A failed try has no model, no prices and zero cost; a half-written one has unknown cost | Parts tests |
 | Each mode behaves as named; an unknown mode is refused; a restart goes back to normal | Mode tests |
+| A company that isn't connected yet: 501, saved as refused, no part | Request log tests |
 
-To add: "not implemented yet". The database being down is tested in task 96.
+The database being down is tested in task 96.
 
 ### By hand
 

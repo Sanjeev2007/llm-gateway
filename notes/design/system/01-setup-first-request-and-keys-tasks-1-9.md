@@ -2,7 +2,7 @@
 
 > **Phase 1.** Written 22 Dec 2026 by AI from my notes. Requirements, stories and "Done when" lines are copied word for word.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** built and on `main`. Six things must change to match my 22 Dec picks (section 10).
+> **Status:** built and on `main`. The six changes for my 22 Dec picks (section 10) are built on PR 2, in round 0.
 
 ## 1. Goal
 
@@ -419,11 +419,11 @@ A blank "Why" means none was recorded.
 - **Done when:** I run the seed → the app and key rows exist, and the key in the database isn't readable. The printed key isn't in the database as plain text.
 - **From:** US-04a, 18 Dec (encrypted, not a hash)
 
-### What must change in the code
+### What changed in round 0
 
-It was built before my 22 Dec picks. `main` and PR 1 are review-only, so these go on the lowest open branch (`pr-2-keys-log-cost`).
+These tasks were built before my 22 Dec picks. `main` and PR 1 are review-only, so the changes are on `pr-2-keys-log-cost`, one commit each (F1 to F6).
 
-| # | Change | Built now |
+| # | Now | Before |
 |---|---|---|
 | 1 | OpenAI's model is `gpt-6-luna`, also as Haiku's and Northwind's backup | `gpt-4.1-nano`, which OpenAI [shut down](https://developers.openai.com/api/docs/deprecations) on 23 Oct 2026 |
 | 2 | Accept a list of text parts | Refused as a bad request |
@@ -449,7 +449,15 @@ It was built before my 22 Dec picks. `main` and PR 1 are review-only, so these g
 | Keys locked and unlocked; bad or missing secret; the seed | `test_batch3_keys.py` |
 | Dashboard: ready, database down, gateway stopped | `App.test.tsx` |
 
-To add with the six changes: text parts accepted, streaming refused, "Survey chat" / "survey-chat" / "SURVEY CHAT" refused as one name, "!!!" refused, companies filled after the database comes back, **Try again** loads the page.
+Added in round 0:
+
+| What | Checked by |
+|---|---|
+| Text parts accepted and joined with a line break; a part that isn't text refused | `test_batch2_endpoint.py` |
+| Streaming refused, saved, nothing sent | `test_batch5_request_log.py` |
+| "Survey chat" / "survey-chat" / "SURVEY CHAT!" are one name; "!!!" and "invalid" refused, also by the database | `test_app_names.py` |
+| Companies filled after the database comes back | `test_batch3_tables.py` |
+| **Try again** loads the page | `App.test.tsx` |
 
 ### By hand
 
