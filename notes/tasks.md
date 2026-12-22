@@ -55,8 +55,8 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/working-with-ai-
 | 10 | 19 | Settle | learning | full loop |
 | 11 | 20 | Crash recovery | learning | full loop |
 | 12 | 21 | Demo price list | ai | test list |
-| 13 | 22 | Monthly top-up (waits on Q3) | ai | test list |
-| 14 | 23–24 | Top-up stops and restarts (waits on Q3) | ai | AI-only: test names, 2 min |
+| 13 | 22 | Monthly top-up | ai | test list |
+| 14 | 23–24 | Top-up stops and restarts | ai | AI-only: test names, 2 min |
 | 15 | 25 | OpenAI | ai | test list |
 | 16 | 26–27 | Anthropic, keys never leak | ai | test list |
 | 17 | 28 | Sign-up | ai | test list |
@@ -267,21 +267,21 @@ One request goes in, the fake provider answers, and it's saved with its cost. No
 - Build: when a budget's month ends, a new month starts: the monthly amount is added and what was left is carried over. The old month stays as it was.
 - Done when: $20 left at the end of a month with $50 monthly → the new month shows $20 carried over, $50 added, $70 to spend. The old month still shows what was added and spent. A budget set on 15 Dec gets its next top-up on 15 Jan, not 1 Jan.
 - From: US-06a, 18 Dec (carry-over), 20 Dec (same day each month)
-- Open Q3
+- Q3 answered 22 Dec: tests use a test-only "today" in the settings file
 - Model: Opus · Effort: high
 
 **23. Unused for 3 months: the top-up stops**
 - Build: a budget with no requests for 3 months gets no more top-ups. The app can still spend what's left.
 - Done when: a budget unused for 3 months → no new month is added on the next top-up date. A request still goes through on the money left.
 - From: US-06a
-- Open Q3
+- Q3 answered 22 Dec: tests use a test-only "today" in the settings file
 - Model: Opus · Effort: high
 
 **24. Stopped top-up starts again when the money runs out**
 - Build: when a stopped budget can't cover a request any more, the monthly amount is added straight away, that request goes through, and the next top-up comes one month after that day.
 - Done when: a stopped budget with a few cents left gets a request it can't cover → the monthly amount is added that day and the request passes. The next month starts on the same date a month later, not on the 1st.
 - From: US-06a, 18 Dec, 20 Dec ("reaches $0" = can't cover a request)
-- Open Q3
+- Q3 answered 22 Dec: tests use a test-only "today" in the settings file
 - Model: Opus · Effort: high
 
 ## Stage D: Real companies
@@ -828,13 +828,12 @@ After 107, mine to do, not tasks for AI: re-run every test, my own code review p
 
 # Open questions
 
-None of these stop the list from being reviewed. Each names the tasks it holds up. Q1, Q2, Q7, Q9 (how updates arrive) and Q10 can wait for the implementation plan. Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
+None of these stop the list from being reviewed. Each names the tasks it holds up. Q1, Q2, Q7, Q9 (how updates arrive) and Q10 can wait for the implementation plan. Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
 
 | # | Question | Quick picks | Holds up |
 |---|---|---|---|
 | Q1 | Which models go in the settings file? v4 shows made-up examples (two OpenAI, two Anthropic, `northwind-1`). Real prices get looked up from each company's pricing page when we build | One cheap + one strong per company / one per company | 5 |
 | Q2 | How short is a "short reply", and how long can a "long" one be? A number of tokens, kept in the settings file | — | 17, 18 |
-| Q3 | How do I test "a month passes" or "3 months unused"? | A test-only "today" in the settings file / change dates in the database by hand | 22, 23, 24 |
 | Q6 | What is `northwind-1`'s backup? With a real model, testing a switch always spends real credit | A second fake model that always answers / a real model | 69–73 |
 | Q7 | How are the alert emails sent? | A Gmail app password in `.env` / something else | 90 |
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |

@@ -6,7 +6,11 @@
 
 Each entry: what changed, from what to what, and why (if known).
 
+## 22 Dec 2026
+- **The AI now writes all the code.** My mentor approved it. I test by hand and explain the code in review, in stacked pull requests. This replaces hybrid mode and the apprentice process. Goal: Phase 1 (tasks 1 to 66), demo on Thu 24 Dec. No Phase 2 work until then.
+
 ## 21 Dec 2026
+- **Hybrid mode is not final.** I'll ask my mentor on 22 Dec how I should use AI, and the stage-by-stage timeline is finalized after that. Changed from 20 Dec, when hybrid mode was accepted. Batches 1 to 3 were already started under it.
 - **Building started before the mentor meeting.** Batches 1 to 3 are underway, as the mentor allowed on 20 Dec.
 - **Two coding agents, one workflow.** I switch between Claude Code and Antigravity (Gemini Neon / Carbon). Shared rules in `AGENTS.md`, the same apprentice skill and model table, and the notes stay the memory. Before, it was Claude Code only.
 
