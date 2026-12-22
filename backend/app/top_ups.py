@@ -3,20 +3,17 @@
 One function brings a budget up to date: requests, gateway startup and dashboard pages
 all call bring_budget_up_to_date so there is no background scheduler and one rule everywhere.
 """
-import asyncio
 import calendar
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from decimal import Decimal
 from itertools import pairwise
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.clock import Clock
 from app.models import App, Budget, BudgetMonth, Request
 
-RETRY_SECONDS = 5.0
 UNUSED_MONTHS_BEFORE_STOP = 3
 
 
@@ -61,15 +58,15 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
 
 
 async def _last_used_before(session: AsyncSession, month_ids: list[int], before: date) -> date | None:
-    """Latest UTC date a request passed the budget check for this budget strictly before `before`."""
-    cutoff = datetime(before.year, before.month, before.day, tzinfo=UTC)
+    """Latest local date a request passed the budget check for this budget strictly before `before`."""
+    cutoff = datetime(before.year, before.month, before.day).astimezone()
     last_sent = await session.scalar(
         select(func.max(Request.sent_at)).where(
             Request.budget_month_id.in_(month_ids),
             Request.sent_at < cutoff,
         )
     )
-    return last_sent.astimezone(UTC).date() if last_sent is not None else None
+    return last_sent.astimezone().date() if last_sent is not None else None
 
 
 async def _append_month(
@@ -104,7 +101,13 @@ async def restart_stopped_budget(
     return await _append_month(session, budget=budget, previous=current_month, starts_on=today)
 
 
-async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: date) -> BudgetState:
+async def bring_budget_up_to_date(
+    session: AsyncSession,
+    budget: Budget,
+    today: date,
+    *,
+    app_deleted: bool | None = None,
+) -> BudgetState:
     """Add any missed monthly top-ups for one budget up to `today`, stopping after 3 unused months.
 
     Caller must already hold SELECT ... FOR UPDATE on `budget`.
@@ -131,7 +134,11 @@ async def bring_budget_up_to_date(session: AsyncSession, budget: Budget, today: 
     if next_due > today or budget.monthly_amount <= 0:
         return BudgetState(current_month=latest)
 
-    is_deleted = await session.scalar(select(App.deleted).where(App.id == budget.app_id))
+    is_deleted = (
+        app_deleted
+        if app_deleted is not None
+        else await session.scalar(select(App.deleted).where(App.id == budget.app_id))
+    )
     if is_deleted:
         return BudgetState(current_month=latest)
 
@@ -156,35 +163,28 @@ async def bring_all_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession],
     today: date,
 ) -> int:
-    """Bring every active budget up to date on startup, locking in budget id order to avoid deadlocks."""
-    added_count = 0
-    async with session_factory() as session, session.begin():
-        budgets = (
+    """Bring every active budget up to date on startup, one short transaction per budget."""
+    async with session_factory() as session:
+        budget_ids = (
             await session.scalars(
-                select(Budget)
+                select(Budget.id)
                 .join(App, App.id == Budget.app_id)
                 .where(App.deleted.is_(False), Budget.monthly_amount > 0)
                 .order_by(Budget.id.asc())
-                .with_for_update(of=Budget)
             )
         ).all()
-        for budget in budgets:
-            state = await bring_budget_up_to_date(session, budget, today)
+
+    added_count = 0
+    for budget_id in budget_ids:
+        async with session_factory() as session, session.begin():
+            budget = await session.scalar(
+                select(Budget)
+                .join(App, App.id == Budget.app_id)
+                .where(Budget.id == budget_id, App.deleted.is_(False), Budget.monthly_amount > 0)
+                .with_for_update(of=Budget)
+            )
+            if budget is None:
+                continue
+            state = await bring_budget_up_to_date(session, budget, today, app_deleted=False)
             added_count += state.months_added
     return added_count
-
-
-async def bring_all_budgets_up_to_date_once_possible(
-    session_factory: async_sessionmaker[AsyncSession],
-    clock: Clock,
-) -> None:
-    """Keep trying until the database is back when the gateway started with the database down."""
-    while True:
-        await asyncio.sleep(RETRY_SECONDS)
-        try:
-            added = await bring_all_budgets_up_to_date(session_factory, clock.today())
-        except Exception:  # noqa: BLE001, S112 - database still down, startup already warned
-            continue
-        if added:
-            print(f"The database is back: added {added} budget month(s).", flush=True)
-        return

@@ -48,17 +48,12 @@ class ModelConfig:
         return real_cost, demo_cost, charged_cost
 
 
-def zero_demo_cost(price_list: str) -> Decimal | None:
-    """Zero demo cost for a try that failed before writing anything, or empty on the real list."""
-    return Decimal(0) if price_list == DEMO_PRICE_LIST else None
-
-
 @dataclass(frozen=True)
 class Settings:
     company_name: str
     port: int
     database_url: str
-    price_list: str = "real"
+    price_list: str = REAL_PRICE_LIST
     short_reply_limit: int = 500
     long_reply_limit: int = 4000
     models: dict[str, ModelConfig] = field(default_factory=dict)

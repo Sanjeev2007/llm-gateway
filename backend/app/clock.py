@@ -1,5 +1,5 @@
-"""The gateway's clock. Everything that needs the time asks here."""
-from datetime import UTC, date, datetime
+"""The gateway's clock. Everything that needs the time asks here (laptop's local time)."""
+from datetime import date, datetime
 
 
 class Clock:
@@ -7,10 +7,10 @@ class Clock:
         self._today = today
 
     def now(self) -> datetime:
-        current = datetime.now(UTC)
+        current = datetime.now().astimezone()
         if self._today is None:
             return current
         return datetime.combine(self._today, current.timetz())
 
     def today(self) -> date:
-        return self._today if self._today is not None else datetime.now(UTC).date()
+        return self._today if self._today is not None else datetime.now().astimezone().date()

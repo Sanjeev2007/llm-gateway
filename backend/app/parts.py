@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Part
 from app.providers.base import ProviderError, ProviderResult
-from app.settings import REAL_PRICE_LIST, ModelConfig, zero_demo_cost
+from app.settings import DEMO_PRICE_LIST, REAL_PRICE_LIST, ModelConfig
 
 
 async def start_part(session: AsyncSession, request_id: str, model: ModelConfig, started_at: datetime) -> int:
@@ -66,7 +66,7 @@ async def fail_part(
             "tokens_in": 0,
             "tokens_out": 0,
             "real_cost": Decimal(0),
-            "demo_cost": zero_demo_cost(price_list),
+            "demo_cost": Decimal(0) if price_list == DEMO_PRICE_LIST else None,
         }
     # With words received, tokens and cost stay empty (unknown). Charging an
     # estimate for a half-written reply is task 73, in Phase 2.

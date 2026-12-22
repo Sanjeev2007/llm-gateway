@@ -12,6 +12,7 @@ from app.clock import Clock
 from app.db import create_session_factory
 from app.models import Budget
 from app.providers.base import Provider, ProviderChunk, ProviderError
+from app.request_ids import make_request_id
 from app.settings import DEMO_PRICE_LIST, SettingsError, load_settings
 from app.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
@@ -71,9 +72,12 @@ def test_settings_test_today_omitted_string_yaml_date_and_invalid(tmp_path: Path
 
 def test_clock_uses_test_today_when_set():
     clock = Clock(today=date(2027, 1, 15))
+    now = clock.now()
     assert clock.today() == date(2027, 1, 15)
-    assert clock.now().date() == date(2027, 1, 15)
-    assert clock.now().tzinfo is not None
+    assert now.date() == date(2027, 1, 15)
+    assert now.tzinfo is not None
+    # Local-aware test_today must stamp the same date on request IDs regardless of laptop timezone.
+    assert make_request_id("Survey chat", now).startswith("survey-chat_20270115_")
 
 
 # --- Task 22: Monthly top-up with carry-over ---
@@ -224,8 +228,7 @@ async def test_waiting_request_across_top_up_succeeds_old_month_pays_and_unused_
             if self.calls == 1:
                 first_waiting.set()
                 await release_first.wait()
-                # Demo cost: 4000 * 50 / 1M + 4000 * 200 / 1M = $0.20 + $0.80 = $1.00? Keep below reserved!
-                # Reserve is ~ $0.1037 (500 out * 200/1M = $0.10). Charge 100 in + 100 out = $0.005 + $0.02 = $0.025.
+                # Charge 100 in + 100 out = $0.005 + $0.02 = $0.025 (below the ~$0.1037 demo reserve).
                 yield ProviderChunk(text="first", tokens_in=100, tokens_out=100)
             else:
                 yield ProviderChunk(text="second", tokens_in=20, tokens_out=10)

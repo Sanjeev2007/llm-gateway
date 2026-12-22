@@ -1,21 +1,20 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 import sys
 
 from fastapi import FastAPI, Request
 import uvicorn
 
-from app import dashboard_companies
+from app import companies, crash_recovery, dashboard_companies
 from app.clock import Clock
-from app.companies import fill_companies, fill_companies_once_possible
-from app.crash_recovery import recover_crashed_requests, recover_once_possible
 from app.db import check_database, create_engine_for_url, create_session_factory
 from app.gateway import handle_chat
 from app.key_lock import KeySecretError, check_secret
 from app.providers import build_providers
 from app.providers.base import Provider
 from app.settings import Settings, SettingsError, load_settings
-from app.top_ups import bring_all_budgets_up_to_date, bring_all_budgets_up_to_date_once_possible
+from app.top_ups import bring_all_budgets_up_to_date
 
 
 def format_loaded_models(settings: Settings) -> str:
@@ -23,6 +22,24 @@ def format_loaded_models(settings: Settings) -> str:
     for cfg in settings.models.values():
         lines.append(f"  - {cfg.name} (company: {cfg.company}, backup: {cfg.backup_model})")
     return "\n".join(lines)
+
+
+async def _retry_startup_steps(
+    pending: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]],
+) -> None:
+    """Retry any startup database steps in order until the database is back."""
+    remaining = list(pending)
+    while remaining:
+        await asyncio.sleep(min(get_delay() for _, _, get_delay in remaining))
+        still_pending = []
+        for label, step, get_delay in remaining:
+            try:
+                await step()
+            except Exception:  # noqa: BLE001 - database still down, startup already warned
+                still_pending.append((label, step, get_delay))
+            else:
+                print(f"The database is back: {label}.", flush=True)
+        remaining = still_pending
 
 
 def create_app(
@@ -38,31 +55,43 @@ def create_app(
     async def lifespan(app: FastAPI):
         print(format_loaded_models(loaded_settings), flush=True)
         startup_time = app.state.clock.now()
-        retries: list[asyncio.Task] = []
-        try:
-            await fill_companies(engine, loaded_settings)
-        except Exception as exc:  # noqa: BLE001 - see below
-            # Database down or tables not made yet: the gateway still starts,
-            # and /health reports the database as down.
-            print(f"Warning: could not fill companies table yet: {exc}", file=sys.stderr, flush=True)
-            retries.append(asyncio.create_task(fill_companies_once_possible(engine, loaded_settings)))
-        try:
-            await recover_crashed_requests(session_factory, recovered_at=startup_time)
-        except Exception as exc:  # noqa: BLE001 - same as above: keep starting while database is down
-            print(f"Warning: could not run crash recovery yet: {exc}", file=sys.stderr, flush=True)
-            retries.append(
-                asyncio.create_task(recover_once_possible(session_factory, app.state.clock, started_before=startup_time))
-            )
-        try:
-            await bring_all_budgets_up_to_date(session_factory, app.state.clock.today())
-        except Exception as exc:  # noqa: BLE001 - same as above: keep starting while database is down
-            print(f"Warning: could not bring budgets up to date yet: {exc}", file=sys.stderr, flush=True)
-            retries.append(asyncio.create_task(bring_all_budgets_up_to_date_once_possible(session_factory, app.state.clock)))
+        startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
+            (
+                "companies table filled",
+                lambda: companies.fill_companies(engine, loaded_settings),
+                lambda: companies.RETRY_SECONDS,
+            ),
+            (
+                "crash recovery complete",
+                lambda: crash_recovery.recover_crashed_requests(
+                    session_factory, recovered_at=app.state.clock.now(), started_before=startup_time
+                ),
+                lambda: crash_recovery.RETRY_SECONDS,
+            ),
+            (
+                "budgets brought up to date",
+                lambda: bring_all_budgets_up_to_date(session_factory, app.state.clock.today()),
+                lambda: companies.RETRY_SECONDS,
+            ),
+        ]
+
+        pending = []
+        for index, (label, step, get_delay) in enumerate(startup_steps):
+            try:
+                if index == 1:
+                    # Immediate startup recovery runs before any request can arrive, so no cutoff is needed.
+                    await crash_recovery.recover_crashed_requests(session_factory, recovered_at=startup_time)
+                else:
+                    await step()
+            except Exception as exc:  # noqa: BLE001 - keep starting when database is down
+                print(f"Warning: could not run '{label}' yet: {exc}", file=sys.stderr, flush=True)
+                pending.append((label, step, get_delay))
+
+        retry_task = asyncio.create_task(_retry_startup_steps(pending)) if pending else None
         yield
-        for task in retries:
-            task.cancel()
-        if retries:
-            await asyncio.gather(*retries, return_exceptions=True)
+        if retry_task is not None:
+            retry_task.cancel()
+            await asyncio.gather(retry_task, return_exceptions=True)
         await engine.dispose()
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)

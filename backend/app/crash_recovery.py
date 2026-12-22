@@ -1,5 +1,4 @@
 """Crash recovery on startup: fail unfinished requests and release their reserved money (US-06c)."""
-import asyncio
 from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
@@ -8,7 +7,6 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.budgets import settle_request
-from app.clock import Clock
 from app.models import Part, Request
 
 CRASH_REASON = "gateway crashed"
@@ -46,6 +44,7 @@ async def recover_crashed_requests(
                 tokens_in=None,
                 tokens_out=None,
                 real_cost=None,
+                demo_cost=None,
             )
         )
 
@@ -62,23 +61,3 @@ async def recover_crashed_requests(
                 cost=Decimal(0),
             )
         return len(crashed)
-
-
-async def recover_once_possible(
-    session_factory: async_sessionmaker[AsyncSession],
-    clock: Clock,
-    *,
-    started_before: datetime,
-) -> None:
-    """Keep trying until the database is back, recovering only requests from before this run."""
-    while True:
-        await asyncio.sleep(RETRY_SECONDS)
-        try:
-            recovered = await recover_crashed_requests(
-                session_factory, recovered_at=clock.now(), started_before=started_before
-            )
-        except Exception:  # noqa: BLE001, S112 - database still down, startup already warned
-            continue
-        if recovered:
-            print(f"The database is back: recovered {recovered} crashed request(s).", flush=True)
-        return

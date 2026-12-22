@@ -61,7 +61,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
                 messages=chat.messages,
                 max_tokens=chat.max_tokens,
                 settings=state.settings,
-                today=state.clock.today(),
+                today=sent_at.date(),
             )
             request_id = await save_request(
                 session,
