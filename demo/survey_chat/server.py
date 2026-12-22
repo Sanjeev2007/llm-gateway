@@ -141,7 +141,7 @@ def _parse_gateway_error(response: httpx.Response) -> tuple[str | None, str | No
     except ValueError:
         content_type = response.headers.get("content-type", "")
         text = response.text.strip()
-        if content_type.startswith("text/plain") and 0 < len(text) <= 120:
+        if content_type.lower().startswith("text/plain") and 0 < len(text) <= 120:
             return (text, None)
         return (None, None)
 
@@ -150,7 +150,7 @@ def _parse_gateway_error(response: httpx.Response) -> tuple[str | None, str | No
 
     err = payload.get("error")
     if isinstance(err, dict):
-        raw_reason = err.get("message") or err.get("reason")
+        raw_reason = err.get("message")
         raw_id = err.get("request_id")
         reason = raw_reason.strip() if isinstance(raw_reason, str) and raw_reason.strip() else None
         request_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else None
