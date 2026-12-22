@@ -95,6 +95,9 @@ class Request(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     reply: Mapped[str | None] = mapped_column(Text)
+    # Empty when nothing was reserved (e.g. refused before the budget check passed).
+    reserved_amount: Mapped[Decimal | None] = mapped_column(Numeric)
+    budget_month_id: Mapped[int | None] = mapped_column(ForeignKey("budget_months.id"))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # Empty when no reply came back. Time taken is worked out from the two times, not stored.
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
