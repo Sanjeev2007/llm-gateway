@@ -11,9 +11,10 @@ from tests.helpers import running_gateway, send, write_settings_file
 def test_repo_settings_loads_all_three_models():
     loaded = load_settings(DEFAULT_SETTINGS_PATH)
     assert loaded.price_list in ("real", "demo")
-    assert set(loaded.models.keys()) == {"gpt-4.1-nano", "claude-haiku-5-5", "northwind-1"}
-    assert loaded.models["gpt-4.1-nano"].backup_model == "claude-haiku-5-5"
-    assert loaded.models["claude-haiku-5-5"].backup_model == "gpt-4.1-nano"
+    assert set(loaded.models.keys()) == {"gpt-6-luna", "claude-haiku-5-5", "northwind-1"}
+    assert loaded.models["gpt-6-luna"].backup_model == "claude-haiku-5-5"
+    assert loaded.models["claude-haiku-5-5"].backup_model == "gpt-6-luna"
+    assert loaded.models["northwind-1"].backup_model == "gpt-6-luna"
 
 
 def test_unknown_price_list_refuses_to_start(tmp_path: Path):
@@ -34,8 +35,8 @@ async def test_gateway_prints_loaded_models_on_startup(capsys):
 
     captured = capsys.readouterr()
     assert "Loaded models (price list: real):" in captured.out
-    assert "northwind-1 (company: northwind, backup: gpt-4.1-nano)" in captured.out
-    assert "gpt-4.1-nano (company: openai, backup: claude-haiku-5-5)" in captured.out
+    assert "northwind-1 (company: northwind, backup: gpt-6-luna)" in captured.out
+    assert "gpt-6-luna (company: openai, backup: claude-haiku-5-5)" in captured.out
 
 
 async def test_northwind_streams_in_pieces_and_returns_token_counts():

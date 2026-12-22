@@ -4,20 +4,20 @@ database_url: postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway
 price_list: real
 
 models:
-  gpt-4.1-nano:
+  gpt-6-luna:
     company: openai
     backup_model: claude-haiku-5-5
     prices:
       real:
         input_per_1m: "0.10"
-        output_per_1m: "0.40"
+        output_per_1m: "0.50"
       demo:
         input_per_1m: "50.00"
-        output_per_1m: "200.00"
+        output_per_1m: "250.00"
 
   claude-haiku-5-5:
     company: anthropic
-    backup_model: gpt-4.1-nano
+    backup_model: gpt-6-luna
     prices:
       real:
         input_per_1m: "0.10"
@@ -28,7 +28,7 @@ models:
 
   northwind-1:
     company: northwind
-    backup_model: gpt-4.1-nano
+    backup_model: gpt-6-luna
     prices:
       real:
         input_per_1m: "0.10"

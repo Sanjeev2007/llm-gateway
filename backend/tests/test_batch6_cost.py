@@ -30,7 +30,7 @@ def _settings_with_price(input_price: str, output_price: str):
     settings = make_settings()
     price = ModelPrice(Decimal(input_price), Decimal(output_price))
     models = dict(settings.models)
-    models["northwind-1"] = ModelConfig("northwind-1", "northwind", "gpt-4.1-nano", real_price=price, demo_price=price)
+    models["northwind-1"] = ModelConfig("northwind-1", "northwind", "gpt-6-luna", real_price=price, demo_price=price)
     return make_settings(models=models)
 
 

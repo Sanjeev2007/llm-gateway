@@ -24,9 +24,9 @@ def make_settings(**changes) -> Settings:
         port=8000,
         database_url=TEST_DATABASE_URL,
         models={
-            "gpt-4.1-nano": model("gpt-4.1-nano", "openai", "claude-haiku-5-5"),
-            "claude-haiku-5-5": model("claude-haiku-5-5", "anthropic", "gpt-4.1-nano"),
-            "northwind-1": model("northwind-1", "northwind", "gpt-4.1-nano"),
+            "gpt-6-luna": model("gpt-6-luna", "openai", "claude-haiku-5-5"),
+            "claude-haiku-5-5": model("claude-haiku-5-5", "anthropic", "gpt-6-luna"),
+            "northwind-1": model("northwind-1", "northwind", "gpt-6-luna"),
         },
     )
     return replace(settings, **changes)
