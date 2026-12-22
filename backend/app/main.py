@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
+from app import dashboard_companies
 from app.clock import Clock
 from app.companies import fill_companies
 from app.db import check_database, create_engine_for_url, create_session_factory
@@ -73,6 +74,7 @@ def create_app(
     async def chat_completions(request: Request):
         return await handle_chat(app, await request.body(), request.headers.get("authorization"))
 
+    app.include_router(dashboard_companies.router)
     return app
 
 
@@ -85,7 +87,8 @@ def main() -> None:
         sys.exit(1)
 
     app = create_app(settings)
-    uvicorn.run(app, host="127.0.0.1", port=settings.port)
+    # A request waiting on a silent company would otherwise hold up Ctrl+C for ever.
+    uvicorn.run(app, host="127.0.0.1", port=settings.port, timeout_graceful_shutdown=5)
 
 
 if __name__ == "__main__":

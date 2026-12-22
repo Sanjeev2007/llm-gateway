@@ -1,7 +1,23 @@
+"""Northwind AI: the fake company. It misbehaves on command (US-08a)."""
 import asyncio
 from collections.abc import AsyncIterator
 
-from app.providers.base import Provider, ProviderChunk
+from app.providers.base import Provider, ProviderChunk, ProviderError
+
+DEFAULT_MODE = "normal"
+
+# Modes that refuse straight away, and what the company would say.
+_REFUSALS = {
+    "error": "500 server error",
+    "too_many_requests": "429 too many requests",
+    "out_of_money": "402 out of money: this account has no credit left",
+    "written_wrong": "400 written wrong: the company can't read this request",
+}
+MODES = (DEFAULT_MODE, "slow", "never_starts", "stops_halfway", *_REFUSALS)
+
+# Slow mode: this long before each word, but a long reply isn't slower than the total.
+SLOW_SECONDS_PER_WORD = 2.0
+SLOW_SECONDS_TOTAL = 20.0
 
 
 def _estimate_tokens(text: str) -> int:
@@ -9,14 +25,27 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(words))
 
 
-class NorthwindProvider(Provider):
-    """Fake AI provider (Northwind AI) in normal mode."""
+async def _silence() -> None:
+    """The company says nothing more, for ever."""
+    await asyncio.Event().wait()
 
+
+class NorthwindProvider(Provider):
     company = "northwind"
+
+    def __init__(self) -> None:
+        # Kept in memory only, so a restart goes back to normal (18 Dec).
+        self.mode = DEFAULT_MODE
 
     async def stream_chat(
         self, model: str, messages: list[dict[str, str]]
     ) -> AsyncIterator[ProviderChunk]:
+        mode = self.mode  # a change while this reply is being written doesn't affect it
+        if mode in _REFUSALS:
+            raise ProviderError(_REFUSALS[mode])
+        if mode == "never_starts":
+            await _silence()
+
         prompt_text = " ".join(m.get("content", "") for m in messages).strip()
         last_user_message = ""
         for message in reversed(messages):
@@ -25,13 +54,13 @@ class NorthwindProvider(Provider):
                 break
 
         reply = f"Northwind AI ({model}) received: {last_user_message or prompt_text}"
-        tokens_in = _estimate_tokens(prompt_text)
-        tokens_out = _estimate_tokens(reply)
-
         words = reply.split(" ")
-        for index, word in enumerate(words):
-            piece = word if index == 0 else f" {word}"
-            await asyncio.sleep(0)
-            yield ProviderChunk(text=piece)
+        pause = min(SLOW_SECONDS_PER_WORD, SLOW_SECONDS_TOTAL / len(words)) if mode == "slow" else 0
 
-        yield ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out)
+        for index, word in enumerate(words):
+            if mode == "stops_halfway" and index == max(1, len(words) // 2):
+                await _silence()
+            await asyncio.sleep(pause)
+            yield ProviderChunk(text=word if index == 0 else f" {word}")
+
+        yield ProviderChunk(tokens_in=_estimate_tokens(prompt_text), tokens_out=_estimate_tokens(reply))
