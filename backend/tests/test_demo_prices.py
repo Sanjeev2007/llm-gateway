@@ -1,0 +1,136 @@
+"""Task 21: Demo price list charges demo cost and records both costs on the part (US-05)."""
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi.routing import APIRoute
+from sqlalchemy import text
+
+from app.budgets import max_request_cost
+from app.providers.base import ProviderChunk, ProviderError
+from app.settings import load_settings
+from tests.conftest import TEST_DATABASE_URL
+from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
+
+
+def _answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
+    return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
+
+
+async def test_demo_price_list_saves_both_costs_and_charges_demo_cost(engine, app_key, tmp_path: Path):
+    settings = load_settings(write_settings_file(tmp_path, database_url=TEST_DATABASE_URL, price_list="demo"))
+    async with running_gateway(settings, {"northwind": _answers_with(1000, 200)}) as client:
+        response = await send(client, app_key, "Hi")
+
+    assert response.status_code == 200
+    async with engine.connect() as conn:
+        part = (
+            await conn.execute(text("SELECT input_price, output_price, real_cost, demo_cost FROM parts"))
+        ).one()
+        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
+
+    # 1000 x $0.10/1M + 200 x $0.40/1M = $0.00018 real; demo is 500x = $0.09.
+    assert part.real_cost == Decimal("0.00018")
+    assert part.demo_cost == part.real_cost * 500
+    assert (part.input_price, part.output_price) == (Decimal("0.10"), Decimal("0.40"))
+    assert spent == part.demo_cost
+    assert reserved == 0
+
+    model = settings.models["northwind-1"]
+    messages = [{"role": "user", "content": "Hi"}]
+    assert reserved_amount == max_request_cost(model, messages, 500, "demo")
+    assert reserved_amount == max_request_cost(model, messages, 500, "real") * 500
+
+
+async def test_real_price_list_leaves_demo_cost_empty_and_charges_real_cost(engine, app_key):
+    settings = make_settings(price_list="real")
+    async with running_gateway(settings, {"northwind": _answers_with(1000, 200)}) as client:
+        response = await send(client, app_key, "Hi")
+
+    assert response.status_code == 200
+    async with engine.connect() as conn:
+        real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM parts"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
+
+    assert real_cost == Decimal("0.00018")
+    assert demo_cost is None
+    assert spent == real_cost
+    assert reserved == 0
+    assert reserved_amount == max_request_cost(
+        settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500, "real"
+    )
+
+
+async def test_budget_that_fits_real_price_refuses_demo_price_request(engine, app_key):
+    settings = make_settings(price_list="demo")
+    real_reserve = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500, "real")
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE budget_months SET added = :a"), {"a": real_reserve * 2})
+
+    demo_spy = FakeProvider()
+    async with running_gateway(settings, {"northwind": demo_spy}) as client:
+        refused = await send(client, app_key, "Hi")
+
+    assert refused.status_code == 402
+    assert refused.json()["error"]["type"] == "over_budget"
+    assert demo_spy.called is False
+
+    # The same budget is plenty when running on the real price list.
+    async with running_gateway(make_settings(price_list="real"), {"northwind": _answers_with(10, 10)}) as client:
+        passed = await send(client, app_key, "Hi")
+
+    assert passed.status_code == 200
+
+
+async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on_real(engine, app_key):
+    fails = FakeProvider(error=ProviderError("500 server error"))
+    async with running_gateway(make_settings(price_list="demo"), {"northwind": fails}) as client:
+        demo_res = await send(client, app_key, "Hi")
+    async with running_gateway(make_settings(price_list="real"), {"northwind": fails}) as client:
+        real_res = await send(client, app_key, "Hi")
+
+    assert (demo_res.status_code, real_res.status_code) == (502, 502)
+    async with engine.connect() as conn:
+        demo_part, real_part = (
+            await conn.execute(
+                text("SELECT model, input_price, output_price, real_cost, demo_cost FROM parts ORDER BY id")
+            )
+        ).all()
+        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+
+    assert (demo_part.model, demo_part.input_price, demo_part.output_price) == (None, None, None)
+    assert demo_part.real_cost == Decimal(0)
+    assert demo_part.demo_cost == Decimal(0) and demo_part.demo_cost is not None
+    assert real_part.real_cost == Decimal(0)
+    assert real_part.demo_cost is None
+    assert (spent, reserved) == (0, 0)
+
+
+async def test_failed_try_after_writing_words_leaves_both_costs_unknown_on_demo(engine, app_key):
+    breaks_off = FakeProvider(ProviderChunk(text="half a"), error=ProviderError("connection lost"))
+    async with running_gateway(make_settings(price_list="demo"), {"northwind": breaks_off}) as client:
+        response = await send(client, app_key, "Hi")
+
+    assert response.status_code == 502
+    async with engine.connect() as conn:
+        real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM parts"))).one()
+
+    assert real_cost is None
+    assert demo_cost is None
+
+
+async def test_no_route_can_change_price_list_while_running():
+    async with running_gateway(make_settings(price_list="real")) as client:
+        api_paths = [route.path for route in client.app.routes if isinstance(route, APIRoute)]
+        assert not any("price" in path or "settings" in path for path in api_paths)
+
+        for method, path in (
+            ("PUT", "/api/settings/price-list"),
+            ("POST", "/api/price-list"),
+            ("PATCH", "/api/settings"),
+        ):
+            response = await client.request(method, path, json={"price_list": "demo"})
+            assert response.status_code == 404
+
+        assert client.app.state.settings.price_list == "real"

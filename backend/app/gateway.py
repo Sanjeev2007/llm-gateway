@@ -82,7 +82,9 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         log.warning("%s: %s failed: %s", request_id, chat.model.company, failure)
         error = provider_failed()
         async with state.session_factory() as session, session.begin():
-            await fail_part(session, part_id, failure, ended_at=state.clock.now())
+            await fail_part(
+                session, part_id, failure, ended_at=state.clock.now(), price_list=state.settings.price_list
+            )
             await settle_request(
                 session,
                 budget_month_id=reservation.budget_month_id,
@@ -94,12 +96,14 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
 
     received_at = state.clock.now()
     async with state.session_factory() as session, session.begin():
-        real_cost = await finish_part(session, part_id, chat.model, result, ended_at=received_at)
+        charged_cost = await finish_part(
+            session, part_id, chat.model, result, ended_at=received_at, price_list=state.settings.price_list
+        )
         await settle_request(
             session,
             budget_month_id=reservation.budget_month_id,
             reserved_amount=reservation.reserved_amount,
-            cost=real_cost,
+            cost=charged_cost,
         )
         await finish_request(session, request_id, status="done", reply=result.reply, received_at=received_at)
     return JSONResponse(format_reply(request_id, sent_at, result))

@@ -8,7 +8,9 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SETTINGS_PATH = REPO_ROOT / "settings.yaml"
-VALID_PRICE_LISTS = ("real", "demo")
+REAL_PRICE_LIST = "real"
+DEMO_PRICE_LIST = "demo"
+VALID_PRICE_LISTS = (REAL_PRICE_LIST, DEMO_PRICE_LIST)
 
 
 class SettingsError(Exception):
@@ -32,6 +34,22 @@ class ModelConfig:
     backup_model: str
     real_price: ModelPrice
     demo_price: ModelPrice
+
+    def active_price(self, price_list: str) -> ModelPrice:
+        """The price list that counts towards budgets."""
+        return self.demo_price if price_list == DEMO_PRICE_LIST else self.real_price
+
+    def part_costs(self, tokens_in: int, tokens_out: int, price_list: str) -> tuple[Decimal, Decimal | None, Decimal]:
+        """(real_cost, demo_cost, charged_cost) for a finished part."""
+        real_cost = self.real_price.cost(tokens_in, tokens_out)
+        demo_cost = self.demo_price.cost(tokens_in, tokens_out) if price_list == DEMO_PRICE_LIST else None
+        charged_cost = demo_cost if demo_cost is not None else real_cost
+        return real_cost, demo_cost, charged_cost
+
+
+def zero_demo_cost(price_list: str) -> Decimal | None:
+    """Zero demo cost for a try that failed before writing anything, or empty on the real list."""
+    return Decimal(0) if price_list == DEMO_PRICE_LIST else None
 
 
 @dataclass(frozen=True)

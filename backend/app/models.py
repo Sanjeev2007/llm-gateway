@@ -131,6 +131,8 @@ class Part(Base):
     input_price: Mapped[Decimal | None] = mapped_column(Numeric)
     output_price: Mapped[Decimal | None] = mapped_column(Numeric)
     real_cost: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Empty when the real price list is in use.
+    demo_cost: Mapped[Decimal | None] = mapped_column(Numeric)
 
     __table_args__ = (Index("parts_request", "request_id"),)
 

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Part
 from app.providers.base import ProviderError, ProviderResult
-from app.settings import ModelConfig
+from app.settings import REAL_PRICE_LIST, ModelConfig, zero_demo_cost
 
 
 async def start_part(session: AsyncSession, request_id: str, model: ModelConfig, started_at: datetime) -> int:
@@ -27,9 +27,14 @@ async def start_part(session: AsyncSession, request_id: str, model: ModelConfig,
 
 
 async def finish_part(
-    session: AsyncSession, part_id: int, model: ModelConfig, result: ProviderResult, ended_at: datetime
+    session: AsyncSession,
+    part_id: int,
+    model: ModelConfig,
+    result: ProviderResult,
+    ended_at: datetime,
+    price_list: str = REAL_PRICE_LIST,
 ) -> Decimal:
-    real_cost = model.real_price.cost(result.tokens_in, result.tokens_out)
+    real_cost, demo_cost, charged_cost = model.part_costs(result.tokens_in, result.tokens_out, price_list)
     await session.execute(
         update(Part)
         .where(Part.id == part_id)
@@ -38,12 +43,19 @@ async def finish_part(
             tokens_in=result.tokens_in,
             tokens_out=result.tokens_out,
             real_cost=real_cost,
+            demo_cost=demo_cost,
         )
     )
-    return real_cost
+    return charged_cost
 
 
-async def fail_part(session: AsyncSession, part_id: int, failure: ProviderError, ended_at: datetime) -> None:
+async def fail_part(
+    session: AsyncSession,
+    part_id: int,
+    failure: ProviderError,
+    ended_at: datetime,
+    price_list: str = REAL_PRICE_LIST,
+) -> None:
     values: dict = {"ended_at": ended_at, "failed": True, "error": str(failure)}
     if not failure.words_received:
         # It failed before writing anything: no model, no prices, zero tokens, zero cost.
@@ -54,6 +66,7 @@ async def fail_part(session: AsyncSession, part_id: int, failure: ProviderError,
             "tokens_in": 0,
             "tokens_out": 0,
             "real_cost": Decimal(0),
+            "demo_cost": zero_demo_cost(price_list),
         }
     # With words received, tokens and cost stay empty (unknown). Charging an
     # estimate for a half-written reply is task 73, in Phase 2.

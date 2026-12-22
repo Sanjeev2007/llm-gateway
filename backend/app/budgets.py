@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import no_budget, over_budget
 from app.models import Budget, BudgetMonth
-from app.settings import ModelConfig, Settings
+from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
@@ -30,9 +30,11 @@ def max_input_tokens(messages: list[dict[str, str]]) -> int:
     return message_bytes + len(messages) * TOKENS_PER_MESSAGE + INPUT_TOKEN_MARGIN
 
 
-def max_request_cost(model: ModelConfig, messages: list[dict[str, str]], max_tokens: int) -> Decimal:
+def max_request_cost(
+    model: ModelConfig, messages: list[dict[str, str]], max_tokens: int, price_list: str = REAL_PRICE_LIST
+) -> Decimal:
     """The most this request can cost, used to reserve money before calling the company."""
-    return model.real_price.cost(max_input_tokens(messages), max_tokens)
+    return model.active_price(price_list).cost(max_input_tokens(messages), max_tokens)
 
 
 def other_real_companies(settings: Settings, current_company: str) -> list[str]:
@@ -78,7 +80,7 @@ async def reserve_for_request(
     if budget.monthly_amount <= 0 and left <= 0:
         raise no_budget(model.company)
 
-    needed = max_request_cost(model, messages, max_tokens)
+    needed = max_request_cost(model, messages, max_tokens, settings.price_list)
     free = left - month.reserved
     if needed > free:
         raise over_budget(model.company, other_real_companies(settings, model.company))
@@ -94,7 +96,7 @@ async def settle_request(
     reserved_amount: Decimal,
     cost: Decimal,
 ) -> None:
-    """Charge the real cost and release the reservation on the month the request started in."""
+    """Charge the active price list's cost and release the reservation on the month the request started in."""
     month = await session.scalar(
         select(BudgetMonth).where(BudgetMonth.id == budget_month_id).with_for_update()
     )
