@@ -1,13 +1,9 @@
 """Batch 3, task 8: Companies, Apps, Keys tables and their rules."""
-from decimal import Decimal
-
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.main import create_app
-from app.settings import ModelConfig, ModelPrice, Settings
-from tests.conftest import TEST_DATABASE_URL
+from tests.helpers import running_gateway
 
 
 async def _add_app(conn, name: str) -> int:
@@ -58,27 +54,8 @@ async def test_new_app_and_key_start_not_deleted_and_not_cancelled(engine):
     assert cancelled is False
 
 
-def _settings() -> Settings:
-    p = ModelPrice(input_per_1m=Decimal("1"), output_per_1m=Decimal("1"))
-
-    def m(name, company, backup):
-        return ModelConfig(name=name, company=company, backup_model=backup, real_price=p, demo_price=p)
-
-    return Settings(
-        company_name="Veridian Insights",
-        port=8000,
-        database_url=TEST_DATABASE_URL,
-        models={
-            "gpt-4.1-nano": m("gpt-4.1-nano", "openai", "claude-haiku-5-5"),
-            "claude-haiku-5-5": m("claude-haiku-5-5", "anthropic", "gpt-4.1-nano"),
-            "northwind-1": m("northwind-1", "northwind", "gpt-4.1-nano"),
-        },
-    )
-
-
 async def _start_once():
-    app = create_app(_settings())
-    async with app.router.lifespan_context(app):
+    async with running_gateway():
         pass
 
 

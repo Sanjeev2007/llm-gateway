@@ -2,11 +2,13 @@
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
+import yaml
 
 from app.main import create_app
-from app.settings import ModelConfig, ModelPrice, Settings
+from app.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from tests.conftest import TEST_DATABASE_URL
 
 NORTHWIND_PRICE = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))
@@ -28,6 +30,14 @@ def make_settings(**changes) -> Settings:
         },
     )
     return replace(settings, **changes)
+
+
+def write_settings_file(folder: Path, **changes) -> Path:
+    """A copy of the project's settings.yaml with some fields changed."""
+    fields = yaml.safe_load(DEFAULT_SETTINGS_PATH.read_text(encoding="utf-8")) | changes
+    path = folder / "settings.yaml"
+    path.write_text(yaml.safe_dump(fields), encoding="utf-8")
+    return path
 
 
 @asynccontextmanager

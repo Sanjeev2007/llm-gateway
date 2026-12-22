@@ -1,17 +1,38 @@
 from argparse import Namespace
+import asyncio
+import os
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import text
+from sqlalchemy import make_url, text
 
 from app.db import create_engine_for_url
 from app.key_lock import lock_key, make_key
+from app.models import Base
 
-TEST_DATABASE_URL = "postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_test"
+# Agents that work at the same time each set their own, so they don't empty each other's tables.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_test"
+)
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+async def _create_database_if_missing(database_url: str) -> None:
+    url = make_url(database_url)
+    # The tests drop every table, so a real database's address must never get this far.
+    if "test" not in (url.database or ""):
+        raise RuntimeError(f"TEST_DATABASE_URL must name a test database, not '{url.database}'.")
+
+    server = create_engine_for_url(url.set(database="postgres").render_as_string(hide_password=False))
+    # PostgreSQL can't create a database inside a transaction.
+    async with server.execution_options(isolation_level="AUTOCOMMIT").connect() as conn:
+        found = await conn.scalar(text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": url.database})
+        if not found:
+            await conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+    await server.dispose()
 
 
 def _alembic(action: str, target: str) -> None:
@@ -24,6 +45,7 @@ def _alembic(action: str, target: str) -> None:
 @pytest.fixture(scope="session", autouse=True)
 def test_database_tables():
     """Build the test database's tables from scratch, once per test run."""
+    asyncio.run(_create_database_if_missing(TEST_DATABASE_URL))
     _alembic("downgrade", "base")
     _alembic("upgrade", "head")
     yield
@@ -40,7 +62,8 @@ def key_secret(monkeypatch):
 async def engine():
     eng = create_engine_for_url(TEST_DATABASE_URL)
     async with eng.begin() as conn:
-        await conn.execute(text("TRUNCATE parts, requests, keys, apps, companies RESTART IDENTITY CASCADE"))
+        tables = ", ".join(Base.metadata.tables)
+        await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     yield eng
     await eng.dispose()
 
