@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./api";
 import Icon from "./Icon";
 import AppPage from "./pages/AppPage";
@@ -12,6 +12,7 @@ import PersonPage from "./pages/PersonPage";
 import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
+import { CRUMB_END } from "./shared/Crumb";
 import { Unreachable } from "./shared/Unreachable";
 import "./Shell.css";
 import ThemeSwitch from "./ThemeSwitch";
@@ -93,9 +94,10 @@ interface ShellProps {
   tryAgain?: () => Promise<void>;
 }
 
-// The dashboard around every page: the sidebar, the "where I am" line, and the page itself.
+// The dashboard around every page: the sidebar, the "where you are" line, and the page itself.
 export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
-  const section = useLocation().pathname.split("/")[1];
+  const [, section, inner] = useLocation().pathname.split("/"); // `inner`: one thing of a list is open
+  const list = PAGES.find((page) => page.path === section)?.name;
   const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => page.path !== "audit");
 
   return (
@@ -141,7 +143,8 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
       </aside>
       <main>
         <nav className="topbar" aria-label="Where you are">
-          {PAGES.find((page) => page.path === section)?.name}
+          {inner ? <Link to={`/${section}`}>{list}</Link> : list}
+          <span id={CRUMB_END} />
         </nav>
         <div className="content">
           {tryAgain ? (

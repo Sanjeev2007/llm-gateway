@@ -22,6 +22,7 @@ import {
   refused,
   type,
   unreachable,
+  whereAmI,
 } from "../test-gateway";
 
 const APP = "/api/apps/1";
@@ -85,6 +86,27 @@ describe("an app's page: details", () => {
     expect(screen.getByText("Never used")).toBeInTheDocument();
     expect(screen.queryByText("Last used", { exact: false })).not.toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+  });
+
+  it("names the app after its list in the top line, once it's loaded and as it's renamed", async () => {
+    const first = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [first.reply, answer(app({ name: "Comet" }))],
+      [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
+    });
+    await open(PAGE);
+    expect(whereAmI()).toHaveTextContent(/^Apps$/);
+
+    await first.release(answer(app()));
+    expect(whereAmI()).toHaveTextContent("Apps/Survey chat");
+    expect(within(whereAmI()).getByRole("link", { name: "Apps" })).toHaveAttribute("href", "/apps");
+    expect(within(whereAmI()).getByTitle("Survey chat")).toBeInTheDocument();
+
+    type("App name", "Comet");
+    await pressSave();
+
+    expect(whereAmI()).toHaveTextContent("Apps/Comet");
   });
 
   it("says when it was last used", async () => {
@@ -233,7 +255,10 @@ describe("an app's page: key", () => {
     await open(PAGE);
     await press("Show");
 
-    await follow("Apps");
+    // The list's link in the top line: the menu has one of the same name.
+    fireEvent.click(within(whereAmI()).getByRole("link", { name: "Apps" }));
+    await pass();
+    expect(whereAmI()).toHaveTextContent(/^Apps$/);
     act(() => window.history.back());
     await pass(100);
 
@@ -926,6 +951,7 @@ describe("an app's page that can't be shown", () => {
     await open(address);
 
     expect(heading("App not found")).toBeInTheDocument();
+    expect(whereAmI()).toHaveTextContent("Apps/Not found");
     await follow("Go to Apps");
     expect(window.location.pathname).toBe("/apps");
   });

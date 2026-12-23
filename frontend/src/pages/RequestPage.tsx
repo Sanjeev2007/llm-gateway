@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
 import { COMPANY_LABELS } from "../shared/companies";
+import { Crumb } from "../shared/Crumb";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
 import { formatAgo, formatFullTime } from "../shared/formatWhen";
@@ -41,6 +42,7 @@ function Details({ request }: { request: RequestDetails }) {
   return (
     <>
       {request.demo_cost !== null && <DemoTag top />}
+      <Crumb name={request.request_id} />
       <Facts request={request} />
       <div className="columns">
         <div className="said">

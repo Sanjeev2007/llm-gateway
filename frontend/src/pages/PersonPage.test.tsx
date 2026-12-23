@@ -21,6 +21,7 @@ import {
   refused,
   type,
   unreachable,
+  whereAmI,
 } from "../test-gateway";
 
 const RAJ = "/api/people/person?username=raj";
@@ -60,6 +61,7 @@ describe("the Person page", () => {
 
     await open(PAGE);
 
+    expect(whereAmI()).toHaveTextContent("People/raj");
     expect(buttons()).toEqual(offered);
     expect(screen.getByText("Role").nextSibling).toHaveTextContent(shownRole);
   });
@@ -259,6 +261,7 @@ describe("the Person page", () => {
     await open(PAGE);
 
     expect(heading("Person not found")).toBeInTheDocument();
+    expect(whereAmI()).toHaveTextContent("People/Not found");
     await follow("Go to People");
 
     expect(window.location.pathname).toBe("/people");

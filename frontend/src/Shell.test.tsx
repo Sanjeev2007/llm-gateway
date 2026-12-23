@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "./api";
 import Shell from "./Shell";
+import { whereAmI } from "./test-gateway";
 
 const admin: Me = {
   username: "raj",
@@ -24,10 +25,6 @@ function open(me: Me, address = "/", onLogOut = () => {}) {
 
 function menu() {
   return within(screen.getByRole("navigation", { name: "Pages" }));
-}
-
-function whereAmI() {
-  return screen.getByRole("navigation", { name: "Where you are" });
 }
 
 function title() {

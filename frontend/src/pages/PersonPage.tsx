@@ -17,6 +17,7 @@ import {
 import { useGatewayAction } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
+import { Crumb } from "../shared/Crumb";
 import { ErrorMessage } from "../shared/ErrorMessage";
 import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
@@ -114,6 +115,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
 
   return (
     <div className="person">
+      <Crumb name={username} />
       <div className="page-head">
         <div className="avatar" aria-hidden="true">
           {username.slice(0, 2).toUpperCase()}

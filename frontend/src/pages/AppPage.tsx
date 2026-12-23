@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
+import { Crumb } from "../shared/Crumb";
 import { DemoTag } from "../shared/DemoTag";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
@@ -73,6 +74,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   return (
     <div className="app-page">
       {app.price_list === "demo" && <DemoTag top />}
+      <Crumb name={app.name} />
       <div className="page-head">
         <div className="app-initial" aria-hidden="true">
           {initial.toUpperCase()}
