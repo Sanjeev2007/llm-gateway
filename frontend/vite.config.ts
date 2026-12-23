@@ -25,6 +25,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/health": backendTarget,
+      "/api": backendTarget,
     },
   },
   test: {

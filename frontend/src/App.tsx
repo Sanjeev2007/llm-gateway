@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { BrowserRouter, Route, Routes } from "react-router";
+import TestPage from "./pages/TestPage";
 
 interface HealthResponse {
   status: string;
@@ -23,7 +25,7 @@ async function loadHealth(): Promise<HealthState> {
   }
 }
 
-export default function App() {
+function StatusPage() {
   const [state, setState] = useState<HealthState>({ kind: "loading" });
 
   useEffect(() => {
@@ -73,5 +75,16 @@ export default function App() {
         )}
       </section>
     </main>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        {import.meta.env.DEV && <Route path="/test-page" element={<TestPage />} />}
+        <Route path="*" element={<StatusPage />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
