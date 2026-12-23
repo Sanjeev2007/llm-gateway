@@ -157,3 +157,43 @@ async def test_a_viewer_cannot_reject(admin, mia, engine):
         await sign_up(tom, "Tom", "tom@example.com")
     assert (await _act(mia, "reject", "Tom")).status_code == 403
     assert await _status(engine, "Tom") == "waiting"
+
+
+# --- Task 38: remove from the blocked list ---
+
+
+async def test_unblocked_person_who_was_logged_in_while_waiting_can_sign_up_again(admin, mia, engine):
+    await _act(admin, "reject")
+    assert (await _act(admin, "unblock")).status_code == 204
+    answer = await sign_up(mia, "Mia", "mia@example.com")
+    assert answer.status_code == 200
+    assert await _status(engine) == "waiting"
+
+
+async def test_audit_records_the_unblock_and_keeps_the_rejection(admin, mia, engine):
+    now = datetime.now().astimezone()
+    admin.app.state.clock.now = lambda: now
+    await _act(admin, "reject")
+    await _act(admin, "unblock")
+    assert await _records(engine) == [
+        ("Raj", "person rejected", "Mia", "waiting", "rejected", now),
+        ("Raj", "person unblocked", "Mia", "rejected", None, now),
+    ]
+
+
+async def test_someone_who_is_not_blocked_cannot_be_unblocked(admin, mia, engine):
+    await _act(admin, "approve")
+    answer = await _act(admin, "unblock")
+    assert (answer.status_code, answer.json()) == (
+        409, {"error": {"type": "out_of_date", "message": "Mia isn't on the blocked list any more"}}
+    )
+    assert await _status(engine) == "approved"
+
+
+async def test_a_viewer_cannot_unblock(admin, mia, engine):
+    await _act(admin, "approve")
+    async with another_browser(admin) as tom:
+        await sign_up(tom, "Tom", "tom@example.com")
+    await _act(admin, "reject", "Tom")
+    assert (await _act(mia, "unblock", "Tom")).status_code == 403
+    assert await _status(engine, "Tom") == "rejected"

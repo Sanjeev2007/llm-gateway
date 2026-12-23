@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.audit import add_audit_record
 from app.dashboard_errors import already_taken, blocked, not_found, out_of_date
-from app.logins import add_login
+from app.logins import add_login, end_all_logins
 from app.models import Person
 from app.passwords import hash_password
 
@@ -91,3 +91,17 @@ async def reject(session_factory: async_sessionmaker[AsyncSession], username: st
             old_value="waiting", new_value="rejected",
         )
     return person
+
+
+async def unblock(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> None:
+    """A rejected person is taken off the blocked list. Their old sign-up is deleted, so they can sign up again."""
+    async with session_factory() as session, session.begin():
+        person = await _lock_person(session, username)
+        if person.status != "rejected":
+            raise out_of_date(f"{person.username} isn't on the blocked list any more")
+        # Their logins go first: a person who was rejected while on the Waiting screen still has some.
+        await end_all_logins(session, person.username)
+        await session.delete(person)
+        add_audit_record(
+            session, who=admin, what="person unblocked", when=now, person=person.username, old_value="rejected",
+        )
