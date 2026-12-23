@@ -30,6 +30,10 @@ def out_of_date(message: str) -> DashboardError:
     return DashboardError("out_of_date", message, 409)
 
 
+def last_admin() -> DashboardError:
+    return DashboardError("last_admin", "there must always be at least one admin", 409)
+
+
 def already_taken() -> DashboardError:
     return DashboardError("already_taken", "already taken", 409)
 
