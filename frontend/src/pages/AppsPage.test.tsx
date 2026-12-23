@@ -58,7 +58,7 @@ describe("the Apps page", () => {
       ["LLocked away—", "active", "2", "1,284", "$18.42", "2 min ago"],
       ["OOld pilotkey cancelled", "deleted", "2", "1,284", "$18.42", "2 min ago"],
     ]);
-    expect(rows()[4]).toHaveClass("deleted");
+    expect(rows()[4]).toHaveClass("faint");
     expect(screen.getByRole("link", { name: /Survey chat/ })).toHaveAttribute("href", "/apps/1");
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
   });

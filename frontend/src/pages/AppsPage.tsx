@@ -174,7 +174,7 @@ function Row({ app, matches }: { app: AppRow } & KeyMatches) {
   return (
     <LinkRow
       to={`/apps/${app.id}`}
-      className={app.status === "deleted" ? "deleted" : undefined}
+      className={app.status === "deleted" ? "faint" : undefined}
       // A long name is cut, so the whole of it shows on hover.
       first={
         <div title={app.name}>

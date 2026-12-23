@@ -12,8 +12,4 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
-
-  & tr.removed td {
-    color: var(--faint);
-  }
 }

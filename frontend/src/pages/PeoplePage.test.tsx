@@ -41,7 +41,7 @@ describe("the People page", () => {
     );
     expect(row("People", /asha/)).toHaveTextContent("asha@example.comapprovedAdmin");
     expect(row("People", /old\.sam/)).toHaveTextContent("sam@example.comremovedViewer");
-    expect(row("People", /old\.sam/)).toHaveClass("removed");
+    expect(row("People", /old\.sam/)).toHaveClass("faint");
     expect(row("Blocked", /eve/)).toHaveTextContent(
       `eve@example.comblockedasha${formatWhen("2026-12-19T08:00:00Z")}`
     );

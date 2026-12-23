@@ -109,10 +109,6 @@
     min-width: 0;
   }
 
-  & .card-h h2 {
-    margin: 0;
-  }
-
   & .card-b {
     padding: 16px 20px 20px;
   }
@@ -148,10 +144,6 @@
   & .tokens {
     & :is(th, td) {
       padding: 12px;
-    }
-
-    & .num {
-      text-align: right;
     }
 
     & td.part {
