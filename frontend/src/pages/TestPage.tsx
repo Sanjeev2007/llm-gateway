@@ -1,5 +1,4 @@
 // A page that only exists in development (see App.tsx), for trying shared pieces by hand.
-import { OverlayHost } from "@ui-sdk/react/overlays";
 import { useState } from "react";
 import { areYouSure } from "../shared/ConfirmBox";
 import { popUp } from "../shared/PopUp";
@@ -24,7 +23,6 @@ export default function TestPage() {
       <button onClick={showMessage}>Show a message</button>
       <button onClick={deleteSomething}>Delete something</button>
       <p>Deleted {deleted} times</p>
-      <OverlayHost />
     </main>
   );
 }

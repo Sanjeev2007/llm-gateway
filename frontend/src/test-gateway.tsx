@@ -1,0 +1,62 @@
+// A stand-in gateway and the steps of using the app, for tests that render all of it.
+// The tests use fake timers, so `pass` is what lets answers arrive.
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { vi } from "vitest";
+import App from "./App";
+
+export type Reply = () => Response | Promise<Response>;
+
+export function refused(status: number, type: string, message: string) {
+  return () => Response.json({ error: { type, message } }, { status });
+}
+export const answer = (body: object) => () => Response.json(body);
+export const done = () => new Response(null, { status: 204 });
+export const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
+export const notLoggedIn = refused(401, "not_logged_in", "You're not logged in");
+export const loggedOut = refused(401, "logged_out", "You've been logged out");
+
+// Each address answers with its replies in turn, then repeats the last one.
+export function gateway(replies: Record<string, Reply[]>) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
+    const queue = replies[String(path)];
+    return (queue.length > 1 ? queue.shift()! : queue[0])();
+  });
+}
+
+export const callsTo = (fetch: ReturnType<typeof gateway>, path: string) =>
+  fetch.mock.calls.filter(([to]) => to === path);
+
+// A reply that waits until the test releases it.
+export function held() {
+  let release: (response: Response) => void = () => {};
+  const promise = new Promise<Response>((resolve) => (release = resolve));
+  return { reply: () => promise, release: (reply: () => Response) => act(async () => release(reply())) };
+}
+
+export const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+export async function open(path = "/") {
+  window.history.pushState({}, "", path);
+  const view = render(<App />);
+  await pass();
+  return view;
+}
+
+export function type(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label, { selector: "input" }), { target: { value } });
+}
+
+export async function press(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await pass();
+}
+
+export async function follow(name: string) {
+  fireEvent.click(screen.getByRole("link", { name }));
+  await pass();
+}
+
+export const heading = (name: string) => screen.queryByRole("heading", { name });
+
+/** Only the Live map preview has this label, so it says the dashboard is open, on its landing page. */
+export const dashboard = () => screen.queryByText("Preview: example numbers");

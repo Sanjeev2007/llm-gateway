@@ -35,3 +35,4 @@ Batch 5 (tasks 11, 12, 14) · model: opus · bugs: a broken character in a messa
 Batch 6 (task 13) · model: opus · bugs: none
 Batch 7 (task 15) · model: opus · bugs: none
 Round 0 (fixes F1–F7, clean-ups C1–C7 on PR 2) · model: opus · bugs: none
+Round 2, PR 4 (tasks 25–27) · model: 25 and 26 sonnet-high, 27 opus-high · bugs: a crash while saving a failure could print a company's error text, key included, in the server log (found by the agent, fixed) · not done until I've tested with the real keys
