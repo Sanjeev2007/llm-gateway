@@ -47,7 +47,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         check_key(key)
         chat = parse_chat_request(raw_body, state.settings)
         # From here on only this model counts: its company is called, and its budget pays.
-        model = await choose_model(state.session_factory, chat.model, state.settings)
+        model = await choose_model(state.session_factory, chat.model, state.settings, state.clock.now())
         provider = state.providers[model.company]
 
         # Check, reserve and save as started in one transaction so reserved and requests never drift.

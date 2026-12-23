@@ -1,4 +1,4 @@
-"""Task 62: while a real company is marked down, its requests go to the other one."""
+"""Tasks 62 and 63: while a real company is marked down, its requests go to the other one, and the audit says so."""
 import asyncio
 from dataclasses import replace
 from decimal import Decimal
@@ -16,11 +16,14 @@ from tests.helpers import (
     FakeProvider,
     StandInCompany,
     add_budget,
+    answer_when_overtaken,
+    audit_saves_slowly,
     budget_money,
     make_settings,
     only_part,
     running_gateway,
     send,
+    wait_for_blocked,
 )
 from tests.test_budget_reserve import HoldingProvider
 
@@ -206,3 +209,99 @@ async def test_a_crash_gives_back_the_money_held_at_the_backup(engine, key, comp
         pass
     assert await budget_money(engine, "anthropic") == (0, 0)
     assert (await _saved_requests(engine))[0][:2] == ("failed", "gateway crashed")
+
+
+async def _found_down(engine) -> list[str]:
+    """The company of each "found down" record."""
+    query = "SELECT company FROM audit_records WHERE what = 'company found down' ORDER BY id"
+    async with engine.connect() as conn:
+        return list(await conn.scalars(text(query)))
+
+
+async def _send_at_once(client, key, count: int) -> None:
+    answers = await asyncio.gather(*[send(client, key, model=OPENAI_MODEL) for _ in range(count)])
+    assert {answer.status_code for answer in answers} == {200}
+
+
+async def test_each_outage_gets_two_records_without_a_who(engine, key, companies):
+    async with running_gateway(providers=companies) as client:
+        await send(client, key, model=OPENAI_MODEL)
+        assert await _found_down(engine) == []  # it's up
+
+        await _mark(client, "openai")
+        for _ in range(5):
+            await send(client, key, model=OPENAI_MODEL)
+        assert await _found_down(engine) == ["openai"] * 2
+
+        await _mark(client, "openai", down=False)
+        await _mark(client, "openai")
+        for _ in range(5):
+            await send(client, key, model=OPENAI_MODEL)
+        assert await _found_down(engine) == ["openai"] * 4
+
+    query = """SELECT DISTINCT who, "from", "to" FROM audit_records WHERE what = 'company found down'"""
+    async with engine.connect() as conn:
+        assert (await conn.execute(text(query))).all() == [(None, None, None)]
+
+
+async def test_a_restart_during_an_outage_adds_no_records(engine, key, companies):
+    async with running_gateway(providers=companies) as client:
+        await _mark(client, "openai")
+        for _ in range(2):
+            await send(client, key, model=OPENAI_MODEL)
+
+    async with running_gateway(providers=companies) as client:
+        response = await send(client, key, model=OPENAI_MODEL)
+    assert _reply_text(response) == "from anthropic"  # still down
+    assert await _found_down(engine) == ["openai"] * 2
+
+
+async def test_fifty_requests_at_once_give_exactly_two_records(engine, key, companies):
+    async with running_gateway(providers=companies) as client, audit_saves_slowly(engine):
+        await _mark(client, "openai")
+        await _send_at_once(client, key, 50)
+    assert await _found_down(engine) == ["openai"] * 2
+
+
+async def test_a_refused_request_is_recorded_too_for_each_company_it_found_down(engine, key, companies):
+    async with running_gateway(providers=companies) as client:
+        await _spend_all(engine, "anthropic")
+        await _mark(client, "openai")
+        over_budget = await send(client, key, model=OPENAI_MODEL)
+        await _mark(client, "anthropic")
+        both_down = await send(client, key, model=OPENAI_MODEL)
+
+    assert (over_budget.status_code, both_down.status_code) == (402, 503)
+    assert await _found_down(engine) == ["openai", "openai", "anthropic"]
+
+
+async def test_a_company_marked_up_at_the_same_moment_is_not_recorded_as_found_down(engine, key, companies):
+    mark_up = "UPDATE companies SET is_down = false WHERE name = 'openai'"
+    async with running_gateway(providers=companies) as client:
+        await _mark(client, "openai")
+        await answer_when_overtaken(engine, mark_up, send(client, key, model=OPENAI_MODEL))
+    assert await _found_down(engine) == []
+
+
+async def test_once_an_outage_is_recorded_requests_do_not_wait_for_the_lock(engine, key, companies):
+    async with running_gateway(providers=companies) as client, engine.connect() as holder:
+        await _mark(client, "openai")
+        await _send_at_once(client, key, 2)
+        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        await asyncio.wait_for(_send_at_once(client, key, 5), timeout=5)
+
+
+async def test_a_switch_does_not_hold_up_requests_that_save_rows_for_the_company(engine, key, companies):
+    async with (
+        running_gateway(providers=companies) as client,
+        engine.connect() as holder,
+        engine.connect() as watcher,
+    ):
+        # Stops the switch at its audit record, when it already has the company locked.
+        await holder.execute(text("LOCK TABLE audit_records IN SHARE MODE"))
+        switching = asyncio.create_task(_mark(client, "openai"))
+        await wait_for_blocked(watcher, [switching])
+        response = await asyncio.wait_for(send(client, key, model=OPENAI_MODEL), timeout=5)
+        await holder.commit()
+        await switching
+    assert _reply_text(response) == "from openai"
