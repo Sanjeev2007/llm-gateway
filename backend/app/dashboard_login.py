@@ -73,8 +73,9 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
 @router.post("/logout", status_code=204)
 async def log_out(request: Request, response: Response) -> None:
     login_id = read_login_cookie(request)
-    # Another website can send this too. Its request comes without the cookie, but the browser would
+    # A website elsewhere can send this too. Its request comes without the cookie, but the browser would
     # still obey an answer that clears it. So it's only cleared when it came along.
+    # (A page on another localhost port does bring the cookie: SameSite ignores ports.)
     if login_id is not None:
         await logins.log_out(request.app.state.session_factory, login_id)
         clear_login_cookie(request, response)

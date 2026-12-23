@@ -11,8 +11,9 @@ from app.dashboard_errors import logged_out, not_allowed, not_logged_in, still_w
 from app.role_check import Admin, check_role
 from tests.helpers import running_gateway, sign_up
 
-NOT_THE_DASHBOARD = {
-    "/health", "/v1/chat/completions", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json",
+FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
+NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
+    (method, path) for method in ("GET", "HEAD") for path in FASTAPIS_OWN_PAGES
 }
 OPEN_WITHOUT_A_LOGIN = {("POST", "/api/sign-up"), ("POST", "/api/login"), ("POST", "/api/logout")}
 OPEN_WHILE_WAITING = {("GET", "/api/me")}
@@ -46,9 +47,8 @@ def _checked_addresses(app):
     return {
         (method, route.path)
         for route in iter_route_contexts(app.routes)
-        if route.path not in NOT_THE_DASHBOARD
         for method in route.methods
-    } - OPEN_WITHOUT_A_LOGIN
+    } - NOT_THE_DASHBOARD - OPEN_WITHOUT_A_LOGIN
 
 
 async def _not_refused(client, addresses, refusal):
