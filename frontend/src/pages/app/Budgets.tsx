@@ -142,6 +142,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
         ))}
         {canChange && (
           <div className="form-foot">
+            <p className="help first">A higher monthly amount counts right away. A lower one counts from the next month.</p>
             <Button type="submit" data-variant="solid" disabled={!changes.length} onClick={save}>
               Save
             </Button>

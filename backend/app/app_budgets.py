@@ -36,24 +36,25 @@ async def add_budgets(
 
 
 async def _change_monthly_amount(session: AsyncSession, budget: Budget, monthly_amount: Decimal, today: date) -> None:
-    """Use another monthly amount from the next top-up on. What's left now stays the same.
+    """Use another monthly amount. A higher one counts right away, a lower one from the next top-up on.
 
-    Only a budget that counts as none starts today, like a new one. Caller must have locked `budget`.
+    A budget that counts as none starts today, like a new one. Caller must have locked `budget`.
     """
     # Top-ups that were already due still get the old amount.
-    month = (await bring_budget_up_to_date(session, budget, today, app_deleted=False)).current_month
-    starts_today = has_no_budget(budget, month)
+    state = await bring_budget_up_to_date(session, budget, today, app_deleted=False)
+    starts_today = has_no_budget(budget, state.current_month)
     if budget.monthly_amount <= 0 and not starts_today:
-        await bring_budget_up_to_date(session, budget, today, app_deleted=False, add_zero_months=True)
+        state = await bring_budget_up_to_date(session, budget, today, app_deleted=False, add_zero_months=True)
+    month = state.current_month
 
     budget.monthly_amount = monthly_amount
-    if not starts_today:
-        return
-    if month.starts_on == today:
-        # A budget has one month per start date. Money already added today is never taken back.
-        month.added = max(month.added, monthly_amount)
-    else:
+    if starts_today and month.starts_on != today:  # a budget has one month per start date
         await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
+    elif not state.stopped:
+        # Up to the new amount, not by the difference: raising it twice in a month can't add more. Never taken back.
+        # A stopped budget's newest month is long over, and the request that restarts it brings the whole new amount.
+        # Adding to that month too would give the money twice.
+        month.added = max(month.added, monthly_amount)
 
 
 async def set_budgets(

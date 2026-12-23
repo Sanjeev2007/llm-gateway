@@ -1,6 +1,7 @@
 """Task 52: an admin changes an app's monthly amounts and alert levels."""
 import asyncio
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
@@ -133,7 +134,84 @@ async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
     assert await query_rows(engine, "SELECT * FROM budgets") == before
 
 
-# --- The new amount counts from the next top-up ---
+# --- A higher amount counts right away ---
+
+
+async def test_35_left_is_65_after_a_raise_from_50_to_80(admin, engine):
+    await _start_month(engine, date(2026, 11, 15), spent=15)
+    await _set_amount(admin, "80")
+    assert await _months(engine) == [(date(2026, 11, 15), 80, 65)]
+    await _top_up(admin, date(2026, 12, 15))
+    assert await _months(engine) == [(date(2026, 11, 15), 80, 65), (date(2026, 12, 15), 80, 145)]
+
+
+async def test_a_raise_on_the_day_the_month_began_counts_right_away(admin, engine):
+    await _start_month(engine, TODAY, spent=15)
+    await _set_amount(admin, "80")
+    assert await _months(engine) == [(TODAY, 80, 65)]
+
+
+async def test_raising_again_after_lowering_adds_nothing_more(admin, engine):
+    await _start_month(engine, date(2026, 11, 15), spent=15)
+    for amount in ("80", "50", "80"):
+        await _set_amount(admin, amount)
+        assert await _months(engine) == [(date(2026, 11, 15), 80, 65)]
+
+
+async def test_a_raise_when_a_top_up_was_due_counts_in_the_new_month(admin, engine):
+    await _start_month(engine, date(2026, 11, 1), spent=15)
+    await _set_amount(admin, "80")
+    assert await _months(engine) == [(date(2026, 11, 1), 50, 35), (date(2026, 12, 1), 80, 115)]
+
+
+async def test_an_app_that_is_over_budget_can_go_on_right_after_a_raise(admin, engine, app_key):
+    await _start_month(engine, date(2026, 11, 15), monthly_amount="0.00001", added="0.00001")
+    assert (await send(admin, app_key)).json()["error"]["type"] == "over_budget"
+    await _set_amount(admin, "5")
+    assert (await send(admin, app_key)).status_code == 200
+
+
+async def test_a_raise_while_a_request_is_running_keeps_its_money_reserved(admin, engine, app_key):
+    asked, may_answer = asyncio.Event(), asyncio.Event()
+
+    class WaitingCompany(FakeProvider):
+        async def stream_chat(self, *args, **kwargs):
+            asked.set()
+            await may_answer.wait()
+            async for chunk in super().stream_chat(*args, **kwargs):
+                yield chunk
+
+    money = "SELECT added, spent, reserved FROM budget_months"
+    admin.app.state.providers["northwind"] = WaitingCompany(ProviderChunk(text="ok", tokens_in=1_000_000, tokens_out=0))
+    await _start_month(engine, date(2026, 11, 15), spent=15)
+    running = asyncio.create_task(send(admin, app_key))
+    async with asyncio.timeout(10):
+        await asked.wait()
+    [(_, _, reserved)] = await query_rows(engine, money)
+    assert reserved > 0
+
+    await _set_amount(admin, "80")
+    assert await query_rows(engine, money) == [(80, 15, reserved)]
+    may_answer.set()
+    assert (await running).status_code == 200
+    assert await query_rows(engine, money) == [(80, Decimal("15.10"), 0)]
+
+
+@pytest.mark.parametrize("spent", [0, 150])
+async def test_a_raise_leaves_a_stopped_budget_to_the_request_that_restarts_it(admin, engine, app_key, spent):
+    await _start_month(engine, date(2026, 6, 1), spent=spent)
+    left = 150 - spent  # after the top-ups of July and August
+    for amount in ("80", "0", "90") if left else ("80", "90"):  # $0 with nothing left would be no budget
+        await _set_amount(admin, amount)
+    stopped = await _months(engine)
+    assert stopped[-1] == (date(2026, 8, 1), 50, left)
+
+    await _spend_all(engine)
+    assert (await send(admin, app_key)).status_code == 200
+    assert (await _months(engine))[3:] == [(TODAY, 90, 90)]
+
+
+# --- A lower amount counts from the next top-up ---
 
 
 async def test_35_left_stays_35_and_is_55_after_the_next_top_up(admin, engine):
@@ -204,7 +282,20 @@ async def test_0_with_nothing_left_in_a_month_that_started_today(
     assert await _months(engine) == [(TODAY, added, left)]
 
 
-async def test_0_with_money_left_gets_the_new_amount_at_the_next_top_up_only(admin, engine, app_key):
+@pytest.mark.parametrize(
+    ("starts_on", "left"),
+    [
+        (date(2026, 11, 15), "5.00"),  # its $0.10 was added this month, so it gets $4.90
+        (date(2026, 10, 15), "5.10"),  # its $0.10 is from last month
+    ],
+)
+async def test_0_with_10_cents_left_gets_the_new_amount_right_away(admin, engine, starts_on, left):
+    await _start_month(engine, starts_on, monthly_amount=0, added="0.10")
+    await _set_amount(admin, "5")
+    assert (await _months(engine))[-1] == (date(2026, 11, 15), 5, Decimal(left))
+
+
+async def test_0_with_money_left_gets_the_new_amount_once_for_this_month_and_none_for_those_before(admin, engine, app_key):
     await _start_month(engine, date(2026, 6, 15), monthly_amount=0, spent=15)
     # Used now and then, so it isn't a budget that stops after 3 unused months.
     for day in (date(2026, 6, 20), date(2026, 11, 20)):
@@ -213,12 +304,12 @@ async def test_0_with_money_left_gets_the_new_amount_at_the_next_top_up_only(adm
     admin.app.state.clock = Clock(TODAY)
 
     await _set_amount(admin, "20")
-    assert (await _months(engine))[-1] == (date(2026, 11, 15), 0, 35)
     await _top_up(admin, date(2026, 12, 15))
     assert await _months(engine) == [
         (date(2026, 6, 15), 50, 35),
-        *((date(2026, month, 15), 0, 35) for month in range(7, 12)),
-        (date(2026, 12, 15), 20, 55),
+        *((date(2026, month, 15), 0, 35) for month in range(7, 11)),
+        (date(2026, 11, 15), 20, 55),
+        (date(2026, 12, 15), 20, 75),
     ]
 
 
@@ -226,7 +317,7 @@ async def test_0_with_money_left_and_unused_for_3_months_gets_no_top_up(admin, e
     await _start_month(engine, date(2026, 6, 15), monthly_amount=0, spent=15)
     await _set_amount(admin, "20")
     await _top_up(admin, date(2026, 12, 15))
-    assert (await _months(engine))[-1] == (date(2026, 11, 15), 0, 35)
+    assert (await _months(engine))[-1] == (date(2026, 11, 15), 20, 55)
 
     await _spend_all(engine)
     assert (await send(admin, app_key)).status_code == 200
@@ -254,17 +345,35 @@ async def test_of_two_admins_at_once_the_second_starts_from_what_the_first_saved
         assert {first[1], second[1]} == {"$20.00", "$30.00"}
 
 
-async def test_a_change_a_request_and_a_top_up_at_once_add_the_due_month_once(admin, engine, app_key):
+@pytest.mark.parametrize(("new_amount", "added"), [("20", 50), ("80", 80)])
+async def test_a_change_a_request_and_a_top_up_at_once_add_the_due_month_once(
+    admin, engine, app_key, new_amount, added
+):
     await _start_month(engine, date(2026, 11, 1), spent=15)
     changed, sent, _ = await at_once(
         engine,
         "SELECT 1 FROM budgets FOR UPDATE",
-        _set(admin, _budget(monthly_amount="20")),
+        _set(admin, _budget(monthly_amount=new_amount)),
         send(admin, app_key),
         bring_all_budgets_up_to_date(admin.app.state.session_factory, TODAY),
     )
     assert (changed.status_code, sent.status_code) == (200, 200)
-    assert await _months(engine) == [(date(2026, 11, 1), 50, 35), (date(2026, 12, 1), 50, 85)]
+    assert await _months(engine) == [(date(2026, 11, 1), 50, 35), (date(2026, 12, 1), added, 35 + added)]
+
+
+async def test_of_two_raises_at_once_only_the_highest_amount_is_added(admin, engine):
+    await _start_month(engine, date(2026, 11, 15), spent=15)
+    await at_once(
+        engine,
+        "SELECT 1 FROM apps FOR UPDATE",
+        _set(admin, _budget(monthly_amount="80")),
+        _set(admin, _budget(monthly_amount="70")),
+    )
+    assert await _months(engine) == [(date(2026, 11, 15), 80, 65)]
+    first, second = [row[4:] for row in await _records(engine)]
+    assert first[0] == "$50.00"
+    assert first[1] == second[0]
+    assert {first[1], second[1]} == {"$80.00", "$70.00"}
 
 
 async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_forever(admin, engine):
