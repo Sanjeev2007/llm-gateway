@@ -1,5 +1,9 @@
 /* v5's person page: the details as labelled rows, with the buttons under them. */
 .person {
+  /* One column in the middle: the heading stays lined up with the cards. */
+  max-width: 760px;
+  margin: 0 auto;
+
   & .page-head {
     align-items: center;
     gap: 10px;
@@ -15,10 +19,6 @@
     margin-left: 4px;
     vertical-align: middle;
     letter-spacing: 0;
-  }
-
-  & > .card {
-    max-width: 760px;
   }
 
   & :is(.page-head, dd, td) {
