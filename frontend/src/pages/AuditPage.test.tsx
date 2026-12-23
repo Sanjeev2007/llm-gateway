@@ -121,6 +121,14 @@ describe("Audit page", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
+  it("takes Load more away at the end, also when a record arrived meanwhile", async () => {
+    audit({ "/api/audit": [list([3, 2], 3)], "/api/audit?before=2": [list([1], 4)] });
+    await open("/audit");
+    await press("Load more");
+    expect(screen.getByText("3 entries")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
   it("starts from the top after a filter change, and ignores late answers to the old filter", async () => {
     const older = held();
     const toms = held();
@@ -171,6 +179,17 @@ describe("Audit page", () => {
     expect(heading("Can't reach the gateway")).toBeInTheDocument();
     await press("Try again");
     expect(listed()).toEqual(["Removed person1"]);
+    fireEvent.click(screen.getByRole("combobox", { name: "Who" }));
+    await pass(50);
+    expect(screen.getByRole("option", { name: "tom" })).toBeInTheDocument();
+  });
+
+  it("says when only the filter choices can't be loaded, and can try again", async () => {
+    audit({ "/api/audit/filters": [unreachable, answer(CHOICES)] });
+    await open("/audit");
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    await press("Try again");
+    expect(heading("Can't reach the gateway")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("combobox", { name: "Who" }));
     await pass(50);
     expect(screen.getByRole("option", { name: "tom" })).toBeInTheDocument();

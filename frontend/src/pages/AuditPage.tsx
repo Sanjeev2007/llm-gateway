@@ -7,7 +7,6 @@ import {
   getAudit,
   getAuditFilters,
   type AuditFilters,
-  type AuditList,
   type AuditRecord,
   type GatewayError,
   type Me,
@@ -44,27 +43,36 @@ function Audit() {
   const [first, reload] = useLoad(load);
   const [choices, reloadChoices] = useLoad(getAuditFilters);
   // What "Load more" has added to the first 50.
-  const [more, setMore] = useState<AuditList>();
+  const [more, setMore] = useState<AuditRecord[]>([]);
   // The filters as they are now, to tell that a "Load more" answer is for older ones.
   const newest = useRef(filters);
 
   function narrow(change: AuditFilters) {
     newest.current = { ...filters, ...change };
     setFilters(newest.current);
-    setMore(undefined);
+    setMore([]);
   }
 
-  const records = first.state === "loaded" ? [...first.data.records, ...(more?.records ?? [])] : [];
-  const total = more?.total ?? (first.state === "loaded" ? first.data.total : 0);
+  const records = first.state === "loaded" ? [...first.data.records, ...more] : [];
+  // The first page's total. A later answer also counts records that arrived meanwhile, which "Load more" never reaches.
+  const total = first.state === "loaded" ? first.data.total : 0;
   const filtered = Object.values(filters).some((value) => value !== undefined);
   const { who, kinds, gateway } = choices.state === "loaded" ? choices.data : { who: [], kinds: [], gateway: false };
+
+  const failure = first.state === "failed" ? first.error : choices.state === "failed" ? choices.error : undefined;
+
+  function tryAgain() {
+    setMore([]); // the first page is asked for again, and may start higher up
+    reloadChoices();
+    return reload();
+  }
 
   async function loadMore() {
     const asked = filters;
     try {
       const next = await getAudit({ ...asked, before: records[records.length - 1].id });
       if (newest.current === asked) {
-        setMore({ records: [...(more?.records ?? []), ...next.records], total: next.total });
+        setMore([...more, ...next.records]);
       }
     } catch (error) {
       popUp((error as GatewayError).message);
@@ -127,17 +135,8 @@ function Audit() {
         )}
       </div>
       {first.state === "loading" && <LoadingCards />}
-      {first.state === "failed" &&
-        (first.error.type === "unreachable" ? (
-          <Unreachable
-            onTryAgain={() => {
-              reloadChoices();
-              return reload();
-            }}
-          />
-        ) : (
-          <p role="alert">{first.error.message}</p>
-        ))}
+      {failure &&
+        (failure.type === "unreachable" ? <Unreachable onTryAgain={tryAgain} /> : <p role="alert">{failure.message}</p>)}
     </>
   );
 }

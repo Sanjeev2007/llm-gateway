@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-from app.audit import add_audit_record, sentence_for
+from app.audit import ACTIONS, add_audit_record, sentence_for
 from app.db import create_session_factory
 from app.models import AuditRecord
 from tests.helpers import running_gateway, sign_up
@@ -87,9 +87,11 @@ async def test_who_narrows_to_one_name_or_to_the_gateway(client, engine):
     assert (await client.get("/api/audit", params={"who": ""})).json()["records"][0]["who"] is None
 
 
-async def test_kind_keeps_the_actions_of_that_kind(client, engine):
-    await add(engine, removed("Raj", "a", local(20)))
+async def test_kind_keeps_the_actions_of_that_kind(client, engine, monkeypatch):
+    monkeypatch.setitem(ACTIONS, "app removed", ("App", "Removed {person}"))  # there's only one kind so far
+    await add(engine, removed("Raj", "a", local(20)), ("Raj", "app removed", "b", local(20)))
     assert await people_listed(client, kind="Person") == ["a"]
+    assert await people_listed(client, kind="App") == ["b"]
 
 
 @pytest.mark.parametrize(
