@@ -2,16 +2,13 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
-import { setBudgets, type AppBudget, type AppDetails, type BudgetChange, type Company } from "../../api";
+import { setBudgets, type AppBudget, type BudgetChange, type Company } from "../../api";
 import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
-import { COMPANY_LABELS } from "../../shared/companies";
+import { COMPANIES, COMPANY_LABELS } from "../../shared/companies";
 import { DemoTag } from "../../shared/DemoTag";
 import { formatMoney } from "../../shared/formatMoney";
-import { formatDay } from "../../shared/formatWhen";
-import { TableBox } from "../../shared/TableBox";
 import type { PartProps } from "../AppPage";
-
-const COMPANIES = Object.keys(COMPANY_LABELS) as Company[];
+import BudgetMoney from "./BudgetMoney";
 
 // The two boxes of a company, named as the gateway names them.
 const BOXES = ["monthly_amount", "alert_amount"] as const;
@@ -136,7 +133,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
                 budget && <Amounts budget={budget} />
               )}
               {budget ? (
-                <Money budget={budget} deleted={app.deleted} />
+                <BudgetMoney budget={budget} deleted={app.deleted} />
               ) : (
                 <p className="help">No budget, so the app can't use {COMPANY_LABELS[company]}.</p>
               )}
@@ -201,58 +198,5 @@ function Amounts({ budget }: { budget: AppBudget }) {
         <dd>{budget.alert_amount === null ? "No alert" : formatMoney(budget.alert_amount)}</dd>
       </div>
     </dl>
-  );
-}
-
-// The bar, what's left and reserved, and the months.
-function Money({ budget, deleted }: { budget: AppBudget; deleted: AppDetails["deleted"] }) {
-  const { left, reserved, months } = budget;
-  // The bar's full length: the monthly amount, or more when earlier money was carried into this month.
-  const full = Math.max(Number(budget.monthly_amount), Number(left) + Number(months[0].spent)) || 1;
-  const width = (amount: number) => `${(Math.max(0, amount) / full) * 100}%`;
-
-  return (
-    <>
-      <div className="bar" aria-hidden="true">
-        <i style={{ width: width(Number(left) - Number(reserved)) }} />
-        <i style={{ width: width(Number(reserved)) }} />
-      </div>
-      <p className="help">
-        <b>{formatMoney(left)} left</b> · {formatMoney(reserved)} reserved by requests still waiting
-        {!deleted && " · unspent money carries into next month"}
-      </p>
-      <PastMonths months={months.filter((month) => month.ended)} />
-    </>
-  );
-}
-
-// Named by its first day: a budget's month isn't a calendar month, and two can fall in one.
-function PastMonths({ months }: { months: AppBudget["months"] }) {
-  return (
-    <TableBox>
-      <thead>
-        <tr>
-          <th>Past months</th>
-          <th>Added</th>
-          <th>Spent</th>
-        </tr>
-      </thead>
-      <tbody>
-        {!months.length && (
-          <tr>
-            <td colSpan={3} className="muted">
-              None yet
-            </td>
-          </tr>
-        )}
-        {months.map((month) => (
-          <tr key={month.starts_on}>
-            <td>From {formatDay(month.starts_on)}</td>
-            <td>{formatMoney(month.added)}</td>
-            <td>{formatMoney(month.spent)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </TableBox>
   );
 }

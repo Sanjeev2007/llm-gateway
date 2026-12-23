@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { useState, type ReactNode } from "react";
 import { GatewayError } from "../api";
 import "./auth.css";
+import { ErrorMessage } from "./ErrorMessage";
 
 // The centred card that Login, Sign-up and Waiting share.
 export function AuthCard({ children }: { children: ReactNode }) {
@@ -66,9 +67,7 @@ export function AuthForm({ title, message, send, onDone, children }: AuthFormPro
         </div>
       )}
       {error && (
-        <div className="auth-msg" role="alert">
-          {error}
-        </div>
+        <ErrorMessage>{error}</ErrorMessage>
       )}
       {children}
       <Button type="submit" data-variant="solid" disabled={busy}>

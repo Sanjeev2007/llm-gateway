@@ -8,17 +8,21 @@ import {
   VIEWER,
   answer,
   callsTo,
+  confirmWith,
   done,
   follow,
   gateway,
   heading,
   held,
+  loggedOut,
   open,
   pass,
+  popUps,
   press,
   refused,
   type,
   unreachable,
+  whereAmI,
 } from "../test-gateway";
 
 const APP = "/api/apps/1";
@@ -42,8 +46,9 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
   ...changes,
 });
 
+const bodyOf = (fetch: ReturnType<typeof gateway>, path: string) => JSON.parse(String(callsTo(fetch, path)[0][1]?.body));
+const NOT_LOADED = "The page couldn't be loaded again, so it may be out of date.";
 const RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
-const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const keyBox = () => screen.getByLabelText<HTMLInputElement>("Key", { selector: "input" });
 const button = (name: string) => screen.queryByRole("button", { name });
 // Several boxes have a Save of their own, so it's asked for by the title above its box.
@@ -53,12 +58,6 @@ const save = (title = "Details") => inSection(title).getByRole("button", { name:
 async function pressSave(title = "Details") {
   fireEvent.click(save(title));
   await pass();
-}
-
-// The "Are you sure?" box closes with a short delay.
-async function confirmWith(name: "Confirm" | "Cancel") {
-  await press(name);
-  await pass(500);
 }
 
 beforeEach(() => {
@@ -78,14 +77,45 @@ function clipboard(writeText = vi.fn().mockResolvedValue(undefined)) {
 }
 
 describe("an app's page: details", () => {
-  it("shows the name, and when it was last used", async () => {
+  it("shows the name, and that it was never used", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
 
     await open(PAGE);
 
     expect(heading("Survey chat")).toBeInTheDocument();
-    expect(screen.getByText("Last used", { exact: false })).toHaveTextContent("Last used never");
+    expect(screen.getByText("Never used")).toBeInTheDocument();
+    expect(screen.queryByText("Last used", { exact: false })).not.toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+  });
+
+  it("names the app after its list in the top line, once it's loaded and as it's renamed", async () => {
+    const first = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [first.reply, answer(app({ name: "Comet" }))],
+      [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
+    });
+    await open(PAGE);
+    expect(whereAmI()).toHaveTextContent(/^Apps$/);
+
+    await first.release(answer(app()));
+    expect(whereAmI()).toHaveTextContent("Apps/Survey chat");
+    expect(within(whereAmI()).getByRole("link", { name: "Apps" })).toHaveAttribute("href", "/apps");
+    expect(within(whereAmI()).getByTitle("Survey chat")).toBeInTheDocument();
+
+    type("App name", "Comet");
+    await pressSave();
+
+    expect(whereAmI()).toHaveTextContent("Apps/Comet");
+  });
+
+  it("says when it was last used", async () => {
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ last_used: "2026-12-23T11:58:00Z" }))] });
+
+    await open(PAGE);
+
+    expect(screen.getByText("Last used", { exact: false })).toHaveTextContent("Last used 2 min ago");
   });
 
   it("renames the app, and the title follows", async () => {
@@ -100,7 +130,7 @@ describe("an app's page: details", () => {
     type("App name", "Comet");
     await pressSave();
 
-    expect(JSON.parse(String(callsTo(fetch, `${APP}/rename`)[0][1]?.body))).toEqual({ name: "Comet" });
+    expect(bodyOf(fetch, `${APP}/rename`)).toEqual({ name: "Comet" });
     expect(popUps()).toHaveTextContent("Saved · logged in the audit");
     expect(heading("Comet")).toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Comet");
@@ -225,7 +255,10 @@ describe("an app's page: key", () => {
     await open(PAGE);
     await press("Show");
 
-    await follow("Apps");
+    // The list's link in the top line: the menu has one of the same name.
+    fireEvent.click(within(whereAmI()).getByRole("link", { name: "Apps" }));
+    await pass();
+    expect(whereAmI()).toHaveTextContent(/^Apps$/);
     act(() => window.history.back());
     await pass(100);
 
@@ -280,13 +313,32 @@ describe("an app's page: key", () => {
 
     await press("Create key");
 
-    expect(popUps()).toHaveTextContent("Couldn't load the page again. What you see may be out of date.");
+    expect(popUps()).toHaveTextContent(`Key created · logged in the audit. ${NOT_LOADED}`);
     expect(heading("Survey chat")).toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Typed, not saved");
     expect(keyBox()).toHaveValue(FULL_KEY);
     expect(button("Create key")).not.toBeInTheDocument();
     await press("Copy");
     expect(writeText).toHaveBeenCalledWith(FULL_KEY);
+  });
+
+  it("drops the key in hand as soon as it's cancelled, before the page has loaded again", async () => {
+    const reload = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null })), answer(app()), reload.reply],
+      [`${APP}/key/create`]: [answer({ key: FULL_KEY })],
+      [`${APP}/key/cancel`]: [done],
+    });
+    await open(PAGE);
+    await press("Create key");
+    expect(keyBox()).toHaveValue(FULL_KEY);
+
+    await press("Cancel key");
+    await confirmWith("Confirm");
+
+    expect(keyBox()).toHaveValue(HIDDEN);
+    await reload.release(answer(app({ key: null })));
   });
 
   it("can be hidden while the page is still loading after Show", async () => {
@@ -338,7 +390,7 @@ describe("an app's page: key", () => {
     await press("Cancel key");
     await confirmWith("Confirm");
 
-    expect(JSON.parse(String(callsTo(fetch, `${APP}/key/cancel`)[0][1]?.body))).toEqual({ key_id: 4 });
+    expect(bodyOf(fetch, `${APP}/key/cancel`)).toEqual({ key_id: 4 });
     expect(popUps()).toHaveTextContent("Key cancelled · logged in the audit");
     const [, row] = screen.getAllByRole("row");
     expect(row).toHaveTextContent(`gw_old1…asha${formatWhen(CANCELLED.cancelled_at)}`);
@@ -363,6 +415,20 @@ describe("an app's page: key", () => {
     expect(popUps()).toHaveTextContent(message);
     expect(callsTo(fetch, APP)).toHaveLength(2);
     expect(keyBox()).toHaveValue(`gw_new1${"•".repeat(16)}`);
+  });
+
+  it("keeps a refusal's words when the page can't be loaded again after it", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), unreachable],
+      [`${APP}/key/cancel`]: [refused(409, "out_of_date", "This key was replaced by a new one")],
+    });
+    await open(PAGE);
+
+    await press("Cancel key");
+    await confirmWith("Confirm");
+
+    expect(popUps()).toHaveTextContent(`This key was replaced by a new one. ${NOT_LOADED}`);
   });
 
   it("stops showing a key that was replaced meanwhile", async () => {
@@ -409,7 +475,6 @@ const pressInRow = async (name: string, button: string) => {
   fireEvent.click(inRow(name).getByRole("button", { name: button }));
   await pass();
 };
-const bodyOf = (fetch: ReturnType<typeof gateway>, path: string) => JSON.parse(String(callsTo(fetch, path)[0][1]?.body));
 
 describe("an app's page: developers", () => {
   it("adds a developer, and empties the boxes", async () => {
@@ -423,7 +488,7 @@ describe("an app's page: developers", () => {
 
     type("Developer name", " Sam ");
     type("Developer email", "sam@example.com");
-    await press("+ Add developer");
+    await press("Add developer");
 
     expect(bodyOf(fetch, `${APP}/developers`)).toEqual({ name: "Sam", email: "sam@example.com" });
     expect(popUps()).toHaveTextContent("Developer added");
@@ -442,7 +507,7 @@ describe("an app's page: developers", () => {
 
     type("Developer name", "Sam");
     type("Developer email", "sam@example.com");
-    await press("+ Add developer");
+    await press("Add developer");
 
     expect(popUps()).toHaveTextContent("Sam is already on this app");
     expect(screen.getByLabelText("Developer name")).toHaveValue("Sam");
@@ -484,6 +549,30 @@ describe("an app's page: developers", () => {
     expect(emailBox("Sam")).toHaveValue("lea@example.com");
   });
 
+  it("drops a key in hand when a removal made a new one, also when the page can't be loaded again", async () => {
+    const writeText = clipboard();
+    const newKey = "gw_new1Q2mZ7xVbN4tRcW9a";
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null, developers: [SAM] })), answer(app({ developers: [SAM] })), unreachable],
+      [`${APP}/key/create`]: [answer({ key: FULL_KEY })],
+      [`${APP}/developers/7/remove`]: [answer({ developers: [], new_key_made: true })],
+      [`${APP}/key/show`]: [answer({ key: newKey })],
+    });
+    await open(PAGE);
+    await press("Create key");
+    expect(keyBox()).toHaveValue(FULL_KEY);
+
+    await pressInRow("Sam", "Remove");
+    await confirmWith("Confirm");
+    expect(keyBox()).toHaveValue(HIDDEN);
+    expect(popUps()).toHaveTextContent(`Developer removed · copy the new key. ${NOT_LOADED}`);
+
+    await press("Copy");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(newKey);
+    expect(popUps()).toHaveTextContent(`Key copied · this look is saved in the audit. ${NOT_LOADED}`);
+  });
+
   it("removes nobody when the key changed meanwhile, says so and loads the page again", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],
@@ -522,7 +611,7 @@ describe("an app's page: developers", () => {
     await confirmWith("Confirm");
 
     expect(callsTo(fetch, `${APP}/developers/7/remove`)).toHaveLength(1);
-    expect(JSON.parse(callsTo(fetch, `${APP}/developers/7/remove`)[0][1]!.body as string)).toEqual({
+    expect(bodyOf(fetch, `${APP}/developers/7/remove`)).toEqual({
       key_id: key?.id ?? null,
     });
     expect(popUps().textContent).toContain(message);
@@ -584,6 +673,63 @@ describe("an app's page: budgets", () => {
     await open(PAGE);
 
     expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
+  });
+
+  it("drops a box typed back to its old amount during a save, so a later Save can't undo another's", async () => {
+    const saving = held();
+    const anthropic = (monthly_amount: string) => budget({ company: "anthropic", monthly_amount });
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [
+        answer(app({ budgets: [budget(), anthropic("50.00")] })),
+        answer(app({ budgets: [budget({ monthly_amount: "60.00" }), anthropic("80.00")] })),
+      ],
+      [`${APP}/budgets`]: [saving.reply],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "60");
+    await pressSave("Budgets");
+
+    type("Anthropic monthly amount", "60");
+    type("Anthropic monthly amount", "50.00");
+    fireEvent.blur(box("Anthropic monthly amount"));
+    await saving.release(answer({ budgets: [] }));
+    await pass();
+
+    expect(box("Anthropic monthly amount")).toHaveValue("80.00");
+    expect(save("Budgets")).toBeDisabled();
+  });
+
+  it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS })), unreachable],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+
+    type("OpenAI monthly amount", "20");
+    await pressSave("Budgets");
+
+    expect(popUps()).toHaveTextContent(`Budgets saved · logged in the audit. ${NOT_LOADED}`);
+  });
+
+  it("says nothing about loading again once Login has replaced the page", async () => {
+    const reload = held();
+    gateway({
+      "/api/me": [answer(ADMIN), loggedOut],
+      [APP]: [answer(app({ budgets: BUDGETS })), reload.reply],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "20");
+    await pressSave("Budgets");
+
+    await follow("Usage");
+    await reload.release(loggedOut);
+
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(popUps()).not.toHaveTextContent("loaded again");
   });
 
   it("sends only the changed companies, with an empty alert level as none", async () => {
@@ -730,7 +876,6 @@ describe("an app's page for a viewer", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
-
   it("lists the developers with their emails, and nothing to press", async () => {
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ developers: [LEA, SAM] }))] });
 
@@ -822,6 +967,7 @@ describe("an app's page that can't be shown", () => {
     await open(address);
 
     expect(heading("App not found")).toBeInTheDocument();
+    expect(whereAmI()).toHaveTextContent("Apps/Not found");
     await follow("Go to Apps");
     expect(window.location.pathname).toBe("/apps");
   });

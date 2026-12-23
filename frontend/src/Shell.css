@@ -133,10 +133,35 @@ aside nav a.active {
 .topbar {
   display: flex;
   align-items: center;
+  gap: 8px;
   height: 48px;
-  padding: 0 20px;
+  /* The right end is left free for the demo tag (shared.css), which a long name mustn't reach. */
+  padding: 0 130px 0 20px;
   border-bottom: 1px solid var(--border);
   font-weight: 500;
+}
+
+/* On one thing's page the list is a quieter link, and the thing's name follows it (Crumb.tsx). */
+.topbar > a,
+#crumb-end > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.topbar > a:hover {
+  color: var(--text);
+}
+
+#crumb-end {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+#crumb-end > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .content {

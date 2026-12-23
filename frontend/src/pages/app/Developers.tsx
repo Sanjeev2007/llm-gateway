@@ -2,14 +2,14 @@ import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
+import Icon, { PLUS_SHAPE } from "../../Icon";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
-import { popUp } from "../../shared/PopUp";
 import { TableBox } from "../../shared/TableBox";
 import type { PartProps } from "../AppPage";
 
 // Who works on the app now.
-export default function Developers({ app, canChange, act }: PartProps) {
+export default function Developers({ app, canChange, act, onNewKey }: PartProps & { onNewKey: () => void }) {
   return (
     <>
       <h2 className="section-title">Developers</h2>
@@ -23,7 +23,14 @@ export default function Developers({ app, canChange, act }: PartProps) {
           </thead>
           <tbody>
             {app.developers.map((developer) => (
-              <Row key={developer.id} developer={developer} app={app} canChange={canChange} act={act} />
+              <Row
+                key={developer.id}
+                developer={developer}
+                app={app}
+                canChange={canChange}
+                act={act}
+                onNewKey={onNewKey}
+              />
             ))}
             {!app.developers.length && (
               <tr>
@@ -40,7 +47,9 @@ export default function Developers({ app, canChange, act }: PartProps) {
   );
 }
 
-function Row({ developer, app, canChange, act }: PartProps & { developer: Developer }) {
+type RowProps = PartProps & { developer: Developer; onNewKey: () => void };
+
+function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   const { id, name } = developer;
   // Nothing typed yet, or what was typed is saved: the box shows the developer's email.
   const [typed, setTyped] = useState<string>();
@@ -65,17 +74,21 @@ function Row({ developer, app, canChange, act }: PartProps & { developer: Develo
         : "The app has no working key, so no new one is made."
     );
     if (sure) {
-      await act(async () => {
-        const { new_key_made } = await removeDeveloper(app.id, id, key?.id ?? null);
-        popUp(new_key_made ? "Developer removed · copy the new key" : "Developer removed");
-      });
+      let madeKey = false;
+      await act(
+        async () => {
+          madeKey = (await removeDeveloper(app.id, id, key?.id ?? null)).new_key_made;
+          if (madeKey) onNewKey();
+        },
+        () => (madeKey ? "Developer removed · copy the new key" : "Developer removed")
+      );
     }
   }
 
   return (
     <tr>
       <td title={name}>
-        <NameCell name={name} detail="" />
+        <NameCell name={name} />
       </td>
       <td>
         {canChange ? (
@@ -133,7 +146,8 @@ function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
         onChange={(event) => setTyped({ ...typed, email: event.currentTarget.value })}
       />
       <Button type="submit" onClick={add}>
-        + Add developer
+        <Icon>{PLUS_SHAPE}</Icon>
+        Add developer
       </Button>
     </form>
   );

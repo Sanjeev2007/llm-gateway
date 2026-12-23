@@ -6,3 +6,4 @@ export const COMPANY_LABELS: Record<Company, string> = {
   anthropic: "Anthropic",
   northwind: "Northwind AI",
 };
+export const COMPANIES = Object.keys(COMPANY_LABELS) as Company[];

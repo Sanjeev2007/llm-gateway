@@ -1,26 +1,21 @@
-import { useCallback, useEffect, useRef } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useCallback, useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
+import { Crumb } from "../shared/Crumb";
 import { DemoTag } from "../shared/DemoTag";
-import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
+import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
-import { popUp, popUpRefusal } from "../shared/PopUp";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
+import { useAct, type Act } from "../shared/useAct";
 import { useLoad } from "../shared/useLoad";
+import { useOnScreen } from "../shared/useOnScreen";
 import Budgets from "./app/Budgets";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
 import "./AppPage.css";
-
-/**
- * One change an admin makes. Says `message` when it worked, then does `then` (loads the page again),
- * and gives whether it worked. A refusal is said instead. The button that called this stays pending
- * until the returned promise settles.
- */
-export type Act = (call: () => Promise<unknown>, message?: string, then?: () => unknown) => Promise<boolean>;
 
 export interface PartProps {
   app: AppDetails;
@@ -37,15 +32,7 @@ export default function AppPage({ role }: { role: Me["role"] }) {
   // A hand-typed address can also be no app's id (bad_request), or reach no address of the gateway's: 404, or
   // 405 for /apps/1%2Frename, which is a change's address.
   if (page.state === "failed" && ([404, 405].includes(page.error.status) || page.error.type === "bad_request")) {
-    return (
-      <div className="state-box">
-        <h1>App not found</h1>
-        <p>Nothing here has that address.</p>
-        <Link className="btn" to="/apps">
-          Go to Apps
-        </Link>
-      </div>
-    );
+    return <NotFound what="App" to="/apps" list="Apps" />;
   }
   if (page.state === "loaded") {
     return <App app={page.data} isAdmin={role === "admin"} reload={reload} />;
@@ -59,38 +46,21 @@ export default function AppPage({ role }: { role: Me["role"] }) {
   );
 }
 
-function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: () => Promise<void> }) {
+function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: (done?: string) => Promise<void> }) {
   const navigate = useNavigate();
-  // An answer may arrive after the page was left, and mustn't bring it back.
-  const onScreen = useRef(true);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => {
-      onScreen.current = false;
-    };
-  }, []);
+  const onScreen = useOnScreen();
+  // Counts the removals that replaced the key. The key section then starts again, without any key it held.
+  const [newKeys, setNewKeys] = useState(0);
 
-  const act: Act = async (call, message, then = reload) => {
-    try {
-      await call();
-    } catch (refusal) {
-      popUpRefusal(refusal);
-      // Not after other refusals: an unreachable gateway would then take the whole page away.
-      if (isStale(refusal)) {
-        // Going to the same address makes the app ask who's logged in again: their role may have changed.
-        if (onScreen.current) {
-          navigate(".", { replace: true });
-        }
-        await reload();
-      }
-      return false;
+  // Going to the same address makes the app ask who's logged in again: their role may have changed.
+  function goAgain(said?: string) {
+    if (onScreen.current) {
+      navigate(".", { replace: true });
     }
-    if (message) {
-      popUp(message);
-    }
-    await then();
-    return true;
-  };
+    return reload(said);
+  }
+
+  const act = useAct(reload, goAgain);
 
   function backToApps() {
     if (onScreen.current) {
@@ -104,6 +74,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   return (
     <div className="app-page">
       {app.price_list === "demo" && <DemoTag top />}
+      <Crumb name={app.name} />
       <div className="page-head">
         <div className="app-initial" aria-hidden="true">
           {initial.toUpperCase()}
@@ -115,14 +86,20 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             {app.deleted && <span className="pill">deleted</span>}
           </h1>
           <p>
-            Last used <TimeAgo iso={app.last_used} />
+            {app.last_used ? (
+              <>
+                Last used <TimeAgo iso={app.last_used} />
+              </>
+            ) : (
+              "Never used"
+            )}
           </p>
         </div>
       </div>
 
       <Details {...part} onDeleted={backToApps} />
-      <GatewayKey {...part} />
-      <Developers {...part} />
+      <GatewayKey key={newKeys} {...part} />
+      <Developers {...part} onNewKey={() => setNewKeys((count) => count + 1)} />
       <Budgets {...part} />
     </div>
   );

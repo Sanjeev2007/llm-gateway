@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { cancelKey, createKey, showKey, type AppDetails } from "../../api";
+import Icon, { COPY_SHAPE } from "../../Icon";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { formatWhen } from "../../shared/formatWhen";
 import { popUp } from "../../shared/PopUp";
@@ -34,27 +35,42 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
   const show = () =>
     act(async () => setHeld({ ...(await showKey(app.id)), page: app }), "Key shown · this look is saved in the audit");
 
-  async function toClipboard(key: string, message: string) {
+  // Gives what to say: the key was copied, or it's in the box to copy by hand.
+  async function toClipboard(key: string, copied: string) {
     try {
       await navigator.clipboard.writeText(key);
-      popUp(message);
+      return copied;
     } catch {
-      // Some browsers refuse to copy after waiting for an answer. Then the key is shown, to copy by hand.
+      // Some browsers refuse to copy after waiting for an answer. Then the key is shown.
       setHeld({ key, isNew: full?.isNew, page: app });
-      popUp("The browser didn't let it be copied. Copy it from the box.");
+      return "The browser didn't let it be copied. Copy it from the box.";
     }
   }
 
   // A key that was just created is already here. Any other is asked for, which the gateway saves as a look.
-  const copy = () =>
-    full?.isNew
-      ? toClipboard(full.key, "Copied")
-      : act(async () => toClipboard((await showKey(app.id)).key, "Key copied · this look is saved in the audit"));
+  async function copy() {
+    if (full?.isNew) {
+      popUp(await toClipboard(full.key, "Copied"));
+      return;
+    }
+    let said = "";
+    await act(
+      async () => {
+        const { key } = await showKey(app.id);
+        said = await toClipboard(key, "Key copied · this look is saved in the audit");
+      },
+      () => said
+    );
+  }
 
   async function cancel(keyId: number) {
     const sure = await areYouSure(`Cancel ${app.name}'s key?`, "The app stops working at once, until a new key is created.");
-    if (sure && (await act(() => cancelKey(app.id, keyId), "Key cancelled · logged in the audit"))) {
-      setHeld(undefined);
+    if (sure) {
+      // The key in hand goes at once, not only when the page has loaded again, which it may not.
+      await act(async () => {
+        await cancelKey(app.id, keyId);
+        setHeld(undefined);
+      }, "Key cancelled · logged in the audit");
     }
   }
 
@@ -72,6 +88,10 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
                   {/* Keyed, or Hide would be the same button as a Show that's still waiting for the page. */}
                   {!full ? (
                     <Button key="show" onClick={show}>
+                      <Icon>
+                        <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                        <circle cx="12" cy="12" r="3" />
+                      </Icon>
                       Show
                     </Button>
                   ) : (
@@ -81,7 +101,10 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
                       </Button>
                     )
                   )}
-                  <Button onClick={copy}>Copy</Button>
+                  <Button onClick={copy}>
+                    <Icon>{COPY_SHAPE}</Icon>
+                    Copy
+                  </Button>
                 </div>
                 <p className="help">
                   {full?.isNew ? (

@@ -121,6 +121,5 @@ function shortNumber(number: number) {
 // With demo prices in use, a request from before has no demo cost: its real one shows, and says so.
 function cost({ demo_cost, real_cost }: RequestRow, priceList: PriceList) {
   if (priceList === "demo" && demo_cost !== null) return formatCost(demo_cost);
-  if (real_cost === null) return "—";
-  return priceList === "demo" ? `${formatCost(real_cost)} real` : formatCost(real_cost);
+  return priceList === "demo" && real_cost !== null ? `${formatCost(real_cost)} real` : formatCost(real_cost);
 }

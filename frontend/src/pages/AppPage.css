@@ -39,6 +39,12 @@
     font-weight: 600;
   }
 
+  /* v5 draws the icon in a button smaller than the menu's. */
+  & button svg {
+    width: 13px;
+    height: 13px;
+  }
+
   & .section-title {
     margin: 32px 0 12px;
     font-size: 16px;
@@ -112,7 +118,8 @@
       font-weight: 400;
     }
 
-    & :is(th, td):last-child {
+    /* The last column, but not the line across that says there's nothing yet. */
+    & :is(th, td):last-child:not([colspan]) {
       text-align: right;
     }
   }
@@ -137,10 +144,6 @@
 
   & td {
     vertical-align: middle;
-  }
-
-  & .name .sub:empty {
-    display: none;
   }
 
   /* A very long name is cut, so that the boxes stay in view. */

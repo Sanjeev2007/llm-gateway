@@ -132,6 +132,9 @@ const APP = {
   name: "Survey chat",
   developers: [{ name: "Ravi", email: "ravi@example.com" }],
   budgets: [{ company: "openai" as const, monthly_amount: "50.00", alert_amount: null }],
+  requests_per_minute: 60,
+  tokens_per_minute: 60000,
+  max_running: 5,
 };
 
 describe("The calls for apps, companies and requests", () => {

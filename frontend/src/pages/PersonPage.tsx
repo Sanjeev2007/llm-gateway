@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   approvePerson,
   bringBackPerson,
@@ -17,13 +17,17 @@ import {
 import { useGatewayAction } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
+import { Crumb } from "../shared/Crumb";
+import { ErrorMessage } from "../shared/ErrorMessage";
 import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
-import { popUp, popUpRefusal } from "../shared/PopUp";
+import { NotFound } from "../shared/NotFound";
+import { popUp } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
+import { useAct } from "../shared/useAct";
 import { useLoad } from "../shared/useLoad";
 import { useOnScreen } from "../shared/useOnScreen";
 import "./PersonPage.css";
@@ -42,15 +46,7 @@ export default function PersonPage({ role }: { role: Me["role"] }) {
     if (page.error.type !== "not_found") {
       return <Unreachable onTryAgain={reload} />;
     }
-    return (
-      <div className="state-box">
-        <h1>Person not found</h1>
-        <p>Nothing here has that address.</p>
-        <Link className="btn" to="/people">
-          Go to People
-        </Link>
-      </div>
-    );
+    return <NotFound what="Person" to="/people" list="People" />;
   }
   return <Person person={page.data} isAdmin={role === "admin"} reload={reload} />;
 }
@@ -58,7 +54,7 @@ export default function PersonPage({ role }: { role: Me["role"] }) {
 interface PersonProps {
   person: PersonPageDetails;
   isAdmin: boolean;
-  reload: () => Promise<void>;
+  reload: (done?: string) => Promise<void>;
 }
 
 function Person({ person, isAdmin, reload }: PersonProps) {
@@ -70,27 +66,14 @@ function Person({ person, isAdmin, reload }: PersonProps) {
 
   // Going to the same address makes the app ask who's logged in again: the change may have been to
   // the admin's own role or login.
-  function showNewState() {
+  function showNewState(done?: string) {
     if (onScreen.current) {
       navigate(`?${query}`, { replace: true });
     }
-    return reload();
+    return reload(done);
   }
 
-  // The button that called this stays pending until the returned promise settles.
-  async function act(call: () => Promise<unknown>, message: string, then = showNewState) {
-    try {
-      await call();
-    } catch (refusal) {
-      popUpRefusal(refusal);
-      if (isStale(refusal)) {
-        await showNewState();
-      }
-      return;
-    }
-    popUp(message);
-    await then();
-  }
+  const act = useAct(showNewState);
 
   async function reject() {
     const sure = await areYouSure(
@@ -132,6 +115,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
 
   return (
     <div className="person">
+      <Crumb name={username} />
       <div className="page-head">
         <div className="avatar" aria-hidden="true">
           {username.slice(0, 2).toUpperCase()}
@@ -228,11 +212,12 @@ function Person({ person, isAdmin, reload }: PersonProps) {
         onSaved={() => {
           setResetting(false);
           popUp("Password changed");
-          showNewState();
+          showNewState("Password changed");
         }}
       />
 
-      {person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
+      {/* The role too: it may have changed while the page, loaded as an admin, couldn't be loaded again. */}
+      {isAdmin && person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
     </div>
   );
 }
@@ -335,11 +320,7 @@ function PasswordForm(props: { saving: boolean; save: (password: string) => Prom
         run(() => props.save(password), props.onSaved);
       }}
     >
-      {error && (
-        <div className="auth-msg" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <ErrorMessage>{error}</ErrorMessage>}
       <PasswordField isNew />
       <div className="dialog-buttons">
         <DialogClose disabled={props.saving}>Cancel</DialogClose>

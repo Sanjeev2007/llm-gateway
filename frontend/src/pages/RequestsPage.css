@@ -1,9 +1,5 @@
 /* v5's requests list. */
 .requests {
-  & .num {
-    text-align: right;
-  }
-
   /* The whole app's name, but the ID under it stays on one line. */
   & .name b {
     white-space: normal;

@@ -110,7 +110,7 @@ function Row(props: { username: string; email: string; removed?: boolean; childr
     <LinkRow
       // A username may contain "/" or "?", so it goes in the query.
       to={`/people/person?${new URLSearchParams({ username: props.username })}`}
-      className={props.removed ? "removed" : undefined}
+      className={props.removed ? "faint" : undefined}
       first={<NameCell name={props.username} detail={props.email} />}
     >
       {props.children}

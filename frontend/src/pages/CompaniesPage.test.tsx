@@ -6,10 +6,12 @@ import {
   VIEWER,
   answer,
   callsTo,
+  confirmWith,
   gateway,
   held,
   open,
   pass,
+  popUps,
   press,
   refused,
   unreachable,
@@ -38,7 +40,6 @@ const northwind = (mode = "normal") => ({
 const companies = (openaiDown = false, anthropicDown = false, mode = "normal") =>
   answer({ companies: [openai(openaiDown), anthropic(anthropicDown), northwind(mode)] });
 
-const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const states = () => [...document.querySelectorAll(".companies li")].map((row) => row.textContent);
 const button = (name: string) => screen.getByRole("button", { name });
 const pick = () => screen.getByRole("combobox", { name: "Northwind AI mode" });
@@ -48,12 +49,6 @@ async function choose(mode: string) {
   await pass();
   fireEvent.click(screen.getByRole("option", { name: mode }));
   await pass();
-}
-
-// The "Are you sure?" box closes with a short delay.
-async function confirmWith(name: "Confirm" | "Cancel") {
-  await press(name);
-  await pass(500);
 }
 
 beforeEach(() => {
@@ -227,6 +222,15 @@ describe("the Companies page", () => {
     await press("Try again");
 
     expect(states()).toHaveLength(2);
+  });
+
+  it("says so when trying again for that fails", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [] }), unreachable] });
+    await open("/companies");
+
+    await press("Try again");
+
+    expect(popUps()).toHaveTextContent("Couldn't load the page again. What you see may be out of date.");
   });
 
   it("offers the eight modes", async () => {

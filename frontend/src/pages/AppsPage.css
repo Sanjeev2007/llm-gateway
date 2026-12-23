@@ -24,10 +24,6 @@
     }
   }
 
-  & .tbl :is(th, td).num {
-    text-align: right;
-  }
-
   /* A very long name is cut, so that the other columns stay in view. */
   & .name b {
     display: flex;
@@ -41,10 +37,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  & tr.deleted td,
-  & tr.deleted .sub {
-    color: var(--faint);
   }
 }

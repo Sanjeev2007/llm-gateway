@@ -7,6 +7,7 @@ import {
   VIEWER,
   answer,
   callsTo,
+  confirmWith,
   done,
   follow,
   gateway,
@@ -15,9 +16,12 @@ import {
   loggedOut,
   open,
   pass,
+  popUps,
   press,
   refused,
   type,
+  unreachable,
+  whereAmI,
 } from "../test-gateway";
 
 const RAJ = "/api/people/person?username=raj";
@@ -32,7 +36,6 @@ const CHANGE = {
   to: "admin",
 };
 
-const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const buttons = () =>
   [...document.querySelectorAll(".person-actions button")].map((button) => button.textContent);
 
@@ -46,12 +49,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The "Are you sure?" box and the dialog close with a short delay.
-async function confirmWith(name: "Confirm" | "Cancel") {
-  await press(name);
-  await pass(500);
-}
-
 describe("the Person page", () => {
   it.each([
     ["waiting", "viewer", ["Reject and block", "Approve as Viewer"], "—"],
@@ -64,6 +61,7 @@ describe("the Person page", () => {
 
     await open(PAGE);
 
+    expect(whereAmI()).toHaveTextContent("People/raj");
     expect(buttons()).toEqual(offered);
     expect(screen.getByText("Role").nextSibling).toHaveTextContent(shownRole);
   });
@@ -95,6 +93,20 @@ describe("the Person page", () => {
       expect(screen.queryByText(/Recent changes/)).not.toBeInTheDocument();
     }
   );
+
+  it("drops the recent changes when the admin stops being one, also when the page can't be loaded again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN), answer(VIEWER)],
+      [RAJ]: [answer({ ...person("approved", "admin"), recent_changes: [CHANGE] }), unreachable],
+      "/api/people/role": [answer(person("approved"))],
+    });
+    await open(PAGE);
+    expect(heading("Recent changes about raj")).toBeInTheDocument();
+
+    await press("Make Viewer");
+
+    expect(heading("Recent changes about raj")).not.toBeInTheDocument();
+  });
 
   it.each([
     ["approved", "Remove", "Remove raj?", "They're logged out at once. Their username and email stay taken.",
@@ -249,6 +261,7 @@ describe("the Person page", () => {
     await open(PAGE);
 
     expect(heading("Person not found")).toBeInTheDocument();
+    expect(whereAmI()).toHaveTextContent("People/Not found");
     await follow("Go to People");
 
     expect(window.location.pathname).toBe("/people");
@@ -303,6 +316,21 @@ describe("Reset password", () => {
     await press("Reset password");
     expect(within(box()!).getByLabelText("Password", { selector: "input" })).toHaveValue("");
     expect(within(box()!).getByText("At least 8 characters.")).toBeInTheDocument();
+  });
+
+  it("says the password changed also when the page can't be loaded again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [RAJ]: [answer(person("approved")), unreachable],
+      "/api/people/password": [done],
+    });
+    await open(PAGE);
+
+    await typePassword("test-password");
+
+    expect(popUps()).toHaveTextContent(
+      "Password changed. The page couldn't be loaded again, so it may be out of date."
+    );
   });
 
   it("shows a refusal inside the dialog", async () => {

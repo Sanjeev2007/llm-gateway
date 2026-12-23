@@ -3,7 +3,7 @@ import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestDetails, RequestPart } from "../api";
-import { ADMIN, answer, gateway, heading, held, open, pass, press, refused, VIEWER, type Reply } from "../test-gateway";
+import { ADMIN, answer, gateway, heading, held, open, pass, press, refused, VIEWER, type Reply, whereAmI } from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const ID = "survey-chat_20261223_145800_8f3k";
@@ -110,6 +110,7 @@ describe("A request's page", () => {
   it("shows the facts at the top", async () => {
     await openRequest();
 
+    expect(whereAmI()).toHaveTextContent(`Requests/${ID}`);
     expect(fact("App")).toEqual(["Survey chat"]);
     expect(fact("Key")).toEqual(["gw_8f3k…"]);
     expect(fact("Time")).toEqual(["23 Dec 2026, 14:58:00", "2 min ago"]);
@@ -314,6 +315,7 @@ describe("A request's page", () => {
     await open("/requests/nothing");
 
     expect(heading("Request not found")).toBeInTheDocument();
+    expect(whereAmI()).toHaveTextContent("Requests/Not found");
     fireEvent.click(screen.getByRole("link", { name: "Go to Requests" }));
     await pass();
     expect(heading("No requests yet")).toBeInTheDocument();

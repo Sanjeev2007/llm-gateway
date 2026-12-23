@@ -73,6 +73,33 @@ describe("Loading a page's data", () => {
     expect(said).toHaveBeenCalledWith("Couldn't load the page again. What you see may be out of date.");
   });
 
+  it("says in one pop-up what an action did and that it can't be loaded again", async () => {
+    const said = vi.spyOn(popUps, "popUp");
+    const { load, calls } = byHand();
+    const { result } = open(load);
+    await calls[0].answer("waiting");
+
+    act(() => void result.current[1]("The browser didn't let it be copied."));
+    await calls[1].refuse(unreachable);
+
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      "The browser didn't let it be copied. The page couldn't be loaded again, so it may be out of date."
+    );
+  });
+
+  it("says nothing once the page was left", async () => {
+    const said = vi.spyOn(popUps, "popUp");
+    const { load, calls } = byHand();
+    const { result, unmount } = open(load);
+    await calls[0].answer("waiting");
+
+    act(() => void result.current[1]("Saved"));
+    unmount();
+    await calls[1].refuse(unreachable);
+
+    expect(said).not.toHaveBeenCalled();
+  });
+
   it("says it's gone when loading again finds nothing", async () => {
     const { load, calls } = byHand();
     const { result } = open(load);
