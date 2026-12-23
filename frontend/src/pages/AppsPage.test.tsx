@@ -1,0 +1,133 @@
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ADMIN, VIEWER, answer, gateway, heading, open, pass, press, type, unreachable } from "../test-gateway";
+
+const app = (id: number, name: string, changes = {}) => ({
+  id,
+  name,
+  status: "active",
+  key_start: "gw_8f3k…",
+  key_state: "working",
+  developers: 2,
+  requests_7d: 1284,
+  spent: "18.42",
+  last_used: "2026-12-23T11:58:00Z",
+  ...changes,
+});
+const APPS = [
+  app(1, "Survey chat"),
+  app(2, "Report writer", { status: "unused", key_start: null, key_state: "cancelled" }),
+  app(3, "Summariser", { key_start: null, key_state: "none", developers: 0, requests_7d: 0, last_used: null }),
+  app(4, "Locked away", { key_start: null }),
+  app(5, "Old pilot", { status: "deleted", key_start: null, key_state: "cancelled" }),
+];
+const LIST = { price_list: "real", apps: APPS };
+
+const rows = () => screen.getAllByRole("row").slice(1);
+const texts = () => rows().map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
+const names = () => rows().map((row) => row.querySelector("b")?.textContent);
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-23T12:00:00Z") });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("the Apps page", () => {
+  it("shows every app with its key, status, developers, requests, spending and last use", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)] });
+
+    await open("/apps");
+
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "App",
+      "Status",
+      "Developers",
+      "Requests (7 d)",
+      "Spent this month",
+      "Last used",
+      "",
+    ]);
+    expect(texts().map((cells) => cells.slice(0, 6))).toEqual([
+      ["SSurvey chatgw_8f3k…", "active", "2", "1,284", "$18.42", "2 min ago"],
+      ["RReport writerkey cancelled", "unused 3 months", "2", "1,284", "$18.42", "2 min ago"],
+      ["SSummariserno key yet", "active", "0", "0", "$18.42", "never"],
+      ["LLocked away—", "active", "2", "1,284", "$18.42", "2 min ago"],
+      ["OOld pilotkey cancelled", "deleted", "2", "1,284", "$18.42", "2 min ago"],
+    ]);
+    expect(rows()[4]).toHaveClass("deleted");
+    expect(screen.getByRole("link", { name: /Survey chat/ })).toHaveAttribute("href", "/apps/1");
+    expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
+  });
+
+  it("says Demo prices when that list is in use", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer({ ...LIST, price_list: "demo" })] });
+
+    await open("/apps");
+
+    expect(screen.getByText("Demo prices")).toBeInTheDocument();
+  });
+
+  it("narrows the list while part of a name is typed, and says when no app matches", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)] });
+    await open("/apps");
+    const before = fetch.mock.calls.length;
+
+    type("Search apps", "RI");
+    expect(names()).toEqual(["Report writer", "Summariser"]);
+    type("Search apps", "nothing like it");
+    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    type("Search apps", "");
+    expect(names()).toHaveLength(5);
+    expect(fetch.mock.calls.length).toBe(before);
+  });
+
+  it.each([
+    [ADMIN, "Search apps by name, or any part of a key", 1],
+    [VIEWER, "Search apps by name", 0],
+  ])("lists the same apps for $role, with the search box and buttons that fit", async (me, placeholder, buttons) => {
+    gateway({ "/api/me": [answer(me)], "/api/apps": [answer(LIST)] });
+
+    await open("/apps");
+
+    expect(names()).toEqual(APPS.map((listed) => listed.name));
+    expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveAttribute("placeholder", placeholder);
+    expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
+  });
+
+  it("opens the app's page from its row", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)] });
+    await open("/apps");
+
+    fireEvent.click(screen.getByText("unused 3 months"));
+    await pass();
+
+    expect(window.location.pathname).toBe("/apps/2");
+  });
+
+  it.each([
+    [ADMIN, 2], // in the page's head, and in the empty box
+    [VIEWER, 0],
+  ])("says when there are no apps yet, to $role", async (me, buttons) => {
+    gateway({ "/api/me": [answer(me)], "/api/apps": [answer({ price_list: "demo", apps: [] })] });
+
+    await open("/apps");
+
+    expect(heading("No apps yet")).toBeInTheDocument();
+    expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
+  });
+
+  it("shows loading, then the error, and Try again loads the list", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [unreachable, answer(LIST)] });
+
+    await open("/apps");
+    await press("Try again");
+
+    expect(names()).toHaveLength(5);
+  });
+});

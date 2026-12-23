@@ -83,20 +83,7 @@
   }
 }
 
-.dialog-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-/* The same width and dimmed page as the "Are you sure?" box. */
 [data-slot="dialog-content"].password-dialog {
-  width: 520px;
-  max-width: 94vw;
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow), 0 0 0 100vmax rgb(0 0 0 / 0.45);
-
   & .auth-msg {
     margin-bottom: 16px;
   }

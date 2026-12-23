@@ -1,10 +1,20 @@
-/* The "Are you sure?" box as in v5: the page dimmed, buttons on the right, Confirm solid. */
-[data-slot="alert-dialog-content"] {
+/* Every box over the page, as in v5: the page dimmed, buttons on the right. */
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
   width: 520px;
   max-width: 94vw;
   border-radius: var(--radius-card);
   box-shadow: var(--shadow), 0 0 0 100vmax rgb(0 0 0 / 0.45);
+}
 
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* The "Are you sure?" box, with Confirm solid. */
+[data-slot="alert-dialog-content"] {
   & > div {
     display: flex;
     justify-content: flex-end;
