@@ -191,3 +191,16 @@ class Person(Base):
         Index("one_person_per_username", text("lower(username)"), unique=True),
         Index("one_person_per_email", text("lower(email)"), unique=True),
     )
+
+
+class Login(Base):
+    """One device a person is logged in on. They can be logged in on several at once."""
+
+    __tablename__ = "logins"
+
+    # Random, because it's what the browser's cookie holds: whoever knows it is logged in.
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    person: Mapped[str] = mapped_column(ForeignKey("people.username"), nullable=False)
+    logged_in_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # The login ends a day after this.
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

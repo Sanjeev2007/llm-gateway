@@ -6,9 +6,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from tests.helpers import running_gateway
+from tests.helpers import PASSWORD, running_gateway, sign_up
 
-PASSWORD = "correct horse"
 ALREADY_TAKEN = {"error": {"type": "already_taken", "message": "already taken"}}
 
 
@@ -16,10 +15,6 @@ ALREADY_TAKEN = {"error": {"type": "already_taken", "message": "already taken"}}
 async def client(engine):
     async with running_gateway() as running:
         yield running
-
-
-async def _sign_up(client, username="Raj", email="raj@example.com", password=PASSWORD):
-    return await client.post("/api/sign-up", json={"username": username, "password": password, "email": email})
 
 
 async def _people(engine):
@@ -31,7 +26,7 @@ async def _sign_up_at_the_same_moment(client, engine, people):
     """Hold every sign-up at the people table until all have got there, then let them go together."""
     async with engine.connect() as gate, engine.connect() as watcher:
         await gate.execute(text("LOCK TABLE people IN ACCESS EXCLUSIVE MODE"))
-        sign_ups = [asyncio.create_task(_sign_up(client, **person)) for person in people]
+        sign_ups = [asyncio.create_task(sign_up(client, **person)) for person in people]
         waiting = text("SELECT count(*) FROM pg_locks WHERE relation = 'people'::regclass AND NOT granted")
         async with asyncio.timeout(10):
             while await watcher.scalar(waiting) < len(people):
@@ -41,7 +36,7 @@ async def _sign_up_at_the_same_moment(client, engine, people):
 
 
 async def test_first_person_is_admin_and_the_next_ones_wait(client):
-    answers = [await _sign_up(client, name, f"{name}@example.com") for name in ("Raj", "Mia", "Tom")]
+    answers = [await sign_up(client, name, f"{name}@example.com") for name in ("Raj", "Mia", "Tom")]
     assert [answer.status_code for answer in answers] == [200, 200, 200]
     assert [answer.json() for answer in answers] == [
         {"username": "Raj", "role": "admin", "status": "approved"},
@@ -56,8 +51,8 @@ async def test_first_person_is_admin_and_the_next_ones_wait(client):
      ("Other", "raj@example.com"), ("Other", "RAJ@Example.com")],
 )
 async def test_used_username_or_email_is_already_taken(client, engine, username, email):
-    await _sign_up(client)
-    answer = await _sign_up(client, username, email)
+    await sign_up(client)
+    answer = await sign_up(client, username, email)
     assert (answer.status_code, answer.json()) == (409, ALREADY_TAKEN)
     assert [person["username"] for person in await _people(engine)] == ["Raj"]
 
@@ -83,7 +78,7 @@ async def test_same_username_or_email_at_the_same_moment_is_taken_for_all_but_on
 
 
 async def test_password_is_not_readable_in_the_database(client, engine):
-    await _sign_up(client)
+    await sign_up(client)
     [person] = await _people(engine)
     assert PASSWORD not in str(dict(person))
     assert person["password"].startswith("$argon2id$")
@@ -111,23 +106,23 @@ async def test_failed_statement_does_not_show_its_values(engine):
 
 
 async def test_password_needs_8_characters_and_is_not_repeated(client):
-    answer = await _sign_up(client, password="s3cret7")
+    answer = await sign_up(client, password="s3cret7")
     assert answer.status_code == 400
     assert "at least 8 characters" in answer.json()["error"]["message"]
     assert "s3cret7" not in answer.text
-    assert (await _sign_up(client, password="s3cret78")).status_code == 200
+    assert (await sign_up(client, password="s3cret78")).status_code == 200
 
 
 @pytest.mark.parametrize(
     "person", [{"username": "r" * 255}, {"email": "r" * 255}, {"email": "ra\x00j@example.com"}]
 )
 async def test_text_the_database_cannot_hold_is_a_bad_request(client, person):
-    assert (await _sign_up(client, **person)).status_code == 400
+    assert (await sign_up(client, **person)).status_code == 400
 
 
 @pytest.mark.parametrize("username", ["raj\u200b", "ra\x00j"])
 async def test_username_with_an_invisible_character_is_a_bad_request(client, username):
-    answer = await _sign_up(client, username)
+    answer = await sign_up(client, username)
     assert answer.status_code == 400
     assert answer.json()["error"] == {
         "type": "bad_request",
@@ -136,8 +131,8 @@ async def test_username_with_an_invisible_character_is_a_bad_request(client, use
 
 
 async def test_two_ways_of_writing_one_letter_are_one_username(client):
-    assert (await _sign_up(client, "\u00c9va")).status_code == 200  # É as one character
-    answer = await _sign_up(client, "e\u0301va", "other@example.com")  # e and an accent
+    assert (await sign_up(client, "\u00c9va")).status_code == 200  # É as one character
+    answer = await sign_up(client, "e\u0301va", "other@example.com")  # e and an accent
     assert (answer.status_code, answer.json()) == (409, ALREADY_TAKEN)
 
 
@@ -150,6 +145,7 @@ async def test_body_that_is_not_json_is_a_bad_request_and_is_not_repeated(client
 
 
 async def test_other_dashboard_addresses_give_the_same_error_shape(client):
+    await sign_up(client)
     answer = await client.put("/api/companies/northwind/mode", json={"mode": "unknown"})
     assert answer.status_code == 400
     assert answer.json()["error"].keys() == {"type", "message"}
@@ -166,7 +162,7 @@ async def test_other_dashboard_addresses_give_the_same_error_shape(client):
     ],
 )
 async def test_database_itself_refuses_a_second_raj_and_unknown_values(client, engine, username, email, role, status):
-    await _sign_up(client)
+    await sign_up(client)
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
             await conn.execute(
