@@ -1,14 +1,20 @@
-"""Dashboard addresses for getting in: sign-up."""
+"""Dashboard addresses for getting in: sign-up, login and who am I."""
 from typing import Annotated
 import unicodedata
 
-from fastapi import APIRouter, Request
-from pydantic import AfterValidator, BaseModel, StringConstraints
+from fastapi import APIRouter, Cookie, Request, Response
+from pydantic import AfterValidator, BaseModel, StringConstraints, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 
-from app import people
+from app import logins, people
+from app.dashboard_errors import not_logged_in, wrong_details
+from app.models import Person
 
 router = APIRouter(prefix="/api")
+
+LOGIN_COOKIE = "login"
+# The database decides when a login ends, so the cookie stays as long as browsers allow: 400 days.
+COOKIE_SECONDS = 400 * 24 * 60 * 60
 
 
 def _one_spelling(username: str) -> str:
@@ -32,10 +38,49 @@ class SignUp(BaseModel):
     email: Email
 
 
+class LogIn(BaseModel):
+    username: str
+    password: str
+
+
+def _set_login_cookie(response: Response, login_id: str) -> None:
+    # HttpOnly: the page's own code can't read it. SameSite: other websites can't use it.
+    # Not Secure (HTTPS only), because the dashboard runs on http://localhost.
+    response.set_cookie(LOGIN_COOKIE, login_id, max_age=COOKIE_SECONDS, httponly=True, samesite="strict")
+
+
+def _describe(person: Person) -> dict[str, str]:
+    return {"username": person.username, "role": person.role, "status": person.status}
+
+
 @router.post("/sign-up")
-async def sign_up(details: SignUp, request: Request) -> dict[str, str]:
+async def sign_up(details: SignUp, request: Request, response: Response) -> dict[str, str]:
     state = request.app.state
-    person = await people.sign_up(
+    person, login_id = await people.sign_up(
         state.session_factory, details.username, details.password, details.email, state.clock.now()
     )
-    return {"username": person.username, "role": person.role, "status": person.status}
+    _set_login_cookie(response, login_id)
+    return _describe(person)
+
+
+@router.post("/login")
+async def log_in(details: LogIn, request: Request, response: Response) -> dict[str, str]:
+    try:
+        username = TypeAdapter(Username).validate_python(details.username)
+    except ValidationError:  # nobody can have signed up with this username
+        raise wrong_details() from None
+    state = request.app.state
+    person, login_id = await logins.log_in(state.session_factory, username, details.password, state.clock.now())
+    _set_login_cookie(response, login_id)
+    return _describe(person)
+
+
+@router.get("/me")
+async def who_am_i(
+    request: Request, login_id: Annotated[str | None, Cookie(alias=LOGIN_COOKIE)] = None
+) -> dict[str, str]:
+    if login_id is None:
+        raise not_logged_in()
+    state = request.app.state
+    person = await logins.find_logged_in_person(state.session_factory, login_id)
+    return _describe(person) | {"company_name": state.settings.company_name}

@@ -6,14 +6,18 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.dashboard_errors import already_taken
+from app.logins import add_login
 from app.models import Person
 from app.passwords import hash_password
 
 
 async def sign_up(
     session_factory: async_sessionmaker[AsyncSession], username: str, password: str, email: str, now: datetime
-) -> Person:
-    """Add a person. The first one ever is an approved admin, everyone after waits as a viewer."""
+) -> tuple[Person, str]:
+    """Add a person and log them in. Gives the person and the login's id.
+
+    The first one ever is an approved admin, everyone after waits as a viewer.
+    """
     password_hash = await hash_password(password)  # slow, so before the lock
     async with session_factory() as session, session.begin():
         # One sign-up at a time, or two "first" people could both become admin. Reading isn't held up.
@@ -33,6 +37,7 @@ async def sign_up(
             .on_conflict_do_nothing()
             .returning(Person)
         )
-    if person is None:
-        raise already_taken()
-    return person
+        if person is None:
+            raise already_taken()
+        login_id = add_login(session, person.username, now)
+    return person, login_id

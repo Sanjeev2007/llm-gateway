@@ -25,6 +25,22 @@ def already_taken() -> DashboardError:
     return DashboardError("already_taken", "already taken", 409)
 
 
+def wrong_details() -> DashboardError:
+    return DashboardError("wrong_details", "wrong username or password", 401)
+
+
+def still_waiting() -> DashboardError:
+    return DashboardError("waiting", "Your account is still waiting for approval", 403)
+
+
+def not_logged_in() -> DashboardError:
+    return DashboardError("not_logged_in", "not logged in", 401)
+
+
+def logged_out() -> DashboardError:
+    return DashboardError("logged_out", "You've been logged out", 401)
+
+
 async def _answer(_request: Request, error: DashboardError) -> JSONResponse:
     return JSONResponse(
         status_code=error.http_status, content={"error": {"type": error.type, "message": error.message}}

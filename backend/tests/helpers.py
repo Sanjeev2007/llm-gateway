@@ -14,6 +14,7 @@ from tests.conftest import TEST_DATABASE_URL
 
 NORTHWIND_PRICE = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))
 DEMO_PRICE = ModelPrice(input_per_1m=Decimal(50), output_per_1m=Decimal(200))
+PASSWORD = "correct horse"
 
 
 def make_settings(**changes) -> Settings:
@@ -77,3 +78,7 @@ async def post_chat(client, key, **body):
 async def send(client, key, content="Hi", model="northwind-1", **extra):
     body = {"model": model, "messages": [{"role": "user", "content": content}], **extra}
     return await post_chat(client, key, json=body)
+
+
+async def sign_up(client, username="Raj", email="raj@example.com", password=PASSWORD):
+    return await client.post("/api/sign-up", json={"username": username, "password": password, "email": email})
