@@ -84,7 +84,13 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             {app.deleted && <span className="pill">deleted</span>}
           </h1>
           <p>
-            Last used <TimeAgo iso={app.last_used} />
+            {app.last_used ? (
+              <>
+                Last used <TimeAgo iso={app.last_used} />
+              </>
+            ) : (
+              "Never used"
+            )}
           </p>
         </div>
       </div>

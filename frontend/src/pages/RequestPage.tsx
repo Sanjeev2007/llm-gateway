@@ -2,7 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { useCallback, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
-import Icon from "../Icon";
+import Icon, { COPY_SHAPE } from "../Icon";
 import { COMPANY_LABELS } from "../shared/companies";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
@@ -99,10 +99,7 @@ function Facts({ request }: { request: RequestDetails }) {
       <Fact label="Request ID">
         <span className="rid">{id}</span>
         <Button className="copy" aria-label="Copy request ID" title="Copy ID" onClick={copy}>
-          <Icon>
-            <rect width="14" height="14" x="8" y="8" rx="2" />
-            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-          </Icon>
+          <Icon>{COPY_SHAPE}</Icon>
         </Button>
       </Fact>
       <Fact label="App">

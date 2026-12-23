@@ -5,7 +5,7 @@ import { Input } from "@ui-sdk/react/input";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router";
 import { createApp, GatewayError, type Company, type NewApp } from "../api";
-import Icon from "../Icon";
+import Icon, { PLUS_SHAPE } from "../Icon";
 import { AMOUNT_RULE, isAmount } from "../shared/amounts";
 import { COMPANIES, COMPANY_LABELS } from "../shared/companies";
 import { areYouSure } from "../shared/ConfirmBox";
@@ -152,9 +152,7 @@ export default function NewAppForm() {
   return (
     <>
       <Button className="new-app-button" data-variant="solid" onClick={start}>
-        <Icon>
-          <path d="M5 12h14M12 5v14" />
-        </Icon>
+        <Icon>{PLUS_SHAPE}</Icon>
         New app
       </Button>
       <Dialog open={open} onOpenChange={setOpen} dismissible={!saving && !filled} onDismissAttempt={askToClose}>

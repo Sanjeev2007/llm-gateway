@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { cancelKey, createKey, showKey, type AppDetails } from "../../api";
+import Icon, { COPY_SHAPE } from "../../Icon";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { formatWhen } from "../../shared/formatWhen";
 import { popUp } from "../../shared/PopUp";
@@ -87,6 +88,10 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
                   {/* Keyed, or Hide would be the same button as a Show that's still waiting for the page. */}
                   {!full ? (
                     <Button key="show" onClick={show}>
+                      <Icon>
+                        <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+                        <circle cx="12" cy="12" r="3" />
+                      </Icon>
                       Show
                     </Button>
                   ) : (
@@ -96,7 +101,10 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
                       </Button>
                     )
                   )}
-                  <Button onClick={copy}>Copy</Button>
+                  <Button onClick={copy}>
+                    <Icon>{COPY_SHAPE}</Icon>
+                    Copy
+                  </Button>
                 </div>
                 <p className="help">
                   {full?.isNew ? (

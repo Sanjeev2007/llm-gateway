@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
+import Icon, { PLUS_SHAPE } from "../../Icon";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
 import { TableBox } from "../../shared/TableBox";
@@ -145,7 +146,8 @@ function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
         onChange={(event) => setTyped({ ...typed, email: event.currentTarget.value })}
       />
       <Button type="submit" onClick={add}>
-        + Add developer
+        <Icon>{PLUS_SHAPE}</Icon>
+        Add developer
       </Button>
     </form>
   );

@@ -76,14 +76,24 @@ function clipboard(writeText = vi.fn().mockResolvedValue(undefined)) {
 }
 
 describe("an app's page: details", () => {
-  it("shows the name, and when it was last used", async () => {
+  it("shows the name, and that it was never used", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
 
     await open(PAGE);
 
     expect(heading("Survey chat")).toBeInTheDocument();
-    expect(screen.getByText("Last used", { exact: false })).toHaveTextContent("Last used never");
+    expect(screen.getByText("Never used")).toBeInTheDocument();
+    expect(screen.queryByText("Last used", { exact: false })).not.toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+  });
+
+  it("says when it was last used", async () => {
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ last_used: "2026-12-23T11:58:00Z" }))] });
+
+    await open(PAGE);
+
+    expect(screen.getByText("Last used", { exact: false })).toHaveTextContent("Last used 2 min ago");
   });
 
   it("renames the app, and the title follows", async () => {
@@ -439,7 +449,7 @@ describe("an app's page: developers", () => {
 
     type("Developer name", " Sam ");
     type("Developer email", "sam@example.com");
-    await press("+ Add developer");
+    await press("Add developer");
 
     expect(bodyOf(fetch, `${APP}/developers`)).toEqual({ name: "Sam", email: "sam@example.com" });
     expect(popUps()).toHaveTextContent("Developer added");
@@ -458,7 +468,7 @@ describe("an app's page: developers", () => {
 
     type("Developer name", "Sam");
     type("Developer email", "sam@example.com");
-    await press("+ Add developer");
+    await press("Add developer");
 
     expect(popUps()).toHaveTextContent("Sam is already on this app");
     expect(screen.getByLabelText("Developer name")).toHaveValue("Sam");
