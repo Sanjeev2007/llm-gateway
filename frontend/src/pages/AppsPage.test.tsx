@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, VIEWER, answer, gateway, heading, open, pass, press, type, unreachable } from "../test-gateway";
+import { ADMIN, VIEWER, answer, callsTo, gateway, heading, held, open, pass, press, refused, type, unreachable } from "../test-gateway";
 
 const app = (id: number, name: string, changes = {}) => ({
   id,
@@ -129,5 +129,165 @@ describe("the Apps page", () => {
     await press("Try again");
 
     expect(names()).toHaveLength(5);
+  });
+});
+
+describe("the key search", () => {
+  const SEARCH = "/api/keys/search";
+  const matches = (...found: [appId: number, cancelled: boolean][]) =>
+    answer({ matches: found.map(([app_id, cancelled]) => ({ app_id, cancelled })) });
+  const enter = async () => {
+    fireEvent.submit(screen.getByRole("textbox", { name: "Search apps" }));
+    await pass();
+  };
+  const marks = () => rows().map((row) => [...row.querySelectorAll("b .pill")].map((mark) => mark.textContent));
+  const appNames = () => rows().map((row) => row.querySelector("b > span")?.textContent);
+  const sent = (fetch: ReturnType<typeof gateway>) => callsTo(fetch, SEARCH).map(([, init]) => init?.body);
+
+  it("sends the text only on Enter, and marks the apps whose key matches among the name matches", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [SEARCH]: [matches([1, true], [1, false], [5, true])],
+    });
+    await open("/apps");
+
+    type("Search apps", "rite");
+    expect(appNames()).toEqual(["Report writer"]);
+    expect(sent(fetch)).toEqual([]);
+    await enter();
+
+    expect(sent(fetch)).toEqual(['{"part":"rite"}']);
+    expect(appNames()).toEqual(["Survey chat", "Report writer", "Old pilot"]);
+    expect(marks()).toEqual([["key match", "key match, cancelled"], [], ["key match, cancelled"]]);
+    expect(window.location.href).not.toContain("rite");
+  });
+
+  it("drops the key matches when the text changes", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)], [SEARCH]: [matches([1, false])] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+    expect(appNames()).toEqual(["Survey chat"]);
+
+    type("Search apps", "8f3");
+
+    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["answer", matches([1, false])],
+    ["refusal", refused(400, "bad_request", "too short")],
+  ])("ignores a late %s for an older text", async (_, late) => {
+    const search = held();
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)], [SEARCH]: [search.reply] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+    type("Search apps", "8f3kx");
+
+    await search.release(late);
+
+    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.queryByText("too short")).not.toBeInTheDocument();
+  });
+
+  it("drops a late refusal for a text that was changed, changed back and searched again", async () => {
+    const [first, second] = [held(), held()];
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)], [SEARCH]: [first.reply, second.reply] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+    type("Search apps", "8f3");
+    type("Search apps", "8f3k");
+    await enter();
+
+    await first.release(refused(400, "bad_request", "too short"));
+    await second.release(matches([1, false]));
+
+    expect(appNames()).toEqual(["Survey chat"]);
+    expect(screen.queryByText("too short")).not.toBeInTheDocument();
+  });
+
+  it("searches once when Enter is pressed twice", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)], [SEARCH]: [matches([1, false])] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+
+    await enter();
+    await enter();
+
+    expect(sent(fetch)).toHaveLength(1);
+  });
+
+  it("says a refusal, and Enter tries again", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [SEARCH]: [refused(400, "bad_request", "Type at least 3 characters")],
+    });
+    await open("/apps");
+    type("Search apps", "8f");
+
+    await enter();
+    expect(screen.getByText("Type at least 3 characters")).toBeInTheDocument();
+    await enter();
+
+    expect(sent(fetch)).toHaveLength(2);
+  });
+
+  it("loads the list again when the key is of an app that isn't on it yet", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST), answer({ ...LIST, apps: [...APPS, app(6, "Just added")] })],
+      [SEARCH]: [matches([6, false])],
+    });
+    await open("/apps");
+    type("Search apps", "8f3k");
+
+    await enter();
+
+    expect(appNames()).toEqual(["Just added"]);
+  });
+
+  it("keeps the text and the matches when loading the list again fails, then works", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST), unreachable, answer({ ...LIST, apps: [...APPS, app(6, "Just added")] })],
+      [SEARCH]: [matches([6, false])],
+    });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+
+    await press("Try again");
+
+    expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveValue("8f3k");
+    expect(appNames()).toEqual(["Just added"]);
+    expect(marks()).toEqual([["key match"]]);
+    expect(sent(fetch)).toHaveLength(1);
+  });
+
+  it.each([
+    { me: VIEWER, typed: "8f3k" },
+    { me: ADMIN, typed: " " },
+  ])("sends nothing for $me.role who typed '$typed'", async ({ me, typed }) => {
+    const fetch = gateway({ "/api/me": [answer(me)], "/api/apps": [answer(LIST)] });
+    await open("/apps");
+    type("Search apps", typed);
+
+    await enter();
+
+    expect(sent(fetch)).toEqual([]);
+  });
+
+  it("asks the browser to keep and check nothing that's typed", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)] });
+
+    await open("/apps");
+
+    const box = screen.getByRole("textbox", { name: "Search apps" });
+    expect(box).toHaveAttribute("autocomplete", "off");
+    expect(box).toHaveAttribute("spellcheck", "false");
   });
 });

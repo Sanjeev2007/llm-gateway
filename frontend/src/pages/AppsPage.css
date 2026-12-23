@@ -29,7 +29,13 @@
   }
 
   /* A very long name is cut, so that the other columns stay in view. */
-  & .name b,
+  & .name b {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  & .name b > span:first-child,
   & .name .sub {
     max-width: min(320px, 15vw);
     overflow: hidden;

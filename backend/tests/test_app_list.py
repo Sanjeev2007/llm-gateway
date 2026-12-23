@@ -1,13 +1,19 @@
 """Task 53: the list of apps on the Apps page."""
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import product
 
 from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event, make_url, select, text
 
+from app.budgets import set_budgets
 from app.key_lock import lock_key
+from app.models import Budget
 from app.text import money_text
+from app.top_ups import _find_due_budgets, bring_budget_up_to_date
+from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import another_browser, make_settings, running_gateway, set_person, sign_up
 
 TODAY = date(2026, 12, 23)
@@ -243,20 +249,20 @@ async def test_a_deleted_app_is_not_topped_up(admin, engine):
     assert await _months(engine, app_id) == [date(2026, 11, 20)]
 
 
-async def _queries(admin, engine) -> int:
-    """How many queries one opening of the page takes."""
+async def _queries(admin) -> list[str]:
+    """The queries that one opening of the page takes."""
     seen = []
 
-    def count(*_):
-        seen.append(1)
+    def keep(_conn, _cursor, statement, *_):
+        seen.append(statement)
 
     database = admin.app.state.engine.sync_engine
-    event.listen(database, "before_cursor_execute", count)
+    event.listen(database, "before_cursor_execute", keep)
     try:
         await _list(admin)
     finally:
-        event.remove(database, "before_cursor_execute", count)
-    return len(seen)
+        event.remove(database, "before_cursor_execute", keep)
+    return seen
 
 
 async def _add_full_app(engine, name):
@@ -266,7 +272,7 @@ async def _add_full_app(engine, name):
 
 
 async def _add_stopped_app(engine, name):
-    """Two apps' worth of budgets that have stopped: never used, and used once in August."""
+    """Two budgets that have stopped: never used, and used once in August."""
     app_id = await _add_app(engine, name)
     months = [(date(2026, month, 1), "0") for month in (8, 9, 10)]
     await _add_budget(engine, app_id, "openai", months=months)
@@ -277,16 +283,57 @@ async def _add_stopped_app(engine, name):
 
 async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine):
     await _add_full_app(engine, "One")
-    for_one = await _queries(admin, engine)
+    stopped = await _add_stopped_app(engine, "Stopped")
+    for_one_of_each = len(await _queries(admin))
 
     for name in ("Two", "Three", "Four"):
         await _add_full_app(engine, name)
-    stopped = await _add_stopped_app(engine, "Stopped")
+        await _add_stopped_app(engine, f"Stopped {name}")
 
-    assert await _queries(admin, engine) == for_one
+    assert len(await _queries(admin)) == for_one_of_each
     assert await _months(engine, stopped) == [
         date(2026, month, 1) for month in (8, 8, 9, 9, 10, 10, 11)
     ]
+
+
+async def test_using_the_money_left_in_a_stopped_budget_does_not_have_it_looked_at_again(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    months = [date(2026, month, 1) for month in (8, 9, 10)]
+    month_ids = await _add_budget(engine, app_id, months=[(month, "0") for month in months])
+    # After 1 Nov, the top-up date that added nothing.
+    after_the_stop = datetime(2026, 12, 10).astimezone()
+    await _add_request(engine, await _add_key(engine, app_id), after_the_stop, month_id=month_ids[-1])
+
+    queries = await _queries(admin)
+
+    assert not [query for query in queries if "FOR UPDATE" in query]
+    assert await _months(engine, app_id) == months
+
+
+@asynccontextmanager
+async def _database_time_zone(admin, engine, zone):
+    """Have the gateway's database work in this time zone, as one on another computer could."""
+    database = make_url(TEST_DATABASE_URL).database
+    await _run(engine, f'ALTER DATABASE "{database}" SET timezone = \'{zone}\'')
+    try:
+        await admin.app.state.engine.dispose()  # only new connections get it
+        yield
+    finally:
+        await _run(engine, f'ALTER DATABASE "{database}" RESET timezone')
+
+
+async def test_the_days_of_a_top_up_are_the_gateways_whatever_the_databases_time_zone(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    months = [date(2026, month, 1) for month in (9, 10, 11)]
+    month_ids = await _add_budget(engine, app_id, months=[(month, "0") for month in months])
+    # Early on 2 Sep here, so the 3 months end on 2 Dec and December's month is due.
+    last_use = datetime(2026, 9, 2, 2, 0).astimezone()
+    await _add_request(engine, await _add_key(engine, app_id), last_use, month_id=month_ids[0])
+
+    async with _database_time_zone(admin, engine, "Etc/GMT+12"):
+        await _list(admin)
+
+    assert await _months(engine, app_id) == [*months, date(2026, 12, 1)]
 
 
 @pytest.mark.parametrize(
@@ -310,3 +357,87 @@ async def test_only_a_budget_that_has_not_stopped_gets_its_month(admin, engine, 
     await _list(admin)
 
     assert await _months(engine, app_id) == months + ([added] if added else [])
+
+
+# The day each month of a budget started.
+HISTORIES = (
+    (date(2026, 11, 15),),
+    (date(2026, 8, 31), date(2026, 9, 30), date(2026, 10, 31)),  # set on a 31st
+    (date(2026, 10, 31), date(2026, 11, 30)),
+    (date(2026, 11, 30),),
+    (date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1)),
+    (date(2026, 7, 1), date(2026, 8, 1), date(2026, 9, 1), date(2026, 11, 15)),  # restarted
+    (date(2026, 12, 31),),
+)
+# When the budget was last used, on both sides of the days that matter.
+USES = (
+    None,
+    datetime(2026, 9, 2, 2, 0),
+    datetime(2026, 9, 30, 23, 59),
+    datetime(2026, 10, 1, 0, 0),
+    datetime(2026, 11, 30, 12, 0),
+    datetime(2026, 12, 16, 12, 0),
+)
+CHECK_DAYS = (
+    date(2026, 11, 30),
+    TODAY,
+    date(2026, 12, 31),
+    date(2027, 1, 31),
+    date(2027, 2, 28),
+    date(2027, 3, 31),
+)
+
+
+async def _add_case(engine, name, months, use, *, monthly="50", deleted=False, left="0"):
+    """An app with one budget. `left` is what's left in its newest month. Gives the app's and the budget's ids."""
+    app_id = await _add_app(engine, name, added=None, deleted=deleted)
+    spent = ["50"] * (len(months) - 1) + [str(50 - Decimal(left))]
+    month_ids = await _add_budget(engine, app_id, monthly=monthly, months=list(zip(months, spent)))
+    if use:
+        # On the month that was the newest then.
+        month_id = month_ids[max(sum(start <= use.date() for start in months) - 1, 0)]
+        await _add_request(engine, await _add_key(engine, app_id), use.astimezone(), month_id=month_id)
+    return app_id, await _run(engine, "SELECT id FROM budgets WHERE app_id = :a", a=app_id)
+
+
+async def _topped_up_by_the_rule(session_factory, today):
+    """Asks bring_budget_up_to_date about every budget, and saves nothing."""
+    async with session_factory() as session:
+        budgets = (await session.scalars(select(Budget))).all()
+        found = {budget.id for budget in budgets if (await bring_budget_up_to_date(session, budget, today)).months_added}
+        await session.rollback()
+    return found
+
+
+async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(admin, engine):
+    sessions = admin.app.state.session_factory
+    cases = {}  # budget id: what it is
+    for case in product(HISTORIES, USES, ("50", "0")):
+        months, use, monthly = case
+        _, budget_id = await _add_case(engine, f"App {len(cases)}", months, use, monthly=monthly)
+        cases[budget_id] = case
+    for months in HISTORIES:
+        _, budget_id = await _add_case(engine, f"App {len(cases)}", months, None, deleted=True)
+        cases[budget_id] = months, "deleted"
+    # Budgets at $0 that an admin then gives an amount, with and without money left.
+    was_zero = set()
+    change_days = (date(2026, 10, 10), date(2026, 11, 1), date(2026, 12, 15), TODAY)
+    for case in product(HISTORIES, (None, USES[1]), ("0", "5"), change_days):
+        months, use, left, changed_on = case
+        if changed_on < months[-1]:
+            continue
+        app_id, budget_id = await _add_case(engine, f"App {len(cases)}", months, use, monthly="0", left=left)
+        changed_at = datetime(changed_on.year, changed_on.month, changed_on.day, 12).astimezone()
+        await set_budgets(sessions, app_id, {"openai": (Decimal(50), None)}, "Raj", changed_at)
+        cases[budget_id] = ("was $0", *case)
+        was_zero.add(budget_id)
+
+    for today in CHECK_DAYS:
+        by_the_rule = await _topped_up_by_the_rule(sessions, today)
+        async with sessions() as session:
+            found = await _find_due_budgets(session, today)
+
+        assert [cases[i] for i in sorted(set(found) ^ by_the_rule)] == [], today
+        assert len(found) == len(by_the_rule)
+        # Both answers come up, also among those that were $0.
+        assert by_the_rule & was_zero and was_zero - by_the_rule, today

@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   approvePerson,
@@ -25,6 +25,7 @@ import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
+import { useOnScreen } from "../shared/useOnScreen";
 import "./PersonPage.css";
 
 // Opened as /people/person?username=raj
@@ -65,14 +66,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const [resetting, setResetting] = useState(false);
-  // An answer may arrive after the page was left, and mustn't bring it back.
-  const onScreen = useRef(true);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => {
-      onScreen.current = false;
-    };
-  }, []);
+  const onScreen = useOnScreen();
 
   // Going to the same address makes the app ask who's logged in again: the change may have been to
   // the admin's own role or login.

@@ -9,6 +9,7 @@ import Icon from "../Icon";
 import { COMPANY_LABELS } from "../shared/companies";
 import { areYouSure } from "../shared/ConfirmBox";
 import { popUp } from "../shared/PopUp";
+import { useOnScreen } from "../shared/useOnScreen";
 import "../shared/auth.css";
 import "./NewAppForm.css";
 
@@ -19,6 +20,10 @@ const LIMITS = [
   ["max_running", "Most running at once"],
 ] as const;
 const AMOUNT_RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
+// The gateway's own largest limit and longest text.
+const MAX_LIMIT = 2_147_483_647;
+const MAX_LENGTH = 254;
+const LENGTH_RULE = `must be at most ${MAX_LENGTH} characters`;
 
 const EMPTY = {
   name: "",
@@ -53,6 +58,9 @@ function asSent({ name, developers, budgets, limits }: Typed): NewApp {
 
 const isAmount = (text: string) => /^\d{1,7}(\.\d{1,2})?$/.test(text) && Number(text) <= 1_000_000;
 
+// Counted as the gateway counts: an emoji is one character, not two.
+const isTooLong = (text: string) => [...text].length > MAX_LENGTH;
+
 // What can be checked here, so that the message shows next to its box: the gateway's doesn't say which row or company.
 function findProblems(typed: Typed) {
   const problems: Problems = {};
@@ -60,6 +68,7 @@ function findProblems(typed: Typed) {
 
   if (!name) problems.name = "name needed";
   else if (!/[\p{L}\p{N}]/u.test(name)) problems.name = "an app name needs at least one letter or number";
+  else if (isTooLong(name)) problems.name = LENGTH_RULE;
 
   if (!developers.length) problems["developer-0-name"] = "at least one developer is needed";
   const emails: string[] = [];
@@ -67,7 +76,9 @@ function findProblems(typed: Typed) {
     const [person, email] = [developer.name.trim(), developer.email.trim().toLowerCase()];
     if (!person && !email) return;
     if (!person) problems[`developer-${row}-name`] = "name needed";
+    else if (isTooLong(person)) problems[`developer-${row}-name`] = LENGTH_RULE;
     if (!email) problems[`developer-${row}-email`] = "email needed";
+    else if (isTooLong(email)) problems[`developer-${row}-email`] = LENGTH_RULE;
     else if (emails.includes(email)) problems[`developer-${row}-email`] = "the same email is there twice";
     emails.push(email);
   });
@@ -79,7 +90,9 @@ function findProblems(typed: Typed) {
   }
 
   for (const [limit] of LIMITS) {
-    if (!/^[1-9]\d*$/.test(typed.limits[limit].trim())) problems[limit] = "must be a whole number, 1 or more";
+    const text = typed.limits[limit].trim();
+    if (!/^[1-9]\d*$/.test(text)) problems[limit] = "must be a whole number, 1 or more";
+    else if (Number(text) > MAX_LIMIT) problems[limit] = `must be at most ${MAX_LIMIT.toLocaleString("en-US")}`;
   }
   return problems;
 }
@@ -87,6 +100,7 @@ function findProblems(typed: Typed) {
 /** The New app button and the box it opens. For admins only. */
 export default function NewAppForm() {
   const navigate = useNavigate();
+  const onScreen = useOnScreen();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(EMPTY);
   const [problems, setProblems] = useState<Problems>({});
@@ -123,7 +137,10 @@ export default function NewAppForm() {
       const app = await createApp(asSent(typed));
       setOpen(false);
       popUp("App saved. Next: create its key.");
-      navigate(`/apps/${app.id}`);
+      // The browser's Back button may have left the page while the gateway was saving.
+      if (onScreen.current) {
+        navigate(`/apps/${app.id}`);
+      }
     } catch (refusal) {
       if (!(refusal instanceof GatewayError)) {
         throw refusal;
@@ -174,12 +191,13 @@ export default function NewAppForm() {
             <Budgets budgets={typed.budgets} problems={problems} onChange={(budgets) => setTyped({ ...typed, budgets })} />
             <Limits limits={typed.limits} problems={problems} onChange={(limits) => setTyped({ ...typed, limits })} />
 
-            {problems.form && (
-              <div className="auth-msg" role="alert">
-                {problems.form}
-              </div>
-            )}
             <div className="dialog-buttons">
+              {/* Here, because these stay in view however far the form is scrolled. */}
+              {problems.form && (
+                <div className="auth-msg" role="alert">
+                  {problems.form}
+                </div>
+              )}
               <DialogClose disabled={saving}>Cancel</DialogClose>
               <Button type="submit" data-variant="solid" disabled={saving}>
                 Save app

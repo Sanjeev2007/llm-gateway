@@ -7,9 +7,9 @@ import calendar
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from itertools import pairwise
+from itertools import groupby, pairwise
 
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import and_, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import App, Budget, BudgetMonth, Request
@@ -47,6 +47,8 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
 
     A month whose start date breaks the expected monthly cadence marks a restart,
     which resets both the anchor day and the start of the active cycle.
+    A $0 budget that gets an amount on the exact date its next month would have started doesn't break it, so it
+    keeps its old top-up day (31 Jan, set on 28 Feb: next on 31 March, not 28 March).
     """
     anchor_day = months[0].starts_on.day
     cycle_start = months[0].starts_on
@@ -57,16 +59,27 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
     return anchor_day, cycle_start
 
 
-async def _last_used_before(session: AsyncSession, month_ids: list[int], before: date) -> date | None:
-    """Latest local date a request passed the budget check for this budget strictly before `before`."""
-    cutoff = datetime(before.year, before.month, before.day).astimezone()
-    last_sent = await session.scalar(
+def _day_start(day: date) -> datetime:
+    """When this day begins on the gateway's clock, whatever time zone the database is in."""
+    return datetime(day.year, day.month, day.day).astimezone()
+
+
+def _stops_on(cycle_start: date, last_sent: datetime | None) -> date:
+    """A top-up date from this day on adds nothing. `last_sent` is the last use before the first missed date."""
+    last_activity = cycle_start
+    if last_sent is not None:
+        last_activity = max(last_sent.astimezone().date(), cycle_start)
+    return add_months(last_activity, UNUSED_MONTHS_BEFORE_STOP)
+
+
+async def _last_used_before(session: AsyncSession, month_ids: list[int], before: date) -> datetime | None:
+    """When a request last passed the budget check for this budget, before the day `before`."""
+    return await session.scalar(
         select(func.max(Request.sent_at)).where(
             Request.budget_month_id.in_(month_ids),
-            Request.sent_at < cutoff,
+            Request.sent_at < _day_start(before),
         )
     )
-    return last_sent.astimezone().date() if last_sent is not None else None
 
 
 async def _append_month(
@@ -148,12 +161,10 @@ async def bring_budget_up_to_date(
 
     # Only requests strictly before the due date count, so spending remaining money after a stop
     # cannot retroactively un-stop the budget.
-    last_used = await _last_used_before(session, [m.id for m in months], next_due)
-    last_activity = max(last_used, cycle_start) if last_used is not None else cycle_start
-    stop_on = add_months(last_activity, UNUSED_MONTHS_BEFORE_STOP)
+    stop_on = _stops_on(cycle_start, await _last_used_before(session, [m.id for m in months], next_due))
     if budget.monthly_amount <= 0 and next_due < stop_on:
         # It hadn't stopped yet when its dates began to pass without months. Requests after the first of those
-        # dates aren't in last_used, so it can't say that a later one stopped it.
+        # dates don't count towards stop_on, so it can't say that a later one stopped it.
         stop_on = date.max
 
     added_count = 0
@@ -187,48 +198,61 @@ async def bring_all_budgets_up_to_date(
 async def bring_due_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], today: date, app_id: int | None = None
 ) -> int:
-    """For the dashboard's pages: only the budgets that may get a month are touched, of one app or of every app.
+    """For the dashboard's pages, of one app or of every app: only the budgets that get a month are locked.
 
-    Normally there are none, and it costs one query. For every app, budgets that have stopped are left out too:
-    their top-up date has passed, but there is nothing to add. One app's few are simply all looked at.
+    Normally there are none, and finding that out takes one query, or two when some budgets have stopped.
     """
-    newest = (
-        select(
-            BudgetMonth.budget_id,
-            func.max(BudgetMonth.starts_on).label("starts_on"),
-            func.count().label("months"),
-        )
-        .group_by(BudgetMonth.budget_id)
-        .subquery()
-    )
-    # One that was never used stops after its 3rd month. One that was used has stopped unless a request passed
-    # after the day 2 months before its newest month began.
-    used_lately = (
-        select(Request.request_id)
-        .join(BudgetMonth, BudgetMonth.id == Request.budget_month_id)
-        .where(
-            BudgetMonth.budget_id == Budget.id,
-            Request.sent_at >= newest.c.starts_on - literal_column("interval '2 months -1 day'"),
-        )
-        .exists()
-    )
-    may_not_have_stopped = (newest.c.months < UNUSED_MONTHS_BEFORE_STOP) | used_lately
     async with session_factory() as session:
-        budget_ids = (
-            await session.scalars(
-                select(Budget.id)
-                .join(App, App.id == Budget.app_id)
-                .join(newest, newest.c.budget_id == Budget.id)
-                .where(
-                    App.deleted.is_(False),
-                    Budget.monthly_amount > 0,
-                    newest.c.starts_on + literal_column("interval '1 month'") <= today,
-                    may_not_have_stopped if app_id is None else Budget.app_id == app_id,
-                )
-                .order_by(Budget.id.asc())
-            )
-        ).all()
+        budget_ids = await _find_due_budgets(session, today, app_id)
     return await _bring_up_to_date(session_factory, budget_ids, today)
+
+
+async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | None = None) -> list[int]:
+    """The budgets that would get a month today, by the same rule as bring_budget_up_to_date, in two queries.
+
+    That's as it runs for a request or a page, without add_zero_months: a $0 budget gets nothing then.
+    """
+    # A top-up date is never sooner than one calendar month after the newest month began.
+    a_month_old = (
+        select(BudgetMonth.budget_id)
+        .group_by(BudgetMonth.budget_id)
+        .having(func.max(BudgetMonth.starts_on) + literal_column("interval '1 month'") <= today)
+    )
+    months = await session.scalars(
+        select(BudgetMonth)
+        .join(Budget, Budget.id == BudgetMonth.budget_id)
+        .join(App, App.id == Budget.app_id)
+        .where(App.deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
+        .where(*([] if app_id is None else [Budget.app_id == app_id]))
+        .order_by(BudgetMonth.budget_id, BudgetMonth.starts_on, BudgetMonth.id)
+    )
+    missed = {}  # budget id: (its first top-up date without a month, the start of its cycle)
+    for budget_id, its_months in groupby(months, key=lambda month: month.budget_id):
+        its_months = list(its_months)
+        anchor_day, cycle_start = _active_cycle(its_months)
+        next_due = next_month_date(its_months[-1].starts_on, anchor_day)
+        if next_due <= today:
+            missed[budget_id] = next_due, cycle_start
+    if not missed:
+        return []
+
+    # _last_used_before, for all of them at once.
+    before_its_date = [
+        and_(BudgetMonth.budget_id == budget_id, Request.sent_at < _day_start(next_due))
+        for budget_id, (next_due, _) in missed.items()
+    ]
+    rows = await session.execute(
+        select(BudgetMonth.budget_id, func.max(Request.sent_at))
+        .join(Request, Request.budget_month_id == BudgetMonth.id)
+        .where(or_(*before_its_date))
+        .group_by(BudgetMonth.budget_id)
+    )
+    last_sent = dict(rows.all())
+    return [
+        budget_id
+        for budget_id, (next_due, cycle_start) in missed.items()
+        if next_due < _stops_on(cycle_start, last_sent.get(budget_id))
+    ]
 
 
 async def _bring_up_to_date(

@@ -13,6 +13,8 @@ FINISH_REASONS = {
     "model_context_window_exceeded": "length",  # cut off too, at the model's own limit
     "refusal": "content_filter",
 }
+# OpenAI's two names for instructions. Anthropic takes them apart from the messages.
+INSTRUCTION_ROLES = ("system", "developer")
 
 
 class AnthropicProvider(HttpProvider):
@@ -24,16 +26,18 @@ class AnthropicProvider(HttpProvider):
     ) -> AsyncIterator[ProviderChunk]:
         if not self.api_key:
             raise ProviderError("ANTHROPIC_API_KEY is missing in .env")
+        # Nothing else is changed. A chat with only instructions, or one that ends with an assistant message,
+        # can't be put in Anthropic's format without changing what the app asked.
+        instructions = [message for message in messages if message["role"] in INSTRUCTION_ROLES]
         body = {
             "model": model,
-            "messages": [message for message in messages if message["role"] != "system"],
+            "messages": [message for message in messages if message["role"] not in INSTRUCTION_ROLES],
             "max_tokens": max_tokens,
             "thinking": {"type": "disabled"},  # on unless turned off, and paid for as output
             "stream": True,
         }
-        system = [{"type": "text", "text": message["content"]} for message in messages if message["role"] == "system"]
-        if system:
-            body["system"] = system
+        if instructions:
+            body["system"] = [{"type": "text", "text": message["content"]} for message in instructions]
         headers = {"x-api-key": self.api_key, "anthropic-version": API_VERSION}
         counts: dict = {}  # Anthropic's counts are totals so far, so a later one replaces an earlier one
         finished = False

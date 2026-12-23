@@ -1,7 +1,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, answer, callsTo, gateway, held, open, pass, press, refused, type } from "../test-gateway";
+import { ADMIN, answer, callsTo, follow, gateway, held, open, pass, press, refused, type } from "../test-gateway";
 
 const LIST = { price_list: "real", apps: [] };
 const COMPANIES = ["OpenAI", "Anthropic", "Northwind AI"];
@@ -146,6 +146,10 @@ describe("the New app form", () => {
     ["Developer name", " ", "name needed"],
     ["Requests per minute", "0", "must be a whole number, 1 or more"],
     ["Tokens per minute", "", "must be a whole number, 1 or more"],
+    ["Most running at once", "2147483648", "must be at most 2,147,483,647"],
+    ["Name", "a".repeat(255), "must be at most 254 characters"],
+    ["Developer name", "a".repeat(255), "must be at most 254 characters"],
+    ["Developer email", `${"a".repeat(243)}@example.com`, "must be at most 254 characters"],
   ])("refuses %s of %j", async (label, value, message) => {
     await openForm(SAVED);
     fillIn();
@@ -155,6 +159,31 @@ describe("the New app form", () => {
 
     describes(label, message);
     expect(form()).toBeInTheDocument();
+  });
+
+  it("takes the longest name and the largest limit the gateway takes", async () => {
+    await openForm(SAVED);
+    fillIn();
+    type("Name", "😀".repeat(253) + "a"); // 254 characters, as the gateway counts them
+    type("Tokens per minute", "2147483647");
+
+    await save();
+
+    expect(window.location.pathname).toBe("/apps/7");
+  });
+
+  it("does not pull the admin to the new app's page after they left the Apps page", async () => {
+    const answerLater = held();
+    await openForm({ "POST /api/apps": [answerLater.reply] });
+    fillIn();
+    await save();
+
+    await follow("Usage"); // as the browser's Back button would
+    await answerLater.release(answer({ id: 7, name: "Pilot" }));
+    await pass(500);
+
+    expect(window.location.pathname).toBe("/usage");
+    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("App saved.");
   });
 
   it("refuses one email on two rows", async () => {
@@ -189,7 +218,10 @@ describe("the New app form", () => {
 
     await save();
 
-    expect(within(form()).getByRole("alert")).toHaveTextContent("name: can't contain invisible characters");
+    const message = within(form()).getByRole("alert");
+    expect(message).toHaveTextContent("name: can't contain invisible characters");
+    // Beside Save app, which stays in view however far the form is scrolled.
+    expect(message.parentElement).toContainElement(screen.getByRole("button", { name: "Save app" }));
     expect(box("Developer name")).toHaveValue("Sam");
     expect(screen.getByRole("button", { name: "Save app" })).toBeEnabled();
   });
