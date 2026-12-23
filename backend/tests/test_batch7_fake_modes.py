@@ -59,7 +59,7 @@ async def test_modes_that_go_silent(mode, words):
 
 async def test_unknown_mode_is_refused_and_changes_nothing(app_key):
     async with running_gateway() as client:
-        assert (await _set_mode(client, "on_fire")).status_code == 422
+        assert (await _set_mode(client, "on_fire")).status_code == 400
         assert (await send(client, app_key)).status_code == 200
 
 

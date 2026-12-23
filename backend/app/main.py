@@ -6,7 +6,7 @@ import sys
 from fastapi import FastAPI, Request
 import uvicorn
 
-from app import companies, crash_recovery, dashboard_companies
+from app import companies, crash_recovery, dashboard_companies, dashboard_errors, dashboard_login
 from app.clock import Clock
 from app.db import check_database, create_engine_for_url, create_session_factory
 from app.gateway import handle_chat
@@ -114,7 +114,9 @@ def create_app(
     async def chat_completions(request: Request):
         return await handle_chat(app, await request.body(), request.headers.get("authorization"))
 
+    dashboard_errors.add_error_answers(app)
     app.include_router(dashboard_companies.router)
+    app.include_router(dashboard_login.router)
     return app
 
 

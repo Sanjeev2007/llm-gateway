@@ -1,0 +1,41 @@
+"""Every error a dashboard address gives has one shape: { "error": { "type", "message" } }."""
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+
+class DashboardError(Exception):
+    """The dashboard's request is refused. `message` is shown to the person."""
+
+    def __init__(self, type_: str, message: str, http_status: int) -> None:
+        super().__init__(message)
+        self.type = type_
+        self.message = message
+        self.http_status = http_status
+
+
+def bad_request(message: str) -> DashboardError:
+    return DashboardError("bad_request", message, 400)
+
+
+def already_taken() -> DashboardError:
+    return DashboardError("already_taken", "already taken", 409)
+
+
+async def _answer(_request: Request, error: DashboardError) -> JSONResponse:
+    return JSONResponse(
+        status_code=error.http_status, content={"error": {"type": error.type, "message": error.message}}
+    )
+
+
+async def _answer_invalid_fields(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Only the field's name and the rule it broke. FastAPI's own answer repeats the input, so also a password.
+    first = exc.errors()[0]
+    field = [part for part in first["loc"] if isinstance(part, str)][-1]
+    return await _answer(request, bad_request(f"{field}: {first['msg']}"))
+
+
+def add_error_answers(app: FastAPI) -> None:
+    app.add_exception_handler(DashboardError, _answer)
+    # Only dashboard addresses let FastAPI check their fields: the apps' address reads its body itself.
+    app.add_exception_handler(RequestValidationError, _answer_invalid_fields)
