@@ -34,8 +34,9 @@ async def no_key(admin, engine):
     await _change(engine, "DELETE FROM keys")
 
 
-async def _act(browser, action, app_id=1):
-    return await browser.post(f"/api/apps/{app_id}/key/{action}")
+async def _act(browser, action, app_id=1, key_id=1):
+    body = {"key_id": key_id} if action == "cancel" else None
+    return await browser.post(f"/api/apps/{app_id}/key/{action}", json=body)
 
 
 async def _change(engine, statement):
@@ -168,14 +169,14 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
     start = app_key[:7] + "…"
     assert await _page(admin) == {
         "id": 1, "name": "Survey chat", "deleted": False,
-        "key": {"start": start, "last_looked_at": None, "last_looked_by": None},
+        "key": {"id": 1, "start": start, "last_looked_at": None, "last_looked_by": None},
         "cancelled_keys": [],
     }
 
 
 async def test_a_viewer_gets_only_the_start_of_the_key(admin, viewer, app_key):
     await _act(admin, "show")
-    assert (await _page(viewer))["key"] == {"start": app_key[:7] + "…"}
+    assert (await _page(viewer))["key"] == {"id": 1, "start": app_key[:7] + "…"}
 
 
 async def test_an_app_without_a_working_key_has_none_to_see(admin, no_key, engine):
@@ -218,10 +219,27 @@ async def test_a_cancelled_key_is_refused_at_the_next_request(admin, app_key, en
     assert (await _page(admin))["key"] is None  # nothing new is made
 
 
+async def test_an_old_page_cannot_cancel_a_key_it_never_showed(admin, app_key, engine):
+    await _act(admin, "cancel", key_id=1)
+    new_key = (await _act(admin, "create")).json()["key"]
+    before = await _records(engine)
+    refused = await _act(admin, "cancel", key_id=1)  # another admin's page still shows key 1
+    assert _refusal(refused) == (409, "out_of_date", "This key was replaced by a new one")
+    assert await _message(admin, new_key) is None
+    assert await _records(engine) == before
+
+
+@pytest.mark.parametrize("body", [{}, {"key_id": None}, {"key_id": "x"}])
+async def test_cancel_without_a_proper_key_id_is_a_bad_request(admin, app_key, body):
+    answer = await admin.post("/api/apps/1/key/cancel", json=body)
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+    assert await _message(admin, app_key) is None
+
+
 async def test_only_the_newest_key_works(admin, app_key):
     keys = [app_key]
-    for _ in range(2):
-        await _act(admin, "cancel")
+    for key_id in (1, 2):
+        await _act(admin, "cancel", key_id=key_id)
         keys.append((await _act(admin, "create")).json()["key"])
     assert [await _message(admin, key) for key in keys] == ["key cancelled", "key cancelled", None]
 
@@ -233,12 +251,12 @@ async def test_cancelled_keys_stay_listed_newest_first_with_who_and_when(admin, 
     await _act(admin, "cancel")
     second = (await _act(admin, "create")).json()["key"]
     admin.app.state.clock.now = lambda: second_time
-    await _act(admin, "cancel")
+    await _act(admin, "cancel", key_id=2)
     third = (await _act(admin, "create")).json()["key"]
 
     page = await _page(admin)
     # The look was at the first key, so nobody has looked at this one.
-    assert page["key"] == {"start": third[:7] + "…", "last_looked_at": None, "last_looked_by": None}
+    assert page["key"] == {"id": 3, "start": third[:7] + "…", "last_looked_at": None, "last_looked_by": None}
     listed = [
         (key["start"], key["cancelled_by"], datetime.fromisoformat(key["cancelled_at"]))
         for key in page["cancelled_keys"]

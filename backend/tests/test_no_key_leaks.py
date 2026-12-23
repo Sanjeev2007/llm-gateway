@@ -143,7 +143,7 @@ async def test_no_gateway_key_in_the_database_the_server_log_or_a_refusal(engine
     async with running_gateway() as client:
         await sign_up(client)
         address = "/api/apps/1/key"
-        await client.post(f"{address}/cancel")
+        await client.post(f"{address}/cancel", json={"key_id": 1})
         new_key = (await client.post(f"{address}/create")).json()["key"]
         assert (await client.post(f"{address}/show")).json() == {"key": new_key}
         refusals.append(await client.post(f"{address}/create"))
