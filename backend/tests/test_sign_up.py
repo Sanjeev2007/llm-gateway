@@ -108,9 +108,15 @@ async def test_failed_statement_does_not_show_its_values(engine):
 async def test_password_needs_8_characters_and_is_not_repeated(client):
     answer = await sign_up(client, password="s3cret7")
     assert answer.status_code == 400
-    assert "at least 8 characters" in answer.json()["error"]["message"]
+    assert answer.json()["error"]["message"] == "password must be at least 8 characters"
     assert "s3cret7" not in answer.text
     assert (await sign_up(client, password="s3cret78")).status_code == 200
+
+
+@pytest.mark.parametrize("field", ["username", "email"])
+async def test_field_left_empty_is_said_to_be_needed(client, field):
+    answer = await sign_up(client, **{field: "  "})
+    assert (answer.status_code, answer.json()["error"]["message"]) == (400, f"{field} needed")
 
 
 @pytest.mark.parametrize(

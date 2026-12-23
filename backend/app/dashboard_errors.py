@@ -76,7 +76,11 @@ async def _answer_invalid_fields(request: Request, exc: RequestValidationError) 
     # Only the field's name and the rule it broke. FastAPI's own answer repeats the input, so also a password.
     first = exc.errors()[0]
     field = [part for part in first["loc"] if isinstance(part, str)][-1]
-    return await _answer(request, bad_request(f"{field}: {first['msg']}"))
+    message = f"{field}: {first['msg']}"
+    if first["type"] == "string_too_short":  # in the dashboard's own words, not the library's
+        shortest = first["ctx"]["min_length"]
+        message = f"{field} needed" if shortest == 1 else f"{field} must be at least {shortest} characters"
+    return await _answer(request, bad_request(message))
 
 
 def add_error_answers(app: FastAPI) -> None:
