@@ -257,19 +257,13 @@
     border-top: 0;
   }
 
-  .pill {
+  /* v5's size in a node. The shared pill is taller: the extra classes here win whichever file loads last. */
+  .node .pill {
     align-self: flex-start;
+    height: 20px;
+    margin: 0;
     padding: 0 6px;
-    border-radius: var(--radius-chip);
-    background: var(--chip);
     font-size: 12px;
-    font-weight: 500;
-    color: var(--chip-ink);
-  }
-
-  .pill.ok {
-    background: var(--ok-2);
-    color: var(--ok);
   }
 
   .edge-label {
@@ -296,13 +290,10 @@
     }
   }
 
-  .count {
-    margin-right: auto;
+  /* The count beside "Needs attention" is as high as its text, not the lists' 28px. */
+  .card-h .count {
+    height: auto;
     padding: 2px 12px;
-    border-radius: 99px;
-    background: var(--chip);
-    font-size: 13px;
-    color: var(--chip-ink);
   }
 
   .attention {
