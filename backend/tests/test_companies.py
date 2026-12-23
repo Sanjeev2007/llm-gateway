@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.providers.northwind import MODES, mode_words
-from tests.helpers import audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import at_once, audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
 
 PICK_WORDS = (
     "Normal",
@@ -170,12 +170,8 @@ async def test_the_switch_stays_when_its_record_cannot_be_saved(client, engine):
 
 
 async def test_two_admins_marking_down_at_once_give_one_record(client, engine):
-    async with engine.connect() as holder, engine.connect() as watcher:
-        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
-        presses = [asyncio.create_task(_switch(client, "openai", "down")) for _ in range(2)]
-        await wait_for_blocked(watcher, presses)
-        await holder.commit()
-        answers = await asyncio.gather(*presses)
+    hold = "SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"
+    answers = await at_once(engine, hold, _switch(client, "openai", "down"), _switch(client, "openai", "down"))
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert len(await _records(engine)) == 1
 

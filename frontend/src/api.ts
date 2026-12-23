@@ -101,7 +101,8 @@ export interface AppList {
 export interface AppBudget extends Budget {
   left: string; // all unspent money, so what's reserved is still in it
   reserved: string; // held by waiting requests
-  months: { starts_on: string; added: string; spent: string }[]; // newest first: the first is the current one
+  // Newest first. "ended": the month is over, so it's one of the past ones.
+  months: { starts_on: string; added: string; spent: string; ended: boolean }[];
 }
 
 export interface AppDetails extends AppName {
@@ -109,8 +110,10 @@ export interface AppDetails extends AppName {
   last_used: string | null;
   price_list: PriceList;
   // The two "last looked" fields are left out for a viewer, and null when nobody has looked.
-  key: { id: number; start: string; last_looked_at?: string | null; last_looked_by?: string | null } | null;
-  cancelled_keys: { id: number; start: string; cancelled_by: string; cancelled_at: string }[]; // newest first
+  // `start` is null when the key can't be unlocked.
+  key: { id: number; start: string | null; last_looked_at?: string | null; last_looked_by?: string | null } | null;
+  // Newest first. Who and when are null for a key cancelled before there was an audit.
+  cancelled_keys: { id: number; start: string | null; cancelled_by: string | null; cancelled_at: string | null }[];
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
   limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
@@ -209,6 +212,7 @@ export type GatewayErrorType =
   | "not_found"
   | "out_of_date"
   | "last_admin"
+  | "key_unreadable"
   | "unreachable";
 
 export class GatewayError extends Error {
@@ -358,10 +362,12 @@ export function addDeveloper(appId: AppId, name: string, email: string) {
   return callGateway<{ developers: Developer[] }>("POST", `${appPath(appId)}/developers`, { name, email });
 }
 
-export function removeDeveloper(appId: AppId, developerId: number) {
+// `keyId` is the app's working key as the admin saw it, null for none: if it changed meanwhile, nobody is removed.
+export function removeDeveloper(appId: AppId, developerId: number, keyId: number | null) {
   return callGateway<{ developers: Developer[]; new_key_made: boolean }>(
     "POST",
-    `${appPath(appId)}/developers/${developerId}/remove`
+    `${appPath(appId)}/developers/${developerId}/remove`,
+    { key_id: keyId }
   );
 }
 
@@ -388,7 +394,10 @@ export function searchKeys(part: string) {
   return callGateway<KeyMatches>("POST", "/api/keys/search", { part });
 }
 
-export function setBudgets(appId: AppId, budgets: Budget[]) {
+// One company's change: a field that's left out keeps its saved value. An alert level of null is no alert.
+export type BudgetChange = Partial<Budget> & Pick<Budget, "company">;
+
+export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return callGateway<{ budgets: Budget[] }>("POST", `${appPath(appId)}/budgets`, { budgets });
 }
 

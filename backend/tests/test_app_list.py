@@ -8,13 +8,13 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import event, make_url, select, text
 
-from app.budgets import set_budgets
+from app.app_budgets import set_budgets
 from app.key_lock import lock_key
 from app.models import Budget
 from app.text import money_text
 from app.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import another_browser, make_settings, running_gateway, set_person, sign_up
+from tests.helpers import make_settings, run_sql, running_gateway, sign_up, viewer_of
 
 TODAY = date(2026, 12, 23)
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
@@ -29,17 +29,11 @@ async def admin(engine, key_secret):
         yield running
 
 
-async def _run(engine, query, **values):
-    async with engine.begin() as conn:
-        result = await conn.execute(text(query), values)
-        return result.scalar() if result.returns_rows else None
-
-
 async def _add_app(engine, name, *, added=NOW, deleted=False):
     """An app as task 44 leaves it. `added=None` is one from before the audit, without an "app added" record."""
-    app_id = await _run(engine, "INSERT INTO apps (name, deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted)
+    app_id = await run_sql(engine, "INSERT INTO apps (name, deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted)
     if added:
-        await _run(
+        await run_sql(
             engine,
             """INSERT INTO audit_records (who, what, app_id, "when") VALUES ('Raj', 'app added', :a, :w)""",
             a=app_id,
@@ -49,7 +43,7 @@ async def _add_app(engine, name, *, added=NOW, deleted=False):
 
 
 async def _add_key(engine, app_id, key="gw_8f3kAAAAAAAA", *, cancelled=False):
-    return await _run(
+    return await run_sql(
         engine,
         "INSERT INTO keys (key, app_id, cancelled) VALUES (:k, :a, :c) RETURNING id",
         k=lock_key(key),
@@ -60,7 +54,7 @@ async def _add_key(engine, app_id, key="gw_8f3kAAAAAAAA", *, cancelled=False):
 
 async def _add_budget(engine, app_id, company="openai", *, monthly="50", months=((TODAY, "0"),)):
     """A budget with these months, each (the day it starts, what was spent in it)."""
-    budget_id = await _run(
+    budget_id = await run_sql(
         engine,
         "INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, :c, :m) RETURNING id",
         a=app_id,
@@ -68,7 +62,7 @@ async def _add_budget(engine, app_id, company="openai", *, monthly="50", months=
         m=Decimal(monthly),
     )
     return [
-        await _run(
+        await run_sql(
             engine,
             "INSERT INTO budget_months (budget_id, starts_on, added, spent) VALUES (:b, :s, 50, :p) RETURNING id",
             b=budget_id,
@@ -81,7 +75,7 @@ async def _add_budget(engine, app_id, company="openai", *, monthly="50", months=
 
 async def _add_request(engine, key_id, sent_at=NOW, *, month_id=None):
     """A request. With a budget month it passed the budget check, without one it was refused."""
-    await _run(
+    await run_sql(
         engine,
         "INSERT INTO requests (request_id, key_id, status, prompt, budget_month_id, sent_at)"
         " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
@@ -120,8 +114,8 @@ async def test_all_apps_show_by_name_with_deleted_ones_last(admin, engine):
 async def test_an_app_shows_its_key_developers_requests_spending_and_last_use(admin, engine):
     app_id = await _add_app(engine, "Pilot")
     for email in ("sam@example.com", "lea@example.com"):
-        developer = await _run(engine, "INSERT INTO developers (name, email) VALUES ('X', :e) RETURNING id", e=email)
-        await _run(engine, "INSERT INTO developer_app VALUES (:d, :a)", d=developer, a=app_id)
+        developer = await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('X', :e) RETURNING id", e=email)
+        await run_sql(engine, "INSERT INTO developer_app VALUES (:d, :a)", d=developer, a=app_id)
     old_key = await _add_key(engine, app_id, "gw_oldkAAAAAAAA", cancelled=True)
     key = await _add_key(engine, app_id)
     last_month = TODAY - timedelta(days=40)
@@ -210,9 +204,7 @@ async def test_refused_requests_do_not_keep_an_app_in_use(admin, engine):
 
 async def test_a_viewer_gets_the_same_list(admin, engine):
     await _add_key(engine, await _add_app(engine, "Pilot"))
-    async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as viewer:
 
         assert await _list(viewer) == await _list(admin)
 
@@ -314,12 +306,12 @@ async def test_using_the_money_left_in_a_stopped_budget_does_not_have_it_looked_
 async def _database_time_zone(admin, engine, zone):
     """Have the gateway's database work in this time zone, as one on another computer could."""
     database = make_url(TEST_DATABASE_URL).database
-    await _run(engine, f'ALTER DATABASE "{database}" SET timezone = \'{zone}\'')
+    await run_sql(engine, f'ALTER DATABASE "{database}" SET timezone = \'{zone}\'')
     try:
         await admin.app.state.engine.dispose()  # only new connections get it
         yield
     finally:
-        await _run(engine, f'ALTER DATABASE "{database}" RESET timezone')
+        await run_sql(engine, f'ALTER DATABASE "{database}" RESET timezone')
 
 
 async def test_the_days_of_a_top_up_are_the_gateways_whatever_the_databases_time_zone(admin, engine):
@@ -397,7 +389,7 @@ async def _add_case(engine, name, months, use, *, monthly="50", deleted=False, l
         # On the month that was the newest then.
         month_id = month_ids[max(sum(start <= use.date() for start in months) - 1, 0)]
         await _add_request(engine, await _add_key(engine, app_id), use.astimezone(), month_id=month_id)
-    return app_id, await _run(engine, "SELECT id FROM budgets WHERE app_id = :a", a=app_id)
+    return app_id, await run_sql(engine, "SELECT id FROM budgets WHERE app_id = :a", a=app_id)
 
 
 async def _topped_up_by_the_rule(session_factory, today):

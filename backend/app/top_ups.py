@@ -59,6 +59,12 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
     return anchor_day, cycle_start
 
 
+def next_top_up_date(months: list[BudgetMonth]) -> date:
+    """When the newest of a budget's months is over. `months` is all of them, oldest first."""
+    anchor_day, _ = _active_cycle(months)
+    return next_month_date(months[-1].starts_on, anchor_day)
+
+
 def _day_start(day: date) -> datetime:
     """When this day begins on the gateway's clock, whatever time zone the database is in."""
     return datetime(day.year, day.month, day.day).astimezone()
@@ -181,7 +187,7 @@ async def bring_budget_up_to_date(
 async def bring_all_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession],
     today: date,
-) -> int:
+) -> None:
     """Bring every active budget up to date on startup, one short transaction per budget."""
     async with session_factory() as session:
         budget_ids = (
@@ -192,20 +198,22 @@ async def bring_all_budgets_up_to_date(
                 .order_by(Budget.id.asc())
             )
         ).all()
-    return await _bring_up_to_date(session_factory, budget_ids, today)
+    await _bring_up_to_date(session_factory, budget_ids, today)
 
 
-async def bring_due_budgets_up_to_date(session_factory: async_sessionmaker[AsyncSession], today: date) -> int:
-    """For a page that lists every app: only the budgets that get a month are locked.
+async def bring_due_budgets_up_to_date(
+    session_factory: async_sessionmaker[AsyncSession], today: date, app_id: int | None = None
+) -> None:
+    """For the dashboard's pages, of one app or of every app: only the budgets that get a month are locked.
 
     Normally there are none, and finding that out takes one query, or two when some budgets have stopped.
     """
     async with session_factory() as session:
-        budget_ids = await _find_due_budgets(session, today)
-    return await _bring_up_to_date(session_factory, budget_ids, today)
+        budget_ids = await _find_due_budgets(session, today, app_id)
+    await _bring_up_to_date(session_factory, budget_ids, today)
 
 
-async def _find_due_budgets(session: AsyncSession, today: date) -> list[int]:
+async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | None = None) -> list[int]:
     """The budgets that would get a month today, by the same rule as bring_budget_up_to_date, in two queries.
 
     That's as it runs for a request or a page, without add_zero_months: a $0 budget gets nothing then.
@@ -221,6 +229,7 @@ async def _find_due_budgets(session: AsyncSession, today: date) -> list[int]:
         .join(Budget, Budget.id == BudgetMonth.budget_id)
         .join(App, App.id == Budget.app_id)
         .where(App.deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
+        .where(*([] if app_id is None else [Budget.app_id == app_id]))
         .order_by(BudgetMonth.budget_id, BudgetMonth.starts_on, BudgetMonth.id)
     )
     missed = {}  # budget id: (its first top-up date without a month, the start of its cycle)
@@ -254,9 +263,8 @@ async def _find_due_budgets(session: AsyncSession, today: date) -> list[int]:
 
 async def _bring_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], budget_ids: list[int], today: date
-) -> int:
-    """Bring these budgets up to date, one short transaction each. Gives how many months were added."""
-    added_count = 0
+) -> None:
+    """Bring these budgets up to date, one short transaction each."""
     for budget_id in budget_ids:
         async with session_factory() as session, session.begin():
             budget = await session.scalar(
@@ -267,6 +275,4 @@ async def _bring_up_to_date(
             )
             if budget is None:
                 continue
-            state = await bring_budget_up_to_date(session, budget, today, app_deleted=False)
-            added_count += state.months_added
-    return added_count
+            await bring_budget_up_to_date(session, budget, today, app_deleted=False)

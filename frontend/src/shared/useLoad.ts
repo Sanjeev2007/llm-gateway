@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GatewayError } from "../api";
+import { popUp } from "./PopUp";
 
 export type Loaded<Data> =
   | { state: "loading" }
@@ -9,12 +10,14 @@ export type Loaded<Data> =
 /**
  * Loads a page's data. `load` must stay the same function between drawings (a function from api.ts,
  * or useCallback): a new one means other data, so it shows as loading again.
- * `reload` asks again, for after an action or "Try again", and keeps what's shown until the answer.
+ * `reload` asks again, for after an action or "Try again", and keeps what's shown until the answer. If data is
+ * shown and it can't be loaded again, it stays, with what was typed on it, and a pop-up says so.
  */
 export function useLoad<Data>(load: () => Promise<Data>) {
   const [answer, setAnswer] = useState<{ load: () => Promise<Data>; result: Loaded<Data> }>();
   const current = useRef(load);
   const newest = useRef(0);
+  const shownData = useRef<() => Promise<Data>>(undefined); // the `load` whose data is on screen, if any
 
   const reload = useCallback(async () => {
     const mine = ++newest.current;
@@ -23,9 +26,16 @@ export function useLoad<Data>(load: () => Promise<Data>) {
       (data) => ({ state: "loaded", data }),
       (error: GatewayError) => ({ state: "failed", error })
     );
-    if (mine === newest.current) {
-      setAnswer({ load, result });
+    if (mine !== newest.current) {
+      return;
     }
+    // "not_found" isn't a failure to load: the gateway answered that what's shown is gone.
+    if (result.state === "failed" && result.error.type !== "not_found" && shownData.current === load) {
+      popUp("Couldn't load the page again. What you see may be out of date.");
+      return;
+    }
+    shownData.current = result.state === "loaded" ? load : undefined;
+    setAnswer({ load, result });
   }, []);
 
   useEffect(() => {

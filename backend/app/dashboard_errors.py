@@ -26,7 +26,7 @@ def not_found(message: str = "Nobody has this username") -> DashboardError:
 
 
 def out_of_date(message: str) -> DashboardError:
-    """The person changed meanwhile, so the button that was pressed no longer fits."""
+    """What's on the page changed meanwhile, so the button that was pressed no longer fits."""
     return DashboardError("out_of_date", message, 409)
 
 

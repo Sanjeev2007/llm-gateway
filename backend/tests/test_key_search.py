@@ -4,9 +4,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.audit import add_audit_record
 from app.key_lock import lock_key
-from tests.helpers import another_browser, running_gateway, set_person, sign_up
+from tests.helpers import refusal_of, running_gateway, sign_up, viewer_of
 
 OLD_KEY = "gw_oldAAAAsharedBBBB"
 KEY = "gw_newCCCCsharedDDDD"
@@ -45,10 +44,6 @@ async def _looks(engine):
         return [tuple(row) for row in rows]
 
 
-def _refusal(answer):
-    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
-
-
 @pytest.mark.parametrize("part", ["CCsh", "gw_new", "DDD", KEY, f"  {KEY}\n", "w_newC", "_newC"])
 async def test_any_part_of_a_key_finds_its_app_and_is_one_look(admin, engine, part):
     answer = await _search(admin, part)
@@ -75,16 +70,14 @@ async def test_no_match_is_no_look(admin, engine, part):
 # The end of "gw_" doesn't count either: "w_n" or "_ne" would match by one or two characters of a key.
 @pytest.mark.parametrize("part", ["", "ne", " ne ", "gw", "gw_", "gw_ne", " gw_ne ", "w_n", "w_ne", "_ne", " _ne "])
 async def test_too_short_a_part_is_refused(admin, engine, part):
-    assert _refusal(await _search(admin, part)) == TOO_SHORT
+    assert refusal_of(await _search(admin, part)) == TOO_SHORT
     assert await _looks(engine) == []
 
 
 async def test_a_viewer_is_refused(admin, engine):
-    async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as viewer:
 
-        assert _refusal(await _search(viewer, "shared")) == (403, "not_allowed", "Only admins can do this")
+        assert refusal_of(await _search(viewer, "shared")) == (403, "not_allowed", "Only admins can do this")
     assert await _looks(engine) == []
 
 
@@ -96,10 +89,6 @@ async def test_a_key_locked_with_another_secret_is_skipped(admin, engine):
     assert await _matches(admin, "shared") == [(1, False)]
 
 
-async def test_nothing_is_answered_when_the_looks_cannot_be_saved(admin, monkeypatch):
-    # The database refuses the audit record: it has no "what".
-    monkeypatch.setattr(
-        "app.keys.add_audit_record", lambda session, **filled: add_audit_record(session, **filled | {"what": None})
-    )
+async def test_nothing_is_answered_when_the_looks_cannot_be_saved(admin, audit_fails):
     with pytest.raises(IntegrityError):
         await _search(admin, "shared")

@@ -104,6 +104,16 @@ async def cancel_working_key(session: AsyncSession, app_id: int, admin: str, now
     return True
 
 
+async def check_working_key(session: AsyncSession, app_id: int, seen_key_id: int | None) -> None:
+    """Refuse a change that replaces the key, if the admin saw another one than works now (None: saw none).
+
+    The caller's transaction has locked the app.
+    """
+    key = await _working_key(session, app_id)
+    if (key.id if key else None) != seen_key_id:
+        raise out_of_date("This app's key changed meanwhile")
+
+
 async def cancel_key(
     session_factory: async_sessionmaker[AsyncSession], app_id: int, key_id: int, admin: str, now: datetime
 ) -> None:

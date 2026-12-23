@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router";
 import { createApp, GatewayError, type Company, type NewApp } from "../api";
 import Icon from "../Icon";
+import { AMOUNT_RULE, isAmount } from "../shared/amounts";
 import { COMPANY_LABELS } from "../shared/companies";
 import { areYouSure } from "../shared/ConfirmBox";
 import { popUp } from "../shared/PopUp";
@@ -19,7 +20,6 @@ const LIMITS = [
   ["tokens_per_minute", "Tokens per minute"],
   ["max_running", "Most running at once"],
 ] as const;
-const AMOUNT_RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
 // The gateway's own largest limit and longest text.
 const MAX_LIMIT = 2_147_483_647;
 const MAX_LENGTH = 254;
@@ -55,8 +55,6 @@ function asSent({ name, developers, budgets, limits }: Typed): NewApp {
     max_running: Number(limits.max_running),
   };
 }
-
-const isAmount = (text: string) => /^\d{1,7}(\.\d{1,2})?$/.test(text) && Number(text) <= 1_000_000;
 
 // Counted as the gateway counts: an emoji is one character, not two.
 const isTooLong = (text: string) => [...text].length > MAX_LENGTH;

@@ -6,11 +6,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.app_budgets import add_budgets
 from app.app_lookup import lock_app
 from app.app_names import check_name_allowed, check_old_names, name_taken
 from app.audit import add_audit_record
-from app.budgets import add_budgets
-from app.developers import add_developers, list_developers, take_developers_off
+from app.developers import add_developers, take_developers_off
 from app.keys import cancel_working_key
 from app.models import App
 
@@ -78,6 +78,5 @@ async def delete_app(session_factory: async_sessionmaker[AsyncSession], app_id: 
         app.deleted = True
         add_audit_record(session, who=admin, what="app deleted", when=now, app_id=app_id)
         # No "developer removed" records: that the app was deleted already says it.
-        on_the_app = await list_developers(session, app_id)
-        await take_developers_off(session, app_id, [developer["id"] for developer in on_the_app])
+        await take_developers_off(session, app_id, None)
         await cancel_working_key(session, app_id, admin, now)

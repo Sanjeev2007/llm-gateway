@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
 from app.dashboard_errors import already_taken, bad_request, not_found
-from app.keys import add_key, cancel_working_key
+from app.keys import add_key, cancel_working_key, check_working_key
 from app.models import Developer, DeveloperApp
 
 
@@ -93,16 +93,16 @@ async def add_developer(
         return await list_developers(session, app_id)
 
 
-async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int]) -> list[Developer]:
-    """Unlink these developers from an app. The caller's transaction already holds the app's row.
+async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int] | None) -> list[Developer]:
+    """Unlink these developers, or everyone (None), from an app. The caller's transaction already holds its row.
 
     Gives the ones who were on it, as they were. Those now on no app are dropped: only the audit keeps them.
     """
     await _lock_developers(session)
-    on_the_app = await session.scalars(
-        select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id, Developer.id.in_(developer_ids))
-    )
-    taken_off = list(on_the_app)
+    on_the_app = select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id)
+    if developer_ids is not None:
+        on_the_app = on_the_app.where(Developer.id.in_(developer_ids))
+    taken_off = list(await session.scalars(on_the_app))
     ids = [developer.id for developer in taken_off]
     await session.execute(
         delete(DeveloperApp).where(DeveloperApp.app_id == app_id, DeveloperApp.developer_id.in_(ids))
@@ -113,17 +113,24 @@ async def take_developers_off(session: AsyncSession, app_id: int, developer_ids:
 
 
 async def remove_developer(
-    session_factory: async_sessionmaker[AsyncSession], app_id: int, developer_id: int, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession],
+    app_id: int,
+    developer_id: int,
+    seen_key_id: int | None,
+    admin: str,
+    now: datetime,
 ) -> tuple[list[dict], bool]:
     """Take a developer off an app and replace its key, because they still have the old one.
 
     Gives who is still on the app, and whether a new key was made: an app without a working key gets none.
+    `seen_key_id` is the working key the admin was told about: if it changed, nobody is removed.
     """
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
         taken_off = await take_developers_off(session, app_id, [developer_id])
         if not taken_off:
             raise not_found("This developer isn't on this app")
+        await check_working_key(session, app_id, seen_key_id)
         add_audit_record(
             session, who=admin, what="developer removed", when=now, app_id=app_id,
             developer_name=taken_off[0].name, developer_email=taken_off[0].email,

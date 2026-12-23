@@ -5,19 +5,21 @@ from datetime import date
 import pytest
 from sqlalchemy import text
 
-from app import budgets
+from app import app_budgets
 from app.clock import Clock
 from app.crash_recovery import recover_crashed_requests
 from app.providers.base import ProviderChunk
 from app.top_ups import bring_all_budgets_up_to_date
 from tests.helpers import (
     FakeProvider,
-    another_browser,
+    at_once,
     make_settings,
+    query_rows,
+    refusal_of,
     running_gateway,
     send,
-    set_person,
     sign_up,
+    viewer_of,
     wait_for_blocked,
 )
 
@@ -75,14 +77,9 @@ async def _top_up(admin, day):
     await bring_all_budgets_up_to_date(admin.app.state.session_factory, day)
 
 
-async def _rows(engine, query):
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
-
-
 async def _months(engine, company="northwind"):
     """(starts on, added, left) of each month."""
-    return await _rows(
+    return await query_rows(
         engine,
         "SELECT starts_on, added, carried_over + added - spent FROM budget_months m"
         f" JOIN budgets b ON b.id = budget_id WHERE company = '{company}' ORDER BY m.id",
@@ -90,11 +87,7 @@ async def _months(engine, company="northwind"):
 
 
 async def _records(engine):
-    return await _rows(engine, 'SELECT who, what, app_id, company, "from", "to" FROM audit_records ORDER BY id')
-
-
-def _refusal(answer):
-    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
+    return await query_rows(engine, 'SELECT who, what, app_id, company, "from", "to" FROM audit_records ORDER BY id')
 
 
 # --- Saving and the audit ---
@@ -124,7 +117,7 @@ async def test_each_value_that_changed_is_in_the_audit_and_no_other(admin, engin
         ("Raj", "alert level changed", 1, "anthropic", "$10.00", None),
         ("Raj", "alert level changed", 1, "northwind", "$10.00", "$5.00"),
     ]
-    assert await _rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company") == [
+    assert await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company") == [
         ("anthropic", 20, None), ("northwind", 50, 5), ("openai", 20, 10),
     ]
 
@@ -133,11 +126,11 @@ async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
     def fail(*_args, **_kwargs):
         raise RuntimeError("forced")
 
-    before = await _rows(engine, "SELECT * FROM budgets")
-    monkeypatch.setattr(budgets, "add_audit_record", fail)
+    before = await query_rows(engine, "SELECT * FROM budgets")
+    monkeypatch.setattr(app_budgets, "add_audit_record", fail)
     with pytest.raises(RuntimeError, match="forced"):
         await _set(admin, _budget(monthly_amount="20"), _budget("openai"))
-    assert await _rows(engine, "SELECT * FROM budgets") == before
+    assert await query_rows(engine, "SELECT * FROM budgets") == before
 
 
 # --- The new amount counts from the next top-up ---
@@ -165,7 +158,7 @@ async def test_a_waiting_requests_money_stays_reserved(admin, engine):
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE budget_months SET carried_over = 7, reserved = 3"))
     await _set_amount(admin, "20")
-    assert await _rows(engine, "SELECT added, carried_over, spent, reserved FROM budget_months") == [(50, 7, 15, 3)]
+    assert await query_rows(engine, "SELECT added, carried_over, spent, reserved FROM budget_months") == [(50, 7, 15, 3)]
 
 
 async def test_a_stopped_budget_stays_stopped_until_its_money_runs_out(admin, engine, app_key):
@@ -243,21 +236,11 @@ async def test_0_with_money_left_and_unused_for_3_months_gets_no_top_up(admin, e
 # --- At the same moment ---
 
 
-async def _at_once(engine, hold, *actions):
-    """Start these while `hold` keeps a row locked, so that they really overlap."""
-    async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text(hold))
-        running = [asyncio.create_task(action) for action in actions]
-        await wait_for_blocked(watcher, running)
-        await gate.rollback()
-        return await asyncio.gather(*running)
-
-
 async def test_of_two_admins_at_once_the_second_starts_from_what_the_first_saved(admin, engine):
     await _set(admin, _budget("openai"))
     before = len(await _records(engine))
     # In opposite order: neither may wait for the other forever.
-    answers = await _at_once(
+    answers = await at_once(
         engine,
         "SELECT 1 FROM apps FOR UPDATE",
         _set(admin, _budget("openai", "20"), _budget("northwind", "20")),
@@ -273,7 +256,7 @@ async def test_of_two_admins_at_once_the_second_starts_from_what_the_first_saved
 
 async def test_a_change_a_request_and_a_top_up_at_once_add_the_due_month_once(admin, engine, app_key):
     await _start_month(engine, date(2026, 11, 1), spent=15)
-    changed, sent, _ = await _at_once(
+    changed, sent, _ = await at_once(
         engine,
         "SELECT 1 FROM budgets FOR UPDATE",
         _set(admin, _budget(monthly_amount="20")),
@@ -289,7 +272,7 @@ async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_fo
     await _start_month(engine, date(2026, 11, 1))
     await _set(admin, _budget("openai"))
     await _top_up(admin, TODAY)
-    assert await _rows(engine, "SELECT id, budget_id FROM budget_months ORDER BY id") == [(1, 1), (2, 2), (3, 1)]
+    assert await query_rows(engine, "SELECT id, budget_id FROM budget_months ORDER BY id") == [(1, 1), (2, 2), (3, 1)]
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE budget_months SET reserved = 1 WHERE id IN (2, 3)"))
         await conn.execute(
@@ -314,27 +297,22 @@ async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_fo
         recovered, answer = await asyncio.gather(recovery, change)
 
     assert (recovered, answer.status_code) == (2, 200)
-    assert await _rows(engine, "SELECT DISTINCT reserved FROM budget_months") == [(0,)]
-    assert await _rows(engine, "SELECT DISTINCT monthly_amount FROM budgets") == [(20,)]
+    assert await query_rows(engine, "SELECT DISTINCT reserved FROM budget_months") == [(0,)]
+    assert await query_rows(engine, "SELECT DISTINCT monthly_amount FROM budgets") == [(20,)]
 
 
 # --- Refused ---
 
 
 async def test_a_viewer_cannot_change_budgets(admin, engine):
-    async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as viewer:
         answer = await _set(viewer, _budget(monthly_amount="20"))
-    assert _refusal(answer) == (403, "not_allowed", "Only admins can do this")
-    assert await _rows(engine, "SELECT monthly_amount FROM budgets") == [(50,)]
+    assert refusal_of(answer) == (403, "not_allowed", "Only admins can do this")
+    assert await query_rows(engine, "SELECT monthly_amount FROM budgets") == [(50,)]
 
 
-async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
-    assert _refusal(await _set(admin, _budget(), app_id=99)) == (404, "not_found", "There is no such app")
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
-    assert _refusal(await _set(admin, _budget())) == (409, "out_of_date", "This app was deleted")
+async def test_an_unknown_app_is_refused(admin):
+    assert refusal_of(await _set(admin, _budget(), app_id=99)) == (404, "not_found", "There is no such app")
 
 
 @pytest.mark.parametrize(
@@ -348,11 +326,53 @@ async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
     ],
 )
 async def test_a_form_that_breaks_a_rule_is_refused(admin, engine, changed, message):
-    assert _refusal(await _set(admin, *changed)) == (400, "bad_request", message)
-    assert await _rows(engine, "SELECT company, monthly_amount FROM budgets") == [("northwind", 50)]
+    assert refusal_of(await _set(admin, *changed)) == (400, "bad_request", message)
+    assert await query_rows(engine, "SELECT company, monthly_amount FROM budgets") == [("northwind", 50)]
 
 
-async def test_every_company_field_must_be_sent(admin):
-    """A forgotten alert level must not take the alert away."""
-    answer = await _set(admin, {"company": "northwind", "monthly_amount": "50"})
-    assert _refusal(answer) == (400, "bad_request", "alert_amount needed")
+# --- Only what was changed is sent ---
+
+
+async def _saved(engine):
+    return await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company")
+
+
+async def test_a_field_that_is_left_out_keeps_its_saved_value(admin, engine):
+    """So an admin whose page is old can't take back what another one changed meanwhile."""
+    await _set(admin, {"company": "northwind", "alert_amount": "20"})
+    records = len(await _records(engine))
+
+    answer = await _set(admin, {"company": "northwind", "monthly_amount": "60"})
+
+    assert answer.json() == {"budgets": [_budget(monthly_amount="60.00", alert_amount="20.00")]}
+    assert await _saved(engine) == [("northwind", 60, 20)]
+    assert [row[1] for row in (await _records(engine))[records:]] == ["monthly amount changed"]
+
+
+async def test_an_alert_level_sent_as_null_takes_the_alert_away(admin, engine):
+    answer = await _set(admin, {"company": "northwind", "alert_amount": None})
+    assert answer.json() == {"budgets": [_budget(alert_amount=None)]}
+    assert await _saved(engine) == [("northwind", 50, None)]
+
+
+async def test_a_new_budget_needs_no_alert_level(admin, engine):
+    answer = await _set(admin, {"company": "openai", "monthly_amount": "5"})
+    assert answer.json() == {"budgets": [_budget("openai", "5.00", None)]}
+    assert await _saved(engine) == [("northwind", 50, 10), ("openai", 5, None)]
+
+
+async def test_a_company_without_a_budget_needs_a_monthly_amount(admin, engine):
+    records = await _records(engine)
+    changed = {"company": "northwind", "monthly_amount": "60"}
+
+    answer = await _set(admin, changed, {"company": "openai", "alert_amount": "5"})
+
+    assert refusal_of(answer) == (400, "bad_request", "monthly_amount needed")
+    assert await _saved(engine) == [("northwind", 50, 10)]
+    assert await _records(engine) == records
+
+
+async def test_a_monthly_amount_cannot_be_sent_as_null(admin, engine):
+    answer = await _set(admin, {"company": "northwind", "monthly_amount": None})
+    assert refusal_of(answer) == (400, "bad_request", f"monthly_amount: {AMOUNT_RULE}")
+    assert await _saved(engine) == [("northwind", 50, 10)]

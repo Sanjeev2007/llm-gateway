@@ -10,6 +10,7 @@ from pydantic_core import PydanticCustomError
 from app import apps, developers
 from app.app_lookup import AppId
 from app.dashboard_login import CleanName, Email
+from app.db import LARGEST_INTEGER
 from app.errors import COMPANY_LABELS
 from app.role_check import Admin
 
@@ -17,7 +18,6 @@ router = APIRouter()
 
 COMPANIES = tuple(COMPANY_LABELS)
 MAX_AMOUNT = 1_000_000
-LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold
 
 
 def _read_amount(value: object) -> Decimal:
@@ -51,6 +51,10 @@ class NewName(BaseModel):
 
 class NewEmail(BaseModel):
     email: Email
+
+
+class SeenKey(BaseModel):
+    key_id: int | None  # the app's working key as the admin saw it, None for none
 
 
 def _check_any_developer(developers: list[NewDeveloper]) -> list[NewDeveloper]:
@@ -118,10 +122,12 @@ async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request:
 
 
 @router.post("/apps/{app_id}/developers/{developer_id}/remove")
-async def remove_developer(app_id: AppId, developer_id: DeveloperId, admin: Admin, request: Request) -> dict:
+async def remove_developer(
+    app_id: AppId, developer_id: DeveloperId, seen: SeenKey, admin: Admin, request: Request
+) -> dict:
     state = request.app.state
     still_on_it, new_key_made = await developers.remove_developer(
-        state.session_factory, app_id, developer_id, admin.username, state.clock.now()
+        state.session_factory, app_id, developer_id, seen.key_id, admin.username, state.clock.now()
     )
     # Never the key itself: seeing it is a look, which goes in the audit.
     return {"developers": still_on_it, "new_key_made": new_key_made}

@@ -5,9 +5,10 @@ from fastapi import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dashboard_errors import not_found, out_of_date
+from app.db import LARGEST_INTEGER
 from app.models import App
 
-AppId = Annotated[int, Path(ge=1, le=2**31 - 1)]  # the ids there can be
+AppId = Annotated[int, Path(ge=1, le=LARGEST_INTEGER)]
 
 
 async def find_app(session: AsyncSession, app_id: int, lock: bool = False) -> App:

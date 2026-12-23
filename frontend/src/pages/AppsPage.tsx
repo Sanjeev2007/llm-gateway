@@ -25,7 +25,6 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
 export default function AppsPage({ role }: { role: Me["role"] }) {
   const [page, reload] = useLoad(getApps);
   const isAdmin = role === "admin";
-  const keySearch = useKeySearch(isAdmin, reload);
 
   return (
     <>
@@ -34,13 +33,12 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
       </PageHead>
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
-      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} keySearch={keySearch} />}
+      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} reload={reload} />}
     </>
   );
 }
 
-// What is typed in the search box, and whose keys matched it. Held above the list, so that both outlive a
-// reload of the list that fails.
+// What is typed in the search box, and whose keys matched it.
 function useKeySearch(isAdmin: boolean, reload: () => void) {
   const [search, setSearch] = useState("");
   const [matches, setMatches] = useState<KeyMatches["matches"]>([]);
@@ -84,10 +82,8 @@ function useKeySearch(isAdmin: boolean, reload: () => void) {
   return { search, matches, changeSearch, findKeys };
 }
 
-type AppsProps = AppList & { isAdmin: boolean; keySearch: ReturnType<typeof useKeySearch> };
-
-function Apps({ apps, price_list, isAdmin, keySearch }: AppsProps) {
-  const { search, matches, changeSearch, findKeys } = keySearch;
+function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolean; reload: () => void }) {
+  const { search, matches, changeSearch, findKeys } = useKeySearch(isAdmin, reload);
   const matchesOf = (app: AppRow) => matches.filter((match) => match.app_id === app.id);
   const found = apps.filter(
     (app) => app.name.toLowerCase().includes(search.toLowerCase()) || matchesOf(app).length > 0

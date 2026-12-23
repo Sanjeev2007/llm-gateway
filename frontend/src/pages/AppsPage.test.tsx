@@ -250,21 +250,24 @@ describe("the key search", () => {
     expect(appNames()).toEqual(["Just added"]);
   });
 
-  it("keeps the text and the matches when loading the list again fails, then works", async () => {
+  it("keeps the list, the text and the matches when loading the list again fails", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      "/api/apps": [answer(LIST), unreachable, answer({ ...LIST, apps: [...APPS, app(6, "Just added")] })],
-      [SEARCH]: [matches([6, false])],
+      "/api/apps": [answer(LIST), unreachable],
+      // One app that's on the list, and one that was added since.
+      [SEARCH]: [matches([1, false], [6, false])],
     });
     await open("/apps");
     type("Search apps", "8f3k");
+
+    await enter();
     await enter();
 
-    await press("Try again");
-
+    expect(screen.getByText("Couldn't load the page again. What you see may be out of date.")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveValue("8f3k");
-    expect(appNames()).toEqual(["Just added"]);
+    expect(appNames()).toEqual(["Survey chat"]);
     expect(marks()).toEqual([["key match"]]);
+    expect(callsTo(fetch, "/api/apps")).toHaveLength(2);
     expect(sent(fetch)).toHaveLength(1);
   });
 
