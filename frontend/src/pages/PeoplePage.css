@@ -13,21 +13,6 @@
     white-space: normal;
   }
 
-  & tbody tr {
-    cursor: pointer;
-  }
-
-  & :is(th, td).go {
-    width: 48px;
-    padding-left: 0;
-    text-align: right;
-    color: var(--faint);
-  }
-
-  & tr:hover td.go {
-    color: var(--text);
-  }
-
   & tr.removed td {
     color: var(--faint);
   }

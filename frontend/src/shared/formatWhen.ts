@@ -9,3 +9,21 @@ export function formatWhen(iso: string) {
   const time = `${twoDigits(when.getHours())}:${twoDigits(when.getMinutes())}`;
   return `${when.getDate()} ${MONTHS[when.getMonth()]}${year} ${time}`;
 }
+
+/** "20 Dec 2026, 14:30:05", for where the exact time matters. */
+export function formatFullTime(iso: string) {
+  const when = new Date(iso);
+  const time = [when.getHours(), when.getMinutes(), when.getSeconds()].map(twoDigits).join(":");
+  return `${when.getDate()} ${MONTHS[when.getMonth()]} ${when.getFullYear()}, ${time}`;
+}
+
+/** "2 min ago". */
+export function formatAgo(iso: string) {
+  // Never below 0: the browser's clock can be a little behind the gateway's.
+  const seconds = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return `${seconds} s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  if (seconds < 172800) return "yesterday";
+  return `${Math.floor(seconds / 86400)} days ago`;
+}
