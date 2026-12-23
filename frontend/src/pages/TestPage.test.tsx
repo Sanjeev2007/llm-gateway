@@ -1,3 +1,4 @@
+import { OverlayHost } from "@ui-sdk/react/overlays";
 import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +20,13 @@ function messages() {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  render(<TestPage />);
+  // In the app, App.tsx mounts the host.
+  render(
+    <>
+      <TestPage />
+      <OverlayHost />
+    </>
+  );
 });
 
 afterEach(() => {

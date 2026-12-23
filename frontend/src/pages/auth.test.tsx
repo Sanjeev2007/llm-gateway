@@ -1,67 +1,26 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import App from "../App";
+import {
+  answer,
+  callsTo,
+  dashboard,
+  done,
+  follow,
+  gateway,
+  heading,
+  held,
+  loggedOut,
+  notLoggedIn,
+  open,
+  pass,
+  press,
+  refused,
+  type,
+  unreachable,
+} from "../test-gateway";
 
 const WAITING = { username: "raj", role: "viewer", status: "waiting", company_name: "Veridian Insights" };
 const APPROVED = { ...WAITING, status: "approved" };
-
-function refused(status: number, type: string, message: string) {
-  return () => Response.json({ error: { type, message } }, { status });
-}
-const answer = (body: object) => () => Response.json(body);
-const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
-const notLoggedIn = refused(401, "not_logged_in", "You're not logged in");
-const loggedOut = refused(401, "logged_out", "You've been logged out");
-
-type Reply = () => Response | Promise<Response>;
-
-// Stand-in gateway: each address answers with its replies in turn, then repeats the last one.
-function gateway(replies: Record<string, Reply[]>) {
-  const all: Record<string, Reply[]> = {
-    "/health": [answer({ status: "ok", company_name: "Veridian Insights", database: "ok" })],
-    ...replies,
-  };
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
-    const queue = all[String(path)];
-    return (queue.length > 1 ? queue.shift()! : queue[0])();
-  });
-}
-
-const callsTo = (fetch: ReturnType<typeof gateway>, path: string) =>
-  fetch.mock.calls.filter(([to]) => to === path);
-
-function held() {
-  let release: (response: Response) => void = () => {};
-  const promise = new Promise<Response>((resolve) => (release = resolve));
-  return { reply: () => promise, release: (reply: () => Response) => act(async () => release(reply())) };
-}
-
-// Lets answers arrive, and moves the clock on for the Waiting screen's checks.
-const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
-
-async function open(path = "/") {
-  window.history.pushState({}, "", path);
-  const view = render(<App />);
-  await pass();
-  return view;
-}
-
-function type(label: string, value: string) {
-  fireEvent.change(screen.getByLabelText(label, { selector: "input" }), { target: { value } });
-}
-
-async function press(name: string) {
-  fireEvent.click(screen.getByRole("button", { name }));
-  await pass();
-}
-
-async function follow(name: string) {
-  fireEvent.click(screen.getByRole("link", { name }));
-  await pass();
-}
-
-const heading = (name: string) => screen.queryByRole("heading", { name });
-const dashboard = () => screen.queryByText("Veridian Insights · gateway ok");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -300,7 +259,7 @@ describe("Waiting screen", () => {
   it("logs out to Login and stops checking", async () => {
     const fetch = gateway({
       "/api/me": [answer(WAITING)],
-      "/api/logout": [() => new Response(null, { status: 204 })],
+      "/api/logout": [done],
     });
     await open();
 

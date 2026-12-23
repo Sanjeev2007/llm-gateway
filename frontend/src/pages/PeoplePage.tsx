@@ -1,4 +1,4 @@
-import PageHead from "./PageHead";
+import PageHead from "../shared/PageHead";
 
 export default function PeoplePage() {
   return (

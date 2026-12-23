@@ -9,6 +9,7 @@ import LiveMapPage from "./pages/LiveMapPage";
 import PeoplePage from "./pages/PeoplePage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
+import { Unreachable } from "./shared/Unreachable";
 import "./Shell.css";
 import ThemeSwitch from "./ThemeSwitch";
 
@@ -82,8 +83,15 @@ const PAGES = [
   },
 ];
 
+interface ShellProps {
+  me: Me;
+  onLogOut: () => void | Promise<void>;
+  // Given when the gateway couldn't be reached: the error shows in place of the page.
+  tryAgain?: () => Promise<void>;
+}
+
 // The dashboard around every page: the sidebar, the "where I am" line, and the page itself.
-export default function Shell({ me, onLogOut }: { me: Me; onLogOut: () => void | Promise<void> }) {
+export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
   const section = useLocation().pathname.split("/")[1];
   const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => page.path !== "audit");
 
@@ -133,16 +141,20 @@ export default function Shell({ me, onLogOut }: { me: Me; onLogOut: () => void |
           {PAGES.find((page) => page.path === section)?.name}
         </nav>
         <div className="content">
-          <Routes>
-            <Route index element={<LiveMapPage />} />
-            <Route path="usage" element={<UsagePage />} />
-            <Route path="requests" element={<RequestsPage />} />
-            <Route path="apps" element={<AppsPage />} />
-            <Route path="companies" element={<CompaniesPage />} />
-            <Route path="people" element={<PeoplePage />} />
-            <Route path="audit" element={<AuditPage role={me.role} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          {tryAgain ? (
+            <Unreachable onTryAgain={tryAgain} />
+          ) : (
+            <Routes>
+              <Route index element={<LiveMapPage />} />
+              <Route path="usage" element={<UsagePage />} />
+              <Route path="requests" element={<RequestsPage />} />
+              <Route path="apps" element={<AppsPage />} />
+              <Route path="companies" element={<CompaniesPage />} />
+              <Route path="people" element={<PeoplePage />} />
+              <Route path="audit" element={<AuditPage role={me.role} />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          )}
         </div>
       </main>
     </div>
