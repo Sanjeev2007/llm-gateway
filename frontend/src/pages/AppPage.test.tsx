@@ -626,6 +626,29 @@ describe("an app's page: budgets", () => {
     expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
   });
 
+  it("keeps the old amount when it's typed again while the new one is being saved", async () => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [
+        answer(app({ budgets: BUDGETS })),
+        answer(app({ budgets: [budget({ monthly_amount: "60.00" }), ...BUDGETS.slice(1)] })),
+      ],
+      [`${APP}/budgets`]: [saving.reply],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "60");
+    await pressSave("Budgets");
+
+    type("OpenAI monthly amount", "50.00");
+    fireEvent.blur(box("OpenAI monthly amount"));
+    await saving.release(answer({ budgets: [] }));
+    await pass();
+
+    expect(box("OpenAI monthly amount")).toHaveValue("50.00");
+    expect(save("Budgets")).toBeEnabled();
+  });
+
   it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],
