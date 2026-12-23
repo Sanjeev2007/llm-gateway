@@ -1,8 +1,11 @@
 """What the Requests pages read: each saved request with its app and its parts added up."""
+from datetime import datetime
+
 from sqlalchemy import Select, case, cast, func, select, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import App, Key, Part, Request
+from app.models import App, AuditRecord, Key, Part, Request
 
 
 def request_rows() -> Select:
@@ -43,3 +46,19 @@ def request_rows() -> Select:
         .outerjoin(App, App.id == Key.app_id)
         .join(parts, true())  # always one row, of empty values when there's no part
     )
+
+
+async def was_marked_down(session: AsyncSession, company: str, when: datetime) -> bool:
+    """Whether the outage switch had this company down then, going by the audit."""
+    newest = await session.scalar(
+        select(AuditRecord.what)
+        .where(
+            AuditRecord.what.in_(("company marked down", "company marked up")),
+            AuditRecord.company == company,
+            AuditRecord.when <= when,
+        )
+        # The last one saved. Two switches at the same moment can have their times the wrong way round, never their ids.
+        .order_by(AuditRecord.id.desc())
+        .limit(1)
+    )
+    return newest == "company marked down"

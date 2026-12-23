@@ -47,7 +47,7 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
         if not isinstance(message, dict):
             raise bad_request("each message must be an object with role and content")
         role = message.get("role")
-        content = _text_of(message.get("content"))
+        content = text_of(message.get("content"))
         if not isinstance(role, str) or not role.strip():
             raise bad_request("each message must have a non-empty role")
         if not content.strip():
@@ -65,7 +65,7 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
     return ChatRequest(model=model_config, messages=cleaned, max_tokens=max_tokens)
 
 
-def _text_of(content: object) -> str:
+def text_of(content: object) -> str:
     """The text of a message, sent as plain text or as a list of text parts.
     Empty if any of it isn't text, so nothing the app sent is dropped silently."""
     if isinstance(content, str):

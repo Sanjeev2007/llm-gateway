@@ -1,14 +1,20 @@
 """Dashboard addresses for the Requests pages."""
 from datetime import timedelta
+from decimal import Decimal
+import json
 
 from fastapi import APIRouter, Request
 from sqlalchemy import Row, select, tuple_
 
-from app.dashboard_errors import bad_request
+from app.chat_format import text_of
+from app.dashboard_errors import bad_request, not_found
+from app.errors import company_label
+from app.key_lock import KeySecretError, unlock_key
+from app.models import Key, Part
 from app.models import Request as SavedRequest
-from app.request_queries import request_rows
-from app.settings import Settings
-from app.text import money_text
+from app.request_queries import request_rows, was_marked_down
+from app.settings import ModelPrice, Settings
+from app.text import clean_text, money_text
 
 router = APIRouter(prefix="/requests")
 
@@ -58,4 +64,95 @@ async def list_requests(request: Request, before: str | None = None) -> dict:
             _summary(row, settings) | {"tokens_in": row.tokens_in, "tokens_out": row.tokens_out}
             for row in rows[:PAGE_SIZE]
         ],
+    }
+
+
+def _messages(prompt: str) -> list[dict[str, str]] | None:
+    """The saved prompt as messages with their roles. None when it can't be read so: a refused one may be any text."""
+    try:
+        sent = [(message["role"], message["content"]) for message in json.loads(prompt)["messages"]]
+    except (ValueError, RecursionError, LookupError, TypeError):
+        return None
+    messages = []
+    for role, content in sent:
+        words = text_of(content)
+        # No words from something that isn't empty text: a picture, say, which mustn't just vanish.
+        if not isinstance(role, str) or (content != "" and not words):
+            return None
+        # JSON can spell characters that can't be sent on, like half of a pair.
+        messages.append({"role": clean_text(role), "content": clean_text(words)})
+    return messages or None
+
+
+def _key_start(locked_key: str | None) -> str | None:
+    """Like "gw_8f3k…": enough to tell keys apart."""
+    if locked_key is None:
+        return None
+    try:
+        return f"{unlock_key(locked_key)[:7]}…"
+    except KeySecretError:
+        return None
+
+
+def _split(price: ModelPrice | None, part: Part, cost: Decimal | None) -> tuple[Decimal | None, Decimal | None]:
+    """The input's and the output's share of a part's cost. None for both when this price doesn't give that cost."""
+    if price is None or cost is None or part.tokens_in is None:
+        return None, None
+    shares = price.cost(part.tokens_in, 0), price.cost(0, part.tokens_out)
+    return shares if sum(shares) == cost else (None, None)
+
+
+def _amounts(tokens: int | None, real: Decimal | None, demo: Decimal | None) -> dict:
+    return {"tokens": tokens, "real": money_text(real), "demo": money_text(demo)}
+
+
+def _part(part: Part, settings: Settings) -> dict:
+    # The real prices are on the part. Demo prices aren't, so they're the settings' of now.
+    real_price = None if part.input_price is None else ModelPrice(part.input_price, part.output_price)
+    model = settings.models.get(part.model)
+    real_in, real_out = _split(real_price, part, part.real_cost)
+    demo_in, demo_out = _split(model and model.demo_price, part, part.demo_cost)
+    tokens = None if part.tokens_in is None else part.tokens_in + part.tokens_out
+    return {
+        "company": part.company,
+        "model": part.model,
+        "failed": part.failed,
+        "error": part.error,
+        "running": part.ended_at is None,
+        "input": _amounts(part.tokens_in, real_in, demo_in),
+        "output": _amounts(part.tokens_out, real_out, demo_out),
+        "total": _amounts(tokens, part.real_cost, part.demo_cost),
+    }
+
+
+@router.get("/{request_id}")
+async def open_request(request_id: str, request: Request) -> dict:
+    settings = request.app.state.settings
+    one = (
+        request_rows()
+        .add_columns(SavedRequest.prompt, SavedRequest.reply, Key.key, Key.cancelled)
+        .where(SavedRequest.request_id == request_id)
+    )
+    async with request.app.state.session_factory() as session:
+        row = (await session.execute(one)).one_or_none()
+        if row is None:
+            raise not_found("There is no such request")
+        parts = (await session.scalars(select(Part).where(Part.request_id == request_id).order_by(Part.id))).all()
+        summary = _summary(row, settings)
+        backup_reason = None
+        if summary["backup"]:
+            asked = _asked_company(row, settings)
+            if await was_marked_down(session, asked, row.sent_at):
+                backup_reason = f"{company_label(asked)} was marked down"
+
+    messages = _messages(row.prompt)
+    return summary | {
+        "app": summary["app"] and {"id": row.app_id} | summary["app"],
+        "key_start": _key_start(row.key),
+        "key_cancelled": bool(row.cancelled),
+        "backup_reason": backup_reason,
+        "messages": messages,
+        "prompt": row.prompt if messages is None else None,
+        "reply": row.reply,
+        "parts": [_part(part, settings) for part in parts],
     }
