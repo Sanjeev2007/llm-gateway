@@ -680,7 +680,7 @@ describe("a deleted app's page", () => {
     await open(PAGE);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Survey chatdeleted");
-    expect(screen.getByText("Key cancelled when the app was deleted.")).toBeInTheDocument();
+    expect(screen.getByText("No working key.")).toBeInTheDocument();
     expect(screen.getByText("gw_old1…")).toBeInTheDocument();
     expect(screen.getByText("No developers.")).toBeInTheDocument();
     // Its newest month is past too: it gets no more.
@@ -706,7 +706,7 @@ describe("a deleted app's page", () => {
 
     await follow("Survey chat key cancelled");
 
-    expect(screen.getByText("Key cancelled when the app was deleted.")).toBeInTheDocument();
+    expect(screen.getByText("No working key.")).toBeInTheDocument();
   });
 });
 
