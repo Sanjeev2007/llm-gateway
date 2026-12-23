@@ -51,7 +51,7 @@ def companies():
 async def _mark(client, company: str, down: bool = True) -> None:
     """Use the switch as an admin does."""
     state = client.app.state
-    await set_company_down(state.session_factory, company, down, "Raj", state.clock.now())
+    await set_company_down(state.session_factory, company, down, "Raj", state.clock)
 
 
 async def _spend_all(engine, company: str) -> None:

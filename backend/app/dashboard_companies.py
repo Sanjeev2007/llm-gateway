@@ -38,7 +38,7 @@ async def list_companies(request: Request) -> dict:
 
 async def _switch(request: Request, name: str, down: bool, admin: str) -> dict:
     state = request.app.state
-    await set_company_down(state.session_factory, name, down, admin, state.clock.now())
+    await set_company_down(state.session_factory, name, down, admin, state.clock)
     return _describe(request, name, down)
 
 

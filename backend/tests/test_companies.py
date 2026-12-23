@@ -1,6 +1,7 @@
 """Tasks 60 and 61: the fake provider's mode and the outage switch, admins only and in the audit."""
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import text
@@ -144,6 +145,7 @@ async def test_marking_down_and_up_is_saved_and_in_the_audit(client, engine, nam
         ("northwind", "down", 400, "Northwind AI can't be marked down: it has its own modes"),
         ("northwind", "up", 400, "Northwind AI can't be marked down: it has its own modes"),
         ("mistral", "down", 404, "There is no such company"),
+        ("%00", "down", 404, "There is no such company"),
         ("openai", "up", 409, "OpenAI is already up"),
     ],
 )
@@ -176,3 +178,14 @@ async def test_two_admins_marking_down_at_once_give_one_record(client, engine):
         answers = await asyncio.gather(*presses)
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert len(await _records(engine)) == 1
+
+
+async def test_a_switch_that_had_to_wait_is_recorded_with_the_time_it_happened(client, engine):
+    async with engine.connect() as holder, engine.connect() as watcher:
+        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        press = asyncio.create_task(_switch(client, "openai", "down"))
+        await wait_for_blocked(watcher, [press])
+        its_turn = datetime.now(UTC)
+        await holder.commit()
+        await press
+        assert await watcher.scalar(text('SELECT "when" FROM audit_records')) >= its_turn
