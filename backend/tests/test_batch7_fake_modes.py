@@ -5,10 +5,11 @@ import pytest
 from sqlalchemy import text
 
 from app.providers import northwind
-from tests.helpers import running_gateway, send
+from tests.helpers import running_gateway, send, sign_up
 
 
 async def _set_mode(client, mode):
+    await sign_up(client)  # the first person is an admin
     return await client.put("/api/companies/northwind/mode", json={"mode": mode})
 
 

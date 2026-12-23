@@ -33,6 +33,10 @@ def still_waiting() -> DashboardError:
     return DashboardError("waiting", "Your account is still waiting for approval", 403)
 
 
+def not_allowed() -> DashboardError:
+    return DashboardError("not_allowed", "Only admins can do this", 403)
+
+
 def not_logged_in() -> DashboardError:
     return DashboardError("not_logged_in", "not logged in", 401)
 

@@ -64,6 +64,7 @@ async def use_login(session_factory: async_sessionmaker[AsyncSession], login_id:
                 Login.id == login_id,
                 Login.last_used_at >= now - UNUSED_TIME_ALLOWED,
                 Login.person == Person.username,
+                Person.status.in_(["waiting", "approved"]),
             )
             .values(last_used_at=now)
             .returning(Person)

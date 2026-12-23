@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from app.providers.northwind import MODES
 
-router = APIRouter(prefix="/api/companies")
+router = APIRouter(prefix="/companies")
 
 
 class ModeChange(BaseModel):

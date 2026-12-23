@@ -1,4 +1,7 @@
-"""Dashboard addresses for getting in: sign-up, login, log out and who am I."""
+"""Dashboard addresses for getting in: sign-up, login, log out and who am I.
+
+They aren't under the role check, because people who aren't approved, or not logged in, need them too.
+"""
 from typing import Annotated
 import unicodedata
 
@@ -8,12 +11,11 @@ from pydantic_core import PydanticCustomError
 
 from app import logins, people
 from app.dashboard_errors import wrong_details
+from app.login_cookie import clear_login_cookie, read_login_cookie, set_login_cookie
 from app.models import Person
+from app.role_check import LoggedIn
 
 router = APIRouter(prefix="/api")
-
-# The gateway decides when a login ends, so the cookie stays as long as browsers allow: 400 days.
-COOKIE_SECONDS = 400 * 24 * 60 * 60
 
 
 def _one_spelling(username: str) -> str:
@@ -42,25 +44,6 @@ class LogIn(BaseModel):
     password: str
 
 
-def _cookie_name(request: Request) -> str:
-    """A browser shares cookies between ports, so two copies of the gateway on one computer need two names."""
-    return f"login_{request.app.state.settings.port}"
-
-
-def _set_login_cookie(request: Request, response: Response, login_id: str) -> None:
-    # HttpOnly: the page's own code can't read it. SameSite: other websites can't use it.
-    # Not Secure (HTTPS only), because the dashboard runs on http://localhost.
-    response.set_cookie(
-        _cookie_name(request), login_id, max_age=COOKIE_SECONDS, httponly=True, samesite="strict"
-    )
-
-
-def _read_login_cookie(request: Request) -> str | None:
-    login_id = request.cookies.get(_cookie_name(request))
-    # A made-up cookie can hold a zero byte. No login's id does, and the database can't even look for one.
-    return login_id and login_id.replace("\x00", "")
-
-
 def _describe(person: Person) -> dict[str, str]:
     return {"username": person.username, "role": person.role, "status": person.status}
 
@@ -71,7 +54,7 @@ async def sign_up(details: SignUp, request: Request, response: Response) -> dict
     person, login_id = await people.sign_up(
         state.session_factory, details.username, details.password, details.email, state.clock.now()
     )
-    _set_login_cookie(request, response, login_id)
+    set_login_cookie(request, response, login_id)
     return _describe(person)
 
 
@@ -83,22 +66,20 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
         raise wrong_details() from None
     state = request.app.state
     person, login_id = await logins.log_in(state.session_factory, username, details.password, state.clock.now())
-    _set_login_cookie(request, response, login_id)
+    set_login_cookie(request, response, login_id)
     return _describe(person)
 
 
 @router.post("/logout", status_code=204)
 async def log_out(request: Request, response: Response) -> None:
-    login_id = _read_login_cookie(request)
+    login_id = read_login_cookie(request)
     # Another website can send this too. Its request comes without the cookie, but the browser would
     # still obey an answer that clears it. So it's only cleared when it came along.
     if login_id is not None:
         await logins.log_out(request.app.state.session_factory, login_id)
-        response.delete_cookie(_cookie_name(request))
+        clear_login_cookie(request, response)
 
 
 @router.get("/me")
-async def who_am_i(request: Request) -> dict[str, str]:
-    state = request.app.state
-    person = await logins.use_login(state.session_factory, _read_login_cookie(request), state.clock.now())
-    return _describe(person) | {"company_name": state.settings.company_name}
+async def who_am_i(request: Request, person: LoggedIn) -> dict[str, str]:
+    return _describe(person) | {"company_name": request.app.state.settings.company_name}

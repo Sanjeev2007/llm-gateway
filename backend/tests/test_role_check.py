@@ -1,0 +1,130 @@
+"""Task 31: the role check that every dashboard address goes through."""
+from datetime import timedelta
+import re
+
+from fastapi import Depends
+from fastapi.routing import iter_route_contexts
+import pytest
+from sqlalchemy import text
+
+from app.dashboard_errors import logged_out, not_allowed, not_logged_in, still_waiting
+from app.role_check import Admin, check_role
+from tests.helpers import running_gateway, sign_up
+
+NOT_THE_DASHBOARD = {
+    "/health", "/v1/chat/completions", "/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json",
+}
+OPEN_WITHOUT_A_LOGIN = {("POST", "/api/sign-up"), ("POST", "/api/login"), ("POST", "/api/logout")}
+OPEN_WHILE_WAITING = {("GET", "/api/me")}
+FAKE_MODE = ("PUT", "/api/companies/northwind/mode")
+
+
+@pytest.fixture
+async def client(engine):
+    """A browser in which nobody is logged in. Raj, the admin, has an account."""
+    async with running_gateway() as running:
+        await sign_up(running)
+        running.cookies.clear()
+        yield running
+
+
+async def _set_person(engine, username, column, value):
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(f"UPDATE people SET {column} = :value WHERE username = :username"),
+            {"value": value, "username": username},
+        )
+
+
+async def _log_in_mia_as_viewer(client, engine):
+    await sign_up(client, "Mia", "mia@example.com")
+    await _set_person(engine, "Mia", "status", "approved")
+
+
+def _checked_addresses(app):
+    """Every address the app has, by itself, except the ones that are open on purpose."""
+    return {
+        (method, route.path)
+        for route in iter_route_contexts(app.routes)
+        if route.path not in NOT_THE_DASHBOARD
+        for method in route.methods
+    } - OPEN_WITHOUT_A_LOGIN
+
+
+async def _not_refused(client, addresses, refusal):
+    """The addresses that give any other answer than this refusal."""
+    wrong = set()
+    for method, path in addresses:
+        answer = await client.request(method, re.sub(r"\{.+?\}", "1", path))
+        if answer.status_code != refusal.http_status or f'"{refusal.type}"' not in answer.text:
+            wrong.add((method, path))
+    return wrong
+
+
+async def test_every_address_refuses_someone_without_a_login(client):
+    addresses = _checked_addresses(client.app)
+    assert addresses >= {FAKE_MODE, ("GET", "/api/me")}  # so the walk does find addresses
+    assert await _not_refused(client, addresses, not_logged_in()) == set()
+
+
+async def test_every_address_refuses_a_login_that_has_ended(client):
+    await sign_up(client, "Mia", "mia@example.com")
+    a_day_later = client.app.state.clock.now() + timedelta(hours=25)
+    client.app.state.clock.now = lambda: a_day_later
+    assert await _not_refused(client, _checked_addresses(client.app), logged_out()) == set()
+
+
+@pytest.mark.parametrize("status", ["rejected", "removed"])
+async def test_every_address_refuses_a_rejected_or_removed_person_with_a_login(client, engine, status):
+    await sign_up(client, "Mia", "mia@example.com")
+    await _set_person(engine, "Mia", "status", status)
+    assert await _not_refused(client, _checked_addresses(client.app), logged_out()) == set()
+
+
+async def test_every_address_but_who_am_i_refuses_a_waiting_person(client):
+    await sign_up(client, "Mia", "mia@example.com")
+    assert await _not_refused(client, _checked_addresses(client.app), still_waiting()) == OPEN_WHILE_WAITING
+
+
+async def test_every_address_that_changes_something_refuses_a_viewer(client, engine):
+    await _log_in_mia_as_viewer(client, engine)
+    changes = {(method, path) for method, path in _checked_addresses(client.app) if method != "GET"}
+    assert await _not_refused(client, changes, not_allowed()) == set()
+
+
+async def test_an_address_added_without_the_check_is_caught(client):
+    @client.app.get("/api/forgotten/{name}")
+    async def forgotten(name: str):
+        return name
+
+    found = await _not_refused(client, _checked_addresses(client.app), not_logged_in())
+    assert found == {("GET", "/api/forgotten/{name}")}
+
+
+async def test_viewer_can_look_except_where_only_admins_can(client, engine):
+    @client.app.get("/api/page", dependencies=[Depends(check_role)])
+    async def page():
+        return "for everyone"
+
+    @client.app.get("/api/admin-page", dependencies=[Depends(check_role)])
+    async def admin_page(admin: Admin):
+        return admin.username
+
+    await _log_in_mia_as_viewer(client, engine)
+    assert (await client.get("/api/page")).json() == "for everyone"
+    assert await _not_refused(client, {("GET", "/api/admin-page")}, not_allowed()) == set()
+    await _set_person(engine, "Mia", "role", "admin")
+    assert (await client.get("/api/admin-page")).json() == "Mia"
+
+
+async def test_changed_role_counts_at_the_next_request(client, engine):
+    await _log_in_mia_as_viewer(client, engine)
+    for role, status in (("viewer", 403), ("admin", 200), ("viewer", 403)):
+        await _set_person(engine, "Mia", "role", role)
+        answer = await client.request(*FAKE_MODE, json={"mode": "normal"})
+        assert answer.status_code == status
+
+
+async def test_refusal_comes_before_the_fields_are_checked(client):
+    answer = await client.request(*FAKE_MODE, json={"mode": "unknown"})
+    assert (answer.status_code, answer.json()["error"]["type"]) == (401, "not_logged_in")

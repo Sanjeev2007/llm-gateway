@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 import sys
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
 import uvicorn
 
 from app import companies, crash_recovery, dashboard_companies, dashboard_errors, dashboard_login
@@ -13,6 +13,7 @@ from app.gateway import handle_chat
 from app.key_lock import KeySecretError, check_secret
 from app.providers import build_providers
 from app.providers.base import Provider
+from app.role_check import check_role
 from app.settings import Settings, SettingsError, load_settings
 from app.top_ups import bring_all_budgets_up_to_date
 
@@ -117,8 +118,11 @@ def create_app(
         return await handle_chat(app, await request.body(), request.headers.get("authorization"))
 
     dashboard_errors.add_error_answers(app)
-    app.include_router(dashboard_companies.router)
     app.include_router(dashboard_login.router)
+    # All other dashboard addresses go in here, so that none can forget the role check.
+    dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
+    dashboard.include_router(dashboard_companies.router)
+    app.include_router(dashboard)
     return app
 
 
