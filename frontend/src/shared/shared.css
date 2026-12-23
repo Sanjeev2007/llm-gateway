@@ -1,0 +1,41 @@
+/* The "Are you sure?" box as in v5: the page dimmed, buttons on the right, Confirm solid. */
+[data-slot="alert-dialog-content"] {
+  width: 520px;
+  max-width: 94vw;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow), 0 0 0 100vmax rgb(0 0 0 / 0.45);
+
+  & > div {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  [data-slot="alert-dialog-close"]:last-child {
+    border-color: var(--btn);
+    background: var(--btn);
+    color: var(--btn-ink);
+  }
+}
+
+/* The v5 pop-up message: inverted colours, fading and sliding in and out. */
+[data-slot="toast"] {
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--text);
+  color: var(--bg);
+  transition: opacity 0.16s, translate 0.16s;
+
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="toast"] {
+    transition: none;
+  }
+}
