@@ -28,6 +28,18 @@ def test_unknown_backup_model_refuses_to_start(tmp_path: Path):
         load_settings(write_settings_file(tmp_path, models={"northwind-1": northwind}))
 
 
+@pytest.mark.parametrize("backup_company", ["openai", "northwind"])
+def test_a_real_companys_backup_must_be_at_the_other_real_company(tmp_path: Path, backup_company):
+    price = {"input_per_1m": "0.10", "output_per_1m": "0.40"}
+
+    def model(company, backup):
+        return {"company": company, "backup_model": backup, "prices": {"real": price, "demo": price}}
+
+    models = {"gpt-6-luna": model("openai", "backup-1"), "backup-1": model(backup_company, "gpt-6-luna")}
+    with pytest.raises(SettingsError, match=f"at {backup_company}, but it must be at the other real company"):
+        load_settings(write_settings_file(tmp_path, models=models))
+
+
 async def test_gateway_prints_loaded_models_on_startup(capsys):
     async with running_gateway():
         pass

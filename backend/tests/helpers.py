@@ -88,6 +88,26 @@ async def answer_when_overtaken(engine, change, request):
         return await answer
 
 
+@asynccontextmanager
+async def audit_saves_slowly(engine):
+    """A save of a record takes long enough for a second change to arrive meanwhile."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "CREATE FUNCTION slow_record() RETURNS trigger LANGUAGE plpgsql "
+                "AS 'BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END'"
+            )
+        )
+        await conn.execute(
+            text("CREATE TRIGGER slow_record BEFORE INSERT ON audit_records FOR EACH ROW EXECUTE FUNCTION slow_record()")
+        )
+    try:
+        yield
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP FUNCTION slow_record CASCADE"))
+
+
 class FakeProvider(Provider):
     """Sends these pieces, then fails if given an error. `called` says if it was asked at all."""
 

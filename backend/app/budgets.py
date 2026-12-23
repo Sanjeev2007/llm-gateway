@@ -14,14 +14,14 @@ from app.app_lookup import lock_app
 from app.audit import add_audit_record
 from app.errors import no_budget, over_budget
 from app.models import Budget, BudgetMonth
-from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
+from app.outages import companies_down
+from app.settings import FAKE_COMPANY, REAL_PRICE_LIST, ModelConfig, Settings
 from app.text import money_text
 from app.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
 TOKENS_PER_MESSAGE = 8
-FAKE_COMPANY = "northwind"
 
 
 @dataclass(frozen=True)
@@ -181,7 +181,10 @@ async def reserve_for_request(
         if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
             month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
         else:
-            raise over_budget(model.company, other_real_companies(settings, model.company))
+            # A company that's marked down can't be chosen now, so it isn't suggested.
+            down = await companies_down(session)
+            others = [name for name in other_real_companies(settings, model.company) if not down.get(name)]
+            raise over_budget(model.company, others)
 
     month.reserved = month.reserved + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)

@@ -1,13 +1,14 @@
 """Tasks 60 and 61: the fake provider's mode and the outage switch, admins only and in the audit."""
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.providers.northwind import MODES, mode_words
-from tests.helpers import running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
 
 PICK_WORDS = (
     "Normal",
@@ -52,26 +53,6 @@ async def _audit_refuses_records(engine):
             await conn.execute(text("ALTER TABLE audit_records DROP CONSTRAINT no_more"))
 
 
-@asynccontextmanager
-async def _audit_saves_slowly(engine):
-    """A save of a record takes long enough for a second change to arrive meanwhile."""
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "CREATE FUNCTION slow_record() RETURNS trigger LANGUAGE plpgsql "
-                "AS 'BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END'"
-            )
-        )
-        await conn.execute(
-            text("CREATE TRIGGER slow_record BEFORE INSERT ON audit_records FOR EACH ROW EXECUTE FUNCTION slow_record()")
-        )
-    try:
-        yield
-    finally:
-        async with engine.begin() as conn:
-            await conn.execute(text("DROP FUNCTION slow_record CASCADE"))
-
-
 def _set_mode(client, mode):
     return client.put("/api/companies/northwind/mode", json={"mode": mode})
 
@@ -113,7 +94,7 @@ async def test_the_mode_stays_when_its_record_cannot_be_saved(client, engine):
 
 
 async def test_two_saves_at_once_leave_records_that_follow_on(client, engine):
-    async with _audit_saves_slowly(engine):
+    async with audit_saves_slowly(engine):
         await asyncio.gather(_set_mode(client, "slow"), _set_mode(client, "error"))
     first, second = await _records(engine)
     assert (first[3], second[3]) == ("Normal", first[4])
@@ -164,6 +145,7 @@ async def test_marking_down_and_up_is_saved_and_in_the_audit(client, engine, nam
         ("northwind", "down", 400, "Northwind AI can't be marked down: it has its own modes"),
         ("northwind", "up", 400, "Northwind AI can't be marked down: it has its own modes"),
         ("mistral", "down", 404, "There is no such company"),
+        ("%00", "down", 404, "There is no such company"),
         ("openai", "up", 409, "OpenAI is already up"),
     ],
 )
@@ -196,3 +178,14 @@ async def test_two_admins_marking_down_at_once_give_one_record(client, engine):
         answers = await asyncio.gather(*presses)
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert len(await _records(engine)) == 1
+
+
+async def test_a_switch_that_had_to_wait_is_recorded_with_the_time_it_happened(client, engine):
+    async with engine.connect() as holder, engine.connect() as watcher:
+        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        press = asyncio.create_task(_switch(client, "openai", "down"))
+        await wait_for_blocked(watcher, [press])
+        its_turn = datetime.now(UTC)
+        await holder.commit()
+        await press
+        assert await watcher.scalar(text('SELECT "when" FROM audit_records')) >= its_turn
