@@ -1,4 +1,26 @@
 """Dashboard addresses for the People and Person pages."""
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
+
+from app import people
+from app.dashboard_login import Username
+from app.models import Person
+from app.role_check import Admin
 
 router = APIRouter(prefix="/people")
+
+
+# A username can hold "/" or be "..", so it comes in the body and is never part of an address.
+class WhichPerson(BaseModel):
+    username: Username
+
+
+def _describe(person: Person) -> dict[str, str]:
+    return {"username": person.username, "email": person.email, "role": person.role, "status": person.status}
+
+
+@router.post("/approve")
+async def approve(which: WhichPerson, admin: Admin, request: Request) -> dict[str, str]:
+    state = request.app.state
+    person = await people.approve(state.session_factory, which.username, admin.username, state.clock.now())
+    return _describe(person)
