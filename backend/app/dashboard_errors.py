@@ -85,6 +85,8 @@ async def _answer_invalid_fields(request: Request, exc: RequestValidationError) 
     if first["type"] == "string_too_short":  # in the dashboard's own words, not the library's
         shortest = first["ctx"]["min_length"]
         message = f"{field} needed" if shortest == 1 else f"{field} must be at least {shortest} characters"
+    elif first["type"] == "missing":
+        message = f"{field} needed"
     return await _answer(request, bad_request(message))
 
 
