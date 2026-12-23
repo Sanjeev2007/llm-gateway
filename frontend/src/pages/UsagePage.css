@@ -1,0 +1,38 @@
+/* v5's tiles: a label, the number and a quieter line under it. */
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 24px;
+  margin-bottom: 24px;
+  font-variant-numeric: tabular-nums;
+
+  & .tile {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 20px;
+  }
+
+  & .label {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  & .value {
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  & .note {
+    color: var(--faint);
+    font-size: 13px;
+  }
+}
+
+/* The whole app's name, over several lines if it's long. */
+.usage-apps .name b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

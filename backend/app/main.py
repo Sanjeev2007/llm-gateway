@@ -20,6 +20,7 @@ from app import (
     dashboard_login,
     dashboard_people,
     dashboard_requests,
+    dashboard_usage,
 )
 from app.clock import Clock
 from app.db import check_database, create_engine_for_url, create_session_factory
@@ -144,6 +145,7 @@ def create_app(
     dashboard.include_router(dashboard_app_list.router)
     dashboard.include_router(dashboard_app_page.router)
     dashboard.include_router(dashboard_requests.router)
+    dashboard.include_router(dashboard_usage.router)
     app.include_router(dashboard)
     return app
 
