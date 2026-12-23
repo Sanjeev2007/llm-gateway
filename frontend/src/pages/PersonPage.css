@@ -1,0 +1,103 @@
+/* v5's person page: the details as labelled rows, with the buttons under them. */
+.person {
+  & .page-head {
+    align-items: center;
+    gap: 10px;
+  }
+
+  & .page-head .avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
+  }
+
+  & h1 .pill {
+    margin-left: 4px;
+    vertical-align: middle;
+    letter-spacing: 0;
+  }
+
+  & > .card {
+    max-width: 760px;
+  }
+
+  & :is(.page-head, dd, td) {
+    overflow-wrap: anywhere;
+  }
+
+  & dl {
+    margin: 0;
+  }
+
+  & dl > div {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 16px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  & dt {
+    font-weight: 500;
+  }
+
+  & dd {
+    margin: 0;
+  }
+
+  & small {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  & .values {
+    color: var(--faint);
+  }
+
+  & td:last-child {
+    white-space: normal;
+  }
+}
+
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+
+  & > span {
+    color: var(--faint);
+  }
+
+  /* The main button sits at the right end. */
+  & > .last {
+    margin-left: auto;
+  }
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* The same width and dimmed page as the "Are you sure?" box. */
+[data-slot="dialog-content"].password-dialog {
+  width: 520px;
+  max-width: 94vw;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow), 0 0 0 100vmax rgb(0 0 0 / 0.45);
+
+  & .auth-msg {
+    margin-bottom: 16px;
+  }
+}

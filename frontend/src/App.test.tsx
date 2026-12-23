@@ -208,7 +208,7 @@ describe("a call inside the dashboard that finds the login ended", () => {
 
   it.each(CALLS)("shows Login and why, and %s never hears of it", async (_, address, call) => {
     gateway({ "/api/me": [answer(ADMIN)], [address]: [loggedOut] });
-    await open("/people");
+    await open("/usage"); // a page that loads nothing of its own
     const heard = vi.fn();
 
     act(() => void call().then(heard, heard));
@@ -222,7 +222,7 @@ describe("a call inside the dashboard that finds the login ended", () => {
 
   it("shows Login without a message when there is no login at all", async () => {
     gateway({ "/api/me": [answer(ADMIN)], "/api/people": [notLoggedIn] });
-    await open("/people");
+    await open("/usage"); // a page that loads nothing of its own
 
     act(() => void getPeople());
     await pass();
