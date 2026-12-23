@@ -92,6 +92,20 @@ describe("the Person page", () => {
     }
   );
 
+  it("drops the recent changes when the admin stops being one, also when the page can't be loaded again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN), answer(VIEWER)],
+      [RAJ]: [answer({ ...person("approved", "admin"), recent_changes: [CHANGE] }), unreachable],
+      "/api/people/role": [answer(person("approved"))],
+    });
+    await open(PAGE);
+    expect(heading("Recent changes about raj")).toBeInTheDocument();
+
+    await press("Make Viewer");
+
+    expect(heading("Recent changes about raj")).not.toBeInTheDocument();
+  });
+
   it.each([
     ["approved", "Remove", "Remove raj?", "They're logged out at once. Their username and email stay taken.",
       "/api/people/remove", "Removed: logged out at once"],

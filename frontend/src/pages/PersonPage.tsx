@@ -214,7 +214,8 @@ function Person({ person, isAdmin, reload }: PersonProps) {
         }}
       />
 
-      {person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
+      {/* The role too: it may have changed while the page, loaded as an admin, couldn't be loaded again. */}
+      {isAdmin && person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
     </div>
   );
 }
