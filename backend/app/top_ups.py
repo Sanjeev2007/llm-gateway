@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from itertools import pairwise
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import App, Budget, BudgetMonth, Request
@@ -173,7 +173,57 @@ async def bring_all_budgets_up_to_date(
                 .order_by(Budget.id.asc())
             )
         ).all()
+    return await _bring_up_to_date(session_factory, budget_ids, today)
 
+
+async def bring_due_budgets_up_to_date(session_factory: async_sessionmaker[AsyncSession], today: date) -> int:
+    """For a page that lists every app: only the budgets that may get a month are touched.
+
+    Normally there are none, and it costs one query. Budgets that have stopped are left out too: their top-up
+    date has passed, but there is nothing to add.
+    """
+    newest = (
+        select(
+            BudgetMonth.budget_id,
+            func.max(BudgetMonth.starts_on).label("starts_on"),
+            func.count().label("months"),
+        )
+        .group_by(BudgetMonth.budget_id)
+        .subquery()
+    )
+    # One that was never used stops after its 3rd month. One that was used has stopped unless a request passed
+    # after the day 2 months before its newest month began.
+    used_lately = (
+        select(Request.request_id)
+        .join(BudgetMonth, BudgetMonth.id == Request.budget_month_id)
+        .where(
+            BudgetMonth.budget_id == Budget.id,
+            Request.sent_at >= newest.c.starts_on - literal_column("interval '2 months -1 day'"),
+        )
+        .exists()
+    )
+    async with session_factory() as session:
+        budget_ids = (
+            await session.scalars(
+                select(Budget.id)
+                .join(App, App.id == Budget.app_id)
+                .join(newest, newest.c.budget_id == Budget.id)
+                .where(
+                    App.deleted.is_(False),
+                    Budget.monthly_amount > 0,
+                    newest.c.starts_on + literal_column("interval '1 month'") <= today,
+                    (newest.c.months < UNUSED_MONTHS_BEFORE_STOP) | used_lately,
+                )
+                .order_by(Budget.id.asc())
+            )
+        ).all()
+    return await _bring_up_to_date(session_factory, budget_ids, today)
+
+
+async def _bring_up_to_date(
+    session_factory: async_sessionmaker[AsyncSession], budget_ids: list[int], today: date
+) -> int:
+    """Bring these budgets up to date, one short transaction each. Gives how many months were added."""
     added_count = 0
     for budget_id in budget_ids:
         async with session_factory() as session, session.begin():
