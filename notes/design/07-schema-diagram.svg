@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -180 2430 1390" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1a1a1a">
+<title>LLM Gateway database schema: tables, keys and relationships</title>
+<rect x="-70" y="-180" width="2430" height="1390" fill="#fff"/>
+<g><title>developers</title><rect x="0" y="0" width="270" height="141.6" fill="#fff"/><rect x="0" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="22.7" font-size="14" font-weight="700">developers</text>
+<path d="M0 35.4h270" stroke="#c9c9c4"/>
+<text x="10" y="58.1" font-size="13" fill="#555">PK</text>
+<text x="80" y="58.1" font-size="14">id</text>
+<path d="M0 70.8h270" stroke="#c9c9c4"/>
+<text x="80" y="93.5" font-size="14">name</text>
+<path d="M0 106.2h270" stroke="#c9c9c4"/>
+<text x="10" y="128.9" font-size="13" fill="#555">AK</text>
+<text x="80" y="128.9" font-size="14">email</text>
+<path d="M70 0v141.6" stroke="#c9c9c4"/><rect x="0" y="0" width="270" height="141.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>developer_app</title><rect x="400" y="0" width="270" height="106.2" fill="#fff"/><rect x="400" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="22.7" font-size="14" font-weight="700">developer_app</text>
+<path d="M400 35.4h270" stroke="#c9c9c4"/>
+<text x="410" y="58.1" font-size="13" fill="#555">PK,FK</text>
+<text x="480" y="58.1" font-size="14">developer</text>
+<path d="M400 70.8h270" stroke="#c9c9c4"/>
+<text x="410" y="93.5" font-size="13" fill="#555">PK,FK</text>
+<text x="480" y="93.5" font-size="14">app</text>
+<path d="M470 0v106.2" stroke="#c9c9c4"/><rect x="400" y="0" width="270" height="106.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>apps</title><rect x="800" y="0" width="270" height="247.8" fill="#fff"/><rect x="800" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="880" y="22.7" font-size="14" font-weight="700">apps</text>
+<path d="M800 35.4h270" stroke="#c9c9c4"/>
+<text x="810" y="58.1" font-size="13" fill="#555">PK</text>
+<text x="880" y="58.1" font-size="14">id</text>
+<path d="M800 70.8h270" stroke="#c9c9c4"/>
+<text x="810" y="93.5" font-size="13" fill="#555">AK</text>
+<text x="880" y="93.5" font-size="14">name</text>
+<path d="M800 106.2h270" stroke="#c9c9c4"/>
+<text x="880" y="128.9" font-size="14">deleted</text>
+<path d="M800 141.6h270" stroke="#c9c9c4"/>
+<text x="880" y="164.3" font-size="14">requests_per_minute</text>
+<path d="M800 177.0h270" stroke="#c9c9c4"/>
+<text x="880" y="199.7" font-size="14">tokens_per_minute</text>
+<path d="M800 212.4h270" stroke="#c9c9c4"/>
+<text x="880" y="235.1" font-size="14">max_running</text>
+<path d="M870 0v247.8" stroke="#c9c9c4"/><rect x="800" y="0" width="270" height="247.8" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>keys</title><rect x="1200" y="0" width="270" height="177.0" fill="#fff"/><rect x="1200" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1280" y="22.7" font-size="14" font-weight="700">keys</text>
+<path d="M1200 35.4h270" stroke="#c9c9c4"/>
+<text x="1210" y="58.1" font-size="13" fill="#555">PK</text>
+<text x="1280" y="58.1" font-size="14">id</text>
+<path d="M1200 70.8h270" stroke="#c9c9c4"/>
+<text x="1210" y="93.5" font-size="13" fill="#555">FK</text>
+<text x="1280" y="93.5" font-size="14">app</text>
+<path d="M1200 106.2h270" stroke="#c9c9c4"/>
+<text x="1280" y="128.9" font-size="14">key</text>
+<path d="M1200 141.6h270" stroke="#c9c9c4"/>
+<text x="1280" y="164.3" font-size="14">cancelled</text>
+<path d="M1270 0v177.0" stroke="#c9c9c4"/><rect x="1200" y="0" width="270" height="177.0" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>requests</title><rect x="1600" y="0" width="270" height="389.4" fill="#fff"/><rect x="1600" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1680" y="22.7" font-size="14" font-weight="700">requests</text>
+<path d="M1600 35.4h270" stroke="#c9c9c4"/>
+<text x="1610" y="58.1" font-size="13" fill="#555">PK</text>
+<text x="1680" y="58.1" font-size="14">request_id</text>
+<path d="M1600 70.8h270" stroke="#c9c9c4"/>
+<text x="1610" y="93.5" font-size="13" fill="#555">FK</text>
+<text x="1680" y="93.5" font-size="14">key</text>
+<path d="M1600 106.2h270" stroke="#c9c9c4"/>
+<text x="1680" y="128.9" font-size="14">status</text>
+<path d="M1600 141.6h270" stroke="#c9c9c4"/>
+<text x="1680" y="164.3" font-size="14">reason</text>
+<path d="M1600 177.0h270" stroke="#c9c9c4"/>
+<text x="1680" y="199.7" font-size="14">prompt</text>
+<path d="M1600 212.4h270" stroke="#c9c9c4"/>
+<text x="1680" y="235.1" font-size="14">reply</text>
+<path d="M1600 247.8h270" stroke="#c9c9c4"/>
+<text x="1680" y="270.5" font-size="14">reserved_amount</text>
+<path d="M1600 283.2h270" stroke="#c9c9c4"/>
+<text x="1610" y="305.9" font-size="13" fill="#555">FK</text>
+<text x="1680" y="305.9" font-size="14">budget_month</text>
+<path d="M1600 318.6h270" stroke="#c9c9c4"/>
+<text x="1680" y="341.3" font-size="14">sent_at</text>
+<path d="M1600 354.0h270" stroke="#c9c9c4"/>
+<text x="1680" y="376.7" font-size="14">received_at</text>
+<path d="M1670 0v389.4" stroke="#c9c9c4"/><rect x="1600" y="0" width="270" height="389.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>parts</title><rect x="2000" y="0" width="270" height="531.0" fill="#fff"/><rect x="2000" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="2080" y="22.7" font-size="14" font-weight="700">parts</text>
+<path d="M2000 35.4h270" stroke="#c9c9c4"/>
+<text x="2010" y="58.1" font-size="13" fill="#555">PK</text>
+<text x="2080" y="58.1" font-size="14">id</text>
+<path d="M2000 70.8h270" stroke="#c9c9c4"/>
+<text x="2010" y="93.5" font-size="13" fill="#555">FK</text>
+<text x="2080" y="93.5" font-size="14">request</text>
+<path d="M2000 106.2h270" stroke="#c9c9c4"/>
+<text x="2010" y="128.9" font-size="13" fill="#555">FK</text>
+<text x="2080" y="128.9" font-size="14">company</text>
+<path d="M2000 141.6h270" stroke="#c9c9c4"/>
+<text x="2080" y="164.3" font-size="14">started_at</text>
+<path d="M2000 177.0h270" stroke="#c9c9c4"/>
+<text x="2080" y="199.7" font-size="14">ended_at</text>
+<path d="M2000 212.4h270" stroke="#c9c9c4"/>
+<text x="2080" y="235.1" font-size="14">failed</text>
+<path d="M2000 247.8h270" stroke="#c9c9c4"/>
+<text x="2080" y="270.5" font-size="14">error</text>
+<path d="M2000 283.2h270" stroke="#c9c9c4"/>
+<text x="2080" y="305.9" font-size="14">model</text>
+<path d="M2000 318.6h270" stroke="#c9c9c4"/>
+<text x="2080" y="341.3" font-size="14">tokens_in</text>
+<path d="M2000 354.0h270" stroke="#c9c9c4"/>
+<text x="2080" y="376.7" font-size="14">tokens_out</text>
+<path d="M2000 389.4h270" stroke="#c9c9c4"/>
+<text x="2080" y="412.1" font-size="14">input_price</text>
+<path d="M2000 424.8h270" stroke="#c9c9c4"/>
+<text x="2080" y="447.5" font-size="14">output_price</text>
+<path d="M2000 460.2h270" stroke="#c9c9c4"/>
+<text x="2080" y="482.9" font-size="14">real_cost</text>
+<path d="M2000 495.6h270" stroke="#c9c9c4"/>
+<text x="2080" y="518.3" font-size="14">demo_cost</text>
+<path d="M2070 0v531.0" stroke="#c9c9c4"/><rect x="2000" y="0" width="270" height="531.0" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>budget_months</title><rect x="0" y="540" width="270" height="318.6" fill="#fff"/><rect x="0" y="540" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="562.7" font-size="14" font-weight="700">budget_months</text>
+<path d="M0 575.4h270" stroke="#c9c9c4"/>
+<text x="10" y="598.1" font-size="13" fill="#555">PK</text>
+<text x="80" y="598.1" font-size="14">id</text>
+<path d="M0 610.8h270" stroke="#c9c9c4"/>
+<text x="10" y="633.5" font-size="13" fill="#555">FK,AK</text>
+<text x="80" y="633.5" font-size="14">budget</text>
+<path d="M0 646.2h270" stroke="#c9c9c4"/>
+<text x="10" y="668.9" font-size="13" fill="#555">AK</text>
+<text x="80" y="668.9" font-size="14">starts_on</text>
+<path d="M0 681.6h270" stroke="#c9c9c4"/>
+<text x="80" y="704.3" font-size="14">added</text>
+<path d="M0 717.0h270" stroke="#c9c9c4"/>
+<text x="80" y="739.7" font-size="14">spent</text>
+<path d="M0 752.4h270" stroke="#c9c9c4"/>
+<text x="80" y="775.1" font-size="14">reserved</text>
+<path d="M0 787.8h270" stroke="#c9c9c4"/>
+<text x="80" y="810.5" font-size="14">carried_over</text>
+<path d="M0 823.2h270" stroke="#c9c9c4"/>
+<text x="80" y="845.9" font-size="14">alert_sent</text>
+<path d="M70 540v318.6" stroke="#c9c9c4"/><rect x="0" y="540" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>budgets</title><rect x="400" y="540" width="270" height="212.4" fill="#fff"/><rect x="400" y="540" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="562.7" font-size="14" font-weight="700">budgets</text>
+<path d="M400 575.4h270" stroke="#c9c9c4"/>
+<text x="410" y="598.1" font-size="13" fill="#555">PK</text>
+<text x="480" y="598.1" font-size="14">id</text>
+<path d="M400 610.8h270" stroke="#c9c9c4"/>
+<text x="410" y="633.5" font-size="13" fill="#555">FK,AK</text>
+<text x="480" y="633.5" font-size="14">app</text>
+<path d="M400 646.2h270" stroke="#c9c9c4"/>
+<text x="410" y="668.9" font-size="13" fill="#555">FK,AK</text>
+<text x="480" y="668.9" font-size="14">company</text>
+<path d="M400 681.6h270" stroke="#c9c9c4"/>
+<text x="480" y="704.3" font-size="14">monthly_amount</text>
+<path d="M400 717.0h270" stroke="#c9c9c4"/>
+<text x="480" y="739.7" font-size="14">alert_amount</text>
+<path d="M470 540v212.4" stroke="#c9c9c4"/><rect x="400" y="540" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>companies</title><rect x="800" y="540" width="270" height="106.2" fill="#fff"/><rect x="800" y="540" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="880" y="562.7" font-size="14" font-weight="700">companies</text>
+<path d="M800 575.4h270" stroke="#c9c9c4"/>
+<text x="810" y="598.1" font-size="13" fill="#555">PK</text>
+<text x="880" y="598.1" font-size="14">name</text>
+<path d="M800 610.8h270" stroke="#c9c9c4"/>
+<text x="880" y="633.5" font-size="14">is_down</text>
+<path d="M870 540v106.2" stroke="#c9c9c4"/><rect x="800" y="540" width="270" height="106.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>audit_records</title><rect x="1200" y="540" width="270" height="460.2" fill="#fff"/><rect x="1200" y="540" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1280" y="562.7" font-size="14" font-weight="700">audit_records</text>
+<path d="M1200 575.4h270" stroke="#c9c9c4"/>
+<text x="1210" y="598.1" font-size="13" fill="#555">PK</text>
+<text x="1280" y="598.1" font-size="14">id</text>
+<path d="M1200 610.8h270" stroke="#c9c9c4"/>
+<text x="1280" y="633.5" font-size="14">who</text>
+<path d="M1200 646.2h270" stroke="#c9c9c4"/>
+<text x="1280" y="668.9" font-size="14">what</text>
+<path d="M1200 681.6h270" stroke="#c9c9c4"/>
+<text x="1210" y="704.3" font-size="13" fill="#555">FK</text>
+<text x="1280" y="704.3" font-size="14">app</text>
+<path d="M1200 717.0h270" stroke="#c9c9c4"/>
+<text x="1210" y="739.7" font-size="13" fill="#555">FK</text>
+<text x="1280" y="739.7" font-size="14">company</text>
+<path d="M1200 752.4h270" stroke="#c9c9c4"/>
+<text x="1210" y="775.1" font-size="13" fill="#555">FK</text>
+<text x="1280" y="775.1" font-size="14">key</text>
+<path d="M1200 787.8h270" stroke="#c9c9c4"/>
+<text x="1280" y="810.5" font-size="14">person</text>
+<path d="M1200 823.2h270" stroke="#c9c9c4"/>
+<text x="1280" y="845.9" font-size="14">developer_name</text>
+<path d="M1200 858.6h270" stroke="#c9c9c4"/>
+<text x="1280" y="881.3" font-size="14">developer_email</text>
+<path d="M1200 894.0h270" stroke="#c9c9c4"/>
+<text x="1280" y="916.7" font-size="14">from</text>
+<path d="M1200 929.4h270" stroke="#c9c9c4"/>
+<text x="1280" y="952.1" font-size="14">to</text>
+<path d="M1200 964.8h270" stroke="#c9c9c4"/>
+<text x="1280" y="987.5" font-size="14">when</text>
+<path d="M1270 540v460.2" stroke="#c9c9c4"/><rect x="1200" y="540" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>checks</title><rect x="1600" y="540" width="270" height="212.4" fill="#fff"/><rect x="1600" y="540" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1680" y="562.7" font-size="14" font-weight="700">checks</text>
+<path d="M1600 575.4h270" stroke="#c9c9c4"/>
+<text x="1610" y="598.1" font-size="13" fill="#555">PK,FK</text>
+<text x="1680" y="598.1" font-size="14">request</text>
+<path d="M1600 610.8h270" stroke="#c9c9c4"/>
+<text x="1610" y="633.5" font-size="13" fill="#555">PK</text>
+<text x="1680" y="633.5" font-size="14">check</text>
+<path d="M1600 646.2h270" stroke="#c9c9c4"/>
+<text x="1680" y="668.9" font-size="14">started_at</text>
+<path d="M1600 681.6h270" stroke="#c9c9c4"/>
+<text x="1680" y="704.3" font-size="14">ended_at</text>
+<path d="M1600 717.0h270" stroke="#c9c9c4"/>
+<text x="1680" y="739.7" font-size="14">result</text>
+<path d="M1670 540v212.4" stroke="#c9c9c4"/><rect x="1600" y="540" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>people</title><rect x="0" y="940" width="270" height="247.8" fill="#fff"/><rect x="0" y="940" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="962.7" font-size="14" font-weight="700">people</text>
+<path d="M0 975.4h270" stroke="#c9c9c4"/>
+<text x="10" y="998.1" font-size="13" fill="#555">PK</text>
+<text x="80" y="998.1" font-size="14">username</text>
+<path d="M0 1010.8h270" stroke="#c9c9c4"/>
+<text x="10" y="1033.5" font-size="13" fill="#555">AK</text>
+<text x="80" y="1033.5" font-size="14">email</text>
+<path d="M0 1046.2h270" stroke="#c9c9c4"/>
+<text x="80" y="1068.9" font-size="14">password</text>
+<path d="M0 1081.6h270" stroke="#c9c9c4"/>
+<text x="80" y="1104.3" font-size="14">role</text>
+<path d="M0 1117.0h270" stroke="#c9c9c4"/>
+<text x="80" y="1139.7" font-size="14">status</text>
+<path d="M0 1152.4h270" stroke="#c9c9c4"/>
+<text x="80" y="1175.1" font-size="14">signed_up_at</text>
+<path d="M70 940v247.8" stroke="#c9c9c4"/><rect x="0" y="940" width="270" height="247.8" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>logins</title><rect x="400" y="940" width="270" height="177.0" fill="#fff"/><rect x="400" y="940" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="962.7" font-size="14" font-weight="700">logins</text>
+<path d="M400 975.4h270" stroke="#c9c9c4"/>
+<text x="410" y="998.1" font-size="13" fill="#555">PK</text>
+<text x="480" y="998.1" font-size="14">id</text>
+<path d="M400 1010.8h270" stroke="#c9c9c4"/>
+<text x="410" y="1033.5" font-size="13" fill="#555">FK</text>
+<text x="480" y="1033.5" font-size="14">person</text>
+<path d="M400 1046.2h270" stroke="#c9c9c4"/>
+<text x="480" y="1068.9" font-size="14">logged_in_at</text>
+<path d="M400 1081.6h270" stroke="#c9c9c4"/>
+<text x="480" y="1104.3" font-size="14">last_used_at</text>
+<path d="M470 940v177.0" stroke="#c9c9c4"/><rect x="400" y="940" width="270" height="177.0" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<polyline points="270,52.5 282,52.5 282,61.5 282,43.5 282,52.5 384,52.5 400,61.5 384,52.5 400,52.5 384,52.5 400,43.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="800,52.5 788,52.5 788,43.5 788,61.5 788,52.5 686,52.5 670,43.5 686,52.5 670,52.5 686,52.5 670,61.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1070,52.5 1082,52.5 1082,61.5 1082,43.5 1082,52.5 1184,52.5 1200,61.5 1184,52.5 1200,52.5 1184,52.5 1200,43.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1470,52.5 1482,52.5 1482,61.5 1482,43.5 1482,52.5 1488,52.5 1493,57.5 1498,52.5 1493,47.5 1488,52.5 1493,57.5 1498,52.5 1584,52.5 1600,61.5 1584,52.5 1600,52.5 1584,52.5 1600,43.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1870,52.5 1882,52.5 1882,61.5 1882,43.5 1882,52.5 1984,52.5 2000,61.5 1984,52.5 2000,52.5 1984,52.5 2000,43.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1735,390 1735,402 1726,402 1744,402 1735,402 1735,524 1726,540 1735,524 1735,540 1735,524 1744,540" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="800,159 788,159 788,150 788,168 788,159 735,159 735,557 686,557 670,548 686,557 670,557 686,557 670,566" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="800,608.5 788,608.5 788,599.5 788,617.5 788,608.5 686,608.5 670,599.5 686,608.5 670,608.5 686,608.5 670,617.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="400,592.5 388,592.5 388,583.5 388,601.5 388,592.5 286,592.5 270,583.5 286,592.5 270,592.5 286,592.5 270,601.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1070,159 1082,159 1082,168 1082,150 1082,159 1088,159 1093,164 1098,159 1093,154 1088,159 1093,164 1098,159 1135,159 1135,557 1184,557 1200,566 1184,557 1200,557 1184,557 1200,548" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1070,628 1082,628 1082,637 1082,619 1082,628 1088,628 1093,633 1098,628 1093,623 1088,628 1093,633 1098,628 1184,628 1200,637 1184,628 1200,628 1184,628 1200,619" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1335,178 1335,190 1326,190 1344,190 1335,190 1335,196 1330,201 1335,206 1340,201 1335,196 1330,201 1335,206 1335,524 1326,540 1335,524 1335,540 1335,524 1344,540" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="935,646 935,658 926,658 944,658 935,658 935,1100 2330,1100 2330,124 2286,124 2270,114 2286,124 2270,124 2286,124 2270,132" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,992.5 282,992.5 282,1001.5 282,983.5 282,992.5 384,992.5 400,1001.5 384,992.5 400,992.5 384,992.5 400,983.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<text x="0" y="-104" font-size="48" font-weight="700">Schema from my answers</text>
+<text x="0" y="-59" font-size="20">PK = primary key · FK = foreign key · AK = alternate (candidate) key. Bar = one, crow’s foot = many, circle = optional. Full notes: notes/design/07-schema.md</text>
+<polyline points="0,593 -12,593 -12,602 -12,584 -12,593 -18,593 -23,598 -28,593 -23,588 -18,593 -23,598 -28,593 -40,593 -40,-35 1735,-35 1735,-16 1744,0 1735,-16 1735,0 1735,-16 1726,0" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+</svg>

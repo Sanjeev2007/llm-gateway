@@ -6,19 +6,20 @@
 
 ## 1. The rounds in one table
 
-| Round | I follow (orchestrator) | Subagents | PR | Branch | Starts from |
+| Round | Key tasks I follow | Other tasks | PR | Branch | Starts from |
 |---|---|---|---|---|---|
 | 0 | The 7 fixes, the 8 clean-ups, a test database per agent | None | 2 | `pr-2-keys-log-cost` | exists |
 | 1 (trial) | 18, 19, 20 | 16–17, then 102, then 21–24 | 3a (16–20) | `pr-3a-budget-core` | PR 2 |
 | | | | 3b (21–24) | `pr-3b-demo-prices-and-top-ups` | PR 3a |
 | | | | 10 | `pr-10-survey-chat` | PR 3b |
-| 2 | 29, 30, 31 | 28, then 25–27, then 32–34 | 4 | `pr-4-real-companies` | PR 10 |
+| 2 | 29, 30, 31, after 28 | 28, 25–27, 32–33 and 34, all side by side | 4 | `pr-4-real-companies` | PR 10 |
 | | | | 5 | `pr-5-login-and-roles` | PR 4 |
 | 3 | 35 | 36–43 | 6 | `pr-6-audit-and-people` | PR 5 |
 | 4 | 46, 47, 48 | 44, then 60–66, then 45 and 49–52 | 7 | `pr-7-apps-backend` | PR 6 |
 | | | | 9 | `pr-9-outage-and-requests` | PR 7 |
-| 5 | Joins everything | 53–59, then my last check of Survey chat | 8 | `pr-8-apps-screens` | PR 9 |
+| 5 | None | 53–59, then my last check of Survey chat | 8 | `pr-8-apps-screens` | PR 9 |
 
+- From round 2, subagents build everything and the orchestrator only manages (23 Dec). How many run at once depends on the work. The **key-task agent** is the subagent that builds the tasks I follow.
 - The PR numbers are the design files' numbers. File 03 is split into PRs 3a and 3b, so each is easier to review (22 Dec). GitHub gives its own (our PR 2 is GitHub's 27).
 - The PRs are stacked in the order they're built: **2 → 3a → 3b → 10 → 4 → 5 → 6 → 7 → 9 → 8**.
 - When a lower branch changes, it's merged up through the later ones, and the tests run again. No rebase, no force push.
@@ -127,15 +128,15 @@ The PRs are then stacked 2 to 10 in number order. One problem to raise with the 
 
 Each task runs on its own model and effort from `tasks.md`. Neighbours with the same model and effort share one agent. The only exception is 17: it shares 16's agent, so it runs a step higher than it needs.
 
-### How two agents never touch the same file
+### How agents never touch the same file
 
-Before two agents run side by side, the orchestrator makes one small **set-up commit**. It adds what both would otherwise add themselves:
+Before agents run side by side, a subagent makes one small **set-up commit**. It adds what they would otherwise add themselves:
 
 - new libraries in `pyproject.toml` and `package.json` (and their lock files)
 - empty files for new dashboard addresses, already connected in `main.py`
 - empty pages, already connected in `App.tsx`
 
-After that, `main.py`, `models.py`, `App.tsx` and the library files belong to the orchestrator until the agents are joined. Each round's table says who owns which files.
+After that, `main.py`, `models.py`, `App.tsx` and the library files belong to one agent only until the agents are joined. Each round's table says who owns which files.
 
 ### Order of the table changes (Alembic)
 
@@ -148,8 +149,8 @@ After that, `main.py`, `models.py`, `App.tsx` and the library files belong to th
 | `0007` | 1 | 18 | `requests`: `reserved_amount`, `budget_month_id` | Orchestrator |
 | `0008` | 1 | 21 | `parts`: `demo_cost` | Subagent |
 | `0009` | 2 | 28 | New: `people` | Subagent |
-| `0010` | 2 | 29 | New: `logins` | Orchestrator |
-| `0011` | 3 | 35 | New: `audit_records`, and the rule that refuses changing or deleting one | Orchestrator |
+| `0010` | 2 | 29 | New: `logins` | Key-task agent |
+| `0011` | 3 | 35 | New: `audit_records`, and the rule that refuses changing or deleting one | Key-task agent |
 | `0012` | 4 | 44 | New: `developers`, `developer_app`. `apps`: the three limits | Subagent |
 
 Tasks not in this table change no tables. If one seems to need it, the agent stops and asks.
@@ -190,7 +191,7 @@ The [code rules](code-rules.md) count for every task. These are the spots where 
 ### Every stop
 
 1. All tests pass on the joined branch: `./test.sh`.
-2. The code is checked against the [code rules](code-rules.md), and `/simplify` has run once per PR (PRs 3a, 3b, 5 and 7 also get `/code-review medium`). All tests ran again after that.
+2. Each task was reviewed against the [code rules](code-rules.md) and fixed right after it was built (in PRs 5 and 7 also with `/code-review medium`). `/simplify` has run once on the joined PR. All tests ran again after that.
 3. I get the review note, `notes/review/pr-N.md`. It isn't committed. It also says what was simplified, and what a reviewer may still ask about.
 4. The walkthrough, then my "By hand" checks, then the quiz (short questions, covering every feature the round built).
 5. The PRs stay drafts until I mark them ready.
@@ -291,15 +292,20 @@ Design: [04 Real companies](../design/system/04-real-companies-tasks-25-27.md), 
 flowchart LR
     S[Set-up commit] --> A[28<br/>subagent]
     A --> B[29 → 30 → 31<br/>with me]
-    A --> C[25 → 26 → 27<br/>subagents]
-    B --> D[32 → 33 → 34<br/>subagents]
-    C --> D
+    S --> C[25 → 26 → 27<br/>subagents]
+    S --> D[32 → 33<br/>subagents]
+    S --> E[34<br/>subagent]
+    B --> J[Join and check together]
+    C --> J
+    D --> J
+    E --> J
 ```
 
-- 29 needs the people from 28. 25–27 don't need 28, but wait for it so that only one agent runs at the start.
+- 29 needs the people from 28. 25–27 don't need 28 and touch other files, so they start at the same time.
 - Signing up also logs the person in. The logins table only comes in 29, so **29 adds that last step to sign-up**.
-- 32 needs the login addresses. 33 needs 32's login state. 34 needs 33's frame.
-- **Set-up commit:** the libraries for hashing (Argon2) and for calling the companies, on `pr-4-real-companies`. `pr-5-login-and-roles` starts from there, so both have them.
+- 32 is built against the login addresses the set-up commit fixes, with stand-ins, so it doesn't wait for 28–31. 33 needs 32's login state. 34 only needs the colours and its test page, which the set-up commit makes.
+- 32 and 33 are only ticked after joining, checked against the real login.
+- **Set-up commit:** the libraries for hashing (Argon2) and for calling the companies, on `pr-4-real-companies`. `pr-5-login-and-roles` starts from there, so both have them. Also the exact login addresses and field names, written as types in `src/api.ts` from file 05, section 6 (which leaves the addresses open): 28–31 and 32–33 both follow them. And what the screens need: their libraries, `src/theme.css` with v5's colours and font, and an empty test page for 34, connected in `App.tsx`.
 
 | Task | Who | Model · effort | Files | Tables | Tests to write |
 |---|---|---|---|---|---|
@@ -307,23 +313,25 @@ flowchart LR
 | **25** OpenAI | Subagent B | Sonnet · high | New `providers/openai.py`; `providers/__init__.py` (also says which key is missing) | None | `test_openai.py`, on a stand-in: pieces become one reply, reported tokens on the part, an error is "provider failed", thinking off, `temperature` ignored, a missing key |
 | **26** Anthropic | Subagent B | Sonnet · high | New `providers/anthropic.py`; `providers/__init__.py`, `gateway.py` and `errors.py` (501 goes away) | None | `test_anthropic.py`: system messages in their own field, same reply shape, the limit is always sent |
 | **27** Keys never leak | Subagent C | Opus · high | New `key_cleaning.py`; `providers/base.py`, `parts.py` | None | `test_no_key_leaks.py`: companies that repeat the key in an error. The replies, the request log and the server log contain neither key |
-| **29** Login | Orchestrator, with me | Opus · high | New `logins.py`; `dashboard_login.py`, `models.py` | `0010` | `test_login.py`: right, wrong, unknown (same words), waiting, removed. Two devices. Sign-up logs in |
-| **30** Log out, logins that end | Orchestrator, with me | Opus · medium | `logins.py`, `dashboard_login.py` | None | Same file: a logged-out login is refused. Over a day: refused. An hour: works, and "last used" moves |
-| **31** Role check | Orchestrator, with me | Opus · high | New `role_check.py`; `dashboard_login.py`, `dashboard_companies.py` (the mode address) | None | `test_role_check.py`: goes through **every** dashboard address by itself: no login, waiting, and viewer on admin addresses are refused |
-| **32** Login screens | Subagent D | Sonnet · medium | New `src/api.ts`, `src/pages/Login.tsx`, `SignUp.tsx`, `Waiting.tsx`; `App.tsx`, `vite.config.ts`, `package.json` | None | Each message and link. Approved while waiting: the dashboard opens without reloading |
-| **33** Dashboard frame | Subagent E | Sonnet · high | New `src/Shell.tsx`, `src/theme.css`, one file per page in `src/pages/`; `App.tsx`. The task 4 page goes away | None | 7 pages for an admin, 6 for a viewer. The Audit address as a viewer. "You've been logged out". Landing on the preview, with its label |
+| **29** Login | Key-task agent, I follow | Opus · high | New `logins.py`; `dashboard_login.py`, `models.py` | `0010` | `test_login.py`: right, wrong, unknown (same words), waiting, removed. Two devices. Sign-up logs in |
+| **30** Log out, logins that end | Key-task agent, I follow | Opus · medium | `logins.py`, `dashboard_login.py` | None | Same file: a logged-out login is refused. Over a day: refused. An hour: works, and "last used" moves |
+| **31** Role check | Key-task agent, I follow | Opus · high | New `role_check.py`; `dashboard_login.py`, `dashboard_companies.py` (the mode address) | None | `test_role_check.py`: goes through **every** dashboard address by itself: no login, waiting, and viewer on admin addresses are refused |
+| **32** Login screens | Subagent D | Sonnet · medium | `src/api.ts`, new `src/pages/Login.tsx`, `SignUp.tsx`, `Waiting.tsx`; `App.tsx`, `vite.config.ts`, `package.json` | None | Each message and link. Approved while waiting: the dashboard opens without reloading |
+| **33** Dashboard frame | Subagent E | Sonnet · high | New `src/Shell.tsx`; `src/theme.css`, one file per page in `src/pages/`; `App.tsx`. The task 4 page goes away | None | 7 pages for an admin, 6 for a viewer. The Audit address as a viewer. "You've been logged out". Landing on the preview, with its label |
 | **34** Pop-ups, confirm box | Subagent F | Sonnet · medium | New `src/shared/PopUp.tsx`, `ConfirmBox.tsx`, and a test page | None | Three messages fade and don't pile up. The box acts only on Confirm |
 
-33 needs more effort than 32 and 34, so each of the three gets its own subagent, one after the other.
+33 needs more effort than 32 and 34, so each of the three gets its own subagent. 33 follows 32, and 34 runs next to them.
 
-**Side by side:** the orchestrator (29–31) and subagents B then C (25–27).
+**Side by side:** subagent A (28) then the key-task agent (29–31), next to subagents B then C (25–27), D then E (32–33) and F (34).
 
 | Owner | Files |
 |---|---|
-| Orchestrator | `main.py`, `models.py`, `people.py`, `logins.py`, `role_check.py`, `dashboard_*.py` |
+| Subagent A, then the key-task agent | `main.py`, `models.py`, `people.py`, `passwords.py`, `logins.py`, `role_check.py`, `dashboard_*.py` |
 | Subagents B, C | `providers/`, `key_cleaning.py`, `gateway.py`, `errors.py`, `parts.py` |
+| Subagents D, E | `frontend/`, except F's files |
+| Subagent F | `src/shared/` and the test page |
 
-**Branches:** 25–27 go to `pr-4-real-companies`, 28–34 to `pr-5-login-and-roles`. PR 4 is merged into PR 5 before 32 starts.
+**Branches:** 25–27 go to `pr-4-real-companies`, 28–34 to `pr-5-login-and-roles`. PR 4 is merged into PR 5 when both are joined, and all tests run there.
 
 **I check:** the "By hand" table of file 05, with two browsers. There's no Approve button yet, so I approve the second person in the database: `update people set status = 'approved' where username = '…';`. File 04's table only when the keys are in (section 12).
 
@@ -349,7 +357,7 @@ flowchart LR
 
 | Task | Who | Model · effort | Files | Tables | Tests to write |
 |---|---|---|---|---|---|
-| **35** Change and record together | Orchestrator, with me | Opus · high | New `audit.py`; `models.py` | `0011` | `test_audit.py`: the audit save fails: no change. The change fails: no record. Changing or deleting a record in the database is refused |
+| **35** Change and record together | Key-task agent, I follow | Opus · high | New `audit.py`; `models.py` | `0011` | `test_audit.py`: the audit save fails: no change. The change fails: no record. Changing or deleting a record in the database is refused |
 | **36** Approve | Lane 1, agent A | Sonnet · medium | `people.py`, `dashboard_people.py` | None | `test_people_actions.py`: a viewer after approval, in the audit. A viewer calling it is refused. Two admins at once: the second is told |
 | **37** Reject | Lane 1, agent A | Sonnet · medium | `people.py`, `dashboard_people.py`, `dashboard_login.py` (the "blocked" message) | None | Can't log in. Same name, or a new name with that email: blocked. Rejected while waiting: logged out |
 | **38** Unblock | Lane 1, agent B | Haiku · medium | `people.py`, `dashboard_people.py` | None | Can sign up again. The earlier rejection is still in the audit |
@@ -391,9 +399,9 @@ flowchart LR
 | Task | Who | Model · effort | Files | Tables | Tests to write |
 |---|---|---|---|---|---|
 | **44** Add an app | Subagent A | Opus · medium | New `apps.py`, `developers.py`, `dashboard_apps.py`; `app_names.py`, `models.py`, `main.py` | `0012` | `test_add_app.py`: no developer, a missing amount, "!!!", taken, deleted, old and "invalid" names. All parts saved. A forced error saves nothing. A viewer is refused |
-| **46** Create a key | Orchestrator, with me | Opus · high | New `keys.py`; `dashboard_keys.py` | None | `test_keys.py`: the new key works. A second is refused, also at the same moment. Only the id in the audit. A viewer is refused |
-| **47** See a key | Orchestrator, with me | Opus · medium | `keys.py`, `dashboard_keys.py` | None | Same file: two looks, two records. The record is saved before the key is sent. A viewer gets only the start |
-| **48** Cancel a key | Orchestrator, with me | Opus · medium | `keys.py`, `dashboard_keys.py` | None | Same file: the old key is refused, a new one works, old requests still show theirs. Cancelled keys are listed with who and when |
+| **46** Create a key | Key-task agent, I follow | Opus · high | New `keys.py`; `dashboard_keys.py` | None | `test_keys.py`: the new key works. A second is refused, also at the same moment. Only the id in the audit. A viewer is refused |
+| **47** See a key | Key-task agent, I follow | Opus · medium | `keys.py`, `dashboard_keys.py` | None | Same file: two looks, two records. The record is saved before the key is sent. A viewer gets only the start |
+| **48** Cancel a key | Key-task agent, I follow | Opus · medium | `keys.py`, `dashboard_keys.py` | None | Same file: the old key is refused, a new one works, old requests still show theirs. Cancelled keys are listed with who and when |
 | **60** Mode in the audit | Lane 1, agent B | Sonnet · medium | `dashboard_companies.py` | None | `test_outage_switch.py`: old and new mode in the audit. A viewer is refused (locked since 31) |
 | **61** Outage switch | Lane 1, agent B | Sonnet · medium | New `outages.py`; `dashboard_companies.py` | None | Same file: down and up saved with who. Northwind refused. The audit fails: the switch doesn't change |
 | **62** To the other company | Lane 1, agent C | Opus · high | `outages.py`, `gateway.py` | None | `test_marked_down.py`, on stand-ins: Anthropic answers and only its budget is charged. Not enough: refused, nothing sent. Up again: OpenAI. Both down: 503 |
@@ -407,11 +415,11 @@ flowchart LR
 | **51** Delete an app | Agent J | Opus · medium | `apps.py`, `key_check.py`, `top_ups.py`, `dashboard_apps.py` | None | `test_app_changes.py`: "app deleted", not "key cancelled". No key, no top-up, no developers. The name stays taken. A running request still finishes |
 | **52** Set budgets | Agent K | Opus · high | `budgets.py`, `dashboard_budgets.py` | None | `test_set_budgets.py`: separate amounts, old and new in the audit. $35 left stays $35, then $55. This month still shows $50 added |
 
-**Side by side:** three at once here: the orchestrator and two lanes.
+**Side by side:** the key-task agent and two lanes.
 
 | Owner | Files |
 |---|---|
-| Orchestrator | `keys.py`, `dashboard_keys.py`, `main.py`, `models.py`, `App.tsx` |
+| Key-task agent | `keys.py`, `dashboard_keys.py`, `main.py`, `models.py`, `App.tsx` |
 | Lane 1 | `outages.py`, `gateway.py`, `dashboard_companies.py` (until 61 is joined) |
 | Lane 2 | `dashboard_requests.py`, its pages, and `dashboard_companies.py` only after 61 is joined |
 
@@ -486,7 +494,7 @@ Not picked by me. Any of them can change.
 - `max_tokens` that isn't a whole number above 0 is a bad request.
 - Crash recovery only touches requests that this run of the gateway didn't start.
 - The database refuses changing or deleting single audit rows. Emptying the whole table isn't blocked, because the tests need it.
-- `/simplify` once per PR, and `/code-review medium` only on PRs 3a, 3b, 5 and 7, to save usage.
+- `/simplify` once per PR, and `/code-review medium` only on PRs 3a, 3b, 5 and 7, to save usage. From round 2, `/code-review` runs per task instead of once at the end (23 Dec).
 - New test files are named after what they test, not after a batch, because the batches are gone.
 - Survey chat has its own `pyproject.toml`: it's a separate product.
 - The new file names in the tables above.

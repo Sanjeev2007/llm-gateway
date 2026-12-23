@@ -6,6 +6,10 @@
 
 Each entry: what changed, from what to what, and why (if known).
 
+## 23 Dec 2026
+- **The orchestrator only manages, and the number of subagents depends on the work.** Before (22 Dec), it built the 10 key tasks itself, with at most two subagents next to it. Now subagents build everything.
+- **Speed first until the demo.** The next round can be built while I test the last one, and code is reviewed after each task instead of at the end. Before, everything stopped after each round.
+
 ## 22 Dec 2026
 - **UI: prototype v5 is now the final design, replacing v4.** Same pages, new look (Inter, new tables and buttons), and it also draws the screens v4 never had: Login, Sign-up, Waiting and the viewer's view. v1 to v4 come off GitHub.
 - **Code quality is watched while building, not only at the end.** Agents follow written code rules, and each PR is checked for unnecessary or slow code before I test it. Before (18 Dec), there was only a review pass at the end. That pass and the mentor's review stay.

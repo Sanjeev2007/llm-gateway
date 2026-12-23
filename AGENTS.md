@@ -9,10 +9,10 @@ These rules apply the same way to all of them.
 3. **My design wins.** Follow my design files and decisions log. The latest decision wins. Nothing outside the scope: list ideas under "Flagged, not built".
 4. **Tests.** Write tests for every task. Run `./test.sh` after each task and fix failures. Never weaken a test to make it pass.
 5. **Commits.** One commit per task, with the task number in the message, so that a PR can be reviewed task by task. Never commit `.env` or print keys.
-6. **When to stop.** Stop after each round (rule 7), and if you need a decision, a real API key or credits. While waiting on a decision, key or credits, continue with work in the same PR that doesn't depend on it.
+6. **When to stop.** Stop after each round until I start the next one (rule 7), and if you need a decision, a real API key or credits. While waiting on a decision, key or credits, continue with work in the same PR that doesn't depend on it.
 7. **Pull requests.** Stacked: each branch starts from the previous one. Balanced size: not too long, not so short that there are too many.
    - You may push these branches and open PRs. The orchestrator may merge its subagents' branches into the PR branch. Never merge a PR, never push to `main`, no rebasing or force pushing.
-   - Open them as drafts. I mark each one ready after testing it. **After each round, stop and wait for my OK before starting the next one** (rounds: `notes/work/building-workflow.md`).
+   - Open them as drafts. I mark each one ready after testing it. **After each round, stop and wait until I say to start the next one.** I may say it while I'm still testing the last round, but never more than one round ahead (rounds: `notes/work/building-workflow.md`).
    - Description: what it does, main choices and why, how to test it, known gaps.
    - Review comments: fix them on that PR's branch, then merge it up through the later branches and re-run the tests. PR 1 is only for review (its code is already on `main`), so put its fixes on the lowest open branch and link them in the comment.
    - After each PR, give me: how to run it, the "Done when" lines to try by hand, and `notes/review/pr-N.md` (1–2 pages, not committed): how each feature works, the main code choices, why this and not the alternative, what happens when it fails. If a reason isn't recorded, say so. Don't invent one.

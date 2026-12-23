@@ -20,6 +20,12 @@ One place that all of a company's apps call instead of calling OpenAI or Anthrop
 - A step-by-step trace of each request
 - A usage page and request search
 
+## Database schema
+
+[![Database schema: tables, keys and how they connect](notes/design/07-schema-diagram.svg)](notes/design/07-schema-diagram.svg)
+
+What each column holds and why: [07-schema](notes/design/07-schema.md).
+
 ## Setup
 
 Runs locally. Copy `.env.example` to `.env` and add your provider keys. `.env` is never committed.
