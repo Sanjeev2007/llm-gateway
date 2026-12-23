@@ -97,6 +97,8 @@ async def test_blocked_list_shows_the_last_block_newest_first(admin):
     await _join(admin, "Eve")
     await _act(admin, "reject", "Eve")
     await _join(admin, "Mia")
+    # She waits again: her earlier block doesn't keep her on the list.
+    assert _names((await _lists(admin))["blocked"]) == ["Eve"]
     async with another_browser(admin) as tom:
         await tom.post("/api/login", json={"username": "Tom", "password": PASSWORD})
         await _act(tom, "reject", "Mia")
@@ -149,6 +151,17 @@ async def test_an_admin_sees_the_changes_about_that_person_newest_first(admin):
     }
     assert password["id"] > approval["id"]
     assert _time(password["when"]) > _time(approval["when"])
+
+
+async def test_changes_under_the_same_name_in_other_capitals_are_listed_too(admin):
+    await _join(admin, "Mia")
+    await _act(admin, "reject", "Mia")
+    await _act(admin, "unblock", "Mia")
+    await _join(admin, "mia")
+
+    changes = (await _page(admin, "mia")).json()["recent_changes"]
+
+    assert [change["what"] for change in changes] == ["Removed Mia from the blocked list", "Blocked Mia"]
 
 
 async def test_only_the_newest_50_changes_are_listed(admin, engine):

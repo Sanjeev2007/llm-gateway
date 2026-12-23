@@ -58,7 +58,8 @@ async def look_up(
             return person, None
         changes = await session.scalars(
             select(AuditRecord)
-            .where(AuditRecord.person == username)
+            # Capitals don't count: "Mia" who is unblocked and signs up again as "mia" is the same username.
+            .where(func.lower(AuditRecord.person) == func.lower(username))
             .order_by(AuditRecord.id.desc())
             .limit(RECENT_CHANGES)
         )
