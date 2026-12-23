@@ -1,7 +1,8 @@
+import type { ReactNode } from "react";
 import "./tables.css";
 
-// v5's two-line cell: round initial, the name, and a quieter second line.
-export function NameCell({ name, detail }: { name: string; detail: string }) {
+// v5's two-line cell: round initial, the name, and a quieter second line. `mark` goes after the name.
+export function NameCell({ name, detail, mark }: { name: string; detail: ReactNode; mark?: ReactNode }) {
   const [initial] = name; // the first whole character, also when it takes two code units
   return (
     <div className="name">
@@ -9,7 +10,10 @@ export function NameCell({ name, detail }: { name: string; detail: string }) {
         {initial.toUpperCase()}
       </span>
       <div>
-        <b>{name}</b>
+        <b>
+          {name}
+          {mark && <> {mark}</>}
+        </b>
         <span className="sub">{detail}</span>
       </div>
     </div>

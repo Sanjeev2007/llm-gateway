@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
 import { getPeople, type Me, type PeopleLists } from "../api";
-import Icon from "../Icon";
 import { formatWhen } from "../shared/formatWhen";
+import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
@@ -106,26 +105,15 @@ function List(props: { title: string; columns: string[]; count: number; children
   );
 }
 
-// A click anywhere in the row opens the person. The link in it is for the keyboard.
 function Row(props: { username: string; email: string; removed?: boolean; children: ReactNode }) {
-  const navigate = useNavigate();
-  // A username may contain "/" or "?", so it goes in the query.
-  const address = `/people/person?${new URLSearchParams({ username: props.username })}`;
-
   return (
-    <tr className={props.removed ? "removed" : undefined} onClick={() => navigate(address)}>
-      <td>
-        {/* The link opens the page itself, so the row mustn't open it a second time. */}
-        <Link to={address} onClick={(event) => event.stopPropagation()}>
-          <NameCell name={props.username} detail={props.email} />
-        </Link>
-      </td>
+    <LinkRow
+      // A username may contain "/" or "?", so it goes in the query.
+      to={`/people/person?${new URLSearchParams({ username: props.username })}`}
+      className={props.removed ? "removed" : undefined}
+      first={<NameCell name={props.username} detail={props.email} />}
+    >
       {props.children}
-      <td className="go">
-        <Icon>
-          <path d="M7 17 17 7M8 7h9v9" />
-        </Icon>
-      </td>
-    </tr>
+    </LinkRow>
   );
 }

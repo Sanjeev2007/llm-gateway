@@ -1,6 +1,7 @@
+import type { Me } from "../api";
 import PageHead from "../shared/PageHead";
 
-export default function AppsPage() {
+export default function AppsPage(_: { role: Me["role"] }) {
   return (
     <PageHead
       title="Apps"

@@ -57,6 +57,17 @@ describe("Dashboard frame", () => {
     }
   });
 
+  it.each([
+    ["/apps/3", "Apps", "App"],
+    ["/requests/survey-chat_20261223_101500_8f3k", "Requests", "Request"],
+  ])("keeps the menu lit on the inner page %s", (address, section, heading) => {
+    open(admin, address);
+
+    expect(title()).toHaveTextContent(heading);
+    expect(whereAmI()).toHaveTextContent(section);
+    expect(menu().getByRole("link", { current: "page" })).toHaveTextContent(section);
+  });
+
   it("gives a viewer 6 pages, without Audit", () => {
     open(viewer);
 

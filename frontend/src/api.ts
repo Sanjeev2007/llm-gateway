@@ -51,6 +51,152 @@ export interface AuditChoices {
   gateway: boolean;
 }
 
+export type Company = "openai" | "anthropic" | "northwind";
+
+export type PriceList = "real" | "demo";
+
+// Money is always a text with every decimal ("50.00", "0.0001024"), going in and out.
+export interface Budget {
+  company: Company;
+  monthly_amount: string;
+  alert_amount: string | null; // null: no alert
+}
+
+export interface Developer {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface NewApp {
+  name: string;
+  developers: Omit<Developer, "id">[];
+  budgets: Budget[];
+  // Left out: 60, 60000 and 5.
+  requests_per_minute?: number;
+  tokens_per_minute?: number;
+  max_running?: number;
+}
+
+export interface AppName {
+  id: number;
+  name: string;
+}
+
+export interface AppRow extends AppName {
+  status: "active" | "unused" | "deleted";
+  key_start: string | null; // like "gw_8f3k…", null when there's no key
+  key_state: "none" | "working" | "cancelled";
+  developers: number;
+  requests_7d: number;
+  spent: string;
+  last_used: string | null; // null: never
+}
+
+export interface AppList {
+  price_list: PriceList;
+  apps: AppRow[];
+}
+
+export interface AppBudget extends Budget {
+  left: string; // all unspent money, so what's reserved is still in it
+  reserved: string; // held by waiting requests
+  months: { starts_on: string; added: string; spent: string }[]; // newest first: the first is the current one
+}
+
+export interface AppDetails extends AppName {
+  deleted: boolean;
+  last_used: string | null;
+  price_list: PriceList;
+  // The two "last looked" fields are left out for a viewer, and null when nobody has looked.
+  key: { start: string; last_looked_at?: string | null; last_looked_by?: string | null } | null;
+  cancelled_keys: { id: number; start: string; cancelled_by: string; cancelled_at: string }[]; // newest first
+  developers: Developer[];
+  budgets: AppBudget[]; // openai, anthropic, northwind
+  limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
+}
+
+export interface KeyMatches {
+  matches: { app_id: number; cancelled: boolean }[]; // one per key
+}
+
+export type FakeMode =
+  | "normal"
+  | "slow"
+  | "never_starts"
+  | "stops_halfway"
+  | "error"
+  | "too_many_requests"
+  | "out_of_money"
+  | "written_wrong";
+
+export interface CompanyState {
+  name: Company;
+  label: string;
+  is_down: boolean;
+  models: string[];
+  mode: FakeMode | null; // null for a real company
+}
+
+export type RequestStatus = "started" | "done" | "failed" | "refused";
+
+export interface RequestRow {
+  request_id: string;
+  app: { name: string; deleted: boolean } | null; // null: unknown key
+  status: RequestStatus;
+  reason: string | null;
+  backup: boolean;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  real_cost: string | null;
+  demo_cost: string | null;
+  took_ms: number | null;
+  sent_at: string;
+}
+
+export interface RequestList {
+  price_list: PriceList;
+  more: boolean;
+  requests: RequestRow[]; // 50 at a time, newest first
+}
+
+// null: nothing to add up, which isn't the same as 0.
+export interface Amounts {
+  tokens: number | null;
+  real: string | null;
+  demo: string | null;
+}
+
+export interface RequestPart {
+  company: Company;
+  model: string | null; // null: it failed before any model answered
+  failed: boolean;
+  error: string | null;
+  running: boolean;
+  input: Amounts;
+  output: Amounts;
+  total: Amounts;
+}
+
+export interface RequestDetails {
+  request_id: string;
+  app: (AppName & { deleted: boolean }) | null;
+  key_start: string | null;
+  key_cancelled: boolean;
+  sent_at: string;
+  status: RequestStatus;
+  reason: string | null;
+  took_ms: number | null;
+  backup: boolean;
+  backup_reason: string | null; // like "OpenAI was marked down"
+  messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
+  prompt: string | null; // the saved text, only when `messages` is null
+  reply: string | null;
+  real_cost: string | null;
+  demo_cost: string | null;
+  parts: RequestPart[];
+}
+
 export type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
@@ -87,7 +233,7 @@ export function onLoginEnded(run: typeof loginEnded) {
   loginEnded = run;
 }
 
-async function callGateway<Answer>(method: "GET" | "POST", path: string, body?: object): Promise<Answer> {
+async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string, body?: object): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -182,4 +328,91 @@ export function getAudit({ who, kind, from, to, before }: AuditFilters = {}) {
 
 export function getAuditFilters() {
   return callGateway<AuditChoices>("GET", "/api/audit/filters");
+}
+
+type AppId = number | string; // a string when it comes from the page's address
+
+const appPath = (appId: AppId) => `/api/apps/${encodeURIComponent(appId)}`;
+
+export function getApps() {
+  return callGateway<AppList>("GET", "/api/apps");
+}
+
+export function getApp(appId: AppId) {
+  return callGateway<AppDetails>("GET", appPath(appId));
+}
+
+export function createApp(app: NewApp) {
+  return callGateway<AppName>("POST", "/api/apps", app);
+}
+
+export function renameApp(appId: AppId, name: string) {
+  return callGateway<AppName>("POST", `${appPath(appId)}/rename`, { name });
+}
+
+export function deleteApp(appId: AppId) {
+  return callGateway<void>("POST", `${appPath(appId)}/delete`);
+}
+
+export function addDeveloper(appId: AppId, name: string, email: string) {
+  return callGateway<{ developers: Developer[] }>("POST", `${appPath(appId)}/developers`, { name, email });
+}
+
+export function removeDeveloper(appId: AppId, developerId: number) {
+  return callGateway<{ developers: Developer[]; new_key_made: boolean }>(
+    "POST",
+    `${appPath(appId)}/developers/${developerId}/remove`
+  );
+}
+
+export function changeDeveloperEmail(developerId: number, email: string) {
+  return callGateway<Developer>("POST", `/api/developers/${developerId}/email`, { email });
+}
+
+export function createKey(appId: AppId) {
+  return callGateway<{ key: string }>("POST", `${appPath(appId)}/key/create`);
+}
+
+// Also for Copy: each call is saved as a look.
+export function showKey(appId: AppId) {
+  return callGateway<{ key: string }>("POST", `${appPath(appId)}/key/show`);
+}
+
+export function cancelKey(appId: AppId) {
+  return callGateway<void>("POST", `${appPath(appId)}/key/cancel`);
+}
+
+// In the body, so that no part of a key ends up in an address.
+export function searchKeys(part: string) {
+  return callGateway<KeyMatches>("POST", "/api/keys/search", { part });
+}
+
+export function setBudgets(appId: AppId, budgets: Budget[]) {
+  return callGateway<{ budgets: Budget[] }>("POST", `${appPath(appId)}/budgets`, { budgets });
+}
+
+export function getCompanies() {
+  return callGateway<{ companies: CompanyState[] }>("GET", "/api/companies");
+}
+
+export function markCompanyDown(name: Company) {
+  return callGateway<CompanyState>("POST", `/api/companies/${name}/down`);
+}
+
+export function markCompanyUp(name: Company) {
+  return callGateway<CompanyState>("POST", `/api/companies/${name}/up`);
+}
+
+export function setFakeMode(mode: FakeMode) {
+  return callGateway<{ mode: FakeMode }>("PUT", "/api/companies/northwind/mode", { mode });
+}
+
+// `before` is the last row's request ID, for "Load more".
+export function getRequests(before?: string) {
+  const query = before === undefined ? "" : `?${new URLSearchParams({ before })}`;
+  return callGateway<RequestList>("GET", `/api/requests${query}`);
+}
+
+export function getRequest(requestId: string) {
+  return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
 }

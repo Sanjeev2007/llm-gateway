@@ -2,12 +2,14 @@ import { Button } from "@ui-sdk/react/button";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./api";
 import Icon from "./Icon";
+import AppPage from "./pages/AppPage";
 import AppsPage from "./pages/AppsPage";
 import AuditPage from "./pages/AuditPage";
 import CompaniesPage from "./pages/CompaniesPage";
 import LiveMapPage from "./pages/LiveMapPage";
 import PeoplePage from "./pages/PeoplePage";
 import PersonPage from "./pages/PersonPage";
+import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { Unreachable } from "./shared/Unreachable";
@@ -149,8 +151,10 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
               <Route index element={<LiveMapPage />} />
               <Route path="usage" element={<UsagePage />} />
               <Route path="requests" element={<RequestsPage />} />
-              <Route path="apps" element={<AppsPage />} />
-              <Route path="companies" element={<CompaniesPage />} />
+              <Route path="requests/:requestId" element={<RequestPage />} />
+              <Route path="apps" element={<AppsPage role={me.role} />} />
+              <Route path="apps/:appId" element={<AppPage role={me.role} />} />
+              <Route path="companies" element={<CompaniesPage role={me.role} />} />
               <Route path="people" element={<PeoplePage role={me.role} />} />
               <Route path="people/person" element={<PersonPage role={me.role} />} />
               <Route path="audit" element={<AuditPage role={me.role} />} />
