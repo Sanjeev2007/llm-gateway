@@ -1,4 +1,82 @@
 """Dashboard addresses that change apps and their developers."""
-from fastapi import APIRouter
+from decimal import Decimal
+import re
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Request
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
+from pydantic_core import PydanticCustomError
+
+from app import apps
+from app.dashboard_login import CleanName, Email
+from app.errors import COMPANY_LABELS
+from app.role_check import Admin
 
 router = APIRouter()
+
+COMPANIES = tuple(COMPANY_LABELS)
+MAX_AMOUNT = 1_000_000
+LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold
+
+
+def _read_amount(value: object) -> Decimal:
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,7}(\.[0-9]{1,2})?", value) and Decimal(value) <= MAX_AMOUNT:
+        return Decimal(value)
+    raise PydanticCustomError(
+        "not_an_amount", f"must be dollars from 0 to {MAX_AMOUNT:,}, with at most 2 decimals, like 50.00"
+    )
+
+
+# Money travels as a text, so that no decimal is lost on the way.
+Amount = Annotated[Decimal, BeforeValidator(_read_amount)]
+Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
+
+
+class NewDeveloper(BaseModel):
+    name: CleanName
+    email: Email
+
+
+class CompanyBudget(BaseModel):
+    company: Literal[COMPANIES]
+    monthly_amount: Amount
+    alert_amount: Amount | None
+
+
+def _check_developers(developers: list[NewDeveloper]) -> list[NewDeveloper]:
+    if not developers:
+        raise PydanticCustomError("no_developer", "an app needs at least one")
+    if len({developer.email.casefold() for developer in developers}) < len(developers):
+        raise PydanticCustomError("same_email", "the same email is there twice")
+    return developers
+
+
+def _check_every_company(budgets: list[CompanyBudget]) -> list[CompanyBudget]:
+    if sorted(budget.company for budget in budgets) != sorted(COMPANIES):
+        names = ", ".join(COMPANY_LABELS.values())
+        raise PydanticCustomError("not_every_company", f"each company needs a monthly amount, once: {names}")
+    return budgets
+
+
+class NewApp(BaseModel):
+    name: CleanName
+    developers: Annotated[list[NewDeveloper], AfterValidator(_check_developers)]
+    budgets: Annotated[list[CompanyBudget], AfterValidator(_check_every_company)]
+    requests_per_minute: Limit = 60
+    tokens_per_minute: Limit = 60_000
+    max_running: Limit = 5
+
+
+@router.post("/apps")
+async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    app = await apps.add_app(
+        state.session_factory,
+        name=new.name,
+        limits=new.model_dump(include={"requests_per_minute", "tokens_per_minute", "max_running"}),
+        developers={developer.email: developer.name for developer in new.developers},
+        amounts={budget.company: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
+        admin=admin.username,
+        now=state.clock.now(),
+    )
+    return {"id": app.id, "name": app.name}

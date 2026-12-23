@@ -48,6 +48,24 @@ def other_real_companies(settings: Settings, current_company: str) -> list[str]:
     return ordered
 
 
+async def add_budgets(
+    session: AsyncSession, app_id: int, amounts: dict[str, tuple[Decimal, Decimal | None]], today: date
+) -> None:
+    """Give an app a budget at each of these companies, with a first month starting today.
+
+    `amounts` has the monthly amount and the alert level (None is no alert) by company.
+    """
+    budgets = [
+        Budget(app_id=app_id, company=company, monthly_amount=monthly_amount, alert_amount=alert_amount)
+        for company, (monthly_amount, alert_amount) in amounts.items()
+    ]
+    session.add_all(budgets)
+    await session.flush()  # gives the budgets their ids
+    session.add_all(
+        BudgetMonth(budget_id=budget.id, starts_on=today, added=budget.monthly_amount) for budget in budgets
+    )
+
+
 async def reserve_for_request(
     session: AsyncSession,
     *,
