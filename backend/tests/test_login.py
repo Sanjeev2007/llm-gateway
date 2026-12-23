@@ -219,6 +219,13 @@ async def test_log_out_without_a_login_is_fine_too(client, engine, headers):
     assert await _count_logins(engine) == before
 
 
+async def test_log_out_sent_by_another_website_does_not_clear_the_cookie(client):
+    # Its request arrives without the cookie, because that is SameSite.
+    assert "set-cookie" not in (await client.post("/api/logout")).headers
+    await _log_in(client)
+    assert "set-cookie" in (await client.post("/api/logout")).headers
+
+
 @pytest.mark.parametrize("unused", [timedelta(hours=1), timedelta(hours=24)])
 async def test_login_unused_for_up_to_24_hours_still_works(client, unused):
     start = datetime.now().astimezone()
