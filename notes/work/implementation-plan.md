@@ -303,9 +303,9 @@ flowchart LR
 
 - 29 needs the people from 28. 25–27 don't need 28 and touch other files, so they start at the same time.
 - Signing up also logs the person in. The logins table only comes in 29, so **29 adds that last step to sign-up**.
-- 32 is built against the login addresses in file 05, section 6, with stand-ins, so it doesn't wait for 28–31. 33 needs 32's login state. 34 only needs the colours and its test page, which the set-up commit makes.
+- 32 is built against the login addresses the set-up commit fixes, with stand-ins, so it doesn't wait for 28–31. 33 needs 32's login state. 34 only needs the colours and its test page, which the set-up commit makes.
 - 32 and 33 are only ticked after joining, checked against the real login.
-- **Set-up commit:** the libraries for hashing (Argon2) and for calling the companies, on `pr-4-real-companies`. `pr-5-login-and-roles` starts from there, so both have them. Also what the screens need: their libraries, `src/theme.css` with v5's colours and font, and an empty test page for 34, connected in `App.tsx`.
+- **Set-up commit:** the libraries for hashing (Argon2) and for calling the companies, on `pr-4-real-companies`. `pr-5-login-and-roles` starts from there, so both have them. Also the exact login addresses and field names, written as types in `src/api.ts` from file 05, section 6 (which leaves the addresses open): 28–31 and 32–33 both follow them. And what the screens need: their libraries, `src/theme.css` with v5's colours and font, and an empty test page for 34, connected in `App.tsx`.
 
 | Task | Who | Model · effort | Files | Tables | Tests to write |
 |---|---|---|---|---|---|
@@ -316,7 +316,7 @@ flowchart LR
 | **29** Login | Key-task agent, I follow | Opus · high | New `logins.py`; `dashboard_login.py`, `models.py` | `0010` | `test_login.py`: right, wrong, unknown (same words), waiting, removed. Two devices. Sign-up logs in |
 | **30** Log out, logins that end | Key-task agent, I follow | Opus · medium | `logins.py`, `dashboard_login.py` | None | Same file: a logged-out login is refused. Over a day: refused. An hour: works, and "last used" moves |
 | **31** Role check | Key-task agent, I follow | Opus · high | New `role_check.py`; `dashboard_login.py`, `dashboard_companies.py` (the mode address) | None | `test_role_check.py`: goes through **every** dashboard address by itself: no login, waiting, and viewer on admin addresses are refused |
-| **32** Login screens | Subagent D | Sonnet · medium | New `src/api.ts`, `src/pages/Login.tsx`, `SignUp.tsx`, `Waiting.tsx`; `App.tsx`, `vite.config.ts`, `package.json` | None | Each message and link. Approved while waiting: the dashboard opens without reloading |
+| **32** Login screens | Subagent D | Sonnet · medium | `src/api.ts`, new `src/pages/Login.tsx`, `SignUp.tsx`, `Waiting.tsx`; `App.tsx`, `vite.config.ts`, `package.json` | None | Each message and link. Approved while waiting: the dashboard opens without reloading |
 | **33** Dashboard frame | Subagent E | Sonnet · high | New `src/Shell.tsx`; `src/theme.css`, one file per page in `src/pages/`; `App.tsx`. The task 4 page goes away | None | 7 pages for an admin, 6 for a viewer. The Audit address as a viewer. "You've been logged out". Landing on the preview, with its label |
 | **34** Pop-ups, confirm box | Subagent F | Sonnet · medium | New `src/shared/PopUp.tsx`, `ConfirmBox.tsx`, and a test page | None | Three messages fade and don't pile up. The box acts only on Confirm |
 

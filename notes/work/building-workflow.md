@@ -41,7 +41,7 @@ Built by their own subagent (the **key-task agent**), one at a time. After each 
 | 5 | None | 53–59. Then my last check of Survey chat with the real dashboard | 8 |
 
 - **No fixed number of subagents** (23 Dec, was at most two). The orchestrator decides from the work: every task that's ready can have its own agent, as long as it doesn't wait on another task, touches separate files and doesn't clash on a table change. It never runs more than it can check properly.
-- **Speed comes first** (23 Dec): start every task as soon as it can start. Screens don't wait for their backend: they're built against the addresses in the design file, and checked together after joining.
+- **Speed comes first** (23 Dec): start every task as soon as it can start. Screens don't wait for their backend: the set-up commit first fixes the exact addresses and field names from the design file's API section, both sides build against those, and they're checked together after joining.
 - Rounds 0 and 1 ran under the older rules, where the orchestrator built the key tasks itself.
 - Survey chat is built in round 1 against a stand-in and the running gateway. Its "Done when" line needs the dashboard, so it's only ticked in round 5.
 - Tasks 25–27 are built on stand-ins. They're done only after I test them with the real keys.
