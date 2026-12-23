@@ -5,7 +5,7 @@ export default function PageHead({
   description,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   description: string;
   children?: ReactNode;
 }) {
