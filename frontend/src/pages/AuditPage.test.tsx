@@ -160,6 +160,56 @@ describe("Audit page", () => {
     expect(screen.getByText("1 entry")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Try again", "Load more"],
+    ["Load more", "Try again"],
+  ])("leaves no records out when %s and then %s are pressed", async (one, other) => {
+    const again = held();
+    const older = held();
+    audit({
+      "/api/audit": [list([5, 4], 5), again.reply],
+      "/api/audit/filters": [unreachable, answer(CHOICES)],
+      "/api/audit?before=4": [older.reply],
+      "/api/audit?before=6": [list([5, 4], 7)],
+    });
+    await open("/audit");
+    await press(one);
+    await press(other);
+    await older.release(list([3, 2], 5));
+    await again.release(list([7, 6], 7)); // two records arrived meanwhile
+    expect(listed()).toEqual([7, 6].map((id) => `Removed person${id}`));
+    await press("Load more");
+    expect(listed()).toEqual([7, 6, 5, 4].map((id) => `Removed person${id}`));
+  });
+
+  it("keeps the new filter's older records when an old filter's answer comes late", async () => {
+    const older = held();
+    audit({
+      "/api/audit": [list([5, 4], 5)],
+      "/api/audit?before=4": [older.reply],
+      "/api/audit?who=tom": [list([9], 2)],
+      "/api/audit?who=tom&before=9": [list([8], 2)],
+    });
+    await open("/audit");
+    await press("Load more");
+    await pick("Who", "tom");
+    await press("Load more");
+    await older.release(list([3, 2], 5));
+    expect(listed()).toEqual(["Removed person9", "Removed person8"]);
+  });
+
+  it("adds the older records once when Load more is pressed twice", async () => {
+    const one = held();
+    const two = held();
+    audit({ "/api/audit": [list([5, 4], 5)], "/api/audit?before=4": [one.reply, two.reply] });
+    await open("/audit");
+    await press("Load more");
+    await press("Load more");
+    await one.release(list([3, 2], 5));
+    await two.release(list([3, 2], 5));
+    expect(listed()).toEqual([5, 4, 3, 2].map((id) => `Removed person${id}`));
+  });
+
   it("says in a pop-up when Load more can't reach the gateway, and keeps the list", async () => {
     audit({ "/api/audit": [list([5], 2)], "/api/audit?before=5": [unreachable] });
     await open("/audit");
