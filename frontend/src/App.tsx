@@ -28,7 +28,7 @@ async function askWhoAmI(): Promise<Screen> {
     if (!(refusal instanceof GatewayError) || refusal.type === "unreachable") {
       return { kind: "unreachable" };
     }
-    return { kind: "out", message: refusal.type === "logged_out" ? "You've been logged out" : undefined };
+    return { kind: "out", message: refusal.type === "logged_out" ? refusal.message : undefined };
   }
 }
 

@@ -11,7 +11,8 @@ def _cookie_name(request: Request) -> str:
 
 
 def set_login_cookie(request: Request, response: Response, login_id: str) -> None:
-    # HttpOnly: the page's own code can't read it. SameSite: other websites can't use it.
+    # HttpOnly: the page's own code can't read it. SameSite: websites elsewhere can't use it,
+    # but a page on another localhost port can, because ports don't count.
     # Not Secure (HTTPS only), because the dashboard runs on http://localhost.
     response.set_cookie(
         _cookie_name(request), login_id, max_age=COOKIE_SECONDS, httponly=True, samesite="strict"
