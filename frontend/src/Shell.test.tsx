@@ -35,6 +35,8 @@ describe("Dashboard frame", () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.classList.add("dark");
+    // The pages stay loading: only the frame around them is tested here.
+    vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
   });
 
   afterEach(() => {
@@ -82,15 +84,10 @@ describe("Dashboard frame", () => {
     expect(title()).toHaveTextContent("Live map");
   });
 
-  it.each(["/", "/no-such-page"])("shows the Live map preview, with its label, at %s", (address) => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-
+  it.each(["/", "/no-such-page"])("shows the Live map at %s", (address) => {
     open(admin, address);
 
     expect(title()).toHaveTextContent("Live map");
-    expect(screen.getByText("Preview: example numbers")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Traffic now" })).toBeInTheDocument();
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("shows the company, who I am and my role", () => {

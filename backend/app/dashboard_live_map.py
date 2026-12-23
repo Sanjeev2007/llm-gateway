@@ -1,0 +1,79 @@
+"""Dashboard address for the Live map: the apps, the gateway and the companies over the last hour."""
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Request
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import models
+from app.dashboard_companies import describe_companies
+
+router = APIRouter()
+
+SHOWS_LAST = timedelta(hours=1)
+REFUSED = func.count().filter(models.Request.status == "refused")
+
+
+async def _apps(session: AsyncSession, since: datetime) -> list[dict]:
+    """Every app that isn't deleted, by name, with what it sent. The same query however many apps there are."""
+    developers = (
+        select(models.DeveloperApp.app_id, func.count().label("count"))
+        .group_by(models.DeveloperApp.app_id)
+        .subquery()
+    )
+    # Through all of an app's keys, cancelled ones too.
+    sent = (
+        select(models.Key.app_id, func.count().label("requests"), REFUSED.label("refused"))
+        .join(models.Request, models.Request.key_id == models.Key.id)
+        .where(models.Request.sent_at >= since)
+        .group_by(models.Key.app_id)
+        .subquery()
+    )
+    apps = await session.execute(
+        select(
+            models.App.id,
+            models.App.name,
+            func.coalesce(developers.c.count, 0).label("developers"),
+            func.coalesce(sent.c.requests, 0).label("requests"),
+            func.coalesce(sent.c.refused, 0).label("refused"),
+        )
+        .outerjoin(developers, developers.c.app_id == models.App.id)
+        .outerjoin(sent, sent.c.app_id == models.App.id)
+        .where(~models.App.deleted)
+        .order_by(func.lower(models.App.name))
+    )
+    return [dict(app) for app in apps.mappings()]
+
+
+async def _gateway(session: AsyncSession, since: datetime) -> dict:
+    """Everything that arrived, so also the requests of made-up keys and of deleted apps."""
+    requests, refused = (
+        await session.execute(select(func.count(), REFUSED).where(models.Request.sent_at >= since))
+    ).one()
+    running = await session.scalar(select(func.count()).where(models.Request.status == "started"))
+    return {"running": running, "requests": requests, "refused": refused}
+
+
+async def _tries(session: AsyncSession, since: datetime) -> dict[str, dict]:
+    """How often each company was called, and how often that failed. One that wasn't called isn't in it."""
+    tries = await session.execute(
+        select(models.Part.company, func.count(), func.count().filter(models.Part.failed))
+        .where(models.Part.started_at >= since)
+        .group_by(models.Part.company)
+    )
+    return {company: {"requests": requests, "failed": failed} for company, requests, failed in tries}
+
+
+@router.get("/live-map")
+async def live_map(request: Request) -> dict:
+    since = request.app.state.clock.now() - SHOWS_LAST
+    async with request.app.state.session_factory() as session:
+        tries = await _tries(session, since)
+        return {
+            "apps": await _apps(session, since),
+            "gateway": await _gateway(session, since),
+            "companies": [
+                company | tries.get(company["name"], {"requests": 0, "failed": 0})
+                for company in await describe_companies(request, session)
+            ],
+        }

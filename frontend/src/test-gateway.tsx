@@ -19,11 +19,15 @@ export const unreachable = () => Promise.reject(new TypeError("Failed to fetch")
 export const notLoggedIn = refused(401, "not_logged_in", "not logged in");
 export const loggedOut = refused(401, "logged_out", "You've been logged out");
 
+const LANDING_PAGE: Record<string, Reply[]> = {
+  "/api/live-map": [answer({ apps: [], gateway: { running: 0, requests: 0, refused: 0 }, companies: [] })],
+};
+
 // Each address answers with its replies in turn, then repeats the last one. An address written with its
-// method, like "POST /api/apps", has replies of its own.
+// method, like "POST /api/apps", has replies of its own. The landing page's address has an answer by itself.
 export function gateway(replies: Record<string, Reply[]>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
-    const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)];
+    const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)] ?? LANDING_PAGE[String(path)];
     return (queue.length > 1 ? queue.shift()! : queue[0])();
   });
 }
@@ -73,5 +77,5 @@ export const heading = (name: string) => screen.queryByRole("heading", { name })
 
 export const whereAmI = () => screen.getByRole("navigation", { name: "Where you are" });
 
-/** Only the Live map preview has this label, so it says the dashboard is open, on its landing page. */
-export const dashboard = () => screen.queryByText("Preview: example numbers");
+/** The landing page's title: it says the dashboard is open, on the Live map. */
+export const dashboard = () => heading("Live map");

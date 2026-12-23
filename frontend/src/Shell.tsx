@@ -151,7 +151,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             <Unreachable onTryAgain={tryAgain} />
           ) : (
             <Routes>
-              <Route index element={<LiveMapPage />} />
+              <Route index element={<LiveMapPage role={me.role} />} />
               <Route path="usage" element={<UsagePage />} />
               <Route path="requests" element={<RequestsPage />} />
               <Route path="requests/:requestId" element={<RequestPage />} />
