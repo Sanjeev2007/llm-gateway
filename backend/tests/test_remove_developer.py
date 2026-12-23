@@ -144,6 +144,13 @@ async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
     assert await _links(engine) == [(1, 1)]
 
 
+@pytest.mark.parametrize("address", ["/api/apps/1/developers/{}/remove", "/api/developers/{}/email"])
+@pytest.mark.parametrize("developer_id", [-3_000_000_000, 0, 2**31])
+async def test_an_id_no_developer_can_have_is_a_bad_request(admin, address, developer_id):
+    answer = await admin.post(address.format(developer_id), json={"email": "new@example.com"})
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+
+
 async def test_a_viewer_is_refused(admin, engine):
     async with another_browser(admin) as viewer:
         await sign_up(viewer, "Mia", "mia@example.com")

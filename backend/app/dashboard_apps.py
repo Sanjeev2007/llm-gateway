@@ -31,7 +31,7 @@ def _read_amount(value: object) -> Decimal:
 # Money travels as a text, so that no decimal is lost on the way.
 Amount = Annotated[Decimal, BeforeValidator(_read_amount)]
 Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
-DeveloperId = Annotated[int, Path(le=LARGEST_INTEGER)]
+DeveloperId = Annotated[int, Path(ge=1, le=LARGEST_INTEGER)]
 
 
 class NewDeveloper(BaseModel):
