@@ -37,6 +37,10 @@ def not_allowed() -> DashboardError:
     return DashboardError("not_allowed", "Only admins can do this", 403)
 
 
+def not_from_the_dashboard() -> DashboardError:
+    return DashboardError("not_allowed", "Changes can only be made from the dashboard itself", 403)
+
+
 def not_logged_in() -> DashboardError:
     return DashboardError("not_logged_in", "not logged in", 401)
 
