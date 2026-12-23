@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from pydantic_core import PydanticCustomError
 
 from app import apps
+from app.app_lookup import AppId
 from app.dashboard_login import CleanName, Email
 from app.errors import COMPANY_LABELS
 from app.role_check import Admin
@@ -41,6 +42,10 @@ class CompanyBudget(BaseModel):
     company: Literal[COMPANIES]
     monthly_amount: Amount
     alert_amount: Amount | None
+
+
+class NewName(BaseModel):
+    name: CleanName
 
 
 def _check_developers(developers: list[NewDeveloper]) -> list[NewDeveloper]:
@@ -79,4 +84,11 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
         admin=admin.username,
         now=state.clock.now(),
     )
+    return {"id": app.id, "name": app.name}
+
+
+@router.post("/apps/{app_id}/rename")
+async def rename_app(app_id: AppId, new: NewName, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    app = await apps.rename_app(state.session_factory, app_id, new.name, admin.username, state.clock.now())
     return {"id": app.id, "name": app.name}
