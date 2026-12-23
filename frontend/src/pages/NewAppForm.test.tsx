@@ -231,6 +231,84 @@ describe("the New app form", () => {
     expect(callsTo(fetch, "/api/apps").filter(([, init]) => init?.method === "POST")).toHaveLength(0);
   });
 
+  const isFine = (element: HTMLElement) => {
+    expect(element).not.toHaveAttribute("aria-invalid", "true");
+    expect(element.closest('[data-slot="field"]')).not.toHaveTextContent(/needed|twice|must|taken/);
+  };
+
+  // Typing goes into the box that has the cursor.
+  const typeInto = (element: HTMLElement, value: string) => {
+    act(() => element.focus());
+    fill(element, value);
+  };
+
+  it("takes away the message of the box typed in, and only that one", async () => {
+    await openForm(SAVED);
+    await save();
+
+    typeInto(box("OpenAI monthly amount"), "2");
+
+    isFine(box("OpenAI monthly amount"));
+    describes("Name", "name needed");
+    describes("Developer name", "at least one developer is needed");
+    describes("Anthropic monthly amount", "amount needed");
+    expect(box("OpenAI monthly amount")).toHaveFocus(); // not pulled to the name, which is still wrong
+  });
+
+  it("shows the message again on Save when what was typed is still wrong", async () => {
+    await openForm(SAVED);
+    fillIn();
+    type("Developer email", "");
+    await save();
+
+    typeInto(box("Developer email"), "sam");
+    isFine(box("Developer email"));
+    await save();
+
+    describes("Developer email", "must look like name@company.com");
+  });
+
+  it.each([0, 1])("takes away 'twice' when the email on row %i is changed", async (row) => {
+    await openForm(SAVED);
+    fillIn();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add another developer" }));
+    fill(boxes("Developer name")[1], "Lea");
+    fill(boxes("Developer email")[1], "SAM@example.com");
+    await save();
+
+    typeInto(boxes("Developer email")[row], "lea@example.com");
+
+    isFine(boxes("Developer email")[1]);
+    expect(boxes("Developer email")[row]).toHaveFocus();
+  });
+
+  it("keeps 'twice' when a third developer's email is typed", async () => {
+    await openForm(SAVED);
+    fillIn();
+    for (const email of ["sam@example.com", "kim@example.com"]) {
+      fireEvent.click(screen.getByRole("button", { name: "+ Add another developer" }));
+      fill(boxes("Developer name").at(-1)!, "Lea");
+      fill(boxes("Developer email").at(-1)!, email);
+    }
+    await save();
+
+    typeInto(boxes("Developer email")[2], "ann@example.com");
+
+    expect(boxes("Developer email")[1].closest('[data-slot="field"]')).toHaveTextContent(
+      "the same email is there twice"
+    );
+  });
+
+  it("takes away the message about the whole form on any typing", async () => {
+    await openForm({ "POST /api/apps": [refused(400, "bad_request", "name: can't contain invisible characters")] });
+    fillIn();
+    await save();
+
+    typeInto(box("Tokens per minute"), "100");
+
+    expect(within(form()).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows a taken name at the name, and keeps what was typed", async () => {
     await openForm({ "POST /api/apps": [refused(409, "already_taken", "app name already taken")] });
     fillIn();
@@ -238,6 +316,7 @@ describe("the New app form", () => {
     await save();
 
     describes("Name", "app name already taken");
+    expect(box("Name")).toHaveFocus();
     expect(box("Name")).toHaveValue(" Pilot ");
     expect(box("OpenAI monthly amount")).toHaveValue("20");
   });
