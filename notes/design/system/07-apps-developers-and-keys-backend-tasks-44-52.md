@@ -184,7 +184,7 @@ In one step: mark it deleted, cancel its key (no new one), stop its top-ups, tak
 
 ### Change a budget (task 52)
 
-Raised: this month's added money goes up to the new amount at once, if it's below it, so what's left goes up by the difference. Raising it twice, or lowering it and raising it again, never adds more than that (23 Dec). Lowered: the new amount is used from the next top-up, and what's left now and what this month shows as added don't change (18 Dec). The alert level counts at once.
+Raised: this month's added money goes up to the new amount at once, if it's below it, so what's left goes up by the difference. Raising it twice, or lowering it and raising it again, never adds more than that (23 Dec). One exception: a budget with nothing left that's set to $0 counts as none, so its next amount starts a new budget with the full amount. Lowered: the new amount is used from the next top-up, and what's left now and what this month shows as added don't change (18 Dec). The alert level counts at once.
 
 ## 5. Data
 

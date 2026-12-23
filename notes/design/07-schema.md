@@ -141,7 +141,7 @@ One per budget per month, so past months stay visible. A "month" starts on the t
 Rules from my answers:
 - Unspent money carries over: $20 left in December + $50 = $70 for January (Q22 follow-up).
 - No use for 3 months: the admins get an alert, and the top-up stops by itself (Q23, Q24).
-- Changing the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30).
+- Lowering the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30). Raising it counts right away: this month's `added` goes up to the new amount (changed 23 Dec).
 - A request is checked against the money that isn't reserved, straight away. Not enough: refused. A retry after earlier requests finish can go through (Q29).
 - With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
 - "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
