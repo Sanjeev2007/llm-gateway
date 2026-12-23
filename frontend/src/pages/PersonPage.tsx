@@ -27,9 +27,10 @@ import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import "./PersonPage.css";
 
-// The person changed meanwhile, so what's on screen is old.
-const isOutOfDate = (refusal: unknown) =>
-  refusal instanceof GatewayError && (refusal.type === "out_of_date" || refusal.type === "not_found");
+// Refusals that mean what's on screen is old: the person changed meanwhile, or the admin's own role did.
+const STALE: GatewayError["type"][] = ["out_of_date", "not_found", "not_allowed"];
+
+const isStale = (refusal: unknown) => refusal instanceof GatewayError && STALE.includes(refusal.type);
 
 // Opened as /people/person?username=raj
 export default function PersonPage({ role }: { role: Me["role"] }) {
@@ -96,8 +97,8 @@ function Person({ person, isAdmin, reload }: PersonProps) {
         throw refusal;
       }
       popUp(refusal.message);
-      if (isOutOfDate(refusal)) {
-        await reload();
+      if (isStale(refusal)) {
+        await showNewState();
       }
       return;
     }
@@ -233,72 +234,111 @@ function Person({ person, isAdmin, reload }: PersonProps) {
       </div>
 
       {/* Outside the buttons above, so a refusal stays readable while the page behind it loads again. */}
-      <Dialog open={resetting} onOpenChange={setResetting}>
-        <DialogContent className="password-dialog">
-          <DialogTitle>Reset password for {username}</DialogTitle>
-          <PasswordForm
-            username={username}
-            reload={reload}
-            onSaved={() => {
-              setResetting(false);
-              popUp("Password changed");
-              showNewState();
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      <PasswordDialog
+        username={username}
+        open={resetting}
+        onOpenChange={setResetting}
+        onStale={showNewState}
+        onSaved={() => {
+          setResetting(false);
+          popUp("Password changed");
+          showNewState();
+        }}
+      />
 
-      {person.recent_changes && (
-        <div className="card">
-          <div className="card-h">
-            <h2>Recent changes about {username}</h2>
-          </div>
-          <TableBox>
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>What</th>
-              </tr>
-            </thead>
-            <tbody>
-              {person.recent_changes.map((change) => (
-                <tr key={change.id}>
-                  <td className="muted">{formatWhen(change.when)}</td>
-                  <td>{change.who ?? "The gateway"}</td>
-                  <td>
-                    {change.what}
-                    {change.from && change.to && (
-                      <span className="values">
-                        {" "}
-                        ({change.from} → {change.to})
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </TableBox>
-        </div>
-      )}
+      {person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
     </div>
   );
 }
 
-// Its own component, so that what was typed and any refusal are gone when the dialog opens again.
-function PasswordForm({ username, reload, onSaved }: { username: string; reload: () => void; onSaved: () => void }) {
-  const { busy, error, run } = useGatewayAction();
+function RecentChanges({
+  username,
+  changes,
+}: {
+  username: string;
+  changes: NonNullable<PersonPageDetails["recent_changes"]>;
+}) {
+  return (
+    <div className="card">
+      <div className="card-h">
+        <h2>Recent changes about {username}</h2>
+      </div>
+      <TableBox>
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Who</th>
+            <th>What</th>
+          </tr>
+        </thead>
+        <tbody>
+          {!changes.length && (
+            <tr>
+              <td className="muted" colSpan={3}>
+                No changes yet
+              </td>
+            </tr>
+          )}
+          {changes.map((change) => (
+            <tr key={change.id}>
+              <td className="muted">{formatWhen(change.when)}</td>
+              <td>{change.who ?? "The gateway"}</td>
+              <td>
+                {change.what}
+                {change.from && change.to && (
+                  <span className="values">
+                    {" "}
+                    ({change.from} → {change.to})
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </TableBox>
+    </div>
+  );
+}
+
+interface PasswordDialogProps {
+  username: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onStale: () => void;
+  onSaved: () => void;
+}
+
+// It can't be closed while saving, so the answer is always seen, and by the dialog that asked.
+function PasswordDialog({ username, open, onOpenChange, onStale, onSaved }: PasswordDialogProps) {
+  const [saving, setSaving] = useState(false);
 
   async function save(password: string) {
+    setSaving(true);
     try {
       await setPassword(username, password);
     } catch (refusal) {
-      if (isOutOfDate(refusal)) {
-        reload();
+      if (isStale(refusal)) {
+        onStale();
       }
       throw refusal;
+    } finally {
+      setSaving(false);
     }
   }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} dismissible={!saving}>
+      <DialogContent className="password-dialog">
+        <DialogTitle>Reset password for {username}</DialogTitle>
+        <PasswordForm saving={saving} save={save} onSaved={onSaved} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Its own component, so that what was typed and any refusal are gone when the dialog opens again.
+function PasswordForm(props: { saving: boolean; save: (password: string) => Promise<void>; onSaved: () => void }) {
+  const { error, run } = useGatewayAction();
 
   return (
     <form
@@ -306,7 +346,7 @@ function PasswordForm({ username, reload, onSaved }: { username: string; reload:
       onSubmit={(event) => {
         event.preventDefault();
         const password = String(new FormData(event.currentTarget).get("password"));
-        run(() => save(password), onSaved);
+        run(() => props.save(password), props.onSaved);
       }}
     >
       {error && (
@@ -316,8 +356,8 @@ function PasswordForm({ username, reload, onSaved }: { username: string; reload:
       )}
       <PasswordField isNew />
       <div className="dialog-buttons">
-        <DialogClose>Cancel</DialogClose>
-        <Button type="submit" data-variant="solid" disabled={busy}>
+        <DialogClose disabled={props.saving}>Cancel</DialogClose>
+        <Button type="submit" data-variant="solid" disabled={props.saving}>
           Save
         </Button>
       </div>

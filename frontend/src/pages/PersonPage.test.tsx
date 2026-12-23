@@ -1,5 +1,5 @@
 import { toast } from "@ui-sdk/react/toast";
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
 import {
@@ -136,7 +136,10 @@ describe("the Person page", () => {
     expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
       "Their old sign-up is deleted, and they can sign up again."
     );
+    await confirmWith("Cancel");
     expect(callsTo(fetch, "/api/people/unblock")).toHaveLength(0);
+
+    await press("Remove from blocked list");
     await confirmWith("Confirm");
 
     expect(window.location.pathname).toBe("/people");
@@ -168,6 +171,7 @@ describe("the Person page", () => {
 
   it.each([
     ["out_of_date", "raj isn't waiting any more", 2],
+    ["not_found", "Nobody has this username", 2],
     ["last_admin", "there must always be at least one admin", 1],
   ])("shows the %s refusal, and loads again only if the page is old", async (errorType, message, loads) => {
     const fetch = gateway({
@@ -182,6 +186,44 @@ describe("the Person page", () => {
     expect(popUps()).toHaveTextContent(message);
     expect(callsTo(fetch, RAJ)).toHaveLength(loads);
     expect(popUps()).not.toHaveTextContent("Approved as Viewer");
+  });
+
+  it.each([
+    ["after making themselves a viewer", answer(person("approved")), "raj is now a Viewer"],
+    ["after being refused as no longer an admin", refused(403, "not_allowed", "only admins can"), "only admins can"],
+  ])("takes the buttons from an admin %s", async (_, reply, message) => {
+    gateway({
+      "/api/me": [answer(ADMIN), answer(VIEWER)],
+      [RAJ]: [answer(person("approved", "admin")), answer(person("approved"))],
+      "/api/people/role": [reply],
+    });
+    await open(PAGE);
+
+    await press("Make Viewer");
+
+    expect(popUps()).toHaveTextContent(message);
+    expect(buttons()).toEqual([]);
+  });
+
+  it("doesn't come back when the answer arrives after the page was left", async () => {
+    const slow = held();
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("waiting"))], "/api/people/approve": [slow.reply] });
+    await open(PAGE);
+
+    await press("Approve as Viewer");
+    await follow("Usage");
+    await slow.release(answer(person("approved")));
+    await pass();
+
+    expect(window.location.pathname).toBe("/usage");
+  });
+
+  it("says when there are no recent changes", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer({ ...person("waiting"), recent_changes: [] })] });
+
+    await open(PAGE);
+
+    expect(screen.getByRole("cell", { name: "No changes yet" })).toBeInTheDocument();
   });
 
   it("sends an admin who removed themselves to Login", async () => {
@@ -256,6 +298,8 @@ describe("Reset password", () => {
     expect(JSON.parse(String(request?.body))).toEqual({ username: "raj", password: "test-password" });
     expect(box()).not.toBeInTheDocument();
     expect(popUps()).toHaveTextContent("Password changed");
+    expect(callsTo(fetch, "/api/me")).toHaveLength(2);
+    expect(callsTo(fetch, RAJ)).toHaveLength(2);
     await press("Reset password");
     expect(within(box()!).getByLabelText("Password", { selector: "input" })).toHaveValue("");
     expect(within(box()!).getByText("At least 8 characters.")).toBeInTheDocument();
@@ -286,6 +330,25 @@ describe("Reset password", () => {
 
     expect(within(box()!).getByRole("alert")).toHaveTextContent("raj isn't approved any more");
     expect(buttons()).toEqual(["Approve again (as Viewer)"]);
+  });
+
+  it("can't be closed while saving, so the refusal is seen", async () => {
+    const slow = held();
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("approved"))], "/api/people/password": [slow.reply] });
+    await open(PAGE);
+    await typePassword("test-password");
+
+    await press("Cancel");
+    fireEvent.keyDown(box()!, { key: "Escape" });
+    await pass(500);
+    expect(box()).toBeInTheDocument();
+    await slow.release(refused(400, "bad_request", "must be at least 8 characters"));
+    await pass();
+
+    expect(within(box()!).getByRole("alert")).toHaveTextContent("must be at least 8 characters");
+    await press("Cancel");
+    await pass(500);
+    expect(box()).not.toBeInTheDocument();
   });
 
   it("changes nothing on Cancel", async () => {
