@@ -214,6 +214,23 @@ describe("the New app form", () => {
     );
   });
 
+  it("says at the second developer's email that it isn't one, and sends nothing", async () => {
+    const fetch = await openForm(SAVED);
+    fillIn();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add another developer" }));
+    fill(boxes("Developer name")[1], "Lea");
+    fill(boxes("Developer email")[1], "lea@example");
+
+    await save();
+
+    expect(boxes("Developer email")[1]).toHaveAttribute("aria-invalid", "true");
+    expect(boxes("Developer email")[1].closest('[data-slot="field"]')).toHaveTextContent(
+      "must look like name@company.com"
+    );
+    expect(box("Developer email")).not.toHaveAttribute("aria-invalid", "true");
+    expect(callsTo(fetch, "/api/apps").filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
+
   it("shows a taken name at the name, and keeps what was typed", async () => {
     await openForm({ "POST /api/apps": [refused(409, "already_taken", "app name already taken")] });
     fillIn();

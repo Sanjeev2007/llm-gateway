@@ -23,6 +23,8 @@ const LIMITS = [
 const MAX_LIMIT = 2_147_483_647;
 const MAX_LENGTH = 254;
 const LENGTH_RULE = `must be at most ${MAX_LENGTH} characters`;
+// The gateway's own rule for an email: change both together.
+const EMAIL_SHAPE = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 
 const EMPTY = {
   name: "",
@@ -76,6 +78,7 @@ function findProblems(typed: Typed) {
     else if (isTooLong(person)) problems[`developer-${row}-name`] = LENGTH_RULE;
     if (!email) problems[`developer-${row}-email`] = "email needed";
     else if (isTooLong(email)) problems[`developer-${row}-email`] = LENGTH_RULE;
+    else if (!EMAIL_SHAPE.test(email)) problems[`developer-${row}-email`] = "must look like name@company.com";
     else if (emails.includes(email)) problems[`developer-${row}-email`] = "the same email is there twice";
     emails.push(email);
   });

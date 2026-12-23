@@ -151,6 +151,7 @@ EVERY_COMPANY = "budgets: each company needs a monthly amount, once: OpenAI, Ant
         ({"name": "Pi\u200blot"}, "name: can't contain invisible characters"),
         ({"developers": []}, "developers: an app needs at least one"),
         ({"developers": [SAM | {"email": ""}]}, "email needed"),
+        ({"developers": [SAM, LEA | {"email": "lea@example"}]}, "email: must look like name@company.com"),
         ({"developers": [SAM, LEA | {"email": " SAM@example.com"}]}, "developers: the same email is there twice"),
         ({"budgets": BUDGETS[:2]}, EVERY_COMPANY),
         ({"budgets": [*BUDGETS, BUDGETS[0]]}, EVERY_COMPANY),

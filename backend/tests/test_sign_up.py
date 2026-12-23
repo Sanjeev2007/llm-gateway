@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from tests.helpers import PASSWORD, running_gateway, sign_up, wait_for_blocked
+from tests.helpers import PASSWORD, refusal_of, running_gateway, sign_up, wait_for_blocked
 
 ALREADY_TAKEN = {"error": {"type": "already_taken", "message": "already taken"}}
 
@@ -117,10 +117,33 @@ async def test_field_left_empty_is_said_to_be_needed(client, field):
 
 
 @pytest.mark.parametrize(
-    "person", [{"username": "r" * 255}, {"email": "r" * 255}, {"email": "ra\x00j@example.com"}]
+    "person", [{"username": "r" * 255}, {"email": "r" * 243 + "@example.com"}, {"email": "ra\x00j@example.com"}]
 )
 async def test_text_the_database_cannot_hold_is_a_bad_request(client, person):
     assert (await sign_up(client, **person)).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "not-an-email", "raj@", "@example.com", "raj@example", "raj@example..com", "raj@.example.com",
+        "raj@example.com.", "ra j@example.com", "raj@exam ple.com", "raj@@example.com", "a@b.com,c@d.com",
+    ],
+)
+async def test_text_that_does_not_look_like_an_email_is_refused(client, engine, email):
+    answer = await sign_up(client, email=email)
+    assert refusal_of(answer) == (400, "bad_request", "email: must look like name@company.com")
+    assert await _people(engine) == []
+
+
+@pytest.mark.parametrize(
+    "email",
+    ["raj@example.com", "raj.k+gw@mail.example.co.in", "RAJ@Example.com", "ren\u00e9@soci\u00e9t\u00e9.fr",
+     "  raj@example.com "],
+)
+async def test_email_is_accepted_and_saved_without_the_spaces_around_it(client, engine, email):
+    assert (await sign_up(client, email=email)).status_code == 200
+    assert [person["email"] for person in await _people(engine)] == [email.strip()]
 
 
 @pytest.mark.parametrize("username", ["raj\u200b", "ra\x00j"])
