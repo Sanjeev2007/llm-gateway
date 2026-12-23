@@ -7,6 +7,7 @@ import AuditPage from "./pages/AuditPage";
 import CompaniesPage from "./pages/CompaniesPage";
 import LiveMapPage from "./pages/LiveMapPage";
 import PeoplePage from "./pages/PeoplePage";
+import PersonPage from "./pages/PersonPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { Unreachable } from "./shared/Unreachable";
@@ -150,7 +151,8 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
               <Route path="requests" element={<RequestsPage />} />
               <Route path="apps" element={<AppsPage />} />
               <Route path="companies" element={<CompaniesPage />} />
-              <Route path="people" element={<PeoplePage />} />
+              <Route path="people" element={<PeoplePage role={me.role} />} />
+              <Route path="people/person" element={<PersonPage role={me.role} />} />
               <Route path="audit" element={<AuditPage role={me.role} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

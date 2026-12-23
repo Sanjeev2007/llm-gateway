@@ -6,7 +6,15 @@ import sys
 from fastapi import APIRouter, Depends, FastAPI, Request
 import uvicorn
 
-from app import companies, crash_recovery, dashboard_companies, dashboard_errors, dashboard_login
+from app import (
+    companies,
+    crash_recovery,
+    dashboard_audit,
+    dashboard_companies,
+    dashboard_errors,
+    dashboard_login,
+    dashboard_people,
+)
 from app.clock import Clock
 from app.db import check_database, create_engine_for_url, create_session_factory
 from app.gateway import handle_chat
@@ -122,6 +130,8 @@ def create_app(
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
     dashboard.include_router(dashboard_companies.router)
+    dashboard.include_router(dashboard_people.router)
+    dashboard.include_router(dashboard_audit.router)
     app.include_router(dashboard)
     return app
 
