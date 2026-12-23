@@ -34,6 +34,10 @@ def already_taken() -> DashboardError:
     return DashboardError("already_taken", "already taken", 409)
 
 
+def blocked() -> DashboardError:
+    return DashboardError("blocked", "This username or email is blocked", 409)
+
+
 def wrong_details() -> DashboardError:
     return DashboardError("wrong_details", "wrong username or password", 401)
 

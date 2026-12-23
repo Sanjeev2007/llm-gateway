@@ -24,3 +24,10 @@ async def approve(which: WhichPerson, admin: Admin, request: Request) -> dict[st
     state = request.app.state
     person = await people.approve(state.session_factory, which.username, admin.username, state.clock.now())
     return _describe(person)
+
+
+@router.post("/reject")
+async def reject(which: WhichPerson, admin: Admin, request: Request) -> dict[str, str]:
+    state = request.app.state
+    person = await people.reject(state.session_factory, which.username, admin.username, state.clock.now())
+    return _describe(person)

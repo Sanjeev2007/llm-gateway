@@ -105,3 +105,55 @@ async def test_approving_a_username_nobody_has_is_not_found(admin, mia, engine, 
         404, {"error": {"type": "not_found", "message": "Nobody has this username"}}
     )
     assert await _status(engine) == "waiting"
+
+
+# --- Task 37: reject, and the blocked list ---
+
+BLOCKED = {"error": {"type": "blocked", "message": "This username or email is blocked"}}
+
+
+async def test_rejected_person_is_told_wrong_username_or_password(admin, mia):
+    answer = await _act(admin, "reject")
+    assert (answer.status_code, answer.json()) == (200, MIA | {"status": "rejected"})
+    answer = await _log_in(mia)
+    assert (answer.status_code, answer.json()["error"]["message"]) == (401, "wrong username or password")
+
+
+async def test_someone_rejected_while_waiting_is_logged_out(admin, mia):
+    await _act(admin, "reject")
+    answer = await mia.get("/api/me")
+    assert (answer.status_code, answer.json()["error"]["message"]) == (401, "You've been logged out")
+
+
+@pytest.mark.parametrize(
+    ("username", "email"),
+    [("mIA", "new@example.com"), ("New", "MIA@Example.com"), ("Mia", "mia@example.com"),
+     # One is the blocked person's, the other a normal person's.
+     ("Raj", "mia@example.com"), ("Mia", "raj@example.com")],
+)
+async def test_rejected_username_or_email_cannot_sign_up_again(admin, mia, username, email):
+    await _act(admin, "reject")
+    answer = await sign_up(mia, username, email)
+    assert (answer.status_code, answer.json()) == (409, BLOCKED)
+
+
+async def test_audit_records_the_rejection(admin, mia, engine):
+    now = datetime.now().astimezone()
+    admin.app.state.clock.now = lambda: now
+    await _act(admin, "reject")
+    assert await _records(engine) == [("Raj", "person rejected", "Mia", "waiting", "rejected", now)]
+
+
+async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine):
+    await _act(admin, "approve")
+    answer = await _act(admin, "reject")
+    assert (answer.status_code, answer.json()["error"]["type"]) == (409, "out_of_date")
+    assert await _status(engine) == "approved"
+
+
+async def test_a_viewer_cannot_reject(admin, mia, engine):
+    await _act(admin, "approve")
+    async with another_browser(admin) as tom:
+        await sign_up(tom, "Tom", "tom@example.com")
+    assert (await _act(mia, "reject", "Tom")).status_code == 403
+    assert await _status(engine, "Tom") == "waiting"
