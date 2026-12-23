@@ -3,17 +3,10 @@ import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } fro
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
-import {
-  getAudit,
-  getAuditFilters,
-  type AuditFilters,
-  type AuditRecord,
-  type GatewayError,
-  type Me,
-} from "../api";
+import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord, type Me } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
-import { popUp } from "../shared/PopUp";
+import { popUpRefusal } from "../shared/PopUp";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
 import { formatWhen } from "../shared/formatWhen";
@@ -74,8 +67,8 @@ function Audit() {
       if (newest.current === asked) {
         setMore([...more, ...next.records]);
       }
-    } catch (error) {
-      popUp((error as GatewayError).message);
+    } catch (refusal) {
+      popUpRefusal(refusal);
     }
   }
 

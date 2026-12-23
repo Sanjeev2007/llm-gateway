@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import PASSWORD, another_browser, running_gateway, sign_up, wait_for_blocked
+from tests.helpers import PASSWORD, another_browser, running_gateway, set_person, sign_up, wait_for_blocked
 
 MIA = {"username": "Mia", "email": "mia@example.com", "role": "viewer"}
 
@@ -31,8 +31,8 @@ async def tom(admin, engine):
     """Tom's browser. He's a second admin."""
     async with another_browser(admin) as browser:
         await sign_up(browser, "Tom", "tom@example.com")
-        async with engine.begin() as conn:
-            await conn.execute(text("UPDATE people SET role = 'admin', status = 'approved' WHERE username = 'Tom'"))
+        await set_person(engine, "Tom", "role", "admin")
+        await set_person(engine, "Tom", "status", "approved")
         yield browser
 
 
@@ -71,15 +71,6 @@ async def test_audit_says_who_approved_whom_and_when(admin, mia, engine):
     admin.app.state.clock.now = lambda: now
     await _act(admin, "approve")
     assert await _records(engine) == [("Raj", "person approved", "Mia", "waiting", "approved", now)]
-
-
-async def test_a_viewer_cannot_approve(admin, mia, engine):
-    await _act(admin, "approve")
-    async with another_browser(admin) as tom:
-        await sign_up(tom, "Tom", "tom@example.com")
-    answer = await _act(mia, "approve", "Tom")
-    assert (answer.status_code, answer.json()["error"]["type"]) == (403, "not_allowed")
-    assert await _status(engine, "Tom") == "waiting"
 
 
 async def test_of_two_admins_at_once_the_second_is_told(admin, tom, mia, engine):
@@ -163,14 +154,6 @@ async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine)
     assert await _status(engine) == "approved"
 
 
-async def test_a_viewer_cannot_reject(admin, mia, engine):
-    await _act(admin, "approve")
-    async with another_browser(admin) as tom:
-        await sign_up(tom, "Tom", "tom@example.com")
-    assert (await _act(mia, "reject", "Tom")).status_code == 403
-    assert await _status(engine, "Tom") == "waiting"
-
-
 # --- Task 38: remove from the blocked list ---
 
 
@@ -200,15 +183,6 @@ async def test_someone_who_is_not_blocked_cannot_be_unblocked(admin, mia, engine
         409, {"error": {"type": "out_of_date", "message": "Mia isn't on the blocked list any more"}}
     )
     assert await _status(engine) == "approved"
-
-
-async def test_a_viewer_cannot_unblock(admin, mia, engine):
-    await _act(admin, "approve")
-    async with another_browser(admin) as tom:
-        await sign_up(tom, "Tom", "tom@example.com")
-    await _act(admin, "reject", "Tom")
-    assert (await _act(mia, "unblock", "Tom")).status_code == 403
-    assert await _status(engine, "Tom") == "rejected"
 
 
 # --- Task 39: change a role, and the last admin ---
@@ -262,8 +236,7 @@ async def test_the_only_admin_cannot_become_a_viewer_or_be_removed(admin, mia, e
 
 @pytest.mark.parametrize("status", ["waiting", "removed"])
 async def test_an_admin_who_is_not_approved_does_not_count(admin, tom, engine, status):
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Tom'"), {"status": status})
+    await set_person(engine, "Tom", "status", status)
     answer = await _act(admin, "role", "Raj", role="viewer")
     assert (answer.status_code, answer.json()) == (409, LAST_ADMIN)
     assert (await _roles(engine))["Raj"] == "admin"
@@ -314,12 +287,6 @@ async def test_a_role_that_does_not_exist_is_a_bad_request(admin, mia):
     await _act(admin, "approve")
     answer = await _act(admin, "role", role="owner")
     assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
-
-
-async def test_a_viewer_cannot_change_a_role(admin, mia, engine):
-    await _act(admin, "approve")
-    assert (await _act(mia, "role", role="admin")).status_code == 403
-    assert (await _roles(engine))["Mia"] == "viewer"
 
 
 # --- Task 41: an admin sets a new password ---
@@ -401,13 +368,6 @@ async def test_someone_who_is_not_approved_gets_no_new_password(admin, mia, engi
     assert await _records(engine) == []
 
 
-async def test_a_viewer_cannot_set_a_password(admin, mia):
-    await _act(admin, "approve")
-    assert (await _act(mia, "password", "Raj", password=NEW_PASSWORD)).status_code == 403
-    async with another_browser(admin) as second:
-        assert (await _log_in(second, "Raj")).status_code == 200
-
-
 # --- Task 40: remove a person, and bring them back ---
 
 
@@ -444,8 +404,7 @@ async def test_removed_username_and_email_stay_taken(admin, mia, username, email
 @pytest.mark.parametrize("role_before", ["viewer", "admin"])
 async def test_brought_back_person_logs_in_as_a_viewer(admin, mia, engine, role_before):
     await _act(admin, "approve")
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE people SET role = :role WHERE username = 'Mia'"), {"role": role_before})
+    await set_person(engine, "Mia", "role", role_before)
     await _act(admin, "remove")
     answer = await _act(admin, "bring-back")
     assert (answer.status_code, answer.json()) == (200, MIA | {"status": "approved"})
@@ -486,20 +445,40 @@ async def test_audit_keeps_the_name_of_an_admin_who_is_removed(admin, tom, mia, 
     ],
 )
 async def test_remove_or_bring_back_in_the_wrong_status_is_out_of_date(admin, mia, engine, action, status, message):
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Mia'"), {"status": status})
+    await set_person(engine, "Mia", "status", status)
     answer = await _act(admin, action)
     assert (answer.status_code, answer.json()) == (409, {"error": {"type": "out_of_date", "message": message}})
     assert await _status(engine) == status
     assert await _records(engine) == []
 
 
-@pytest.mark.parametrize(("action", "status"), [("remove", "approved"), ("bring-back", "removed")])
-async def test_a_viewer_cannot_remove_or_bring_back(admin, mia, engine, action, status):
-    await _act(admin, "approve")
+# --- Tasks 36 to 41: only an admin ---
+
+
+@pytest.mark.parametrize(
+    ("action", "status", "extra"),  # the status in which the action would work for an admin
+    [
+        ("approve", "waiting", {}),
+        ("reject", "waiting", {}),
+        ("unblock", "rejected", {}),
+        ("role", "approved", {"role": "admin"}),
+        ("password", "approved", {"password": NEW_PASSWORD}),
+        ("remove", "approved", {}),
+        ("bring-back", "removed", {}),
+    ],
+)
+async def test_a_viewer_cannot_act_on_a_person(admin, mia, engine, action, status, extra):
     async with another_browser(admin) as tom:
         await sign_up(tom, "Tom", "tom@example.com")
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Tom'"), {"status": status})
-    assert (await _act(mia, action, "Tom")).status_code == 403
-    assert await _status(engine, "Tom") == status
+    await set_person(engine, "Tom", "status", status)
+    await set_person(engine, "Mia", "status", "approved")
+
+    async def toms_row():
+        async with engine.connect() as conn:
+            return (await conn.execute(text("SELECT role, status, password FROM people WHERE username = 'Tom'"))).one()
+
+    before = await toms_row()
+    answer = await _act(mia, action, "Tom", **extra)
+    assert (answer.status_code, answer.json()["error"]["type"]) == (403, "not_allowed")
+    assert await toms_row() == before
+    assert await _records(engine) == []

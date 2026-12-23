@@ -3,6 +3,8 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
 import {
+  ADMIN,
+  VIEWER,
   answer,
   callsTo,
   done,
@@ -18,8 +20,6 @@ import {
   type,
 } from "../test-gateway";
 
-const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
-const VIEWER = { ...ADMIN, role: "viewer" };
 const RAJ = "/api/people/person?username=raj";
 const PAGE = "/people/person?username=raj";
 const person = (status: string, role = "viewer") => ({ username: "raj", email: "raj@example.com", role, status });

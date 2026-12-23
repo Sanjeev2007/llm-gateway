@@ -69,6 +69,15 @@ async def wait_for_blocked(watcher, requests):
             await asyncio.sleep(0.01)
 
 
+async def set_person(engine, username, column, value):
+    """Change one column of a person directly in the database."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(f"UPDATE people SET {column} = :value WHERE username = :username"),
+            {"value": value, "username": username},
+        )
+
+
 async def answer_when_overtaken(engine, change, request):
     """Make this change in the database, but only save it once the request has started and waits for it."""
     async with engine.connect() as admin, engine.connect() as watcher:

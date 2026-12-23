@@ -5,11 +5,10 @@ import re
 from fastapi import Depends
 from fastapi.routing import iter_route_contexts
 import pytest
-from sqlalchemy import text
 
 from app.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
 from app.role_check import Admin, check_role
-from tests.helpers import PASSWORD, running_gateway, sign_up
+from tests.helpers import PASSWORD, running_gateway, set_person, sign_up
 
 FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
 NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
@@ -29,17 +28,9 @@ async def client(engine):
         yield running
 
 
-async def _set_person(engine, username, column, value):
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(f"UPDATE people SET {column} = :value WHERE username = :username"),
-            {"value": value, "username": username},
-        )
-
-
 async def _log_in_mia_as_viewer(client, engine):
     await sign_up(client, "Mia", "mia@example.com")
-    await _set_person(engine, "Mia", "status", "approved")
+    await set_person(engine, "Mia", "status", "approved")
 
 
 def _checked_addresses(app):
@@ -77,7 +68,7 @@ async def test_every_address_refuses_a_login_that_has_ended(client):
 @pytest.mark.parametrize("status", ["rejected", "removed"])
 async def test_every_address_refuses_a_rejected_or_removed_person_with_a_login(client, engine, status):
     await sign_up(client, "Mia", "mia@example.com")
-    await _set_person(engine, "Mia", "status", status)
+    await set_person(engine, "Mia", "status", status)
     assert await _not_refused(client, _checked_addresses(client.app), logged_out()) == set()
 
 
@@ -113,14 +104,14 @@ async def test_viewer_can_look_except_where_only_admins_can(client, engine):
     await _log_in_mia_as_viewer(client, engine)
     assert (await client.get("/api/page")).json() == "for everyone"
     assert await _not_refused(client, {("GET", "/api/admin-page")}, not_allowed()) == set()
-    await _set_person(engine, "Mia", "role", "admin")
+    await set_person(engine, "Mia", "role", "admin")
     assert (await client.get("/api/admin-page")).json() == "Mia"
 
 
 async def test_changed_role_counts_at_the_next_request(client, engine):
     await _log_in_mia_as_viewer(client, engine)
     for role, status in (("viewer", 403), ("admin", 200), ("viewer", 403)):
-        await _set_person(engine, "Mia", "role", role)
+        await set_person(engine, "Mia", "role", role)
         answer = await client.request(*FAKE_MODE, json={"mode": "normal"})
         assert answer.status_code == status
 

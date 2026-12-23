@@ -2,6 +2,8 @@ import { toast } from "@ui-sdk/react/toast";
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ADMIN,
+  VIEWER,
   answer,
   callsTo,
   dashboard,
@@ -20,9 +22,6 @@ import {
   refused,
 } from "./test-gateway";
 import { approvePerson, getPeople } from "./api";
-
-const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
-const VIEWER = { ...ADMIN, role: "viewer" };
 
 const menuLink = (name: string) =>
   within(screen.getByRole("navigation", { name: "Pages" })).queryByRole("link", { name });

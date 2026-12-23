@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from tests.helpers import PASSWORD, running_gateway, sign_up
+from tests.helpers import PASSWORD, running_gateway, sign_up, wait_for_blocked
 
 ALREADY_TAKEN = {"error": {"type": "already_taken", "message": "already taken"}}
 
@@ -27,10 +27,7 @@ async def _sign_up_at_the_same_moment(client, engine, people):
     async with engine.connect() as gate, engine.connect() as watcher:
         await gate.execute(text("LOCK TABLE people IN ACCESS EXCLUSIVE MODE"))
         sign_ups = [asyncio.create_task(sign_up(client, **person)) for person in people]
-        waiting = text("SELECT count(*) FROM pg_locks WHERE relation = 'people'::regclass AND NOT granted")
-        async with asyncio.timeout(10):
-            while await watcher.scalar(waiting) < len(people):
-                await asyncio.sleep(0.01)
+        await wait_for_blocked(watcher, sign_ups)
         await gate.rollback()
         return await asyncio.gather(*sign_ups)
 

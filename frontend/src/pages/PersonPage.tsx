@@ -20,7 +20,7 @@ import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
 import { formatWhen } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
-import { popUp } from "../shared/PopUp";
+import { popUp, popUpRefusal } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
@@ -93,10 +93,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
     try {
       await call();
     } catch (refusal) {
-      if (!(refusal instanceof GatewayError)) {
-        throw refusal;
-      }
-      popUp(refusal.message);
+      popUpRefusal(refusal);
       if (isStale(refusal)) {
         await showNewState();
       }

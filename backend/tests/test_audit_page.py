@@ -2,12 +2,10 @@
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import text
 
-from app.audit import ACTIONS, add_audit_record, sentence_for
+from app.audit import ACTIONS, add_audit_record
 from app.db import create_session_factory
-from app.models import AuditRecord
-from tests.helpers import running_gateway, sign_up
+from tests.helpers import running_gateway, set_person, sign_up
 
 
 def local(day, hour=12, minute=0, second=0, microsecond=0):
@@ -56,22 +54,6 @@ async def test_a_record_is_listed_with_who_what_when_and_both_values(client, eng
     record = body["records"][0]
     assert datetime.fromisoformat(record.pop("when")) == local(23, 10)
     assert record == {"id": 1, "who": "Raj", "kind": "Person", "what": "mia's role", "from": "viewer", "to": "admin"}
-
-
-@pytest.mark.parametrize(
-    "what, sentence",
-    [
-        ("person approved", "Approved raj as Viewer"),
-        ("person rejected", "Blocked raj"),
-        ("person unblocked", "Removed raj from the blocked list"),
-        ("role changed", "raj's role"),
-        ("password changed", "Set a new password for raj"),
-        ("person removed", "Removed raj"),
-        ("person brought back", "Approved raj again"),
-    ],
-)
-def test_each_action_has_its_sentence(what, sentence):
-    assert sentence_for(AuditRecord(what=what, person="raj")) == sentence
 
 
 async def test_who_narrows_to_one_name_or_to_the_gateway(client, engine):
@@ -167,7 +149,6 @@ async def test_a_wrong_filter_is_refused(client, filters):
 async def test_a_viewer_is_refused(client, engine, path):
     client.cookies.clear()
     await sign_up(client, "Mia", "mia@example.com")
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE people SET status = 'approved' WHERE username = 'Mia'"))
+    await set_person(engine, "Mia", "status", "approved")
     answer = await client.get(path)
     assert (answer.status_code, answer.json()["error"]["type"]) == (403, "not_allowed")

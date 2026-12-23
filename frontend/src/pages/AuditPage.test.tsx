@@ -2,9 +2,21 @@
 import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { answer, callsTo, gateway, heading, held, open, pass, press, refused, unreachable, type Reply } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  callsTo,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  press,
+  refused,
+  unreachable,
+  type Reply,
+} from "../test-gateway";
 
-const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
 const CHOICES = { who: ["asha", "tom"], kinds: ["Person"], gateway: true };
 const EMPTY = "Every change to apps, budgets, keys or people will be recorded here.";
 
