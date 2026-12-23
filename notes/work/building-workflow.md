@@ -7,13 +7,13 @@
 
 ## The idea
 
-One main session (the **orchestrator**) runs each round. It only manages: it gives instructions, checks and joins. **Subagents** build everything, including the tasks I must know well. I test each round and explain it while the next one is being built. I'm never more than one round behind.
+One main session (the **orchestrator**) runs each round. It only manages: it gives instructions, checks and joins. **Subagents** build everything, including the tasks I must know well. I go through each round and explain it while the next one is being built. I test by hand at the end, on the real screens. I'm never more than one round behind.
 
 ## Who does what
 
 | Who | Does | Model |
 |---|---|---|
-| **Me** | Say when to start, follow the key tasks, test by hand, explain it back, mark PRs ready | |
+| **Me** | Say when to start, follow the key tasks, explain it back, test by hand in round 5, mark PRs ready | |
 | **Orchestrator** | Only manages: decides how many subagents to run, gives them instructions, checks and joins their work, runs all tests, opens the PRs, explains it to me. Writes no code | Opus 5.6 (Claude Code) or Gemini 4 Neon (Antigravity), high effort (set when starting the session) |
 | **Builder subagent** | Builds one group of tasks in its own folder, with tests | The task's own model and effort from `tasks.md` (or its Gemini match below) |
 | **Reader subagent** | Looks things up, searches, summarises | Haiku (Claude Code) or Gemini 4 Hydrogen, low (Antigravity) |
@@ -52,9 +52,9 @@ Built by their own subagent (the **key-task agent**), one at a time. After each 
 2. **During.** After each key task I get a short note. Subagents work without asking me anything: a question goes to the orchestrator, which asks me only if my notes don't answer it.
 3. **Reviewing and joining.** The orchestrator reviews each task as soon as it's built, and a subagent fixes what it finds. Then it joins the task and runs `./test.sh` on everything together.
 4. **Walkthrough. Never skipped.** It takes me through one real request, step by step, showing which code runs. The review note is `notes/review/pr-N.md`.
-5. **My test.** Each PR as soon as it's ready, not at the end of the round. The "By hand" table of the design file: what to run, what I should see, what I got. The results go in the PR.
+5. **My test. In round 5, not in each round** (23 Dec). Once the real screens are there, I do a QA pass: click through the app like a user, and check that everything shows up correctly and each step leads to the right screen. The "By hand" tables of the design files are the checklist. The results go in the PRs. Until then the orchestrator runs the tables itself and says what it saw. It asks me to test something earlier only when it's unsure, or when it needs a person, and says why. Only the tests with the real keys (25–27, 62) don't wait: I do them as soon as the keys are in.
 6. **Quiz.** Questions a reviewer might ask, to make sure I understood what was built. No fixed number: it depends on how many features the round built. Every feature is covered, so that I can explain anything I get asked. Short questions, and no two about the same thing. They cover why it's built this way, what happens when it fails, and what I'd see in a given case. Wrong or half answers are explained and asked once more in another way.
-7. **Start.** The next round starts only when I say to start it, like "start round 1". I may say it while I'm still testing this one (23 Dec). But never more than one round ahead: round 4 doesn't start before I've tested round 2 and can explain it. A bug I find is fixed on its own PR's branch and merged up into the newer ones.
+7. **Start.** The next round starts only when I say to start it, like "start round 1". I may say it before I've finished this one's walkthrough and quiz (23 Dec). But never more than one round ahead: round 4 doesn't start before I can explain round 2. A bug I find is fixed on its own PR's branch and merged up into the newer ones.
 
 ## Instructions for the orchestrator
 
@@ -64,7 +64,7 @@ Built by their own subagent (the **key-task agent**), one at a time. After each 
 2. **Only start a round when I say to start it, like "start round 1".** A "yes", "ok" or "agreed" to anything else, such as a change to a file, is not a start. Not even if your own question mentioned starting. If it isn't clear, don't start. This also covers preparing it: no subagents, folders, branches or databases for a round before I start it.
 3. Start a subagent with the **model and effort written on its task** in `tasks.md` (in Antigravity, use the mapped Gemini model and effort from the table below). Always set both, or it runs on the orchestrator's more expensive model.
 4. Put neighbouring tasks with the same model in one subagent, so the notes are read once. Use a new one when the model changes.
-5. Give each subagent its own folder (a git worktree) and its own test database, like `llm_gateway_test_102`. Two agents never change the same file. Only one agent at a time adds a table change (Alembic), because each one follows the one before.
+5. Give each subagent its own folder (a git worktree) inside `~/projects/llm-gateway-worktrees/`, never loose in `~/projects/`, and its own test database, like `llm_gateway_test_102`. Two agents never change the same file. Only one agent at a time adds a table change (Alembic), because each one follows the one before.
 6. **Review each task as soon as its subagent finishes it**, not at the end of the PR (23 Dec). Nothing is joined, and no task that needs it starts, before it passes:
    - Read the diff yourself against the design file, run the tests, and look for: anything outside the task, a weakened test, a key in the code or logs, a choice my notes don't cover.
    - Read it once more against the [code rules](code-rules.md): anything unnecessary, written twice, hard to read or slow.
