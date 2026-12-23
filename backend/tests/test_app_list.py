@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import event, make_url, select, text
 
-from app.budgets import set_budgets
+from app.app_budgets import set_budgets
 from app.key_lock import lock_key
 from app.models import Budget
 from app.text import money_text

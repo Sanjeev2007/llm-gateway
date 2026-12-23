@@ -6,10 +6,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.app_budgets import add_budgets
 from app.app_lookup import lock_app
 from app.app_names import check_name_allowed, check_old_names, name_taken
 from app.audit import add_audit_record
-from app.budgets import add_budgets
 from app.developers import add_developers, take_developers_off
 from app.keys import cancel_working_key
 from app.models import App

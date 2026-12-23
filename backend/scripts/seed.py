@@ -10,8 +10,8 @@ import sys
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.app_budgets import add_budgets
 from app.apps import save_app
-from app.budgets import add_budgets
 from app.clock import Clock
 from app.dashboard_errors import DashboardError
 from app.db import create_engine_for_url, create_session_factory

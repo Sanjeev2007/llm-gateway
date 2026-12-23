@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from pydantic import AfterValidator, BaseModel
 from pydantic_core import PydanticCustomError
 
-from app import budgets
+from app import app_budgets
 from app.app_lookup import AppId
 from app.dashboard_apps import COMPANIES, Amount
 from app.role_check import Admin
@@ -37,13 +37,13 @@ class ChangedBudgets(BaseModel):
 @router.post("")
 async def set_budgets(app_id: AppId, changed: ChangedBudgets, admin: Admin, request: Request) -> dict:
     state = request.app.state
-    saved = await budgets.set_budgets(
+    saved = await app_budgets.set_budgets(
         state.session_factory,
         app_id,
         {
             change.company: (
                 change.monthly_amount,
-                change.alert_amount if "alert_amount" in change.model_fields_set else budgets.KEEP,
+                change.alert_amount if "alert_amount" in change.model_fields_set else app_budgets.KEEP,
             )
             for change in changed.budgets
         },

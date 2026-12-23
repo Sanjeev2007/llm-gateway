@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from sqlalchemy import text
 
-from app import budgets
+from app import app_budgets
 from app.clock import Clock
 from app.crash_recovery import recover_crashed_requests
 from app.providers.base import ProviderChunk
@@ -134,7 +134,7 @@ async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
         raise RuntimeError("forced")
 
     before = await _rows(engine, "SELECT * FROM budgets")
-    monkeypatch.setattr(budgets, "add_audit_record", fail)
+    monkeypatch.setattr(app_budgets, "add_audit_record", fail)
     with pytest.raises(RuntimeError, match="forced"):
         await _set(admin, _budget(monthly_amount="20"), _budget("openai"))
     assert await _rows(engine, "SELECT * FROM budgets") == before
