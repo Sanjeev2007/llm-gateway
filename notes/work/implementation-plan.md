@@ -191,7 +191,7 @@ The [code rules](code-rules.md) count for every task. These are the spots where 
 ### Every stop
 
 1. All tests pass on the joined branch: `./test.sh`.
-2. Each task was reviewed against the [code rules](code-rules.md) and fixed right after it was built (in PRs 5 and 7 also with `/code-review medium`). `/simplify` has run once on the joined PR. All tests ran again after that.
+2. Each task was reviewed against the [code rules](code-rules.md) and fixed right after it was built, also with `/code-review medium` by a subagent that didn't write it (every task from round 3 on). `/simplify` has run once on the joined PR. All tests ran again after that.
 3. I get the review note, `notes/review/pr-N.md`. It isn't committed. It also says what was simplified, and what a reviewer may still ask about.
 4. The walkthrough, then my "By hand" checks, then the quiz (short questions, covering every feature the round built).
 5. The PRs stay drafts until I mark them ready.
@@ -494,7 +494,7 @@ Not picked by me. Any of them can change.
 - `max_tokens` that isn't a whole number above 0 is a bad request.
 - Crash recovery only touches requests that this run of the gateway didn't start.
 - The database refuses changing or deleting single audit rows. Emptying the whole table isn't blocked, because the tests need it.
-- `/simplify` once per PR, and `/code-review medium` only on PRs 3a, 3b, 5 and 7, to save usage. From round 2, `/code-review` runs per task instead of once at the end (23 Dec).
+- `/simplify` once per PR, and `/code-review medium` only on PRs 3a, 3b, 5 and 7, to save usage. From round 2, `/code-review` runs per task instead of once at the end (23 Dec). From round 3, on every task in every PR (23 Dec, my pick).
 - New test files are named after what they test, not after a batch, because the batches are gone.
 - Survey chat has its own `pyproject.toml`: it's a separate product.
 - The new file names in the tables above.

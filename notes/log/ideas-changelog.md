@@ -7,6 +7,7 @@
 Each entry: what changed, from what to what, and why (if known).
 
 ## 23 Dec 2026
+- **My hand testing moves to one QA pass on the real screens (round 5).** Before, I tested each PR by hand as soon as it was ready. The walkthrough and quiz stay in each round.
 - **The orchestrator only manages, and the number of subagents depends on the work.** Before (22 Dec), it built the 10 key tasks itself, with at most two subagents next to it. Now subagents build everything.
 - **Speed first until the demo.** The next round can be built while I test the last one, and code is reviewed after each task instead of at the end. Before, everything stopped after each round.
 
