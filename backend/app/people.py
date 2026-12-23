@@ -145,3 +145,18 @@ async def change_role(
         )
         person.role = role
     return person
+
+
+async def set_password(
+    session_factory: async_sessionmaker[AsyncSession], username: str, password: str, admin: str, now: datetime
+) -> None:
+    """An approved person gets a new password. All their logins end, so whoever knew the old one is out."""
+    password_hash = await hash_password(password)  # slow, so before the lock
+    async with session_factory() as session, session.begin():
+        person = await _lock_person(session, username)
+        if person.status != "approved":
+            raise out_of_date(f"{person.username} isn't approved")
+        person.password = password_hash
+        await end_all_logins(session, person.username)
+        # Only that it was changed: neither the password nor its hash goes in the audit.
+        add_audit_record(session, who=admin, what="password changed", when=now, person=person.username)

@@ -40,8 +40,8 @@ async def _act(browser, action, username="Mia", **extra):
     return await browser.post(f"/api/people/{action}", json={"username": username, **extra})
 
 
-async def _log_in(browser, username="Mia"):
-    return await browser.post("/api/login", json={"username": username, "password": PASSWORD})
+async def _log_in(browser, username="Mia", password=PASSWORD):
+    return await browser.post("/api/login", json={"username": username, "password": password})
 
 
 async def _records(engine):
@@ -306,3 +306,84 @@ async def test_a_viewer_cannot_change_a_role(admin, mia, engine):
     await _act(admin, "approve")
     assert (await _act(mia, "role", role="admin")).status_code == 403
     assert (await _roles(engine))["Mia"] == "viewer"
+
+
+# --- Task 41: an admin sets a new password ---
+
+NEW_PASSWORD = "battery staple"
+
+
+async def test_new_password_works_and_the_old_one_fails(admin, mia):
+    await _act(admin, "approve")
+    answer = await _act(admin, "password", password=NEW_PASSWORD)
+    assert (answer.status_code, answer.content) == (204, b"")
+    old = await _log_in(mia)
+    assert (old.status_code, old.json()["error"]["type"]) == (401, "wrong_details")
+    assert (await _log_in(mia, password=NEW_PASSWORD)).status_code == 200
+
+
+async def test_new_password_ends_all_their_logins_and_nobody_elses(admin, mia):
+    await _act(admin, "approve")
+    async with another_browser(admin) as second:
+        await _log_in(second)
+        await _act(admin, "password", password=NEW_PASSWORD)
+        answers = [await browser.get("/api/me") for browser in (mia, second, admin)]
+    assert [answer.status_code for answer in answers] == [401, 401, 200]
+
+
+@pytest.mark.parametrize(("login_first", "login_status"), [(True, 200), (False, 401)])
+async def test_login_with_the_old_password_does_not_survive_a_change_at_the_same_time(
+    admin, mia, engine, login_first, login_status
+):
+    await _act(admin, "approve")
+    async with another_browser(admin) as second, engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
+        login, change = _log_in(second), _act(admin, "password", password=NEW_PASSWORD)
+        # Whoever waits first for Mia's row also gets it first.
+        requests = []
+        for request in (login, change) if login_first else (change, login):
+            requests.append(asyncio.create_task(request))
+            await wait_for_blocked(watcher, requests)
+        await gate.rollback()
+        async with asyncio.timeout(10):
+            answers = await asyncio.gather(*requests)
+        assert sorted(answer.status_code for answer in answers) == sorted([login_status, 204])
+        assert (await second.get("/api/me")).status_code == 401
+
+
+async def test_audit_says_the_password_was_changed_but_not_to_what(admin, mia, engine):
+    await _act(admin, "approve")
+    now = datetime.now().astimezone()
+    admin.app.state.clock.now = lambda: now
+    await _act(admin, "password", password=NEW_PASSWORD)
+    async with engine.connect() as conn:
+        record = (await conn.execute(text("SELECT * FROM audit_records ORDER BY id DESC LIMIT 1"))).one()
+    assert (await _records(engine))[-1] == ("Raj", "password changed", "Mia", None, None, now)
+    assert NEW_PASSWORD not in str(record)
+    assert "$argon2" not in str(record)
+
+
+async def test_too_short_a_password_is_refused_and_changes_nothing(admin, mia, engine):
+    await _act(admin, "approve")
+    answer = await _act(admin, "password", password="s3cret7")
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+    assert "s3cret7" not in answer.text
+    assert (await mia.get("/api/me")).status_code == 200  # still logged in
+    assert (await _log_in(mia)).status_code == 200
+    assert len(await _records(engine)) == 1  # only Mia's approval
+
+
+async def test_someone_who_is_not_approved_gets_no_new_password(admin, mia, engine):
+    answer = await _act(admin, "password", password=NEW_PASSWORD)
+    assert (answer.status_code, answer.json()) == (
+        409, {"error": {"type": "out_of_date", "message": "Mia isn't approved"}}
+    )
+    assert (await _log_in(mia)).json()["error"]["type"] == "waiting"  # so the old password is still right
+    assert await _records(engine) == []
+
+
+async def test_a_viewer_cannot_set_a_password(admin, mia):
+    await _act(admin, "approve")
+    assert (await _act(mia, "password", "Raj", password=NEW_PASSWORD)).status_code == 403
+    async with another_browser(admin) as second:
+        assert (await _log_in(second, "Raj")).status_code == 200

@@ -31,11 +31,12 @@ Name = StringConstraints(strip_whitespace=True, min_length=1, max_length=254)
 Username = Annotated[str, Name, AfterValidator(_one_spelling)]
 # The database can't store a zero byte.
 Email = Annotated[str, Name, StringConstraints(pattern=r"^[^\x00]*$")]
+Password = Annotated[str, StringConstraints(min_length=8)]
 
 
 class SignUp(BaseModel):
     username: Username
-    password: Annotated[str, StringConstraints(min_length=8)]
+    password: Password
     email: Email
 
 

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app import people
-from app.dashboard_login import Username
+from app.dashboard_login import Password, Username
 from app.models import Person
 from app.role_check import Admin
 
@@ -19,6 +19,10 @@ class WhichPerson(BaseModel):
 
 class NewRole(WhichPerson):
     role: Literal["admin", "viewer"]
+
+
+class NewPassword(WhichPerson):
+    password: Password
 
 
 def _describe(person: Person) -> dict[str, str]:
@@ -52,3 +56,11 @@ async def change_role(change: NewRole, admin: Admin, request: Request) -> dict[s
         state.session_factory, change.username, change.role, admin.username, state.clock.now()
     )
     return _describe(person)
+
+
+@router.post("/password", status_code=204)
+async def set_password(change: NewPassword, admin: Admin, request: Request) -> None:
+    state = request.app.state
+    await people.set_password(
+        state.session_factory, change.username, change.password, admin.username, state.clock.now()
+    )
