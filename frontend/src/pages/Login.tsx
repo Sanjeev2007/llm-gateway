@@ -1,0 +1,23 @@
+import { Link } from "react-router";
+import { logIn } from "../api";
+import { AuthCard, AuthForm } from "./AuthCard";
+import { PasswordField, TextField } from "./AuthFields";
+
+export default function Login({ message, onSignedIn }: { message?: string; onSignedIn: () => void }) {
+  return (
+    <AuthCard>
+      <AuthForm
+        title="Log in"
+        message={message}
+        send={(typed) => logIn(typed("username"), typed("password"))}
+        onDone={onSignedIn}
+      >
+        <TextField name="username" label="Username" />
+        <PasswordField />
+      </AuthForm>
+      <p className="auth-alt">
+        <Link to="/signup">Sign up</Link>
+      </p>
+    </AuthCard>
+  );
+}
