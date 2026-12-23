@@ -1,67 +1,63 @@
 """Developers: who works on which app."""
 from datetime import datetime
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Text, column, func, select, text, values
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
-from app.dashboard_errors import already_taken, not_found
+from app.dashboard_errors import already_taken, bad_request, not_found
 from app.models import Developer, DeveloperApp
 
 
-async def _find_or_save(session: AsyncSession, names_by_email: dict[str, str]) -> list[Developer]:
-    """The developers with these emails, locked until the caller's transaction ends. Unknown ones are saved."""
-    # The known ones are locked by id first, the order every change uses, or two could wait for each other forever.
-    await session.execute(
-        select(Developer.id)
-        .where(func.lower(Developer.email).in_([func.lower(email) for email in names_by_email]))
-        .order_by(Developer.id)
-        .with_for_update()
-    )
-    # New ones always go in by email, for the same reason.
-    emails = sorted(names_by_email, key=str.casefold)
-    new = insert(Developer).values([{"name": names_by_email[email], "email": email} for email in emails])
-    found = await session.scalars(
-        # "Changing" a known email to itself gives its row back, also when someone else saved it a moment ago.
-        new.on_conflict_do_update(
-            index_elements=[func.lower(Developer.email)], set_={"email": Developer.email}
-        ).returning(Developer)
-    )
-    return list(found)
+async def _lock_developers(session: AsyncSession) -> None:
+    """One change to developers at a time, until the caller's transaction ends. Reading isn't held up.
+
+    A change to an app locks the app's row first.
+    """
+    await session.execute(text("LOCK TABLE developers IN SHARE ROW EXCLUSIVE MODE"))
 
 
 async def add_developers(
-    session: AsyncSession, app_id: int, names_by_email: dict[str, str], admin: str, now: datetime
+    session: AsyncSession, app_id: int, typed: list[tuple[str, str]], admin: str, now: datetime
 ) -> None:
-    """Link developers to an app, in the caller's transaction, which already holds the app's row.
+    """Link developers, typed as (name, email), to an app. The caller's transaction already holds the app's row.
 
     An email that is already a developer's links that developer, and their name becomes the typed one.
     Someone who is already on the app is refused.
     """
-    # Capitals don't count, so a developer's saved email can differ from the typed one.
-    typed_names = {email.casefold(): name for email, name in names_by_email.items()}
-    developers = await _find_or_save(session, names_by_email)
-    # Asked after they're locked, so that an email someone is just changing can't slip past.
-    already_on_it = await session.scalar(
-        select(Developer.name)
-        .join(DeveloperApp)
-        .where(DeveloperApp.app_id == app_id, Developer.id.in_([developer.id for developer in developers]))
-        .limit(1)
+    await _lock_developers(session)
+    form = values(column("name", Text), column("email", Text), name="form").data(typed)
+    # The database decides which emails are the same: Python has another idea of capitals, for letters like "İ".
+    simple_email = func.lower(form.c.email)
+    query = (
+        select(form.c.name, form.c.email, simple_email.label("simple_email"), Developer, DeveloperApp.app_id)
+        .select_from(form)
+        .outerjoin(Developer, func.lower(Developer.email) == simple_email)
+        .outerjoin(DeveloperApp, (DeveloperApp.developer_id == Developer.id) & (DeveloperApp.app_id == app_id))
     )
-    if already_on_it is not None:
-        raise already_taken(f"{already_on_it} is already on this app")
-    for developer in developers:
-        typed_name = typed_names[developer.email.casefold()]
-        if developer.name != typed_name:
+    rows = (await session.execute(query)).all()
+    if len({row.simple_email for row in rows}) < len(rows):
+        raise bad_request("developers: the same email is there twice")
+
+    developers = []
+    for name, email, _, developer, already_on_app in rows:
+        if already_on_app is not None:
+            raise already_taken(f"{developer.name} is already on this app")
+        if developer is None:
+            developer = Developer(name=name, email=email)
+            session.add(developer)
+        elif developer.name != name:
             add_audit_record(
                 session, who=admin, what="developer name changed", when=now,
                 developer_name=developer.name, developer_email=developer.email,
-                old_value=developer.name, new_value=typed_name,
+                old_value=developer.name, new_value=name,
             )
-            developer.name = typed_name
+            developer.name = name
+        developers.append(developer)
+    await session.flush()  # gives the new ones their ids
+    for developer in developers:
         session.add(DeveloperApp(developer_id=developer.id, app_id=app_id))
         add_audit_record(
             session, who=admin, what="developer added", when=now, app_id=app_id,
@@ -92,7 +88,7 @@ async def add_developer(
     """Add one developer to an app (see add_developers). Gives everyone who is on it then."""
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
-        await add_developers(session, app_id, {email: name}, admin, now)
+        await add_developers(session, app_id, [(name, email)], admin, now)
         return await list_developers(session, app_id)
 
 
@@ -101,7 +97,8 @@ async def change_email(
 ) -> Developer:
     """Change a developer's email, which is stored once, so every app they're on shows the new one."""
     async with session_factory() as session, session.begin():
-        developer = await session.get(Developer, developer_id, with_for_update=True)
+        await _lock_developers(session)
+        developer = await session.get(Developer, developer_id)
         if developer is None:
             raise not_found("There is no such developer")
         if developer.email != email:
@@ -112,7 +109,7 @@ async def change_email(
             )
             developer.email = email
             try:
-                await session.flush()  # the unique index decides, so also of two changes at once only one gets it
+                await session.flush()  # the unique index decides
             except IntegrityError:
                 raise already_taken("another developer has this email")
     return developer

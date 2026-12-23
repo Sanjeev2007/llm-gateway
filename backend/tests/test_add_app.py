@@ -67,12 +67,12 @@ async def _change_name(conn, old_name, new_name):
     )
 
 
-async def _add_two_at_once(admin, first, second, hold):
-    """Send two forms that both have to wait for `hold`, so that they really overlap."""
+async def _add_at_once(admin, *forms, hold):
+    """Send forms that all have to wait for `hold`, so that they really overlap."""
     engine = admin.app.state.engine
     async with engine.connect() as gate, engine.connect() as watcher:
         await gate.execute(text(hold))
-        requests = [asyncio.create_task(admin.post("/api/apps", json=form)) for form in (first, second)]
+        requests = [asyncio.create_task(admin.post("/api/apps", json=form)) for form in forms]
         await wait_for_blocked(watcher, requests)
         await gate.rollback()
         return await asyncio.gather(*requests)
@@ -232,8 +232,8 @@ async def test_a_name_another_app_used_before_stays_taken(admin, engine):
 
 async def test_of_two_admins_adding_one_name_at_once_one_gets_it(admin, engine):
     # Both wait for a company's row, or for the other one's app name.
-    answers = await _add_two_at_once(
-        admin, _form(), _form("PILOT", developers=[LEA]), "SELECT 1 FROM companies FOR UPDATE"
+    answers = await _add_at_once(
+        admin, _form(), _form("PILOT", developers=[LEA]), hold="SELECT 1 FROM companies FOR UPDATE"
     )
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert next(answer.json() for answer in answers if answer.status_code == 409) == TAKEN
@@ -279,14 +279,39 @@ async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
     ]
 
 
-async def test_two_apps_at_once_with_the_same_new_developers_share_them(admin, engine):
-    # In opposite order: neither may wait for the other forever.
-    answers = await _add_two_at_once(
+async def test_apps_added_at_once_with_the_same_new_developers_share_them(admin, engine):
+    # In different orders: none may wait for another forever.
+    answers = await _add_at_once(
         admin,
         _form(developers=[SAM, LEA]),
         _form("Rocket", developers=[LEA, SAM]),
-        "INSERT INTO developers (name, email) VALUES ('Lea', 'lea@example.com')",
+        _form("Comet", developers=[SAM, LEA]),
+        hold="INSERT INTO developers (name, email) VALUES ('Lea', 'lea@example.com')",
     )
-    assert [answer.status_code for answer in answers] == [200, 200]
+    assert [answer.status_code for answer in answers] == [200, 200, 200]
     assert len(await _rows(engine, "SELECT id FROM developers")) == 2
-    assert len(await _developers(engine)) == 4
+    assert len(await _developers(engine)) == 6
+
+
+# --- Emails whose capitals Python and the database see differently ---
+
+
+async def test_a_known_email_is_found_when_only_the_database_sees_it_as_the_same(admin, engine):
+    await _add(admin, developers=[SAM | {"email": "i@example.com"}])
+    answer = await _add(admin, "Rocket", developers=[SAM | {"email": "İ@example.com"}])
+    assert answer.status_code == 200
+    assert await _developers(engine) == [("Pilot", "Sam", "i@example.com"), ("Rocket", "Sam", "i@example.com")]
+
+
+async def test_two_emails_the_database_sees_as_the_same_are_refused_in_one_form(admin, engine):
+    answer = await _add(admin, developers=[SAM | {"email": "i@example.com"}, LEA | {"email": "İ@example.com"}])
+    assert (answer.status_code, answer.json()["error"]["message"]) == (
+        400, "developers: the same email is there twice",
+    )
+    await _assert_nothing_saved(engine)
+
+
+async def test_two_emails_only_python_sees_as_the_same_are_two_developers(admin, engine):
+    answer = await _add(admin, developers=[SAM | {"email": "straße@x.com"}, LEA | {"email": "strasse@x.com"}])
+    assert answer.status_code == 200
+    assert len(await _developers(engine)) == 2

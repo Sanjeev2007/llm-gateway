@@ -53,11 +53,9 @@ class NewEmail(BaseModel):
     email: Email
 
 
-def _check_developers(developers: list[NewDeveloper]) -> list[NewDeveloper]:
+def _check_any_developer(developers: list[NewDeveloper]) -> list[NewDeveloper]:
     if not developers:
         raise PydanticCustomError("no_developer", "an app needs at least one")
-    if len({developer.email.casefold() for developer in developers}) < len(developers):
-        raise PydanticCustomError("same_email", "the same email is there twice")
     return developers
 
 
@@ -70,7 +68,7 @@ def _check_every_company(budgets: list[CompanyBudget]) -> list[CompanyBudget]:
 
 class NewApp(BaseModel):
     name: CleanName
-    developers: Annotated[list[NewDeveloper], AfterValidator(_check_developers)]
+    developers: Annotated[list[NewDeveloper], AfterValidator(_check_any_developer)]
     budgets: Annotated[list[CompanyBudget], AfterValidator(_check_every_company)]
     requests_per_minute: Limit = 60
     tokens_per_minute: Limit = 60_000
@@ -84,7 +82,7 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
         state.session_factory,
         name=new.name,
         limits=new.model_dump(include={"requests_per_minute", "tokens_per_minute", "max_running"}),
-        developers={developer.email: developer.name for developer in new.developers},
+        developers=[(developer.name, developer.email) for developer in new.developers],
         amounts={budget.company: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
         admin=admin.username,
         now=state.clock.now(),

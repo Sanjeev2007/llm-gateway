@@ -32,12 +32,12 @@ async def add_app(
     *,
     name: str,
     limits: dict[str, int],
-    developers: dict[str, str],
+    developers: list[tuple[str, str]],
     amounts: dict[str, tuple[Decimal, Decimal | None]],
     admin: str,
     now: datetime,
 ) -> App:
-    """Add an app with its developers (names by email) and budgets (see add_budgets). It has no key yet."""
+    """Add an app with its developers (see add_developers) and budgets (see add_budgets). It has no key yet."""
     async with session_factory() as session, session.begin():
         app = await save_app(session, name, **limits)
         add_audit_record(session, who=admin, what="app added", when=now, app_id=app.id)
