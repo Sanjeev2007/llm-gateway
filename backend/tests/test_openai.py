@@ -149,6 +149,16 @@ async def test_without_a_key_the_gateway_starts_names_it_and_only_openai_fails(
     assert openai.sent == []
 
 
+async def test_spaces_around_a_key_are_not_part_of_it(openai_app_key, openai, monkeypatch, capsys):
+    monkeypatch.setenv("OPENAI_API_KEY", f"  {PRETEND_KEY} ")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "   ")
+    async with running_gateway() as client:
+        assert "ANTHROPIC_API_KEY is missing" in capsys.readouterr().err  # only spaces is no key
+        await send(client, openai_app_key, model="gpt-6-luna")
+
+    assert openai.sent[0].headers["authorization"] == f"Bearer {PRETEND_KEY}"
+
+
 async def test_the_connection_to_openai_is_closed_when_the_gateway_stops(openai):
     async with running_gateway() as client:
         provider = client.app.state.providers["openai"]
