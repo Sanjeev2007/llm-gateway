@@ -642,6 +642,7 @@ const BUDGETS = [
   budget({ company: "anthropic", monthly_amount: "0.00", alert_amount: null, left: "0.00", reserved: "0.00" }),
   budget({ company: "northwind" }),
 ];
+const WHEN_IT_COUNTS = "A higher monthly amount counts right away. A lower one counts from the next month.";
 const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
 const allEnded = (changes: AppDetails["budgets"][number]) => ({
   ...changes,
@@ -665,6 +666,31 @@ describe("an app's page: budgets", () => {
     const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
     expect(rows).toEqual(["Past monthsAddedSpent", "From 23 Nov 2026$50.00$24.35", "From 23 Oct 2026$40.00$0.0001"]);
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
+  });
+
+  it("says once when a new monthly amount counts", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))] });
+
+    await open(PAGE);
+
+    expect(screen.getAllByText(WHEN_IT_COUNTS)).toHaveLength(1);
+  });
+
+  it("shows the new amount left after a save, without a reload", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [
+        answer(app({ budgets: [budget({ left: "0.10" })] })),
+        answer(app({ budgets: [budget({ monthly_amount: "60.00", left: "10.10" })] })),
+      ],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+
+    type("OpenAI monthly amount", "60");
+    await pressSave("Budgets");
+
+    expect(block("OpenAI").getByText("$10.10 left")).toBeInTheDocument();
   });
 
   it("says when the prices are demo prices", async () => {
@@ -872,6 +898,7 @@ describe("an app's page for a viewer", () => {
     expect(block("OpenAI").getByText("Monthly amount").nextSibling).toHaveTextContent("$50.00");
     expect(block("Anthropic").getByText("Alert when left drops to").nextSibling).toHaveTextContent("No alert");
     expect(block("OpenAI").getByText("$72.15 left")).toBeInTheDocument();
+    expect(screen.queryByText(WHEN_IT_COUNTS)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
@@ -928,6 +955,7 @@ describe("a deleted app's page", () => {
     const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
     expect(rows.slice(0, 2)).toEqual(["Past monthsAddedSpent", "From 23 Dec 2026$50.00$3.50"]);
     expect(screen.queryByText(/carries into next month/)).not.toBeInTheDocument();
+    expect(screen.queryByText(WHEN_IT_COUNTS)).not.toBeInTheDocument();
     const page = within(document.querySelector<HTMLElement>(".app-page")!);
     expect(page.queryByRole("button")).not.toBeInTheDocument();
     expect(page.queryByRole("textbox")).not.toBeInTheDocument();
