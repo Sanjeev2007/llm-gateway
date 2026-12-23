@@ -1,6 +1,7 @@
 """Tasks 62 and 63: while a real company is marked down, its requests go to the other one, and the audit says so."""
 import asyncio
 from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 import json
 
@@ -281,6 +282,23 @@ async def test_a_company_marked_up_at_the_same_moment_is_not_recorded_as_found_d
         await _mark(client, "openai")
         await answer_when_overtaken(engine, mark_up, send(client, key, model=OPENAI_MODEL))
     assert await _found_down(engine) == []
+
+
+async def test_a_found_down_record_that_had_to_wait_has_the_time_it_was_saved(engine, key, companies):
+    async with (
+        running_gateway(providers=companies) as client,
+        engine.connect() as holder,
+        engine.connect() as watcher,
+    ):
+        await _mark(client, "openai")
+        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        request = asyncio.create_task(send(client, key, model=OPENAI_MODEL))
+        await wait_for_blocked(watcher, [request])
+        its_turn = datetime.now(UTC)
+        await holder.commit()
+        await request
+        found_at = await watcher.scalar(text("SELECT \"when\" FROM audit_records WHERE what = 'company found down'"))
+    assert found_at >= its_turn
 
 
 async def test_once_an_outage_is_recorded_requests_do_not_wait_for_the_lock(engine, key, companies):
