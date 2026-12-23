@@ -245,11 +245,18 @@ async def test_changed_role_counts_at_the_next_click(admin, mia):
     assert (await _act(mia, "role", "Zoe", role="admin")).status_code == 403
 
 
-async def test_the_only_admin_cannot_become_a_viewer(admin, mia, engine):
+# The two ways an admin can stop being one (tasks 39 and 40).
+LOSING_AN_ADMIN = [("role", {"role": "viewer"}), ("remove", {})]
+
+
+@pytest.mark.parametrize(("action", "extra"), LOSING_AN_ADMIN)
+async def test_the_only_admin_cannot_become_a_viewer_or_be_removed(admin, mia, engine, action, extra):
     await _act(admin, "approve")
-    answer = await _act(admin, "role", "Raj", role="viewer")
+    answer = await _act(admin, action, "Raj", **extra)
     assert (answer.status_code, answer.json()) == (409, LAST_ADMIN)
     assert (await _roles(engine))["Raj"] == "admin"
+    assert await _status(engine, "Raj") == "approved"
+    assert (await admin.get("/api/me")).status_code == 200  # still logged in
     assert len(await _records(engine)) == 1  # only Mia's approval
 
 
@@ -262,13 +269,14 @@ async def test_an_admin_who_is_not_approved_does_not_count(admin, tom, engine, s
     assert (await _roles(engine))["Raj"] == "admin"
 
 
-async def test_of_two_admins_demoting_each_other_at_once_one_is_left(admin, tom, engine):
+@pytest.mark.parametrize(("action", "extra"), LOSING_AN_ADMIN)
+async def test_of_two_admins_demoting_or_removing_each_other_at_once_one_is_left(admin, tom, engine, action, extra):
     # Both rows are held until both requests wait, so neither can finish before the other has started.
     async with engine.connect() as gate, engine.connect() as watcher:
         await gate.execute(text("SELECT 1 FROM people FOR UPDATE"))
         requests = [
-            asyncio.create_task(_act(admin, "role", "Tom", role="viewer")),
-            asyncio.create_task(_act(tom, "role", "Raj", role="viewer")),
+            asyncio.create_task(_act(admin, action, "Tom", **extra)),
+            asyncio.create_task(_act(tom, action, "Raj", **extra)),
         ]
         await wait_for_blocked(watcher, requests)
         await gate.rollback()
@@ -337,14 +345,17 @@ async def test_new_password_ends_all_their_logins_and_nobody_elses(admin, mia):
     assert [answer.status_code for answer in answers] == [401, 401, 200]
 
 
+@pytest.mark.parametrize(
+    ("action", "extra", "change_status"), [("password", {"password": NEW_PASSWORD}, 204), ("remove", {}, 200)]
+)
 @pytest.mark.parametrize(("login_first", "login_status"), [(True, 200), (False, 401)])
-async def test_login_with_the_old_password_does_not_survive_a_change_at_the_same_time(
-    admin, mia, engine, login_first, login_status
+async def test_login_does_not_survive_a_new_password_or_a_removal_at_the_same_time(
+    admin, mia, engine, login_first, login_status, action, extra, change_status
 ):
     await _act(admin, "approve")
     async with another_browser(admin) as second, engine.connect() as gate, engine.connect() as watcher:
         await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
-        login, change = _log_in(second), _act(admin, "password", password=NEW_PASSWORD)
+        login, change = _log_in(second), _act(admin, action, **extra)
         # Whoever waits first for Mia's row also gets it first.
         requests = []
         for request in (login, change) if login_first else (change, login):
@@ -353,8 +364,10 @@ async def test_login_with_the_old_password_does_not_survive_a_change_at_the_same
         await gate.rollback()
         async with asyncio.timeout(10):
             answers = await asyncio.gather(*requests)
-        assert sorted(answer.status_code for answer in answers) == sorted([login_status, 204])
+        assert sorted(answer.status_code for answer in answers) == sorted([login_status, change_status])
         assert (await second.get("/api/me")).status_code == 401
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM logins WHERE person = 'Mia'")) == 0
 
 
 async def test_audit_says_the_password_was_changed_but_not_to_what(admin, mia, engine):
@@ -393,3 +406,100 @@ async def test_a_viewer_cannot_set_a_password(admin, mia):
     assert (await _act(mia, "password", "Raj", password=NEW_PASSWORD)).status_code == 403
     async with another_browser(admin) as second:
         assert (await _log_in(second, "Raj")).status_code == 200
+
+
+# --- Task 40: remove a person, and bring them back ---
+
+
+async def test_removed_person_is_logged_out_on_every_browser(admin, mia):
+    await _act(admin, "approve")
+    async with another_browser(admin) as second:
+        await _log_in(second)
+        answer = await _act(admin, "remove")
+        assert (answer.status_code, answer.json()) == (200, MIA | {"status": "removed"})
+        answers = [await browser.get("/api/me") for browser in (mia, second, admin)]
+        assert [answer.status_code for answer in answers] == [401, 401, 200]
+        # Ended, not only refused: bringing her back doesn't revive an old login.
+        await _act(admin, "bring-back")
+        assert [(await browser.get("/api/me")).status_code for browser in (mia, second)] == [401, 401]
+
+
+async def test_removed_person_is_told_wrong_username_or_password(admin, mia):
+    await _act(admin, "approve")
+    await _act(admin, "remove")
+    answer = await _log_in(mia)
+    assert (answer.status_code, answer.json()["error"]["message"]) == (401, "wrong username or password")
+
+
+@pytest.mark.parametrize(("username", "email"), [("mIA", "new@example.com"), ("New", "MIA@Example.com")])
+async def test_removed_username_and_email_stay_taken(admin, mia, username, email):
+    await _act(admin, "approve")
+    await _act(admin, "remove")
+    answer = await sign_up(mia, username, email)
+    assert (answer.status_code, answer.json()) == (
+        409, {"error": {"type": "already_taken", "message": "already taken"}}
+    )
+
+
+@pytest.mark.parametrize("role_before", ["viewer", "admin"])
+async def test_brought_back_person_logs_in_as_a_viewer(admin, mia, engine, role_before):
+    await _act(admin, "approve")
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE people SET role = :role WHERE username = 'Mia'"), {"role": role_before})
+    await _act(admin, "remove")
+    answer = await _act(admin, "bring-back")
+    assert (answer.status_code, answer.json()) == (200, MIA | {"status": "approved"})
+    assert (await _log_in(mia)).status_code == 200
+    assert (await mia.get("/api/me")).json()["role"] == "viewer"
+
+
+async def test_audit_records_the_removal_and_the_return(admin, mia, engine):
+    await _act(admin, "approve")
+    now = datetime.now().astimezone()
+    admin.app.state.clock.now = lambda: now
+    await _act(admin, "remove")
+    await _act(admin, "bring-back")
+    assert (await _records(engine))[1:] == [
+        ("Raj", "person removed", "Mia", "approved", "removed", now),
+        ("Raj", "person brought back", "Mia", "removed", "approved", now),
+    ]
+
+
+async def test_audit_keeps_the_name_of_an_admin_who_is_removed(admin, tom, mia, engine):
+    await _act(tom, "approve")
+    await _act(admin, "remove", "Tom")
+    assert [record[:3] for record in await _records(engine)] == [
+        ("Tom", "person approved", "Mia"),
+        ("Raj", "person removed", "Tom"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("action", "status", "message"),
+    [
+        ("remove", "waiting", "Mia isn't approved"),
+        ("remove", "rejected", "Mia isn't approved"),
+        ("remove", "removed", "Mia isn't approved"),
+        ("bring-back", "waiting", "Mia isn't removed"),
+        ("bring-back", "approved", "Mia isn't removed"),
+        ("bring-back", "rejected", "Mia isn't removed"),
+    ],
+)
+async def test_remove_or_bring_back_in_the_wrong_status_is_out_of_date(admin, mia, engine, action, status, message):
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Mia'"), {"status": status})
+    answer = await _act(admin, action)
+    assert (answer.status_code, answer.json()) == (409, {"error": {"type": "out_of_date", "message": message}})
+    assert await _status(engine) == status
+    assert await _records(engine) == []
+
+
+@pytest.mark.parametrize(("action", "status"), [("remove", "approved"), ("bring-back", "removed")])
+async def test_a_viewer_cannot_remove_or_bring_back(admin, mia, engine, action, status):
+    await _act(admin, "approve")
+    async with another_browser(admin) as tom:
+        await sign_up(tom, "Tom", "tom@example.com")
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Tom'"), {"status": status})
+    assert (await _act(mia, action, "Tom")).status_code == 403
+    assert await _status(engine, "Tom") == status

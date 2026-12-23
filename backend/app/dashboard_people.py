@@ -64,3 +64,17 @@ async def set_password(change: NewPassword, admin: Admin, request: Request) -> N
     await people.set_password(
         state.session_factory, change.username, change.password, admin.username, state.clock.now()
     )
+
+
+@router.post("/remove")
+async def remove(which: WhichPerson, admin: Admin, request: Request) -> dict[str, str]:
+    state = request.app.state
+    person = await people.remove(state.session_factory, which.username, admin.username, state.clock.now())
+    return _describe(person)
+
+
+@router.post("/bring-back")
+async def bring_back(which: WhichPerson, admin: Admin, request: Request) -> dict[str, str]:
+    state = request.app.state
+    person = await people.bring_back(state.session_factory, which.username, admin.username, state.clock.now())
+    return _describe(person)

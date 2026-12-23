@@ -85,6 +85,11 @@ async def _lock_person_and_admins(session: AsyncSession, username: str) -> tuple
     return person, person.role == "admin" and len(found) == 1
 
 
+def _check_approved(person: Person) -> None:
+    if person.status != "approved":
+        raise out_of_date(f"{person.username} isn't approved")
+
+
 async def approve(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> Person:
     """A waiting person gets in, as the viewer they signed up as."""
     async with session_factory() as session, session.begin():
@@ -133,8 +138,7 @@ async def change_role(
     """An approved viewer becomes an admin, or an admin a viewer. It counts from their next click."""
     async with session_factory() as session, session.begin():
         person, is_only_admin = await _lock_person_and_admins(session, username)
-        if person.status != "approved":
-            raise out_of_date(f"{person.username} isn't approved")
+        _check_approved(person)
         if person.role == role:
             raise out_of_date(f"{person.username} is already {'an admin' if role == 'admin' else 'a viewer'}")
         if is_only_admin:
@@ -154,9 +158,41 @@ async def set_password(
     password_hash = await hash_password(password)  # slow, so before the lock
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
-        if person.status != "approved":
-            raise out_of_date(f"{person.username} isn't approved")
+        _check_approved(person)
         person.password = password_hash
         await end_all_logins(session, person.username)
         # Only that it was changed: neither the password nor its hash goes in the audit.
         add_audit_record(session, who=admin, what="password changed", when=now, person=person.username)
+
+
+async def remove(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> Person:
+    """An approved person loses access at once. Their username and email stay taken."""
+    async with session_factory() as session, session.begin():
+        person, is_only_admin = await _lock_person_and_admins(session, username)
+        _check_approved(person)
+        if is_only_admin:
+            raise last_admin()
+        person.status = "removed"
+        person.role = "viewer"  # so no removed person shows as an admin, and whoever is brought back is a viewer
+        await end_all_logins(session, person.username)
+        add_audit_record(
+            session, who=admin, what="person removed", when=now, person=person.username,
+            old_value="approved", new_value="removed",
+        )
+    return person
+
+
+async def bring_back(
+    session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime
+) -> Person:
+    """A removed person gets in again, with their old password, as the viewer that removing made them."""
+    async with session_factory() as session, session.begin():
+        person = await _lock_person(session, username)
+        if person.status != "removed":
+            raise out_of_date(f"{person.username} isn't removed")
+        person.status = "approved"
+        add_audit_record(
+            session, who=admin, what="person brought back", when=now, person=person.username,
+            old_value="removed", new_value="approved",
+        )
+    return person
