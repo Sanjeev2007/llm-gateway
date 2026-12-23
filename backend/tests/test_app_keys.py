@@ -1,14 +1,11 @@
 """Tasks 46 to 48: an admin creates, sees and cancels an app's key."""
-import asyncio
 from datetime import date, datetime
 
 from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.audit import add_audit_record
-from tests.helpers import another_browser, running_gateway, send, set_person, sign_up, wait_for_blocked
+from tests.helpers import at_once, query_rows, refusal_of, run_sql, running_gateway, send, sign_up, viewer_of
 
 
 @pytest.fixture
@@ -22,16 +19,14 @@ async def admin(engine, app_key):
 @pytest.fixture
 async def viewer(admin, engine):
     """Mia's browser. She's a viewer."""
-    async with another_browser(admin) as browser:
-        await sign_up(browser, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as browser:
         yield browser
 
 
 @pytest.fixture
 async def no_key(admin, engine):
     """The app has never had a key."""
-    await _change(engine, "DELETE FROM keys")
+    await run_sql(engine, "DELETE FROM keys")
 
 
 async def _act(browser, action, app_id=1, key_id=1):
@@ -39,38 +34,18 @@ async def _act(browser, action, app_id=1, key_id=1):
     return await browser.post(f"/api/apps/{app_id}/key/{action}", json=body)
 
 
-async def _change(engine, statement):
-    async with engine.begin() as conn:
-        await conn.execute(text(statement))
-
-
-async def _rows(engine, query):
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
-
-
 async def _records(engine):
-    return await _rows(engine, 'SELECT who, what, app_id, key_id, "when" FROM audit_records ORDER BY id')
+    return await query_rows(engine, 'SELECT who, what, app_id, key_id, "when" FROM audit_records ORDER BY id')
 
 
 async def _two_at_once(engine, admin, action):
     """Two admins press the same button. Gives the answers, the lower status first."""
-    # The app's row is held until both requests wait for it, so they really overlap.
-    async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM apps FOR UPDATE"))
-        requests = [asyncio.create_task(_act(admin, action)) for _ in range(2)]
-        await wait_for_blocked(watcher, requests)
-        await gate.rollback()
-        answers = await asyncio.gather(*requests)
+    answers = await at_once(engine, "SELECT 1 FROM apps FOR UPDATE", _act(admin, action), _act(admin, action))
     return sorted(answers, key=lambda answer: answer.status_code)
 
 
 async def _page(browser, app_id=1):
     return (await browser.get(f"/api/apps/{app_id}")).json()
-
-
-def _refusal(answer):
-    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
 
 
 # --- All actions ---
@@ -80,15 +55,15 @@ ACTIONS = ["create", "show", "cancel"]
 
 @pytest.mark.parametrize("action", ACTIONS)
 async def test_a_viewer_is_refused_and_nothing_changes(viewer, engine, action):
-    before = await _rows(engine, "SELECT * FROM keys")
-    assert _refusal(await _act(viewer, action)) == (403, "not_allowed", "Only admins can do this")
-    assert await _rows(engine, "SELECT * FROM keys") == before
+    before = await query_rows(engine, "SELECT * FROM keys")
+    assert refusal_of(await _act(viewer, action)) == (403, "not_allowed", "Only admins can do this")
+    assert await query_rows(engine, "SELECT * FROM keys") == before
     assert await _records(engine) == []
 
 
 @pytest.mark.parametrize("action", ACTIONS)
 async def test_an_unknown_app_is_not_found(admin, action):
-    assert _refusal(await _act(admin, action, app_id=99)) == (404, "not_found", "There is no such app")
+    assert refusal_of(await _act(admin, action, app_id=99)) == (404, "not_found", "There is no such app")
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -99,17 +74,9 @@ async def test_an_app_id_no_app_can_have_is_a_bad_request(admin, action, app_id)
 
 @pytest.mark.parametrize("action", ACTIONS)
 async def test_a_deleted_app_is_refused(admin, engine, action):
-    await _change(engine, "UPDATE apps SET deleted = true")
-    assert _refusal(await _act(admin, action)) == (409, "out_of_date", "This app was deleted")
+    await run_sql(engine, "UPDATE apps SET deleted = true")
+    assert refusal_of(await _act(admin, action)) == (409, "out_of_date", "This app was deleted")
     assert await _records(engine) == []
-
-
-@pytest.fixture
-def audit_fails(monkeypatch):
-    """The database refuses the audit record: it has no "what"."""
-    monkeypatch.setattr(
-        "app.keys.add_audit_record", lambda session, **filled: add_audit_record(session, **filled | {"what": None})
-    )
 
 
 # --- Task 46: create ---
@@ -122,8 +89,8 @@ async def test_a_new_key_is_given_in_full_and_works(admin, no_key):
 
 
 async def test_an_app_with_a_working_key_gets_no_second_one(admin, app_key, engine):
-    assert _refusal(await _act(admin, "create")) == (409, "out_of_date", "cancel the old key first")
-    assert await _rows(engine, "SELECT count(*) FROM keys") == [(1,)]
+    assert refusal_of(await _act(admin, "create")) == (409, "out_of_date", "cancel the old key first")
+    assert await query_rows(engine, "SELECT count(*) FROM keys") == [(1,)]
     assert await _records(engine) == []
     assert (await send(admin, app_key)).status_code == 200
 
@@ -131,7 +98,7 @@ async def test_an_app_with_a_working_key_gets_no_second_one(admin, app_key, engi
 async def test_of_two_admins_creating_at_once_one_gets_a_key(admin, no_key, engine):
     created, refused = await _two_at_once(engine, admin, "create")
     assert (await send(admin, created.json()["key"])).status_code == 200
-    assert _refusal(refused) == (409, "out_of_date", "cancel the old key first")
+    assert refusal_of(refused) == (409, "out_of_date", "cancel the old key first")
     assert len(await _records(engine)) == 1
 
 
@@ -139,16 +106,16 @@ async def test_the_audit_has_the_new_keys_id_and_never_the_key(admin, no_key, en
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
     key = (await _act(admin, "create")).json()["key"]
-    [(key_id, stored)] = await _rows(engine, "SELECT id, key FROM keys")
+    [(key_id, stored)] = await query_rows(engine, "SELECT id, key FROM keys")
     assert await _records(engine) == [("Raj", "key created", 1, key_id, now)]
-    saved = str(await _rows(engine, "SELECT * FROM audit_records"))
+    saved = str(await query_rows(engine, "SELECT * FROM audit_records"))
     assert key not in saved and stored not in saved
 
 
 async def test_no_key_is_made_when_its_record_fails(admin, no_key, engine, audit_fails):
     with pytest.raises(IntegrityError):
         await _act(admin, "create")
-    assert await _rows(engine, "SELECT count(*) FROM keys") == [(0,)]
+    assert await query_rows(engine, "SELECT count(*) FROM keys") == [(0,)]
 
 
 # --- Task 47: see ---
@@ -190,7 +157,7 @@ async def test_a_viewer_gets_only_the_start_of_the_key(admin, viewer, app_key):
 
 
 async def test_an_app_without_a_working_key_has_none_to_see(admin, no_key, engine):
-    assert _refusal(await _act(admin, "show")) == (404, "not_found", "This app has no working key")
+    assert refusal_of(await _act(admin, "show")) == (404, "not_found", "This app has no working key")
     assert await _records(engine) == []
     assert (await _page(admin))["key"] is None
 
@@ -202,13 +169,13 @@ async def test_the_key_is_not_given_when_the_look_cannot_be_saved(admin, app_key
 
 async def test_a_key_locked_with_another_secret_is_refused_plainly(admin, engine, monkeypatch):
     monkeypatch.setenv("GATEWAY_KEY_SECRET", Fernet.generate_key().decode())
-    assert _refusal(await _act(admin, "show")) == (500, "key_unreadable", "This key can't be shown")
+    assert refusal_of(await _act(admin, "show")) == (500, "key_unreadable", "This key can't be shown")
     assert await _records(engine) == []
     assert (await _page(admin))["key"]["start"] is None  # the rest of the page still opens
 
 
 async def test_the_page_of_an_unknown_app_is_not_found(admin):
-    assert _refusal(await admin.get("/api/apps/99")) == (404, "not_found", "There is no such app")
+    assert refusal_of(await admin.get("/api/apps/99")) == (404, "not_found", "There is no such app")
 
 
 # --- Task 48: cancel ---
@@ -234,7 +201,7 @@ async def test_an_old_page_cannot_cancel_a_key_it_never_showed(admin, app_key, e
     new_key = (await _act(admin, "create")).json()["key"]
     before = await _records(engine)
     refused = await _act(admin, "cancel", key_id=1)  # another admin's page still shows key 1
-    assert _refusal(refused) == (409, "out_of_date", "This key was replaced by a new one")
+    assert refusal_of(refused) == (409, "out_of_date", "This key was replaced by a new one")
     assert await _message(admin, new_key) is None
     assert await _records(engine) == before
 
@@ -276,21 +243,21 @@ async def test_cancelled_keys_stay_listed_newest_first_with_who_and_when(admin, 
 
 
 async def test_a_key_cancelled_before_the_audit_existed_has_no_who_and_when(admin, app_key, engine):
-    await _change(engine, "UPDATE keys SET cancelled = true")
+    await run_sql(engine, "UPDATE keys SET cancelled = true")
     assert (await _page(admin))["cancelled_keys"] == [
         {"id": 1, "start": app_key[:7] + "…", "cancelled_by": None, "cancelled_at": None}
     ]
 
 
 async def test_an_app_without_a_working_key_has_none_to_cancel(admin, no_key, engine):
-    assert _refusal(await _act(admin, "cancel")) == (404, "not_found", "This app has no working key")
+    assert refusal_of(await _act(admin, "cancel")) == (404, "not_found", "This app has no working key")
     assert await _records(engine) == []
 
 
 async def test_of_two_admins_cancelling_at_once_the_second_is_told(admin, engine):
     cancelled, refused = await _two_at_once(engine, admin, "cancel")
     assert cancelled.status_code == 204
-    assert _refusal(refused) == (404, "not_found", "This app has no working key")
+    assert refusal_of(refused) == (404, "not_found", "This app has no working key")
     assert len(await _records(engine)) == 1
 
 
@@ -305,7 +272,7 @@ async def test_old_requests_still_lead_to_their_app_and_key(admin, app_key, engi
     await _act(admin, "cancel")
     new_key = (await _act(admin, "create")).json()["key"]
     new = (await send(admin, new_key)).json()["id"]
-    sent_by = await _rows(
+    sent_by = await query_rows(
         engine,
         "SELECT r.request_id, a.name, k.id, k.cancelled FROM requests r"
         " JOIN keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY k.id",

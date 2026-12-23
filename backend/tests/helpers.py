@@ -60,6 +60,19 @@ def another_browser(client) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test")
 
 
+@asynccontextmanager
+async def viewer_of(admin, engine):
+    """Mia's browser on the admin's gateway. She's a viewer."""
+    async with another_browser(admin) as viewer:
+        await sign_up(viewer, "Mia", "mia@example.com")
+        await set_person(engine, "Mia", "status", "approved")
+        yield viewer
+
+
+def refusal_of(answer):
+    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
+
+
 async def wait_for_blocked(watcher, requests):
     """Wait until every request still running waits for a lock in the database."""
     waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
@@ -67,6 +80,28 @@ async def wait_for_blocked(watcher, requests):
         while await watcher.scalar(waiting) < sum(not request.done() for request in requests):
             await watcher.rollback()  # the list of waiting connections is fixed per transaction
             await asyncio.sleep(0.01)
+
+
+async def at_once(engine, hold, *actions):
+    """Start these while `hold` keeps a lock, so that they really overlap. Gives their answers in the same order."""
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text(hold))
+        running = [asyncio.create_task(action) for action in actions]
+        await wait_for_blocked(watcher, running)
+        await gate.rollback()
+        return await asyncio.gather(*running)
+
+
+async def query_rows(engine, query) -> list[tuple]:
+    async with engine.connect() as conn:
+        return [tuple(row) for row in await conn.execute(text(query))]
+
+
+async def run_sql(engine, query, **values):
+    """Run one statement and save it. Gives the first value of what it returns, if it returns rows."""
+    async with engine.begin() as conn:
+        result = await conn.execute(text(query), values)
+        return result.scalar() if result.returns_rows else None
 
 
 async def set_person(engine, username, column, value):

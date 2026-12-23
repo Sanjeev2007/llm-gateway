@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import another_browser, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import query_rows, refusal_of, run_sql, running_gateway, sign_up, viewer_of, wait_for_blocked
 
 SAM = {"id": 1, "name": "Sam", "email": "sam@example.com"}
 LEA = {"id": 2, "name": "Lea", "email": "lea@example.com"}
@@ -16,7 +16,7 @@ async def admin(engine):
     """Raj's browser. He's the admin. Sam is on the app "Pilot" (1), and nobody on "Rocket" (2)."""
     async with running_gateway() as running:
         await sign_up(running)
-        await _change(engine, "INSERT INTO apps (name) VALUES ('Pilot'), ('Rocket')")
+        await run_sql(engine, "INSERT INTO apps (name) VALUES ('Pilot'), ('Rocket')")
         await _add(running, "Sam", "sam@example.com")
         yield running
 
@@ -29,35 +29,21 @@ async def _email(browser, email, developer_id=1):
     return await browser.post(f"/api/developers/{developer_id}/email", json={"email": email})
 
 
-async def _change(engine, statement):
-    async with engine.begin() as conn:
-        await conn.execute(text(statement))
-
-
-async def _rows(engine, query):
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
-
-
 async def _developers(engine):
-    return await _rows(engine, "SELECT name, email FROM developers ORDER BY id")
+    return await query_rows(engine, "SELECT name, email FROM developers ORDER BY id")
 
 
 async def _links(engine):
-    return await _rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2")
+    return await query_rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2")
 
 
 async def _records(engine):
     """What happened after the fixture added Sam."""
-    return await _rows(
+    return await query_rows(
         engine,
         'SELECT who, what, app_id, developer_name, developer_email, "from", "to" FROM audit_records'
         " WHERE id > 1 ORDER BY id",
     )
-
-
-def _refusal(answer):
-    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
 
 
 # --- Add a developer ---
@@ -90,7 +76,7 @@ async def test_another_name_with_a_known_email_changes_the_name(admin, engine):
 
 async def test_someone_already_on_the_app_is_refused_and_nothing_changes(admin, engine):
     answer = await _add(admin, "Samuel", "SAM@example.com")
-    assert _refusal(answer) == (409, "already_taken", "Sam is already on this app")
+    assert refusal_of(answer) == (409, "already_taken", "Sam is already on this app")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
     assert await _links(engine) == [(1, 1)]
     assert await _records(engine) == []
@@ -103,7 +89,7 @@ async def test_an_email_someone_is_just_changing_to_is_still_found_on_the_app(ad
         await wait_for_blocked(watcher, [request])
         await other.commit()
         answer = await request
-    assert _refusal(answer) == (409, "already_taken", "Sam is already on this app")
+    assert refusal_of(answer) == (409, "already_taken", "Sam is already on this app")
 
 
 @pytest.mark.parametrize(
@@ -111,16 +97,16 @@ async def test_an_email_someone_is_just_changing_to_is_still_found_on_the_app(ad
     [("  ", "lea@example.com", "name needed"), ("Lea", "", "email needed")],
 )
 async def test_a_developer_needs_a_name_and_an_email(admin, engine, name, email, message):
-    assert _refusal(await _add(admin, name, email)) == (400, "bad_request", message)
+    assert refusal_of(await _add(admin, name, email)) == (400, "bad_request", message)
     assert await _developers(engine) == [("Sam", "sam@example.com")]
 
 
 async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
-    assert _refusal(await _add(admin, "Lea", "lea@example.com", app_id=9)) == (
+    assert refusal_of(await _add(admin, "Lea", "lea@example.com", app_id=9)) == (
         404, "not_found", "There is no such app",
     )
-    await _change(engine, "UPDATE apps SET deleted = true")
-    assert _refusal(await _add(admin, "Lea", "lea@example.com")) == (409, "out_of_date", "This app was deleted")
+    await run_sql(engine, "UPDATE apps SET deleted = true")
+    assert refusal_of(await _add(admin, "Lea", "lea@example.com")) == (409, "out_of_date", "This app was deleted")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
 
 
@@ -131,7 +117,7 @@ async def test_a_changed_email_shows_on_every_app(admin, engine):
     await _add(admin, "Sam", "sam@example.com", app_id=2)
     answer = await _email(admin, "new@example.com")
     assert (answer.status_code, answer.json()) == (200, SAM | {"email": "new@example.com"})
-    assert await _rows(
+    assert await query_rows(
         engine,
         "SELECT app_id, email FROM developer_app JOIN developers ON id = developer_id ORDER BY app_id",
     ) == [(1, "new@example.com"), (2, "new@example.com")]
@@ -174,8 +160,8 @@ async def test_of_two_developers_taking_one_email_at_once_one_gets_it(admin, eng
 
 async def test_an_unknown_developer_and_an_empty_email_are_refused(admin, engine):
     answer = await _email(admin, "new@example.com", developer_id=9)
-    assert _refusal(answer) == (404, "not_found", "There is no such developer")
-    assert _refusal(await _email(admin, " ")) == (400, "bad_request", "email needed")
+    assert refusal_of(answer) == (404, "not_found", "There is no such developer")
+    assert refusal_of(await _email(admin, " ")) == (400, "bad_request", "email needed")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
 
 
@@ -187,9 +173,7 @@ async def test_an_unknown_developer_and_an_empty_email_are_refused(admin, engine
     ],
 )
 async def test_a_viewer_is_refused(admin, engine, address, body):
-    async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as viewer:
         answer = await viewer.post(address, json=body)
     assert (answer.status_code, answer.json()["error"]["type"]) == (403, "not_allowed")
     assert await _developers(engine) == [("Sam", "sam@example.com")]

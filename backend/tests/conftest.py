@@ -10,6 +10,7 @@ import httpx
 import pytest
 from sqlalchemy import make_url, text
 
+from app.audit import add_audit_record
 from app.db import create_engine_for_url
 from app.models import Base
 from scripts.seed import seed
@@ -84,3 +85,11 @@ async def engine():
 async def app_key(engine, key_secret):
     """An app called "Survey chat" with one working key. Gives the readable key."""
     return await seed(engine, "Survey chat")
+
+
+@pytest.fixture
+def audit_fails(monkeypatch):
+    """The database refuses the audit record of anything done to a key: it has no "what"."""
+    monkeypatch.setattr(
+        "app.keys.add_audit_record", lambda session, **filled: add_audit_record(session, **filled | {"what": None})
+    )

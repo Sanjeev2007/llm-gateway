@@ -4,12 +4,12 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import event
 
 from app.key_lock import lock_key
 from app.providers.base import Provider, ProviderChunk
 from app.top_ups import add_months
-from tests.helpers import another_browser, running_gateway, send, set_person, sign_up
+from tests.helpers import run_sql, running_gateway, send, sign_up, viewer_of
 
 
 @pytest.fixture
@@ -23,16 +23,8 @@ async def admin(engine, app_key):
 @pytest.fixture
 async def viewer(admin, engine):
     """Mia's browser. She's a viewer."""
-    async with another_browser(admin) as browser:
-        await sign_up(browser, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as browser:
         yield browser
-
-
-async def _run(engine, query, **values):
-    async with engine.begin() as conn:
-        result = await conn.execute(text(query), values)
-        return result.scalar() if result.returns_rows else None
 
 
 async def _page(browser, app_id=1):
@@ -43,7 +35,7 @@ async def _page(browser, app_id=1):
 
 async def _add_request(engine, key_id, sent_at, *, month_id):
     """A request. With a budget month it passed the budget check, without one it was refused."""
-    await _run(
+    await run_sql(
         engine,
         "INSERT INTO requests (request_id, key_id, status, prompt, budget_month_id, sent_at)"
         " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
@@ -62,10 +54,10 @@ async def test_an_app_that_was_never_used_has_no_last_use(admin):
 
 
 async def test_last_used_is_the_newest_request_that_passed_the_budget_check_through_any_key(admin, engine):
-    old_key = await _run(
+    old_key = await run_sql(
         engine, "INSERT INTO keys (key, app_id, cancelled) VALUES (:k, 1, true) RETURNING id", k=lock_key("gw_old1AAAA")
     )
-    month_id = await _run(engine, "SELECT id FROM budget_months")
+    month_id = await run_sql(engine, "SELECT id FROM budget_months")
     when = {day: datetime(2026, 12, day, 10, 0).astimezone() for day in (1, 5, 9)}
     await _add_request(engine, 1, when[1], month_id=month_id)
     await _add_request(engine, old_key, when[5], month_id=month_id)
@@ -106,7 +98,7 @@ TODAY = date(2026, 12, 23)
 
 async def _set_month(engine, starts_on, *, spent=0):
     """Give the app's Northwind budget another month, with $50 added."""
-    await _run(
+    await run_sql(
         engine,
         "INSERT INTO budget_months (budget_id, starts_on, added, spent) SELECT id, :d, 50, :s FROM budgets",
         d=starts_on,
@@ -116,7 +108,7 @@ async def _set_month(engine, starts_on, *, spent=0):
 
 async def _months_from(engine, *starts_on):
     """The app's Northwind budget as it would be with only these months, without requests in them."""
-    await _run(engine, "DELETE FROM budget_months")
+    await run_sql(engine, "DELETE FROM budget_months")
     for day in starts_on:
         await _set_month(engine, day)
 
@@ -144,13 +136,13 @@ async def test_each_company_is_shown_with_its_money_and_months_newest_first(admi
         ]},
     )
     today = date.today()
-    await _run(
+    await run_sql(
         engine,
         "UPDATE budget_months SET starts_on = :d, spent = 1.25 WHERE budget_id ="
         " (SELECT id FROM budgets WHERE company = 'northwind')",
         d=add_months(today, -1),
     )
-    await _run(
+    await run_sql(
         engine,
         "INSERT INTO budget_months (budget_id, starts_on, carried_over, added, spent)"
         " SELECT id, :d, 48.75, 50, 0.0001024 FROM budgets WHERE company = 'northwind'",
@@ -231,7 +223,7 @@ async def test_a_stopped_budgets_newest_month_is_over_once_its_next_top_up_date_
 
 
 async def test_a_budget_of_0_dollars_has_an_ended_month_and_no_newer_one(admin, engine):
-    await _run(engine, "UPDATE budgets SET monthly_amount = 0")
+    await run_sql(engine, "UPDATE budgets SET monthly_amount = 0")
     await _months_from(engine, date(2026, 11, 23))
     _move_to(admin, TODAY)
     assert await _starts(admin) == ["2026-11-23"]
@@ -240,7 +232,7 @@ async def test_a_budget_of_0_dollars_has_an_ended_month_and_no_newer_one(admin, 
 
 async def test_the_next_top_up_date_keeps_the_day_the_budget_started_on(admin, engine):
     _move_to(admin, date(2027, 3, 30))
-    await _run(engine, "UPDATE budgets SET monthly_amount = 0")
+    await run_sql(engine, "UPDATE budgets SET monthly_amount = 0")
     await _months_from(engine, date(2027, 1, 31), date(2027, 2, 28))  # the next is 31 March, not 28
     assert await _ended(admin) == [False, True]
 
@@ -271,7 +263,7 @@ async def test_the_page_takes_the_same_queries_however_much_there_is(admin, engi
     _move_to(admin, TODAY)
     for_one_month = await queries()
 
-    month_id = await _run(engine, "SELECT id FROM budget_months")
+    month_id = await run_sql(engine, "SELECT id FROM budget_months")
     for months_ago in range(1, 6):
         await _set_month(engine, add_months(TODAY, -months_ago))
         await _add_request(engine, 1, datetime(2026, 12, months_ago).astimezone(), month_id=month_id)

@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from app import apps
-from tests.helpers import another_browser, make_settings, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import at_once, make_settings, query_rows, running_gateway, sign_up, viewer_of, wait_for_blocked
 
 TODAY = date(2026, 12, 23)
 SAM = {"name": "Sam", "email": "sam@example.com"}
@@ -37,18 +37,13 @@ async def _add(browser, name="Pilot", **changes):
     return await browser.post("/api/apps", json=_form(name, **changes))
 
 
-async def _rows(engine, query):
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
-
-
 async def _assert_nothing_saved(engine):
     for table in TABLES:
-        assert await _rows(engine, f"SELECT * FROM {table}") == [], table
+        assert await query_rows(engine, f"SELECT * FROM {table}") == [], table
 
 
 async def _developers(engine):
-    return await _rows(
+    return await query_rows(
         engine,
         "SELECT a.name, d.name, d.email FROM developer_app JOIN developers d ON d.id = developer_id"
         " JOIN apps a ON a.id = app_id ORDER BY a.id, d.id",
@@ -69,13 +64,7 @@ async def _change_name(conn, old_name, new_name):
 
 async def _add_at_once(admin, *forms, hold):
     """Send forms that all have to wait for `hold`, so that they really overlap."""
-    engine = admin.app.state.engine
-    async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text(hold))
-        requests = [asyncio.create_task(admin.post("/api/apps", json=form)) for form in forms]
-        await wait_for_blocked(watcher, requests)
-        await gate.rollback()
-        return await asyncio.gather(*requests)
+    return await at_once(admin.app.state.engine, hold, *(admin.post("/api/apps", json=form) for form in forms))
 
 
 # --- Everything is saved ---
@@ -86,13 +75,13 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
         admin, developers=[SAM, LEA], requests_per_minute=10, tokens_per_minute=2000, max_running=1
     )
     assert (answer.status_code, answer.json()) == (200, {"id": 1, "name": "Pilot"})
-    assert await _rows(
+    assert await query_rows(
         engine, "SELECT name, deleted, requests_per_minute, tokens_per_minute, max_running FROM apps"
     ) == [("Pilot", False, 10, 2000, 1)]
     assert sorted(await _developers(engine)) == [
         ("Pilot", "Lea", "lea@example.com"), ("Pilot", "Sam", "sam@example.com"),
     ]
-    assert await _rows(
+    assert await query_rows(
         engine,
         "SELECT company, monthly_amount, alert_amount, starts_on, added, carried_over, spent, reserved"
         " FROM budgets b JOIN budget_months m ON m.budget_id = b.id ORDER BY b.id",
@@ -101,19 +90,19 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
         ("anthropic", 20, None, TODAY, 20, 0, 0, 0),
         ("northwind", 0, None, TODAY, 0, 0, 0, 0),
     ]
-    assert await _rows(engine, "SELECT * FROM keys") == []
+    assert await query_rows(engine, "SELECT * FROM keys") == []
 
 
 async def test_limits_that_are_left_out_start_at_60_60000_and_5(admin, engine):
     await _add(admin)
-    assert await _rows(engine, "SELECT requests_per_minute, tokens_per_minute, max_running FROM apps") == [
+    assert await query_rows(engine, "SELECT requests_per_minute, tokens_per_minute, max_running FROM apps") == [
         (60, 60000, 5)
     ]
 
 
 async def test_audit_records_the_app_and_each_developer(admin, engine):
     await _add(admin, developers=[SAM, LEA])
-    records = await _rows(engine, "SELECT who, what, app_id, developer_name, developer_email FROM audit_records")
+    records = await query_rows(engine, "SELECT who, what, app_id, developer_name, developer_email FROM audit_records")
     assert sorted(records, key=str) == [
         ("Raj", "app added", 1, None, None),
         ("Raj", "developer added", 1, "Lea", "lea@example.com"),
@@ -136,9 +125,7 @@ async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
 
 
 async def test_a_viewer_cannot_add_an_app(admin, engine):
-    async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+    async with viewer_of(admin, engine) as viewer:
         answer = await _add(viewer)
     assert (answer.status_code, answer.json()["error"]["type"]) == (403, "not_allowed")
     await _assert_nothing_saved(engine)
@@ -210,7 +197,7 @@ async def test_a_taken_name_is_refused(admin, engine, name):
     await _add(admin)
     answer = await _add(admin, name)
     assert (answer.status_code, answer.json()) == (409, TAKEN)
-    assert len(await _rows(engine, "SELECT id FROM apps")) == 1
+    assert len(await query_rows(engine, "SELECT id FROM apps")) == 1
 
 
 async def test_a_deleted_apps_name_stays_taken(admin, engine):
@@ -227,7 +214,7 @@ async def test_a_name_another_app_used_before_stays_taken(admin, engine):
         await _change_name(conn, "Pilot", "Rocket")
     answer = await _add(admin, "pi-lot")
     assert (answer.status_code, answer.json()) == (409, TAKEN)
-    assert await _rows(engine, "SELECT name FROM apps") == [("Rocket",)]
+    assert await query_rows(engine, "SELECT name FROM apps") == [("Rocket",)]
 
 
 async def test_of_two_admins_adding_one_name_at_once_one_gets_it(admin, engine):
@@ -257,9 +244,9 @@ async def test_a_name_someone_is_just_renaming_away_from_is_taken(admin, engine)
 async def test_a_known_email_links_the_same_developer(admin, engine):
     await _add(admin)
     await _add(admin, "Rocket", developers=[SAM | {"email": "SAM@Example.com"}])
-    assert await _rows(engine, "SELECT name, email FROM developers") == [("Sam", "sam@example.com")]
+    assert await query_rows(engine, "SELECT name, email FROM developers") == [("Sam", "sam@example.com")]
     assert await _developers(engine) == [("Pilot", "Sam", "sam@example.com"), ("Rocket", "Sam", "sam@example.com")]
-    assert await _rows(engine, "SELECT id FROM audit_records WHERE what = 'developer name changed'") == []
+    assert await query_rows(engine, "SELECT id FROM audit_records WHERE what = 'developer name changed'") == []
 
 
 async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
@@ -268,7 +255,7 @@ async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
     assert await _developers(engine) == [
         ("Pilot", "Samuel", "sam@example.com"), ("Rocket", "Samuel", "sam@example.com"),
     ]
-    assert await _rows(
+    assert await query_rows(
         engine,
         'SELECT who, what, app_id, developer_name, developer_email, "from", "to" FROM audit_records'
         " WHERE id > 2 ORDER BY id",
@@ -289,7 +276,7 @@ async def test_apps_added_at_once_with_the_same_new_developers_share_them(admin,
         hold="INSERT INTO developers (name, email) VALUES ('Lea', 'lea@example.com')",
     )
     assert [answer.status_code for answer in answers] == [200, 200, 200]
-    assert len(await _rows(engine, "SELECT id FROM developers")) == 2
+    assert len(await query_rows(engine, "SELECT id FROM developers")) == 2
     assert len(await _developers(engine)) == 6
 
 
