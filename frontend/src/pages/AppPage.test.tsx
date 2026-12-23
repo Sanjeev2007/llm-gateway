@@ -607,6 +607,54 @@ describe("an app's page for a viewer", () => {
   });
 });
 
+describe("a deleted app's page", () => {
+  const deleted = app({
+    deleted: true,
+    key: null,
+    cancelled_keys: [CANCELLED],
+    budgets: BUDGETS,
+    last_used: "2026-12-20T09:10:00Z",
+  });
+
+  it.each([
+    ["an admin", ADMIN],
+    ["a viewer", VIEWER],
+  ])("is to look at only, for %s", async (_, me) => {
+    gateway({ "/api/me": [answer(me)], [APP]: [answer(deleted)] });
+
+    await open(PAGE);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Survey chatdeleted");
+    expect(screen.getByText("Key cancelled when the app was deleted.")).toBeInTheDocument();
+    expect(screen.getByText("gw_old1…")).toBeInTheDocument();
+    expect(screen.getByText("No developers.")).toBeInTheDocument();
+    // Its newest month is past too: it gets no more.
+    const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
+    expect(rows.slice(0, 2)).toEqual(["MonthsAddedSpent", "December 2026$50.00$3.50"]);
+    expect(screen.queryByText(/carries into next month/)).not.toBeInTheDocument();
+    const page = within(document.querySelector<HTMLElement>(".app-page")!);
+    expect(page.queryByRole("button")).not.toBeInTheDocument();
+    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("opens from the Apps list", async () => {
+    const row = {
+      id: 1, name: "Survey chat", status: "deleted", key_start: null, key_state: "cancelled", developers: 0,
+      requests_7d: 0, spent: "3.50", last_used: null,
+    };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer({ price_list: "real", apps: [row] })],
+      [APP]: [answer(deleted)],
+    });
+    await open("/apps");
+
+    await follow("Survey chat key cancelled");
+
+    expect(screen.getByText("Key cancelled when the app was deleted.")).toBeInTheDocument();
+  });
+});
+
 describe("an app's page that can't be shown", () => {
   it.each([
     ["/apps/99", "/api/apps/99", refused(404, "not_found", "There is no such app")],

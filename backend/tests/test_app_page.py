@@ -246,3 +246,23 @@ async def test_the_page_takes_the_same_queries_however_much_there_is(admin, engi
         await _set_month(engine, add_months(TODAY, -months_ago))
         await _add_request(engine, 1, datetime(2026, 12, months_ago).astimezone(), month_id=month_id)
     assert await queries() == for_one_month
+
+
+# --- Task 59: a deleted app ---
+
+
+async def test_a_deleted_apps_page_still_has_its_name_cancelled_key_and_months(admin, viewer, app_key):
+    await admin.post("/api/apps/1/developers", json={"name": "Sam", "email": "sam@example.com"})
+    await send(admin, app_key)
+    await admin.post("/api/apps/1/delete")
+
+    for browser in (admin, viewer):
+        page = await _page(browser)
+        assert (page["name"], page["deleted"], page["key"], page["developers"]) == ("Survey chat", True, None, [])
+        assert [(key["start"], key["cancelled_by"]) for key in page["cancelled_keys"]] == [(app_key[:7] + "…", "Raj")]
+        [budget] = page["budgets"]
+        assert len(budget["months"]) == 1
+        assert page["last_used"] is not None
+
+    # The audit still says its name. That its requests do is in test_delete_app.py.
+    assert "Deleted Survey chat" in [record["what"] for record in (await admin.get("/api/audit")).json()["records"]]
