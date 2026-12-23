@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { setBudgets, type AppBudget, type BudgetChange, type Company } from "../../api";
 import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
 import { COMPANIES, COMPANY_LABELS } from "../../shared/companies";
@@ -49,18 +49,16 @@ export default function Budgets({ app, canChange, act }: PartProps) {
     return { company, budget, saved, boxes, changed: BOXES.filter((box) => !isSame(boxes[box], saved[box])) };
   });
   const changes = rows.filter((row) => row.changed.length);
-  // While a save is on its way what's saved is about to change, so nothing typed is dropped for matching it.
-  const saving = useRef(false);
 
   function edit(company: Company, box: Box, text: string, saved: string) {
     setProblems((now) => ({ ...now, [`${company}-${box}`]: undefined }));
-    const back = text === saved && !saving.current;
-    setTyped((now) => (back ? drop(now, company, box) : { ...now, [company]: { ...now[company], [box]: text } }));
+    setTyped((now) =>
+      text === saved ? drop(now, company, box) : { ...now, [company]: { ...now[company], [box]: text } }
+    );
   }
 
   // "50" for a saved "50.00" is only dropped once the box is left, or it couldn't be typed past.
   function leave(company: Company, box: Box, saved: string) {
-    if (saving.current) return;
     setTyped((now) => (isSame(now[company]?.[box] ?? saved, saved) ? drop(now, company, box) : now));
   }
 
@@ -95,10 +93,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
       if (change.alert_amount === "") change.alert_amount = null; // empty: no alert
       return change;
     });
-    saving.current = true;
-    const worked = await act(() => setBudgets(app.id, amounts), "Budgets saved · logged in the audit");
-    saving.current = false;
-    if (worked) {
+    if (await act(() => setBudgets(app.id, amounts), "Budgets saved · logged in the audit")) {
       // Something else may have been typed while these were being saved: that stays.
       setTyped((now) => {
         let left = now;

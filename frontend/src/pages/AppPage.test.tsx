@@ -661,13 +661,14 @@ describe("an app's page: budgets", () => {
     expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
   });
 
-  it("keeps the old amount when it's typed again while the new one is being saved", async () => {
+  it("drops a box typed back to its old amount during a save, so a later Save can't undo another's", async () => {
     const saving = held();
+    const anthropic = (monthly_amount: string) => budget({ company: "anthropic", monthly_amount });
     gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [
-        answer(app({ budgets: BUDGETS })),
-        answer(app({ budgets: [budget({ monthly_amount: "60.00" }), ...BUDGETS.slice(1)] })),
+        answer(app({ budgets: [budget(), anthropic("50.00")] })),
+        answer(app({ budgets: [budget({ monthly_amount: "60.00" }), anthropic("80.00")] })),
       ],
       [`${APP}/budgets`]: [saving.reply],
     });
@@ -675,13 +676,14 @@ describe("an app's page: budgets", () => {
     type("OpenAI monthly amount", "60");
     await pressSave("Budgets");
 
-    type("OpenAI monthly amount", "50.00");
-    fireEvent.blur(box("OpenAI monthly amount"));
+    type("Anthropic monthly amount", "60");
+    type("Anthropic monthly amount", "50.00");
+    fireEvent.blur(box("Anthropic monthly amount"));
     await saving.release(answer({ budgets: [] }));
     await pass();
 
-    expect(box("OpenAI monthly amount")).toHaveValue("50.00");
-    expect(save("Budgets")).toBeEnabled();
+    expect(box("Anthropic monthly amount")).toHaveValue("80.00");
+    expect(save("Budgets")).toBeDisabled();
   });
 
   it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
