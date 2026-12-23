@@ -53,8 +53,12 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
 
   async function cancel(keyId: number) {
     const sure = await areYouSure(`Cancel ${app.name}'s key?`, "The app stops working at once, until a new key is created.");
-    if (sure && (await act(() => cancelKey(app.id, keyId), "Key cancelled · logged in the audit"))) {
-      setHeld(undefined);
+    if (sure) {
+      // The key in hand goes at once, not only when the page has loaded again, which it may not.
+      await act(async () => {
+        await cancelKey(app.id, keyId);
+        setHeld(undefined);
+      }, "Key cancelled · logged in the audit");
     }
   }
 

@@ -285,6 +285,25 @@ describe("an app's page: key", () => {
     expect(writeText).toHaveBeenCalledWith(FULL_KEY);
   });
 
+  it("drops the key in hand as soon as it's cancelled, before the page has loaded again", async () => {
+    const reload = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null })), answer(app()), reload.reply],
+      [`${APP}/key/create`]: [answer({ key: FULL_KEY })],
+      [`${APP}/key/cancel`]: [done],
+    });
+    await open(PAGE);
+    await press("Create key");
+    expect(keyBox()).toHaveValue(FULL_KEY);
+
+    await press("Cancel key");
+    await confirmWith("Confirm");
+
+    expect(keyBox()).toHaveValue(HIDDEN);
+    await reload.release(answer(app({ key: null })));
+  });
+
   it("can be hidden while the page is still loading after Show", async () => {
     const reload = held();
     gateway({
@@ -477,6 +496,28 @@ describe("an app's page: developers", () => {
 
     expect(popUps()).toHaveTextContent("another developer has this email");
     expect(emailBox("Sam")).toHaveValue("lea@example.com");
+  });
+
+  it("drops a key in hand when a removal made a new one, also when the page can't be loaded again", async () => {
+    const writeText = clipboard();
+    const newKey = "gw_new1Q2mZ7xVbN4tRcW9a";
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null, developers: [SAM] })), answer(app({ developers: [SAM] })), unreachable],
+      [`${APP}/key/create`]: [answer({ key: FULL_KEY })],
+      [`${APP}/developers/7/remove`]: [answer({ developers: [], new_key_made: true })],
+      [`${APP}/key/show`]: [answer({ key: newKey })],
+    });
+    await open(PAGE);
+    await press("Create key");
+    expect(keyBox()).toHaveValue(FULL_KEY);
+
+    await pressInRow("Sam", "Remove");
+    await confirmWith("Confirm");
+    expect(keyBox()).toHaveValue(HIDDEN);
+
+    await press("Copy");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(newKey);
   });
 
   it("removes nobody when the key changed meanwhile, says so and loads the page again", async () => {

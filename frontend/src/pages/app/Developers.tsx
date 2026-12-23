@@ -9,7 +9,7 @@ import { TableBox } from "../../shared/TableBox";
 import type { PartProps } from "../AppPage";
 
 // Who works on the app now.
-export default function Developers({ app, canChange, act }: PartProps) {
+export default function Developers({ app, canChange, act, onNewKey }: PartProps & { onNewKey: () => void }) {
   return (
     <>
       <h2 className="section-title">Developers</h2>
@@ -23,7 +23,14 @@ export default function Developers({ app, canChange, act }: PartProps) {
           </thead>
           <tbody>
             {app.developers.map((developer) => (
-              <Row key={developer.id} developer={developer} app={app} canChange={canChange} act={act} />
+              <Row
+                key={developer.id}
+                developer={developer}
+                app={app}
+                canChange={canChange}
+                act={act}
+                onNewKey={onNewKey}
+              />
             ))}
             {!app.developers.length && (
               <tr>
@@ -40,7 +47,9 @@ export default function Developers({ app, canChange, act }: PartProps) {
   );
 }
 
-function Row({ developer, app, canChange, act }: PartProps & { developer: Developer }) {
+type RowProps = PartProps & { developer: Developer; onNewKey: () => void };
+
+function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   const { id, name } = developer;
   // Nothing typed yet, or what was typed is saved: the box shows the developer's email.
   const [typed, setTyped] = useState<string>();
@@ -67,6 +76,7 @@ function Row({ developer, app, canChange, act }: PartProps & { developer: Develo
     if (sure) {
       await act(async () => {
         const { new_key_made } = await removeDeveloper(app.id, id, key?.id ?? null);
+        if (new_key_made) onNewKey();
         popUp(new_key_made ? "Developer removed · copy the new key" : "Developer removed");
       });
     }

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
@@ -48,6 +48,8 @@ export default function AppPage({ role }: { role: Me["role"] }) {
 function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: () => Promise<void> }) {
   const navigate = useNavigate();
   const onScreen = useOnScreen();
+  // Counts the removals that replaced the key. The key section then starts again, without any key it held.
+  const [newKeys, setNewKeys] = useState(0);
 
   // Going to the same address makes the app ask who's logged in again: their role may have changed.
   function goAgain() {
@@ -88,8 +90,8 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
       </div>
 
       <Details {...part} onDeleted={backToApps} />
-      <GatewayKey {...part} />
-      <Developers {...part} />
+      <GatewayKey key={newKeys} {...part} />
+      <Developers {...part} onNewKey={() => setNewKeys((count) => count + 1)} />
       <Budgets {...part} />
     </div>
   );
