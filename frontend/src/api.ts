@@ -109,7 +109,7 @@ export interface AppDetails extends AppName {
   last_used: string | null;
   price_list: PriceList;
   // The two "last looked" fields are left out for a viewer, and null when nobody has looked.
-  key: { start: string; last_looked_at?: string | null; last_looked_by?: string | null } | null;
+  key: { id: number; start: string; last_looked_at?: string | null; last_looked_by?: string | null } | null;
   cancelled_keys: { id: number; start: string; cancelled_by: string; cancelled_at: string }[]; // newest first
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
@@ -378,8 +378,9 @@ export function showKey(appId: AppId) {
   return callGateway<{ key: string }>("POST", `${appPath(appId)}/key/show`);
 }
 
-export function cancelKey(appId: AppId) {
-  return callGateway<void>("POST", `${appPath(appId)}/key/cancel`);
+// `keyId` is the key the page shows. If a new one has replaced it, the gateway refuses.
+export function cancelKey(appId: AppId, keyId: number) {
+  return callGateway<void>("POST", `${appPath(appId)}/key/cancel`, { key_id: keyId });
 }
 
 // In the body, so that no part of a key ends up in an address.
