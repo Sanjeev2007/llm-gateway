@@ -244,9 +244,64 @@ describe("an app's page: key", () => {
 
     expect(callsTo(fetch, `${APP}/key/show`)).toHaveLength(1);
     expect(writeText).toHaveBeenCalledWith(FULL_KEY);
-    expect(popUps()).toHaveTextContent("Copied");
+    expect(popUps()).toHaveTextContent("Key copied · this look is saved in the audit");
     expect(keyBox()).toHaveValue(HIDDEN);
     expect(callsTo(fetch, APP)).toHaveLength(2); // "last looked at" is asked for again
+  });
+
+  it("copies a key that was just created without asking for it, so without a look", async () => {
+    const writeText = clipboard();
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null })), answer(app())],
+      [`${APP}/key/create`]: [answer({ key: FULL_KEY })],
+    });
+    await open(PAGE);
+    await press("Create key");
+
+    await press("Copy");
+
+    expect(writeText).toHaveBeenCalledWith(FULL_KEY);
+    expect(popUps().textContent).toContain("Copied");
+    expect(popUps().textContent).not.toContain("look");
+    expect(callsTo(fetch, `${APP}/key/show`)).toHaveLength(0);
+  });
+
+  it("keeps a new key on screen, to copy, when the page can't be loaded again", async () => {
+    const writeText = clipboard();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null })), unreachable],
+      [`${APP}/key/create`]: [answer({ key: FULL_KEY })],
+    });
+    await open(PAGE);
+    type("App name", "Typed, not saved");
+
+    await press("Create key");
+
+    expect(popUps()).toHaveTextContent("Couldn't load the page again. What you see may be out of date.");
+    expect(heading("Survey chat")).toBeInTheDocument();
+    expect(screen.getByLabelText("App name")).toHaveValue("Typed, not saved");
+    expect(keyBox()).toHaveValue(FULL_KEY);
+    expect(button("Create key")).not.toBeInTheDocument();
+    await press("Copy");
+    expect(writeText).toHaveBeenCalledWith(FULL_KEY);
+  });
+
+  it("can be hidden while the page is still loading after Show", async () => {
+    const reload = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), reload.reply],
+      [`${APP}/key/show`]: [answer({ key: FULL_KEY })],
+    });
+    await open(PAGE);
+    await press("Show");
+
+    await press("Hide");
+
+    expect(keyBox()).toHaveValue(HIDDEN);
+    await reload.release(answer(app()));
   });
 
   it("shows the key when the browser won't copy it", async () => {
@@ -660,6 +715,7 @@ describe("an app's page that can't be shown", () => {
     ["/apps/99", "/api/apps/99", refused(404, "not_found", "There is no such app")],
     ["/apps/abc", "/api/apps/abc", refused(400, "bad_request", "app_id: Input should be a valid integer")],
     ["/apps/1%2F2", "/api/apps/1%2F2", () => Response.json({ detail: "Not Found" }, { status: 404 })],
+    ["/apps/1%2Frename", "/api/apps/1%2Frename", () => Response.json({ detail: "Method Not Allowed" }, { status: 405 })],
   ])("says the app at %s isn't found, with a link to Apps", async (address, path, reply) => {
     gateway({
       "/api/me": [answer(ADMIN)],

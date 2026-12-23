@@ -34,8 +34,9 @@ export default function AppPage({ role }: { role: Me["role"] }) {
   const load = useCallback(() => getApp(appId), [appId]);
   const [page, reload] = useLoad(load);
 
-  // A hand-typed address can also be no app's id (bad_request), or reach no address of the gateway's (404).
-  if (page.state === "failed" && (page.error.status === 404 || page.error.type === "bad_request")) {
+  // A hand-typed address can also be no app's id (bad_request), or reach no address of the gateway's: 404, or
+  // 405 for /apps/1%2Frename, which is a change's address.
+  if (page.state === "failed" && ([404, 405].includes(page.error.status) || page.error.type === "bad_request")) {
     return (
       <div className="state-box">
         <h1>App not found</h1>

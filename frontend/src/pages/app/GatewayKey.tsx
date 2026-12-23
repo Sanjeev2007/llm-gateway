@@ -17,32 +17,39 @@ const hidden = (start: string | null) => start?.replace("…", "•".repeat(16))
 // The app's working key, hidden until an admin asks for it, and the ones that were cancelled.
 export default function GatewayKey({ app, canChange, act }: PartProps) {
   // The full key, only while it's on screen. It never comes with the page, so it's asked for each time.
-  const [held, setHeld] = useState<{ key: string; isNew?: boolean }>();
+  // `page` is what the page had loaded when the key arrived.
+  const [held, setHeld] = useState<{ key: string; isNew?: boolean; page: AppDetails }>();
   const working = app.key;
-  // A key in hand that isn't the working one any more (cancelled or replaced meanwhile) isn't shown.
-  const full = working?.start && held?.key.startsWith(working.start.slice(0, -1)) ? held : undefined;
+  // Until the page has loaded again, the key in hand is shown. After that only if it's still the working one,
+  // and not one that was cancelled or replaced meanwhile.
+  const isWorking = working?.start && held?.key.startsWith(working.start.slice(0, -1));
+  const full = held && (held.page === app || isWorking) ? held : undefined;
 
   const create = () =>
     act(
-      async () => setHeld({ ...(await createKey(app.id)), isNew: true }),
+      async () => setHeld({ ...(await createKey(app.id)), isNew: true, page: app }),
       "Key created · logged in the audit"
     );
 
-  const show = () => act(async () => setHeld(await showKey(app.id)), "Key shown · this look is saved in the audit");
+  const show = () =>
+    act(async () => setHeld({ ...(await showKey(app.id)), page: app }), "Key shown · this look is saved in the audit");
 
-  // Copying gives the full key, so the gateway saves it as a look too.
+  async function toClipboard(key: string, message: string) {
+    try {
+      await navigator.clipboard.writeText(key);
+      popUp(message);
+    } catch {
+      // Some browsers refuse to copy after waiting for an answer. Then the key is shown, to copy by hand.
+      setHeld({ key, isNew: full?.isNew, page: app });
+      popUp("The browser didn't let it be copied. Copy it from the box.");
+    }
+  }
+
+  // A key that was just created is already here. Any other is asked for, which the gateway saves as a look.
   const copy = () =>
-    act(async () => {
-      const { key } = await showKey(app.id);
-      try {
-        await navigator.clipboard.writeText(key);
-        popUp("Copied");
-      } catch {
-        // Some browsers refuse to copy after waiting for an answer. The look is saved, so the key is shown.
-        setHeld((was) => ({ key, isNew: was?.isNew }));
-        popUp("The browser didn't let it be copied. Copy it from the box.");
-      }
-    });
+    full?.isNew
+      ? toClipboard(full.key, "Copied")
+      : act(async () => toClipboard((await showKey(app.id)).key, "Key copied · this look is saved in the audit"));
 
   async function cancel(keyId: number) {
     const sure = await areYouSure(`Cancel ${app.name}'s key?`, "The app stops working at once, until a new key is created.");
@@ -58,21 +65,22 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
         <div className="frow">
           <b>Key</b>
           <div>
-            {!working ? (
-              <div className="val muted">
-                {!app.deleted
-                  ? "No key yet. The app can't call the gateway until you create one."
-                  : app.cancelled_keys.length
-                    ? "Key cancelled when the app was deleted."
-                    : "No key."}
-              </div>
-            ) : !canChange ? (
-              <div className="val">{working.start ?? "—"}</div>
-            ) : (
+            {canChange && (full || working) ? (
               <>
                 <div className="keybox">
-                  <Input aria-label="Key" readOnly value={full?.key ?? hidden(working.start)} />
-                  {!full?.isNew && <Button onClick={full ? () => setHeld(undefined) : show}>{full ? "Hide" : "Show"}</Button>}
+                  <Input aria-label="Key" readOnly value={full?.key ?? hidden(working?.start ?? null)} />
+                  {/* Keyed, or Hide would be the same button as a Show that's still waiting for the page. */}
+                  {!full ? (
+                    <Button key="show" onClick={show}>
+                      Show
+                    </Button>
+                  ) : (
+                    !full.isNew && (
+                      <Button key="hide" onClick={() => setHeld(undefined)}>
+                        Hide
+                      </Button>
+                    )
+                  )}
                   <Button onClick={copy}>Copy</Button>
                 </div>
                 <p className="help">
@@ -80,11 +88,17 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
                     "Copy it and give it to the developers. Later it stays hidden until you click Show, and each look goes in the audit."
                   ) : (
                     <>
-                      <LastLook {...working} /> Each look, or copy, is saved in the audit.
+                      {working && <LastLook {...working} />} Each look, or copy, is saved in the audit.
                     </>
                   )}
                 </p>
               </>
+            ) : working ? (
+              <div className="val">{working.start ?? "—"}</div>
+            ) : (
+              <div className="val muted">
+                {app.deleted ? "Key cancelled when the app was deleted." : "No key yet. The app can't call the gateway until you create one."}
+              </div>
             )}
             {app.cancelled_keys.length > 0 && <CancelledKeys keys={app.cancelled_keys} />}
           </div>
@@ -96,9 +110,12 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
                 Cancel key
               </Button>
             ) : (
-              <Button key="create" data-variant="solid" onClick={create}>
-                Create key
-              </Button>
+              // Not while a new key is on screen and the page couldn't be loaded again.
+              !full && (
+                <Button key="create" data-variant="solid" onClick={create}>
+                  Create key
+                </Button>
+              )
             )}
           </div>
         )}
