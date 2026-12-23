@@ -79,6 +79,14 @@ function unreachable(status: number) {
   return new GatewayError("unreachable", "Can't reach the gateway", status);
 }
 
+let loginEnded: ((refusal: GatewayError) => void) | undefined;
+
+// While set, a call that finds the login has ended goes here and never answers, so that no page shows
+// the refusal on its way to Login. whoAmI is left out: whoever asks it acts on the answer.
+export function onLoginEnded(run: typeof loginEnded) {
+  loginEnded = run;
+}
+
 async function callGateway<Answer>(method: "GET" | "POST", path: string, body?: object): Promise<Answer> {
   let res: Response;
   try {
@@ -99,7 +107,12 @@ async function callGateway<Answer>(method: "GET" | "POST", path: string, body?: 
   }
   const error = answer?.error;
   if (error?.type && error.message) {
-    throw new GatewayError(error.type, error.message, res.status);
+    const refusal = new GatewayError(error.type, error.message, res.status);
+    if (loginEnded && path !== "/api/me" && (refusal.type === "logged_out" || refusal.type === "not_logged_in")) {
+      loginEnded(refusal);
+      return new Promise<never>(() => {});
+    }
+    throw refusal;
   }
   throw unreachable(res.status);
 }
