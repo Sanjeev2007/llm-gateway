@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from tests.helpers import PASSWORD, running_gateway, sign_up
+from tests.helpers import PASSWORD, make_settings, running_gateway, sign_up
 
 RAJ = {"username": "Raj", "role": "admin", "status": "approved"}
 MIA = {"username": "Mia", "role": "viewer", "status": "waiting"}
@@ -41,8 +41,20 @@ async def _count_logins(engine):
         return await conn.scalar(text("SELECT count(*) FROM logins"))
 
 
-async def _set_status(conn, status):
-    await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Raj'"), {"status": status})
+async def _answer_when_overtaken(engine, change, request):
+    """Make this change in the database, but only save it once the request has started and waits for it."""
+    async with engine.connect() as admin, engine.connect() as watcher:
+        await admin.execute(text(change))
+        answer = asyncio.create_task(request)
+        waiting = text(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        )
+        async with asyncio.timeout(10):
+            while not answer.done() and await watcher.scalar(waiting) == 0:
+                await watcher.rollback()  # the list of waiting connections is fixed per transaction
+                await asyncio.sleep(0.01)
+        await admin.commit()
+        return await answer
 
 
 async def test_right_details_log_in(client):
@@ -56,8 +68,17 @@ async def test_logged_in_on_two_browsers_both_work(client):
     async with _another_browser(client) as other:
         await _log_in(client)
         await _log_in(other)
-        assert client.cookies["login"] != other.cookies["login"]
+        assert client.cookies["login_8000"] != other.cookies["login_8000"]
         assert [(await browser.get("/api/me")).status_code for browser in (client, other)] == [200, 200]
+
+
+async def test_logging_in_to_a_copy_on_another_port_keeps_this_login(client):
+    await _log_in(client)
+    async with running_gateway(make_settings(port=8001)) as copy:
+        copy.cookies.update(client.cookies)  # one browser: it shares cookies between ports
+        await _log_in(copy)
+        assert copy.cookies.keys() == {"login_8000", "login_8001"}
+        assert copy.cookies["login_8000"] == client.cookies["login_8000"]
 
 
 @pytest.mark.parametrize("username", ["rAJ", "  raj "])
@@ -91,7 +112,7 @@ async def test_wrong_username_and_wrong_password_get_the_same_answer(client, eng
 @pytest.mark.parametrize("status", ["rejected", "removed"])
 async def test_rejected_or_removed_person_gets_the_same_answer_as_a_wrong_password(client, engine, status):
     async with engine.begin() as conn:
-        await _set_status(conn, status)
+        await conn.execute(text("UPDATE people SET status = :status"), {"status": status})
     answer = await _log_in(client)
     assert (answer.status_code, answer.json()) == (401, WRONG_DETAILS)
     assert "set-cookie" not in answer.headers
@@ -127,20 +148,10 @@ async def test_missing_field_is_a_bad_request(client, body):
     assert PASSWORD not in answer.text
 
 
-async def test_person_removed_during_the_password_check_is_not_logged_in(client, engine):
+@pytest.mark.parametrize("change", ["status = 'removed'", "password = 'another hash'"])
+async def test_person_changed_during_the_password_check_is_not_logged_in(client, engine, change):
     before = await _count_logins(engine)
-    async with engine.connect() as admin, engine.connect() as watcher:
-        await _set_status(admin, "removed")  # not saved yet, so the login still finds them approved
-        login = asyncio.create_task(_log_in(client))
-        waiting = text(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-        )
-        async with asyncio.timeout(10):
-            while not login.done() and await watcher.scalar(waiting) == 0:
-                await watcher.rollback()  # the list of waiting connections is fixed per transaction
-                await asyncio.sleep(0.01)
-        await admin.commit()
-        answer = await login
+    answer = await _answer_when_overtaken(engine, f"UPDATE people SET {change}", _log_in(client))
     assert (answer.status_code, answer.json()) == (401, WRONG_DETAILS)
     assert await _count_logins(engine) == before
 
@@ -167,13 +178,13 @@ async def test_who_am_i_without_a_cookie_is_not_logged_in(client):
 
 @pytest.mark.parametrize("cookie", ["made-up", "", r'"\000"'])  # the last one is read as a zero byte
 async def test_cookie_of_a_login_that_does_not_exist_is_logged_out(client, cookie):
-    answer = await client.get("/api/me", headers={"Cookie": f"login={cookie}"})
+    answer = await client.get("/api/me", headers={"Cookie": f"login_8000={cookie}"})
     assert (answer.status_code, answer.json()) == (401, LOGGED_OUT)
 
 
 async def test_cookie_is_hidden_from_the_page_and_outlives_a_closed_browser(client):
     answer = await _log_in(client)
-    cookie = SimpleCookie(answer.headers["set-cookie"])["login"]
+    cookie = SimpleCookie(answer.headers["set-cookie"])["login_8000"]
     assert (cookie["httponly"], cookie["samesite"], cookie["path"]) == (True, "strict", "/")
     assert not cookie["secure"]  # the dashboard runs on http://localhost
     assert int(cookie["max-age"]) > 24 * 60 * 60

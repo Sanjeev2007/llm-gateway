@@ -32,14 +32,18 @@ async def log_in(
         raise still_waiting()
 
     async with session_factory() as session, session.begin():
-        # Asked again, because an admin may have removed them during the password check. The lock makes a
-        # removal that comes now wait until this login is saved, so that it can end this login too.
+        # Asked again, because an admin may have removed them, or changed their password, during the check.
+        # The lock makes a change that comes now wait until this login is saved, so that it can end it too.
         person = await session.scalar(
             select(Person)
-            .where(Person.username == found.username, Person.status == "approved")
+            .where(
+                Person.username == found.username,
+                Person.password == found.password,
+                Person.status == "approved",
+            )
             .with_for_update(read=True)
         )
-        if person is None:  # rejected or removed: they get the same answer, so they can't tell
+        if person is None:  # a rejected or removed person gets the same answer, so they can't tell
             raise wrong_details()
         login_id = add_login(session, person.username, now)
     return person, login_id

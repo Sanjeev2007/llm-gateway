@@ -2,7 +2,7 @@
 from typing import Annotated
 import unicodedata
 
-from fastapi import APIRouter, Cookie, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import AfterValidator, BaseModel, StringConstraints, TypeAdapter, ValidationError
 from pydantic_core import PydanticCustomError
 
@@ -12,7 +12,6 @@ from app.models import Person
 
 router = APIRouter(prefix="/api")
 
-LOGIN_COOKIE = "login"
 # The database decides when a login ends, so the cookie stays as long as browsers allow: 400 days.
 COOKIE_SECONDS = 400 * 24 * 60 * 60
 
@@ -43,10 +42,17 @@ class LogIn(BaseModel):
     password: str
 
 
-def _set_login_cookie(response: Response, login_id: str) -> None:
+def _cookie_name(request: Request) -> str:
+    """A browser shares cookies between ports, so two copies of the gateway on one computer need two names."""
+    return f"login_{request.app.state.settings.port}"
+
+
+def _set_login_cookie(request: Request, response: Response, login_id: str) -> None:
     # HttpOnly: the page's own code can't read it. SameSite: other websites can't use it.
     # Not Secure (HTTPS only), because the dashboard runs on http://localhost.
-    response.set_cookie(LOGIN_COOKIE, login_id, max_age=COOKIE_SECONDS, httponly=True, samesite="strict")
+    response.set_cookie(
+        _cookie_name(request), login_id, max_age=COOKIE_SECONDS, httponly=True, samesite="strict"
+    )
 
 
 def _describe(person: Person) -> dict[str, str]:
@@ -59,7 +65,7 @@ async def sign_up(details: SignUp, request: Request, response: Response) -> dict
     person, login_id = await people.sign_up(
         state.session_factory, details.username, details.password, details.email, state.clock.now()
     )
-    _set_login_cookie(response, login_id)
+    _set_login_cookie(request, response, login_id)
     return _describe(person)
 
 
@@ -71,14 +77,13 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
         raise wrong_details() from None
     state = request.app.state
     person, login_id = await logins.log_in(state.session_factory, username, details.password, state.clock.now())
-    _set_login_cookie(response, login_id)
+    _set_login_cookie(request, response, login_id)
     return _describe(person)
 
 
 @router.get("/me")
-async def who_am_i(
-    request: Request, login_id: Annotated[str | None, Cookie(alias=LOGIN_COOKIE)] = None
-) -> dict[str, str]:
+async def who_am_i(request: Request) -> dict[str, str]:
+    login_id = request.cookies.get(_cookie_name(request))
     if login_id is None:
         raise not_logged_in()
     state = request.app.state
