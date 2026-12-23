@@ -1,0 +1,58 @@
+/* v5's New app box: wider than the other boxes, in groups, with its buttons always in view. */
+[data-slot="dialog-content"].new-app {
+  width: 620px;
+
+  & form {
+    display: grid;
+    gap: 16px;
+  }
+
+  & h3 {
+    margin: 8px 0 -4px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  & small {
+    display: block;
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 400;
+  }
+
+  & :is(.two, .three, .company) {
+    display: grid;
+    gap: 12px;
+    align-items: start;
+  }
+
+  & .two {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  & .three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  & .company {
+    grid-template-columns: 120px 1fr 1fr;
+
+    /* Level with the boxes, under their labels. */
+    & > b {
+      padding-top: 24px;
+    }
+  }
+
+  & .add-developer {
+    justify-self: start;
+  }
+
+  & .dialog-buttons {
+    position: sticky;
+    bottom: -24px;
+    margin: 0 0 -24px;
+    padding: 12px 0 24px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+}

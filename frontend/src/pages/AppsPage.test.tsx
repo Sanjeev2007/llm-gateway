@@ -86,15 +86,16 @@ describe("the Apps page", () => {
   });
 
   it.each([
-    [ADMIN, "Search apps by name, or any part of a key"],
-    [VIEWER, "Search apps by name"],
-  ])("lists the same apps for $role, with the search box that fits", async (me, placeholder) => {
+    [ADMIN, "Search apps by name, or any part of a key", 1],
+    [VIEWER, "Search apps by name", 0],
+  ])("lists the same apps for $role, with the search box and buttons that fit", async (me, placeholder, buttons) => {
     gateway({ "/api/me": [answer(me)], "/api/apps": [answer(LIST)] });
 
     await open("/apps");
 
     expect(names()).toEqual(APPS.map((listed) => listed.name));
     expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveAttribute("placeholder", placeholder);
+    expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
   });
 
   it("opens the app's page from its row", async () => {
@@ -107,14 +108,18 @@ describe("the Apps page", () => {
     expect(window.location.pathname).toBe("/apps/2");
   });
 
-  it("says when there are no apps yet", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer({ price_list: "demo", apps: [] })] });
+  it.each([
+    [ADMIN, 2], // in the page's head, and in the empty box
+    [VIEWER, 0],
+  ])("says when there are no apps yet, to $role", async (me, buttons) => {
+    gateway({ "/api/me": [answer(me)], "/api/apps": [answer({ price_list: "demo", apps: [] })] });
 
     await open("/apps");
 
     expect(heading("No apps yet")).toBeInTheDocument();
     expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
   });
 
   it("shows loading, then the error, and Try again loads the list", async () => {

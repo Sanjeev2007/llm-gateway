@@ -12,6 +12,7 @@ import { TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
+import NewAppForm from "./NewAppForm";
 import "./AppsPage.css";
 
 const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
@@ -22,13 +23,16 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
 
 export default function AppsPage({ role }: { role: Me["role"] }) {
   const [page, reload] = useLoad(getApps);
+  const isAdmin = role === "admin";
 
   return (
     <>
-      <PageHead title="Apps" description="Apps that call the AI through the gateway. Each has one gateway key." />
+      <PageHead title="Apps" description="Apps that call the AI through the gateway. Each has one gateway key.">
+        {isAdmin && <NewAppForm />}
+      </PageHead>
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
-      {page.state === "loaded" && <Apps {...page.data} isAdmin={role === "admin"} />}
+      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} />}
     </>
   );
 }
@@ -42,6 +46,7 @@ function Apps({ apps, price_list, isAdmin }: AppList & { isAdmin: boolean }) {
       <div className="state-box">
         <h1>No apps yet</h1>
         <p>Add an app to give it a key, limits and a budget.</p>
+        {isAdmin && <NewAppForm />}
       </div>
     );
   }
