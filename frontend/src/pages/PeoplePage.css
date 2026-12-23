@@ -1,0 +1,35 @@
+/* The same column widths in all three lists, as in v5. */
+.people table {
+  table-layout: fixed;
+  min-width: 640px;
+
+  & th:first-child {
+    width: 46%;
+  }
+
+  /* A long username or email wraps and doesn't run into the next column. */
+  & td:first-child {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  & tbody tr {
+    cursor: pointer;
+  }
+
+  & :is(th, td).go {
+    width: 48px;
+    padding-left: 0;
+    text-align: right;
+    color: var(--faint);
+  }
+
+  & tr:hover td.go {
+    color: var(--text);
+  }
+
+  & tr.removed td,
+  & tr.removed .sub {
+    color: var(--faint);
+  }
+}
