@@ -12,9 +12,11 @@ from tests.helpers import (
     budget_money,
     event_stream,
     only_part,
+    post_chat,
     running_gateway,
     send,
 )
+from tests.test_openai import USAGE, piece, stream
 
 PRETEND_KEY = "sk-ant-pretend-key"
 MODEL = "claude-haiku-5-5"
@@ -61,12 +63,7 @@ async def anthropic_app_key(engine, app_key):
 
 async def test_changing_only_the_model_name_gives_a_reply_in_the_same_format(engine, anthropic_app_key, anthropic):
     await add_budget(engine, "openai")
-    choice = {"delta": {"content": "Hello there"}, "finish_reason": "stop"}
-    usage = {"prompt_tokens": 11, "completion_tokens": 3}
-    anthropic.reply = event_stream(
-        [f"data: {json.dumps({'choices': [choice]})}", f"data: {json.dumps({'choices': [], 'usage': usage})}",
-         "data: [DONE]"]
-    )
+    anthropic.reply = stream(piece("Hello there", "stop"), USAGE)
     async with running_gateway() as client:
         from_openai = (await send(client, anthropic_app_key, model="gpt-6-luna")).json()
         anthropic.reply = reply()
@@ -95,10 +92,8 @@ async def test_what_anthropic_is_sent(anthropic_app_key, anthropic):
         {"role": "user", "content": "Again"},
     ]
     async with running_gateway() as client:
-        response = await client.post(
-            "/v1/chat/completions",
-            headers={"Authorization": f"Bearer {anthropic_app_key}"},
-            json={"model": MODEL, "messages": messages, "temperature": 0.2},
+        response = await post_chat(
+            client, anthropic_app_key, json={"model": MODEL, "messages": messages, "temperature": 0.2}
         )
 
     [sent] = anthropic.sent
@@ -119,10 +114,8 @@ async def test_what_anthropic_is_sent(anthropic_app_key, anthropic):
 async def test_only_system_messages_are_left_to_anthropic_to_refuse(anthropic_app_key, anthropic):
     anthropic.reply = httpx.Response(400, json={"error": {"message": "messages: at least one is required"}})
     async with running_gateway() as client:
-        response = await client.post(
-            "/v1/chat/completions",
-            headers={"Authorization": f"Bearer {anthropic_app_key}"},
-            json={"model": MODEL, "messages": [{"role": "system", "content": "Be brief."}]},
+        response = await post_chat(
+            client, anthropic_app_key, json={"model": MODEL, "messages": [{"role": "system", "content": "Be brief."}]}
         )
 
     assert json.loads(anthropic.sent[0].content)["messages"] == []
