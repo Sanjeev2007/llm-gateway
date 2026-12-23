@@ -30,6 +30,11 @@ def out_of_date(message: str) -> DashboardError:
     return DashboardError("out_of_date", message, 409)
 
 
+def key_unreadable() -> DashboardError:
+    # Not why: that's about the secret in .env, and goes in the gateway's own log.
+    return DashboardError("key_unreadable", "This key can't be shown", 500)
+
+
 def last_admin() -> DashboardError:
     return DashboardError("last_admin", "there must always be at least one admin", 409)
 
