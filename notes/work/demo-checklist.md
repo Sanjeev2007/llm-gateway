@@ -1,6 +1,6 @@
 # Demo checklist (24 Dec 2026)
 
-> Say **"do the demo checklist"** just before the demo. The AI does part 2 and reports. Parts 1 and 3 are mine.
+> Say **"do the demo checklist"** or **"it's demo time"** just before the demo, in any session. The AI does part 2 and gives me the links. Parts 1 and 3 are mine.
 > Everything runs from `main`, on the database that already has the demo people and apps (`llm_gateway_phase1`), with demo prices.
 
 | Open | Address |
@@ -12,14 +12,10 @@
 
 To switch company in the middle of the demo, go to another tab. All three use the same app and key.
 
-## 1. Me, once, before the demo
+## 1. Set up once: done (24 Dec)
 
-Needs the dashboard, so if it isn't running, the AI does steps 1 to 4 of part 2 first.
-
-- [ ] Log in as the admin
-- [ ] Survey Chat's page, Budgets: set OpenAI, Anthropic and Northwind to **$5** each. They're $0, $0.10 and $0.10 now. That's too little: a request first reserves $0.10 or more on demo prices
-- [ ] Survey Chat's page: show the key and copy it
-- [ ] Put it after `GATEWAY_KEY=` in `demo/survey_chat/.env`. Or give it to the AI in the chat, which also saves it in `notes/prompts-raw.md` (only on my computer)
+- [x] Survey Chat's budgets are $3 for each company. A request first reserves $0.10 or more on demo prices, so don't go much lower
+- [x] Its key is saved in `demo/survey_chat/.env`, which isn't committed. The AI doesn't ask for it again, unless the pages say "invalid key" or "key cancelled" (after I cancel it or remove one of the app's developers)
 
 ## 2. The AI, just before the demo
 
@@ -45,7 +41,7 @@ Rules: never print a key. Run each server in the background and leave it running
    npm run dev -- --strictPort
    ```
 
-5. **Survey chat's key.** If `demo/survey_chat/.env` doesn't exist, copy it from `.env.example`. If I gave a key in the chat, put it after `GATEWAY_KEY=`. If there's still no key, ask me for it.
+5. **Survey chat's key** is already in `demo/survey_chat/.env`. Check that it isn't empty, without printing it.
 6. **Start Survey chat three times,** one per company:
 
    ```bash
@@ -71,9 +67,9 @@ Rules: never print a key. Run each server in the background and leave it running
    done
    ```
 
-   "no budget" or "over budget" means the budgets in part 1 aren't set.
+   "no budget" or "over budget" means Survey Chat's budgets are used up: ask me to raise them on its page.
 9. **Check that no company is marked down:** `psql -d llm_gateway_phase1 -c "select name, is_down from companies"`. If one is, tell me, so that I mark it up on the Companies page.
-10. **Open the four addresses** and tell me what works and what doesn't.
+10. **Show me the links.** End with the table of four addresses from the top of this file, as links I can click, with whether each one works and what it answered.
 
 ## 3. Me, during the demo
 
