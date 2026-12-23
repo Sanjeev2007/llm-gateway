@@ -12,3 +12,10 @@ router = APIRouter(prefix="/apps/{app_id}/key")
 async def create_key(app_id: AppId, admin: Admin, request: Request) -> dict[str, str]:
     state = request.app.state
     return {"key": await keys.create_key(state.session_factory, app_id, admin.username, state.clock.now())}
+
+
+# A POST, because each look is saved.
+@router.post("/show")
+async def show_key(app_id: AppId, admin: Admin, request: Request) -> dict[str, str]:
+    state = request.app.state
+    return {"key": await keys.show_key(state.session_factory, app_id, admin.username, state.clock.now())}

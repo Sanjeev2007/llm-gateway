@@ -1,14 +1,17 @@
-"""An app's gateway key: what an admin does with it."""
+"""An app's gateway key: what an admin does with it, and what the app's page shows of it."""
 from datetime import datetime
+import logging
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
-from app.dashboard_errors import out_of_date
-from app.key_lock import lock_key, make_key
-from app.models import Key
+from app.dashboard_errors import key_unreadable, not_found, out_of_date
+from app.key_lock import KEY_PREFIX, KeySecretError, lock_key, make_key, unlock_key
+from app.models import AuditRecord, Key
+
+log = logging.getLogger(__name__)
 
 
 async def _working_key(session: AsyncSession, app_id: int) -> Key | None:
@@ -36,3 +39,52 @@ async def create_key(session_factory: async_sessionmaker[AsyncSession], app_id: 
             raise out_of_date("cancel the old key first")
         plain_key = await add_key(session, app_id, admin, now)
     return plain_key
+
+
+def _unlock(key: Key) -> str | None:
+    """The full key, or None if the secret in .env isn't the one that locked it."""
+    try:
+        return unlock_key(key.key)
+    except KeySecretError:
+        log.warning("Key %s can't be unlocked with the secret in .env, so it can't be shown.", key.id)
+        return None
+
+
+async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin: str, now: datetime) -> str:
+    """The app's working key in full. The look is saved first: a key whose look can't be saved isn't shown."""
+    async with session_factory() as session, session.begin():
+        await lock_app(session, app_id)
+        key = await _working_key(session, app_id)
+        if key is None:
+            raise not_found("This app has no working key")
+        plain_key = _unlock(key)
+        if plain_key is None:
+            raise key_unreadable()
+        add_audit_record(session, who=admin, what="key looked at", when=now, app_id=app_id, key_id=key.id)
+    return plain_key
+
+
+def key_start(key: Key) -> str | None:
+    """'gw_8f3k…', enough to tell keys apart. None if the key can't be unlocked."""
+    plain_key = _unlock(key)
+    if plain_key is None:
+        return None
+    return plain_key[: len(KEY_PREFIX) + 4] + "…"
+
+
+async def describe_working_key(session: AsyncSession, app_id: int, with_last_look: bool) -> dict | None:
+    """The app's working key as its page shows it: only its start. None if there is none."""
+    key = await _working_key(session, app_id)
+    if key is None:
+        return None
+    shown = {"start": key_start(key)}
+    if with_last_look:
+        looks = await session.execute(
+            select(AuditRecord.when, AuditRecord.who)
+            # The app is given too, because the audit has an index on it and none on the key.
+            .where(AuditRecord.app_id == app_id, AuditRecord.key_id == key.id, AuditRecord.what == "key looked at")
+            .order_by(AuditRecord.id.desc())
+            .limit(1)
+        )
+        shown["last_looked_at"], shown["last_looked_by"] = looks.one_or_none() or (None, None)
+    return shown

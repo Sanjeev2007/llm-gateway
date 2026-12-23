@@ -2,6 +2,7 @@
 import asyncio
 from datetime import datetime
 
+from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -63,13 +64,17 @@ async def _two_at_once(engine, admin, action):
     return sorted(answers, key=lambda answer: answer.status_code)
 
 
+async def _page(browser, app_id=1):
+    return (await browser.get(f"/api/apps/{app_id}")).json()
+
+
 def _refusal(answer):
     return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
 
 
 # --- All actions ---
 
-ACTIONS = ["create"]
+ACTIONS = ["create", "show"]
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -142,3 +147,52 @@ async def test_no_key_is_made_when_its_record_fails(admin, no_key, engine, audit
     with pytest.raises(IntegrityError):
         await _act(admin, "create")
     assert await _rows(engine, "SELECT count(*) FROM keys") == [(0,)]
+
+
+# --- Task 47: see ---
+
+
+async def test_two_looks_are_two_records_and_the_page_shows_the_last(admin, app_key, engine):
+    times = [datetime(2026, 12, 23, hour, 15).astimezone() for hour in (9, 10)]
+    for time in times:
+        admin.app.state.clock.now = lambda time=time: time
+        answer = await _act(admin, "show")
+        assert (answer.status_code, answer.json()) == (200, {"key": app_key})
+    assert await _records(engine) == [("Raj", "key looked at", 1, 1, time) for time in times]
+    key = (await _page(admin))["key"]
+    assert (datetime.fromisoformat(key["last_looked_at"]), key["last_looked_by"]) == (times[1], "Raj")
+
+
+async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
+    start = app_key[:7] + "…"
+    assert await _page(admin) == {
+        "id": 1, "name": "Survey chat", "deleted": False,
+        "key": {"start": start, "last_looked_at": None, "last_looked_by": None},
+    }
+
+
+async def test_a_viewer_gets_only_the_start_of_the_key(admin, viewer, app_key):
+    await _act(admin, "show")
+    assert (await _page(viewer))["key"] == {"start": app_key[:7] + "…"}
+
+
+async def test_an_app_without_a_working_key_has_none_to_see(admin, no_key, engine):
+    assert _refusal(await _act(admin, "show")) == (404, "not_found", "This app has no working key")
+    assert await _records(engine) == []
+    assert (await _page(admin))["key"] is None
+
+
+async def test_the_key_is_not_given_when_the_look_cannot_be_saved(admin, app_key, audit_fails):
+    with pytest.raises(IntegrityError):
+        await _act(admin, "show")
+
+
+async def test_a_key_locked_with_another_secret_is_refused_plainly(admin, engine, monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", Fernet.generate_key().decode())
+    assert _refusal(await _act(admin, "show")) == (500, "key_unreadable", "This key can't be shown")
+    assert await _records(engine) == []
+    assert (await _page(admin))["key"]["start"] is None  # the rest of the page still opens
+
+
+async def test_the_page_of_an_unknown_app_is_not_found(admin):
+    assert _refusal(await admin.get("/api/apps/99")) == (404, "not_found", "There is no such app")
