@@ -180,7 +180,8 @@ async def test_nothing_is_added_at_its_next_top_up_date(admin, engine):
         ("developers/1/remove", None),
         ("key/create", None),
         ("key/show", None),
-        ("key/cancel", None),
+        ("key/cancel", {"key_id": 1}),
+        ("budgets", {"budgets": [{"company": "openai", "monthly_amount": "5", "alert_amount": None}]}),
     ],
 )
 async def test_a_deleted_app_cannot_be_changed(admin, engine, address, body):
