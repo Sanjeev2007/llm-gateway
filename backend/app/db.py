@@ -8,6 +8,8 @@ def create_engine_for_url(database_url: str) -> AsyncEngine:
     return create_async_engine(
         database_url,
         pool_pre_ping=True,
+        # Or a failed statement's text in the log would hold password hashes and people's prompts.
+        hide_parameters=True,
     )
 
 

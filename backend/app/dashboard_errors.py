@@ -1,4 +1,7 @@
-"""Every error a dashboard address gives has one shape: { "error": { "type", "message" } }."""
+"""Refusals by a dashboard address, and fields that break a rule: { "error": { "type", "message" } }.
+
+FastAPI's own answers (unknown address, wrong method, a body that isn't UTF-8) and crashes keep FastAPI's shape.
+"""
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse

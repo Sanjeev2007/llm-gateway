@@ -4,7 +4,7 @@ from collections import Counter
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from tests.helpers import running_gateway
 
@@ -103,6 +103,13 @@ async def test_missing_or_empty_field_is_a_bad_request(client, engine, field, va
     assert await _people(engine) == []
 
 
+async def test_failed_statement_does_not_show_its_values(engine):
+    with pytest.raises(DBAPIError) as failure:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1 / 0 WHERE :value <> ''"), {"value": "secret-hash"})
+    assert "secret-hash" not in str(failure.value)
+
+
 async def test_password_needs_8_characters_and_is_not_repeated(client):
     answer = await _sign_up(client, password="s3cret7")
     assert answer.status_code == 400
@@ -111,9 +118,27 @@ async def test_password_needs_8_characters_and_is_not_repeated(client):
     assert (await _sign_up(client, password="s3cret78")).status_code == 200
 
 
-@pytest.mark.parametrize("username", ["ra\x00j", "r" * 255])
-async def test_username_the_database_cannot_hold_is_a_bad_request(client, username):
-    assert (await _sign_up(client, username)).status_code == 400
+@pytest.mark.parametrize(
+    "person", [{"username": "r" * 255}, {"email": "r" * 255}, {"email": "ra\x00j@example.com"}]
+)
+async def test_text_the_database_cannot_hold_is_a_bad_request(client, person):
+    assert (await _sign_up(client, **person)).status_code == 400
+
+
+@pytest.mark.parametrize("username", ["raj\u200b", "ra\x00j"])
+async def test_username_with_an_invisible_character_is_a_bad_request(client, username):
+    answer = await _sign_up(client, username)
+    assert answer.status_code == 400
+    assert answer.json()["error"] == {
+        "type": "bad_request",
+        "message": "username: can't contain invisible characters",
+    }
+
+
+async def test_two_ways_of_writing_one_letter_are_one_username(client):
+    assert (await _sign_up(client, "\u00c9va")).status_code == 200  # É as one character
+    answer = await _sign_up(client, "e\u0301va", "other@example.com")  # e and an accent
+    assert (answer.status_code, answer.json()) == (409, ALREADY_TAKEN)
 
 
 async def test_body_that_is_not_json_is_a_bad_request_and_is_not_repeated(client):
