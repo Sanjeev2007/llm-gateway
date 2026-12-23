@@ -2,7 +2,8 @@ import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
 import { createApp, GatewayError, type Company, type NewApp } from "../api";
 import Icon, { PLUS_SHAPE } from "../Icon";
@@ -25,6 +26,7 @@ const MAX_LENGTH = 254;
 const LENGTH_RULE = `must be at most ${MAX_LENGTH} characters`;
 // The gateway's own rule for an email: change both together.
 const EMAIL_SHAPE = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
+const TWICE = "the same email is there twice";
 
 const EMPTY = {
   name: "",
@@ -79,7 +81,7 @@ function findProblems(typed: Typed) {
     if (!email) problems[`developer-${row}-email`] = "email needed";
     else if (isTooLong(email)) problems[`developer-${row}-email`] = LENGTH_RULE;
     else if (!EMAIL_SHAPE.test(email)) problems[`developer-${row}-email`] = "must look like name@company.com";
-    else if (emails.includes(email)) problems[`developer-${row}-email`] = "the same email is there twice";
+    else if (emails.includes(email)) problems[`developer-${row}-email`] = TWICE;
     emails.push(email);
   });
 
@@ -97,6 +99,19 @@ function findProblems(typed: Typed) {
   return problems;
 }
 
+// The messages left after typing in one box: its own goes, and the one of the form as a whole.
+function withoutTyped(problems: Problems, box: string, { developers }: Typed) {
+  // The email in that row, as it was before this key press.
+  const emailOf = (name: string) => developers[Number(name.split("-")[1])]?.email.trim().toLowerCase();
+  return Object.fromEntries(
+    Object.entries(problems).filter(([name, message]) => {
+      if (name === box || name === "form") return false;
+      // "Twice" is about two rows and shows at the second: typing the other email ends it too.
+      return !(message === TWICE && box.endsWith("-email") && emailOf(name) === emailOf(box));
+    })
+  );
+}
+
 /** The New app button and the box it opens. For admins only. */
 export default function NewAppForm() {
   const navigate = useNavigate();
@@ -108,10 +123,12 @@ export default function NewAppForm() {
   const form = useRef<HTMLFormElement>(null);
   const filled = JSON.stringify(typed) !== JSON.stringify(EMPTY);
 
-  // The first box with a message gets the cursor, which also scrolls it into view.
-  useEffect(() => {
+  // For what Save app finds. The first box with a message gets the cursor, which also scrolls it into view.
+  function showProblems(found: Problems) {
+    // Drawn at once, so that the box is already marked when it's looked for.
+    flushSync(() => setProblems(found));
     form.current?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus();
-  }, [problems]);
+  }
 
   function start() {
     setTyped(EMPTY);
@@ -128,7 +145,7 @@ export default function NewAppForm() {
 
   async function save() {
     const found = findProblems(typed);
-    setProblems(found);
+    showProblems(found);
     if (Object.keys(found).length) {
       return;
     }
@@ -146,7 +163,7 @@ export default function NewAppForm() {
         throw refusal;
       }
       // The only thing that can be taken here is the name.
-      setProblems({ [refusal.type === "already_taken" ? "name" : "form"]: refusal.message });
+      showProblems({ [refusal.type === "already_taken" ? "name" : "form"]: refusal.message });
     } finally {
       setSaving(false);
     }
@@ -167,6 +184,11 @@ export default function NewAppForm() {
           <form
             ref={form}
             noValidate
+            // Every box's change comes through here, under the name its message is kept by.
+            onChange={(event) => {
+              const box = (event.target as Element).getAttribute("name")!;
+              setProblems((found) => withoutTyped(found, box, typed));
+            }}
             onSubmit={(event) => {
               event.preventDefault();
               save();
@@ -176,7 +198,8 @@ export default function NewAppForm() {
               label="Name"
               placeholder="e.g. Survey chat"
               help="Must be unique. Old names of renamed apps stay taken."
-              problem={problems.name}
+              name="name"
+              problems={problems}
               value={typed.name}
               onChange={(event) => setTyped({ ...typed, name: event.currentTarget.value })}
             />
@@ -225,7 +248,8 @@ function Developers({ developers, problems, onChange }: GroupProps<Typed["develo
             placeholder="Name"
             // Only an added row takes the cursor: the first one is there from the start.
             autoFocus={row > 0}
-            problem={problems[`developer-${row}-name`]}
+            name={`developer-${row}-name`}
+            problems={problems}
             value={developer.name}
             onChange={(event) => change(row, { name: event.currentTarget.value })}
           />
@@ -233,7 +257,8 @@ function Developers({ developers, problems, onChange }: GroupProps<Typed["develo
             label="Developer email"
             type="email"
             placeholder="Email"
-            problem={problems[`developer-${row}-email`]}
+            name={`developer-${row}-email`}
+            problems={problems}
             value={developer.email}
             onChange={(event) => change(row, { email: event.currentTarget.value })}
           />
@@ -268,7 +293,8 @@ function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> &
             aria-label={`${COMPANY_LABELS[company]} monthly amount`}
             inputMode="decimal"
             placeholder="0.00"
-            problem={problems[`${company}-monthly`]}
+            name={`${company}-monthly`}
+            problems={problems}
             value={budgets[company].monthly}
             onChange={(event) => change(company, { monthly: event.currentTarget.value })}
           />
@@ -277,7 +303,8 @@ function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> &
             aria-label={`${COMPANY_LABELS[company]} alert when left drops to`}
             inputMode="decimal"
             placeholder="0.00"
-            problem={problems[`${company}-alert`]}
+            name={`${company}-alert`}
+            problems={problems}
             value={budgets[company].alert}
             onChange={(event) => change(company, { alert: event.currentTarget.value })}
           />
@@ -297,7 +324,8 @@ function Limits({ limits, problems, onChange }: GroupProps<Typed["limits"]> & Pi
             key={limit}
             label={label}
             inputMode="numeric"
-            problem={problems[limit]}
+            name={limit}
+            problems={problems}
             value={limits[limit]}
             onChange={(event) => onChange({ ...limits, [limit]: event.currentTarget.value })}
           />
@@ -307,10 +335,11 @@ function Limits({ limits, problems, onChange }: GroupProps<Typed["limits"]> & Pi
   );
 }
 
-type BoxProps = ComponentProps<typeof Input> & { label: string; help?: string; problem?: string };
+type BoxProps = ComponentProps<typeof Input> & { label: string; help?: string; name: string; problems: Problems };
 
 // One labelled box, with its help and its message under it.
-function Box({ label, help, problem, ...input }: BoxProps) {
+function Box({ label, help, problems, ...input }: BoxProps) {
+  const problem = problems[input.name];
   return (
     <Field invalid={!!problem}>
       <FieldLabel>{label}</FieldLabel>
