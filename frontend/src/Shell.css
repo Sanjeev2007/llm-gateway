@@ -166,6 +166,8 @@ aside nav a.active {
 
 .content {
   max-width: 1280px;
+  /* In the middle of the space beside the sidebar, on a window wider than that. */
+  margin: 0 auto;
   padding: 24px 32px;
 }
 
