@@ -1,0 +1,101 @@
+# Demo checklist (24 Dec 2026)
+
+> Say **"do the demo checklist"** just before the demo. The AI does part 2 and reports. Parts 1 and 3 are mine.
+> Everything runs from `main`, on the database that already has the demo people and apps (`llm_gateway_phase1`), with demo prices.
+
+| Open | Address |
+|---|---|
+| Dashboard | http://localhost:5173 |
+| Survey chat on Northwind (fake) | http://127.0.0.1:8101 |
+| Survey chat on OpenAI | http://127.0.0.1:8102 |
+| Survey chat on Anthropic | http://127.0.0.1:8103 |
+
+To switch company in the middle of the demo, go to another tab. All three use the same app and key.
+
+## 1. Me, once, before the demo
+
+Needs the dashboard, so if it isn't running, the AI does steps 1 to 4 of part 2 first.
+
+- [ ] Log in as the admin
+- [ ] Survey Chat's page, Budgets: set OpenAI, Anthropic and Northwind to **$5** each. They're $0, $0.10 and $0.10 now. That's too little: a request first reserves $0.10 or more on demo prices
+- [ ] Survey Chat's page: show the key and copy it
+- [ ] Put it after `GATEWAY_KEY=` in `demo/survey_chat/.env`. Or give it to the AI in the chat, which also saves it in `notes/prompts-raw.md` (only on my computer)
+
+## 2. The AI, just before the demo
+
+Rules: never print a key. Run each server in the background and leave it running until I say the demo is over. If a step fails, say which one and stop.
+
+1. **PostgreSQL is running:** `pg_isready`
+2. **Stop the old copies.** Look at what listens on 5173, 5210, 8000, 8060, 8101, 8102 and 8103. Stop it only if its folder is in `llm-gateway` or `llm-gateway-worktrees`. Anything else: ask me.
+3. **Make the demo settings and start the gateway:**
+
+   ```bash
+   cd /Users/sanjeev/projects/llm-gateway
+   sed 's|/llm_gateway$|/llm_gateway_phase1|; s|price_list: real|price_list: demo|' settings.yaml > notes/review/settings-demo.yaml
+   cd backend
+   export SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml
+   uv run alembic upgrade head
+   uv run python -m app.main
+   ```
+
+4. **Start the dashboard:**
+
+   ```bash
+   cd /Users/sanjeev/projects/llm-gateway/frontend
+   npm run dev -- --strictPort
+   ```
+
+5. **Survey chat's key.** If `demo/survey_chat/.env` doesn't exist, copy it from `.env.example`. If I gave a key in the chat, put it after `GATEWAY_KEY=`. If there's still no key, ask me for it.
+6. **Start Survey chat three times,** one per company:
+
+   ```bash
+   cd /Users/sanjeev/projects/llm-gateway/demo/survey_chat
+   MODEL=northwind-1 uv run python server.py
+   MODEL=gpt-6-luna uv run python -c "import server; server.PORT = 8102; server.main()"
+   MODEL=claude-haiku-5-5 uv run python -c "import server; server.PORT = 8103; server.main()"
+   ```
+
+7. **Fill the Live map,** which only counts the last hour. It sends free requests to Northwind for the other demo apps, and takes about a minute. Some are refused on purpose (over budget, a cancelled key, a made-up key).
+
+   ```bash
+   cd /Users/sanjeev/projects/llm-gateway/backend
+   SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml PYTHONPATH=. uv run python ../notes/review/demo_data.py traffic
+   ```
+
+8. **Check it all.** Send one answer through each Survey chat. The OpenAI and Anthropic ones cost a tiny bit of real money. All three must give a question:
+
+   ```bash
+   for port in 8101 8102 8103; do
+     curl -s http://127.0.0.1:$port/next-question -H 'Content-Type: application/json' \
+       -d '{"turns":[{"question":"Which condition do you treat most often?","answer":"Asthma"}]}'; echo
+   done
+   ```
+
+   "no budget" or "over budget" means the budgets in part 1 aren't set.
+9. **Check that no company is marked down:** `psql -d llm_gateway_phase1 -c "select name, is_down from companies"`. If one is, tell me, so that I mark it up on the Companies page.
+10. **Open the four addresses** and tell me what works and what doesn't.
+
+## 3. Me, during the demo
+
+| # | I do | They see |
+|---|---|---|
+| 1 | Answer in the **Northwind** tab | It repeats my answer. I say it's a fake company, for testing |
+| 2 | Open **Requests**, then that request | Prompt, reply, tokens and cost |
+| 3 | Open Survey Chat's page | The Northwind budget went down |
+| 4 | Companies: Northwind to **Slow**, answer again, and reload Survey Chat's page while it waits | Money is reserved, then settled |
+| 5 | Northwind to **Error**, answer again | "AI is unavailable". The request is failed, and nothing is charged |
+| 6 | Northwind to **Normal**, press **Try again** | It works again |
+| 7 | Answer in the **OpenAI** tab | A real survey question |
+| 8 | Companies: mark **OpenAI down**, answer in the same OpenAI tab. I say the outage is simulated | Anthropic answers by itself. "backup" on the request |
+| 9 | Mark OpenAI **up** | Back to normal |
+| 10 | Requests: open a refused one from Slide drafter | "over budget": a small budget stops an app |
+| 11 | Live map, Usage, then Audit | The last hour, the costs by app, and every change I just made |
+
+- **Too many requests**, **Out of money** and **Written wrong** look like Error, with another reason. One is enough.
+- **Don't use Never starts or Stops halfway.** The gateway has no timeout yet (Phase 2), so Survey chat waits 75 seconds.
+- A survey ends after 5 answers. Press **Start again**.
+- Reload the Live map and Usage to see new requests. They don't move by themselves yet.
+
+## 4. After the demo
+
+Say **"stop the demo"**. The AI stops only the servers it started in part 2.

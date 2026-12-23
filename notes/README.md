@@ -36,6 +36,7 @@
 - [[notes/work/tasks|tasks]]: the task list, in stages
 - [[notes/work/building-workflow|building-workflow]]: how the rest of Phase 1 is built: orchestrator, subagents, rounds, models and how I stay in the loop (22 Dec)
 - [[notes/work/implementation-plan|implementation-plan]]: the plan for the rest of Phase 1: each round's tasks, files, table changes, tests and branches, the demo steps for 24 Dec, and what gets cut first (22 Dec)
+- [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)
 - [[notes/work/code-rules|code-rules]]: how the code has to be written: simple, readable, fast enough. With a check before each commit, and the sources (22 Dec)
 - [[notes/work/11-test-cases|11-test-cases]]: test cases
 - [[notes/work/working-with-ai-blueprint|working-with-ai-blueprint]]: how I work with the AI on this build: hybrid mode, the learning loop, the AI-mode loop, and my testing and debugging rules. Hybrid mode was replaced on 22 Dec, see building-workflow
