@@ -1,100 +1,25 @@
-import { useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes, useNavigate } from "react-router";
+import { OverlayHost } from "@ui-sdk/react/overlays";
+import { useEffect, useRef, useState } from "react";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { GatewayError, logOut, whoAmI, type Me } from "./api";
-import { AuthCard } from "./shared/AuthCard";
 import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
 import Waiting from "./pages/Waiting";
+import { AuthCard } from "./shared/AuthCard";
+import { popUp } from "./shared/PopUp";
+import { Unreachable } from "./shared/Unreachable";
+import Shell from "./Shell";
 
 const CHECK_APPROVAL_EVERY_MS = 3000;
-
-interface HealthResponse {
-  status: string;
-  company_name: string;
-  database: string;
-}
-
-type HealthState =
-  | { kind: "loading" }
-  | { kind: "ready"; data: HealthResponse }
-  | { kind: "error" };
-
-async function loadHealth(): Promise<HealthState> {
-  try {
-    const res = await fetch("/health");
-    if (!res.ok) {
-      return { kind: "error" };
-    }
-    return { kind: "ready", data: await res.json() };
-  } catch {
-    return { kind: "error" };
-  }
-}
-
-function Unreachable({ onTryAgain }: { onTryAgain: () => void }) {
-  return (
-    <div role="alert">
-      <h1 className="status-line">Can't reach the gateway</h1>
-      <p className="error-text">
-        The dashboard couldn't load this page. Requests from apps may still be working. Check that
-        the gateway is running, then try again.
-      </p>
-      <button className="try-again" onClick={onTryAgain}>
-        Try again
-      </button>
-    </div>
-  );
-}
-
-function StatusPage() {
-  const [state, setState] = useState<HealthState>({ kind: "loading" });
-
-  useEffect(() => {
-    let cancelled = false;
-    loadHealth().then((loaded) => {
-      if (!cancelled) {
-        setState(loaded);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  async function tryAgain() {
-    setState({ kind: "loading" });
-    setState(await loadHealth());
-  }
-
-  return (
-    <main className="health-page">
-      <section className="health-card">
-        {state.kind === "loading" && <p className="status-line">Checking gateway…</p>}
-
-        {state.kind === "ready" && (
-          <>
-            <h1 className="status-line">
-              {state.data.company_name} · gateway {state.data.status}
-            </h1>
-            <p className={state.data.database === "ok" ? "db-ok" : "db-down"}>
-              Database: {state.data.database}
-            </p>
-          </>
-        )}
-
-        {state.kind === "error" && <Unreachable onTryAgain={tryAgain} />}
-      </section>
-    </main>
-  );
-}
 
 // Which screen shows. "in" means logged in, which includes people still waiting for approval.
 type Screen =
   | { kind: "loading" }
   | { kind: "unreachable" }
   | { kind: "out"; message?: string }
-  | { kind: "in"; me: Me };
+  // `unreachable`: a page change couldn't ask the gateway, so the error shows in place of the page.
+  | { kind: "in"; me: Me; unreachable?: boolean };
 
 async function askWhoAmI(): Promise<Screen> {
   try {
@@ -107,10 +32,27 @@ async function askWhoAmI(): Promise<Screen> {
   }
 }
 
+// Calls `run` on every navigation after the one it appeared on.
+function OnPageChange({ run }: { run: () => void }) {
+  const { key } = useLocation();
+  const seen = useRef(key);
+
+  useEffect(() => {
+    if (seen.current !== key) {
+      seen.current = key;
+      run();
+    }
+  }, [key]);
+
+  return null;
+}
+
 function Dashboard() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const navigate = useNavigate();
   const waiting = screen.kind === "in" && screen.me.status !== "approved";
+  // Pages can be clicked faster than the gateway answers, so only the newest question's answer counts.
+  const newest = useRef(0);
 
   // Someone who turns out to be logged out always sees Login first, whatever the address was.
   function show(next: Screen) {
@@ -120,19 +62,24 @@ function Dashboard() {
     setScreen(next);
   }
 
-  useEffect(() => {
-    if (screen.kind !== "loading") {
+  async function check() {
+    const mine = ++newest.current;
+    const next = await askWhoAmI();
+    if (mine !== newest.current) {
       return;
     }
-    let cancelled = false;
-    askWhoAmI().then((next) => {
-      if (!cancelled) {
-        show(next);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
+    if (next.kind === "unreachable") {
+      // Inside the dashboard the frame stays around the error.
+      setScreen((shown) => (shown.kind === "in" ? { ...shown, unreachable: true } : next));
+    } else {
+      show(next);
+    }
+  }
+
+  useEffect(() => {
+    if (screen.kind === "loading") {
+      check();
+    }
   }, [screen.kind]);
 
   // The next check is only booked once the last one has answered, so they never overlap.
@@ -168,8 +115,21 @@ function Dashboard() {
 
   async function onLogOut() {
     await logOut();
+    newest.current += 1; // an answer still on its way mustn't bring the dashboard back
     navigate("/", { replace: true });
     setScreen({ kind: "out" });
+  }
+
+  // The sidebar has no place for an error, so it's said in a pop-up.
+  async function logOutFromSidebar() {
+    try {
+      await onLogOut();
+    } catch (refusal) {
+      if (!(refusal instanceof GatewayError)) {
+        throw refusal;
+      }
+      popUp(refusal.message);
+    }
   }
 
   switch (screen.kind) {
@@ -181,10 +141,8 @@ function Dashboard() {
       );
     case "unreachable":
       return (
-        <main className="health-page">
-          <section className="health-card">
-            <Unreachable onTryAgain={() => setScreen({ kind: "loading" })} />
-          </section>
+        <main className="opening">
+          <Unreachable onTryAgain={() => setScreen({ kind: "loading" })} />
         </main>
       );
     case "out":
@@ -195,7 +153,15 @@ function Dashboard() {
         </Routes>
       );
     case "in":
-      return waiting ? <Waiting username={screen.me.username} onLogOut={onLogOut} /> : <StatusPage />;
+      if (waiting) {
+        return <Waiting username={screen.me.username} onLogOut={onLogOut} />;
+      }
+      return (
+        <>
+          <OnPageChange run={check} />
+          <Shell me={screen.me} onLogOut={logOutFromSidebar} tryAgain={screen.unreachable ? check : undefined} />
+        </>
+      );
   }
 }
 
@@ -206,6 +172,8 @@ export default function App() {
         {import.meta.env.DEV && <Route path="/test-page" element={<TestPage />} />}
         <Route path="*" element={<Dashboard />} />
       </Routes>
+      {/* Where pop-up messages and the "Are you sure?" box show. */}
+      <OverlayHost />
     </BrowserRouter>
   );
 }

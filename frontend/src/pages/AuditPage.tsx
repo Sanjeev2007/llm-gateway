@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { Me } from "../api";
-import PageHead from "./PageHead";
+import PageHead from "../shared/PageHead";
 
 export default function AuditPage({ role }: { role: Me["role"] }) {
   // A viewer has no menu item for this page but can still type its address.

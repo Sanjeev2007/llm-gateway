@@ -39,3 +39,47 @@
     transition: none;
   }
 }
+
+/* v5's box for a page with nothing to show: a refusal, or an error. */
+.state-box {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  text-align: center;
+
+  & h1 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  & p {
+    max-width: 46ch;
+    margin: 0;
+    color: var(--muted);
+  }
+
+  & > :is(a, button) {
+    margin-top: 8px;
+  }
+
+  &.err {
+    border: 1px solid var(--red);
+    background: var(--red-2);
+
+    & h1 {
+      color: var(--red);
+    }
+  }
+}
+
+/* Before anyone is known to be logged in there is no frame, so the box sits in the middle. */
+.opening {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
