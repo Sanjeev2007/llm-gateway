@@ -156,6 +156,79 @@ describe("the Companies page", () => {
     expect(button("Save")).toBeDisabled();
   });
 
+  it("keeps the pick and the page when a save fails", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies()], [MODE]: [unreachable] });
+    await open("/companies");
+
+    await choose("Slow");
+    await press("Save");
+
+    expect(popUps()).toHaveTextContent("Can't reach the gateway");
+    expect(pick()).toHaveTextContent("Slow");
+    expect(button("Save")).toBeEnabled();
+    expect(callsTo(fetch, LIST)).toHaveLength(1);
+  });
+
+  it("keeps a mode picked while another is being saved", async () => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [LIST]: [companies(), companies(false, false, "slow")],
+      [MODE]: [saving.reply],
+    });
+    await open("/companies");
+
+    await choose("Slow");
+    await press("Save");
+    await choose("Error");
+    await saving.release(answer({ mode: "slow" }));
+    await pass();
+
+    expect(pick()).toHaveTextContent("Error");
+    expect(button("Save")).toBeEnabled();
+  });
+
+  it("warns that both will be refused when the other company is already down", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies(false, true)] });
+    await open("/companies");
+
+    await press("Mark down");
+
+    expect(screen.getByRole("alertdialog", { name: "Mark OpenAI down?" })).toHaveAccessibleDescription(
+      "Anthropic is down too, so requests to both will be refused until you mark one up."
+    );
+    await confirmWith("Cancel");
+  });
+
+  it.each([
+    ["an admin", ADMIN, "Mark a company down to send every request to the backup. Changes go in the audit."],
+    ["a viewer", VIEWER, "Which AI companies are up or down, and the fake provider's mode."],
+  ])("describes itself to %s", async (_, me, description) => {
+    gateway({ "/api/me": [answer(me)], [LIST]: [companies()] });
+
+    await open("/companies");
+
+    expect(screen.getByText(description)).toBeInTheDocument();
+  });
+
+  it("shows the real companies when the fake provider isn't listed", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [openai(), anthropic()] })] });
+
+    await open("/companies");
+
+    expect(states()).toHaveLength(2);
+    expect(screen.queryByRole("heading", { name: "Fake provider" })).not.toBeInTheDocument();
+  });
+
+  it("offers to try again when no company is listed", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [] }), companies()] });
+    await open("/companies");
+
+    await press("Try again");
+
+    expect(states()).toHaveLength(2);
+  });
+
   it("offers the eight modes", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies()] });
     await open("/companies");
