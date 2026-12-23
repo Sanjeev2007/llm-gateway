@@ -177,7 +177,7 @@ async def test_nothing_is_added_at_its_next_top_up_date(admin, engine):
         ("delete", None),
         ("rename", {"name": "Comet"}),
         ("developers", LEA),
-        ("developers/1/remove", None),
+        ("developers/1/remove", {"key_id": 1}),
         ("key/create", None),
         ("key/show", None),
         ("key/cancel", {"key_id": 1}),

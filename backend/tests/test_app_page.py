@@ -94,7 +94,8 @@ async def test_the_page_lists_who_is_on_the_app_now(admin, viewer):
     assert (await _page(admin))["developers"] == both
     assert (await _page(viewer))["developers"] == both
 
-    await admin.post("/api/apps/1/developers/1/remove")
+    key_id = (await _page(admin))["key"]["id"]
+    await admin.post("/api/apps/1/developers/1/remove", json={"key_id": key_id})
     assert (await _page(admin))["developers"] == both[:1]
 
 

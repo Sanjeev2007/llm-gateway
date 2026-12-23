@@ -26,8 +26,9 @@ async def _add(browser, developer, app_id=1):
     return await browser.post(f"/api/apps/{app_id}/developers", json=body)
 
 
-async def _remove(browser, developer_id=1, app_id=1):
-    return await browser.post(f"/api/apps/{app_id}/developers/{developer_id}/remove")
+async def _remove(browser, developer_id=1, app_id=1, key_id=1):
+    """`key_id` is the app's working key as the admin saw it."""
+    return await browser.post(f"/api/apps/{app_id}/developers/{developer_id}/remove", json={"key_id": key_id})
 
 
 async def _change(engine, statement):
@@ -99,7 +100,7 @@ async def test_the_audit_has_the_removal_and_both_keys(admin, engine):
 
 async def test_an_app_without_a_working_key_gets_no_new_one(admin, engine):
     await _change(engine, "UPDATE keys SET cancelled = true")
-    answer = await _remove(admin)
+    answer = await _remove(admin, key_id=None)
     assert (answer.status_code, answer.json()) == (200, {"developers": [], "new_key_made": False})
     assert await _keys(engine) == [(1, True)]
     assert [record[1] for record in await _records(engine)] == ["developer removed"]
@@ -124,6 +125,33 @@ async def test_someone_on_another_app_stays_there_and_only_this_apps_key_changes
     assert await _rows(engine, "SELECT app_id, cancelled FROM keys ORDER BY id") == [
         (1, True), (2, False), (1, False),
     ]
+
+
+# --- The key changed since the admin saw it ---
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "seen"),
+    [(("cancel", "create"), 1), (("cancel",), 1), ((), None), (("cancel", "create"), None)],
+    ids=["replaced", "cancelled", "there-is-one", "one-was-made"],
+)
+async def test_a_key_that_changed_meanwhile_removes_nobody(admin, engine, meanwhile, seen):
+    for change in meanwhile:
+        await admin.post(f"/api/apps/1/key/{change}", json={"key_id": 1})
+    keys, records = await _keys(engine), await _records(engine)
+
+    answer = await _remove(admin, key_id=seen)
+
+    assert _refusal(answer) == (409, "out_of_date", "This app's key changed meanwhile")
+    assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
+    assert await _links(engine) == [(1, 1)]
+    assert (await _keys(engine), await _records(engine)) == (keys, records)
+
+
+async def test_the_key_the_admin_saw_must_be_named(admin, engine):
+    answer = await admin.post("/api/apps/1/developers/1/remove", json={})
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+    assert await _links(engine) == [(1, 1)]
 
 
 # --- Refusals ---

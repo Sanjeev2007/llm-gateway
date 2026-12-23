@@ -483,6 +483,22 @@ describe("an app's page: developers", () => {
     expect(emailBox("Sam")).toHaveValue("lea@example.com");
   });
 
+  it("removes nobody when the key changed meanwhile, says so and loads the page again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key: null, developers: [SAM] })), answer(app({ developers: [SAM] }))],
+      [`${APP}/developers/7/remove`]: [refused(409, "out_of_date", "This app's key changed meanwhile")],
+    });
+    await open(PAGE);
+
+    await pressInRow("Sam", "Remove");
+    await confirmWith("Confirm");
+
+    expect(popUps()).toHaveTextContent("This app's key changed meanwhile");
+    expect(emailBox("Sam")).toBeInTheDocument();
+    expect(keyBox()).toHaveValue(HIDDEN);
+  });
+
   it.each([
     [KEY, "The app's key is cancelled and a new one is made. You need to send it to the others.", true,
       "Developer removed · copy the new key"],
@@ -505,6 +521,9 @@ describe("an app's page: developers", () => {
     await confirmWith("Confirm");
 
     expect(callsTo(fetch, `${APP}/developers/7/remove`)).toHaveLength(1);
+    expect(JSON.parse(callsTo(fetch, `${APP}/developers/7/remove`)[0][1]!.body as string)).toEqual({
+      key_id: key?.id ?? null,
+    });
     expect(popUps().textContent).toContain(message);
     expect(screen.getByText("No developers.")).toBeInTheDocument();
     if (made) {

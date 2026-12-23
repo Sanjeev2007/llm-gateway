@@ -53,6 +53,10 @@ class NewEmail(BaseModel):
     email: Email
 
 
+class SeenKey(BaseModel):
+    key_id: int | None  # the app's working key as the admin saw it, None for none
+
+
 def _check_any_developer(developers: list[NewDeveloper]) -> list[NewDeveloper]:
     if not developers:
         raise PydanticCustomError("no_developer", "an app needs at least one")
@@ -118,10 +122,12 @@ async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request:
 
 
 @router.post("/apps/{app_id}/developers/{developer_id}/remove")
-async def remove_developer(app_id: AppId, developer_id: DeveloperId, admin: Admin, request: Request) -> dict:
+async def remove_developer(
+    app_id: AppId, developer_id: DeveloperId, seen: SeenKey, admin: Admin, request: Request
+) -> dict:
     state = request.app.state
     still_on_it, new_key_made = await developers.remove_developer(
-        state.session_factory, app_id, developer_id, admin.username, state.clock.now()
+        state.session_factory, app_id, developer_id, seen.key_id, admin.username, state.clock.now()
     )
     # Never the key itself: seeing it is a look, which goes in the audit.
     return {"developers": still_on_it, "new_key_made": new_key_made}

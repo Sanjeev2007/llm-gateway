@@ -361,10 +361,12 @@ export function addDeveloper(appId: AppId, name: string, email: string) {
   return callGateway<{ developers: Developer[] }>("POST", `${appPath(appId)}/developers`, { name, email });
 }
 
-export function removeDeveloper(appId: AppId, developerId: number) {
+// `keyId` is the app's working key as the admin saw it, null for none: if it changed meanwhile, nobody is removed.
+export function removeDeveloper(appId: AppId, developerId: number, keyId: number | null) {
   return callGateway<{ developers: Developer[]; new_key_made: boolean }>(
     "POST",
-    `${appPath(appId)}/developers/${developerId}/remove`
+    `${appPath(appId)}/developers/${developerId}/remove`,
+    { key_id: keyId }
   );
 }
 

@@ -56,15 +56,17 @@ function Row({ developer, app, canChange, act }: PartProps & { developer: Develo
   }
 
   async function remove() {
+    // The key the box speaks of. The gateway removes nobody if it's another one by now.
+    const key = app.key;
     const sure = await areYouSure(
       `Remove ${name} from ${app.name}?`,
-      app.key
+      key
         ? "The app's key is cancelled and a new one is made. You need to send it to the others."
         : "The app has no working key, so no new one is made."
     );
     if (sure) {
       await act(async () => {
-        const { new_key_made } = await removeDeveloper(app.id, id);
+        const { new_key_made } = await removeDeveloper(app.id, id, key?.id ?? null);
         popUp(new_key_made ? "Developer removed · copy the new key" : "Developer removed");
       });
     }
