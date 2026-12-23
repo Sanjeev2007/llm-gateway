@@ -38,6 +38,16 @@ uv run alembic upgrade head
 uv run python -m app.main
 ```
 
+Then start the dashboard in a second terminal:
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and sign up. The first person to sign up is the admin.
+
 ## Layout
 
 | Path | What's in it |

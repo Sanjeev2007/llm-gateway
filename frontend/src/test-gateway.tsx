@@ -12,7 +12,7 @@ export function refused(status: number, type: string, message: string) {
 export const answer = (body: object) => () => Response.json(body);
 export const done = () => new Response(null, { status: 204 });
 export const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
-export const notLoggedIn = refused(401, "not_logged_in", "You're not logged in");
+export const notLoggedIn = refused(401, "not_logged_in", "not logged in");
 export const loggedOut = refused(401, "logged_out", "You've been logged out");
 
 // Each address answers with its replies in turn, then repeats the last one.
