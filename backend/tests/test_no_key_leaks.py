@@ -1,4 +1,7 @@
-"""Task 27: the real keys never show up in the replies, the request log or the server log (US-03)."""
+"""The real keys never show up in the replies, the request log or the server log (task 27, US-03).
+
+An app's own key never shows up in the database or the server log either (tasks 46 to 48).
+"""
 import logging
 import traceback
 
@@ -8,7 +11,7 @@ from sqlalchemy import select
 
 from app.key_cleaning import without_real_keys
 from app.models import Base
-from tests.helpers import StandInCompany, add_budget, event_stream, only_part, running_gateway, send
+from tests.helpers import StandInCompany, add_budget, event_stream, only_part, running_gateway, send, sign_up
 from tests.test_anthropic import START, STOP, ending, words
 from tests.test_openai import USAGE, piece, stream
 
@@ -133,3 +136,23 @@ async def test_an_empty_key_leaves_the_companys_words_as_they_are(engine, full_a
 def test_a_key_typed_with_a_space_around_it_is_found_without_it(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", f"{OPENAI_KEY} ")
     assert without_real_keys(f"Wrong key: {OPENAI_KEY}.") == "Wrong key: [key removed]."
+
+
+async def test_no_gateway_key_in_the_database_the_server_log_or_a_refusal(engine, app_key, full_server_log, capsys):
+    refusals = []
+    async with running_gateway() as client:
+        await sign_up(client)
+        address = "/api/apps/1/key"
+        await client.post(f"{address}/cancel")
+        new_key = (await client.post(f"{address}/create")).json()["key"]
+        assert (await client.post(f"{address}/show")).json() == {"key": new_key}
+        refusals.append(await client.post(f"{address}/create"))
+        refusals.append(await send(client, app_key))
+
+    assert [refusal.status_code for refusal in refusals] == [409, 401]
+    printed = capsys.readouterr()
+    everything = [await everything_saved(engine), full_server_log.text, printed.out, printed.err]
+    everything += [refusal.text for refusal in refusals]
+    for text in everything:
+        assert app_key not in text
+        assert new_key not in text

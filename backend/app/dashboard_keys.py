@@ -19,3 +19,9 @@ async def create_key(app_id: AppId, admin: Admin, request: Request) -> dict[str,
 async def show_key(app_id: AppId, admin: Admin, request: Request) -> dict[str, str]:
     state = request.app.state
     return {"key": await keys.show_key(state.session_factory, app_id, admin.username, state.clock.now())}
+
+
+@router.post("/cancel", status_code=204)
+async def cancel_key(app_id: AppId, admin: Admin, request: Request) -> None:
+    state = request.app.state
+    await keys.cancel_key(state.session_factory, app_id, admin.username, state.clock.now())

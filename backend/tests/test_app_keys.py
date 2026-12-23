@@ -74,7 +74,7 @@ def _refusal(answer):
 
 # --- All actions ---
 
-ACTIONS = ["create", "show"]
+ACTIONS = ["create", "show", "cancel"]
 
 
 @pytest.mark.parametrize("action", ACTIONS)
@@ -168,6 +168,7 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
     assert await _page(admin) == {
         "id": 1, "name": "Survey chat", "deleted": False,
         "key": {"start": start, "last_looked_at": None, "last_looked_by": None},
+        "cancelled_keys": [],
     }
 
 
@@ -196,3 +197,88 @@ async def test_a_key_locked_with_another_secret_is_refused_plainly(admin, engine
 
 async def test_the_page_of_an_unknown_app_is_not_found(admin):
     assert _refusal(await admin.get("/api/apps/99")) == (404, "not_found", "There is no such app")
+
+
+# --- Task 48: cancel ---
+
+
+async def _message(client, key):
+    """What an app gets for a request with this key: the refusal, or None for a reply."""
+    return (await send(client, key)).json().get("error", {}).get("message")
+
+
+async def test_a_cancelled_key_is_refused_at_the_next_request(admin, app_key, engine):
+    now = datetime.now().astimezone()
+    admin.app.state.clock.now = lambda: now
+    assert await _message(admin, app_key) is None
+    assert (await _act(admin, "cancel")).status_code == 204
+    assert await _message(admin, app_key) == "key cancelled"
+    assert await _records(engine) == [("Raj", "key cancelled", 1, 1, now)]
+    assert (await _page(admin))["key"] is None  # nothing new is made
+
+
+async def test_only_the_newest_key_works(admin, app_key):
+    keys = [app_key]
+    for _ in range(2):
+        await _act(admin, "cancel")
+        keys.append((await _act(admin, "create")).json()["key"])
+    assert [await _message(admin, key) for key in keys] == ["key cancelled", "key cancelled", None]
+
+
+async def test_cancelled_keys_stay_listed_newest_first_with_who_and_when(admin, viewer, app_key):
+    await _act(admin, "show")
+    first_time, second_time = (datetime(2026, 12, 23, hour, 15).astimezone() for hour in (9, 10))
+    admin.app.state.clock.now = lambda: first_time
+    await _act(admin, "cancel")
+    second = (await _act(admin, "create")).json()["key"]
+    admin.app.state.clock.now = lambda: second_time
+    await _act(admin, "cancel")
+    third = (await _act(admin, "create")).json()["key"]
+
+    page = await _page(admin)
+    # The look was at the first key, so nobody has looked at this one.
+    assert page["key"] == {"start": third[:7] + "…", "last_looked_at": None, "last_looked_by": None}
+    listed = [
+        (key["start"], key["cancelled_by"], datetime.fromisoformat(key["cancelled_at"]))
+        for key in page["cancelled_keys"]
+    ]
+    assert listed == [(second[:7] + "…", "Raj", second_time), (app_key[:7] + "…", "Raj", first_time)]
+    assert (await _page(viewer))["cancelled_keys"] == page["cancelled_keys"]
+
+
+async def test_a_key_cancelled_before_the_audit_existed_has_no_who_and_when(admin, app_key, engine):
+    await _change(engine, "UPDATE keys SET cancelled = true")
+    assert (await _page(admin))["cancelled_keys"] == [
+        {"id": 1, "start": app_key[:7] + "…", "cancelled_by": None, "cancelled_at": None}
+    ]
+
+
+async def test_an_app_without_a_working_key_has_none_to_cancel(admin, no_key, engine):
+    assert _refusal(await _act(admin, "cancel")) == (404, "not_found", "This app has no working key")
+    assert await _records(engine) == []
+
+
+async def test_of_two_admins_cancelling_at_once_the_second_is_told(admin, engine):
+    cancelled, refused = await _two_at_once(engine, admin, "cancel")
+    assert cancelled.status_code == 204
+    assert _refusal(refused) == (404, "not_found", "This app has no working key")
+    assert len(await _records(engine)) == 1
+
+
+async def test_the_key_keeps_working_when_the_cancel_record_fails(admin, app_key, audit_fails):
+    with pytest.raises(IntegrityError):
+        await _act(admin, "cancel")
+    assert await _message(admin, app_key) is None
+
+
+async def test_old_requests_still_lead_to_their_app_and_key(admin, app_key, engine):
+    old = (await send(admin, app_key)).json()["id"]
+    await _act(admin, "cancel")
+    new_key = (await _act(admin, "create")).json()["key"]
+    new = (await send(admin, new_key)).json()["id"]
+    sent_by = await _rows(
+        engine,
+        "SELECT r.request_id, a.name, k.id, k.cancelled FROM requests r"
+        " JOIN keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY k.id",
+    )
+    assert sent_by == [(old, "Survey chat", 1, True), (new, "Survey chat", 2, False)]

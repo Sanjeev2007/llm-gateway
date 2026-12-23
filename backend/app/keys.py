@@ -2,16 +2,20 @@
 from datetime import datetime
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
-from app.dashboard_errors import key_unreadable, not_found, out_of_date
+from app.dashboard_errors import DashboardError, key_unreadable, not_found, out_of_date
 from app.key_lock import KEY_PREFIX, KeySecretError, lock_key, make_key, unlock_key
 from app.models import AuditRecord, Key
 
 log = logging.getLogger(__name__)
+
+
+def _no_working_key() -> DashboardError:
+    return not_found("This app has no working key")
 
 
 async def _working_key(session: AsyncSession, app_id: int) -> Key | None:
@@ -56,12 +60,32 @@ async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: in
         await lock_app(session, app_id)
         key = await _working_key(session, app_id)
         if key is None:
-            raise not_found("This app has no working key")
+            raise _no_working_key()
         plain_key = _unlock(key)
         if plain_key is None:
             raise key_unreadable()
         add_audit_record(session, who=admin, what="key looked at", when=now, app_id=app_id, key_id=key.id)
     return plain_key
+
+
+async def cancel_working_key(session: AsyncSession, app_id: int, admin: str, now: datetime) -> bool:
+    """Cancel the app's key in the caller's transaction, which has locked the app. False if it had no working key."""
+    # Sent to the database at once, so that the caller can add a new key next: there can't be two working ones.
+    key_id = await session.scalar(
+        update(Key).where(Key.app_id == app_id, Key.cancelled.is_(False)).values(cancelled=True).returning(Key.id)
+    )
+    if key_id is None:
+        return False
+    add_audit_record(session, who=admin, what="key cancelled", when=now, app_id=app_id, key_id=key_id)
+    return True
+
+
+async def cancel_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin: str, now: datetime) -> None:
+    """The app's key stops working from the next request on. Nothing new is made."""
+    async with session_factory() as session, session.begin():
+        await lock_app(session, app_id)
+        if not await cancel_working_key(session, app_id, admin, now):
+            raise _no_working_key()
 
 
 def key_start(key: Key) -> str | None:
@@ -88,3 +112,22 @@ async def describe_working_key(session: AsyncSession, app_id: int, with_last_loo
         )
         shown["last_looked_at"], shown["last_looked_by"] = looks.one_or_none() or (None, None)
     return shown
+
+
+async def list_cancelled_keys(session: AsyncSession, app_id: int) -> list[dict]:
+    """The app's cancelled keys, newest first, with who cancelled them and when.
+
+    Both are None for a key without a "key cancelled" record, cancelled before there was an audit.
+    """
+    rows = await session.execute(
+        select(Key, AuditRecord.who, AuditRecord.when)
+        .outerjoin(
+            AuditRecord,
+            (AuditRecord.app_id == Key.app_id) & (AuditRecord.key_id == Key.id) & (AuditRecord.what == "key cancelled"),
+        )
+        .where(Key.app_id == app_id, Key.cancelled)
+        .order_by(Key.id.desc())
+    )
+    return [
+        {"id": key.id, "start": key_start(key), "cancelled_by": who, "cancelled_at": when} for key, who, when in rows
+    ]
