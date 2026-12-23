@@ -1,9 +1,8 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
-import { answer, follow, gateway, heading, open, press, unreachable } from "../test-gateway";
+import { ADMIN, answer, follow, gateway, heading, open, press, unreachable } from "../test-gateway";
 
-const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
 const me = { username: "asha", email: "asha@example.com", role: "admin", status: "approved" };
 const LISTS = {
   waiting: [{ username: "raj", email: "raj@example.com", signed_up_at: "2026-12-20T09:10:00Z" }],

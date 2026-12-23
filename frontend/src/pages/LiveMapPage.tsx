@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import Icon from "../Icon";
 import "./LiveMapPage.css";
 import PageHead from "../shared/PageHead";
+import "../shared/tables.css";
 
 // Made-up numbers from the v5 prototype. Nothing on this page comes from the gateway.
 const EXAMPLE = {

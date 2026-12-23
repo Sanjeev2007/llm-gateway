@@ -28,8 +28,7 @@
     color: var(--text);
   }
 
-  & tr.removed td,
-  & tr.removed .sub {
+  & tr.removed td {
     color: var(--faint);
   }
 }

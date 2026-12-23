@@ -6,6 +6,10 @@ import App from "./App";
 
 export type Reply = () => Response | Promise<Response>;
 
+// What "who am I" answers for an admin and for a viewer.
+export const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
+export const VIEWER = { ...ADMIN, role: "viewer" };
+
 export function refused(status: number, type: string, message: string) {
   return () => Response.json({ error: { type, message } }, { status });
 }

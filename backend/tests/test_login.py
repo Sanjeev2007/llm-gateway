@@ -14,6 +14,7 @@ from tests.helpers import (
     answer_when_overtaken,
     make_settings,
     running_gateway,
+    set_person,
     sign_up,
 )
 
@@ -97,8 +98,7 @@ async def test_wrong_username_and_wrong_password_get_the_same_answer(client, eng
 
 @pytest.mark.parametrize("status", ["rejected", "removed"])
 async def test_rejected_or_removed_person_gets_the_same_answer_as_a_wrong_password(client, engine, status):
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE people SET status = :status"), {"status": status})
+    await set_person(engine, "Raj", "status", status)
     answer = await _log_in(client)
     assert (answer.status_code, answer.json()) == (401, WRONG_DETAILS)
     assert "set-cookie" not in answer.headers

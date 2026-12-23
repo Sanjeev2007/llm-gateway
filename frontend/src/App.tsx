@@ -7,7 +7,7 @@ import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
 import Waiting from "./pages/Waiting";
 import { AuthCard } from "./shared/AuthCard";
-import { popUp } from "./shared/PopUp";
+import { popUpRefusal } from "./shared/PopUp";
 import { Unreachable } from "./shared/Unreachable";
 import Shell from "./Shell";
 
@@ -142,10 +142,7 @@ function Dashboard() {
     try {
       await onLogOut();
     } catch (refusal) {
-      if (!(refusal instanceof GatewayError)) {
-        throw refusal;
-      }
-      popUp(refusal.message);
+      popUpRefusal(refusal);
     }
   }
 
