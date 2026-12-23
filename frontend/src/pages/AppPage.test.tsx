@@ -947,7 +947,7 @@ describe("a deleted app's page", () => {
 
     await open(PAGE);
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Survey chatdeleted");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Survey chatDeleted");
     expect(screen.getByText("No working key.")).toBeInTheDocument();
     expect(screen.getByText("gw_old1…")).toBeInTheDocument();
     expect(screen.getByText("No developers.")).toBeInTheDocument();

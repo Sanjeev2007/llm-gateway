@@ -114,7 +114,7 @@ describe("A request's page", () => {
     expect(fact("App")).toEqual(["Survey chat"]);
     expect(fact("Key")).toEqual(["gw_8f3k…"]);
     expect(fact("Time")).toEqual(["23 Dec 2026, 14:58:00", "2 min ago"]);
-    expect(fact("Status")).toEqual(["done"]);
+    expect(fact("Status")).toEqual(["Done"]);
     expect(fact("Answered by")).toEqual(["OpenAI", "gpt-6-luna"]);
     expect(fact("Took")).toEqual(["1.2 s"]);
     expect(fact("Cost (demo)")).toEqual(["$0.1562", "real $0.0003"]);
@@ -178,7 +178,7 @@ describe("A request's page", () => {
     });
 
     expect(reasons()).toEqual(["Answered by the backup. OpenAI was marked down, so the request went to Anthropic."]);
-    expect(fact("Status")).toEqual(["donebackup"]);
+    expect(fact("Status")).toEqual(["DoneBackup"]);
     expect(fact("Answered by")).toEqual(["Anthropic", "claude-haiku-5-5"]);
   });
 
@@ -239,7 +239,7 @@ describe("A request's page", () => {
       parts: [part({ running: true, input: UNKNOWN, output: UNKNOWN, total: UNKNOWN })],
     });
 
-    expect(fact("Status")).toEqual(["started"]);
+    expect(fact("Status")).toEqual(["Started"]);
     expect(fact("Answered by")).toEqual(["Waiting for OpenAI", "gpt-6-luna"]);
     expect(fact("Took")).toEqual(["—", "still running"]);
     expect(fact("Cost")).toEqual(["—", "not known yet"]);
@@ -265,7 +265,7 @@ describe("A request's page", () => {
   it("marks a deleted app and a cancelled key", async () => {
     await openRequest({ app: { id: 2, name: "Old pilot app", deleted: true }, key_cancelled: true });
 
-    expect(fact("App")).toEqual(["Old pilot appdeleted"]);
+    expect(fact("App")).toEqual(["Old pilot appDeleted"]);
     expect(fact("Key")).toEqual(["gw_8f3k…", "cancelled"]);
   });
 

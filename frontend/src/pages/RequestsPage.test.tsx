@@ -58,7 +58,7 @@ describe("Requests page", () => {
 
     expect(columns()).toEqual(["Request", "Status", "Tokens", "Cost", "Took", "Time", ""]);
     expect(rows()).toEqual([
-      ["SSurvey chatsurvey-chat_20…0_8f3k", "done", "994 → 426", "$0.0003", "1.2 s", "2 min ago"],
+      ["SSurvey chatsurvey-chat_20…0_8f3k", "Done", "994 → 426", "$0.0003", "1.2 s", "2 min ago"],
     ]);
     expect(screen.getByTitle(id)).toBeInTheDocument();
     expect(screen.getByTitle("23 Dec 2026, 14:58:00")).toHaveTextContent("2 min ago");
@@ -74,8 +74,8 @@ describe("Requests page", () => {
 
     expect(rows()).toHaveLength(10);
     expect(rows().map((cells) => cells[0])).toEqual(ten.map((request) => `SSurvey chat${request.request_id}`));
-    expect(rows()[1].slice(1, 5)).toEqual(["refusedover budget for OpenAI", "—", "—", "—"]);
-    expect(rows()[2].slice(1, 5)).toEqual(["failedprovider failed", "0 → 0", "$0.0000", "—"]);
+    expect(rows()[1].slice(1, 5)).toEqual(["Refusedover budget for OpenAI", "—", "—", "—"]);
+    expect(rows()[2].slice(1, 5)).toEqual(["Failedprovider failed", "0 → 0", "$0.0000", "—"]);
   });
 
   it("shows an unknown key, a deleted app, a backup, a running request and short numbers", async () => {
@@ -91,10 +91,10 @@ describe("Requests page", () => {
     });
     await open("/requests");
 
-    expect(rows()[0].slice(0, 2)).toEqual(["?unknown keya", "refusedinvalid key"]);
+    expect(rows()[0].slice(0, 2)).toEqual(["?unknown keya", "Refusedinvalid key"]);
     expect(rows()[1][0]).toBe("OOld pilot app (deleted)b");
-    expect(rows()[2].slice(1, 5)).toEqual(["donebackup", "1.4k → 2.15M", "<$0.0001", "840 ms"]);
-    expect(rows()[3].slice(1, 5)).toEqual(["started", "—", "—", "—"]);
+    expect(rows()[2].slice(1, 5)).toEqual(["DoneBackup", "1.4k → 2.15M", "<$0.0001", "840 ms"]);
+    expect(rows()[3].slice(1, 5)).toEqual(["Started", "—", "—", "—"]);
   });
 
   it("says the prices are demo, and marks a cost that only has its real one", async () => {

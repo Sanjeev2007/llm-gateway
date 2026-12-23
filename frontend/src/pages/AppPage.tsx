@@ -83,7 +83,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
           {/* A long name is cut, so the whole of it shows on hover. */}
           <h1 title={app.name}>
             <span>{app.name}</span>
-            {app.deleted && <span className="pill">deleted</span>}
+            {app.deleted && <span className="pill">Deleted</span>}
           </h1>
           <p>
             {app.last_used ? (

@@ -1,12 +1,12 @@
 import type { Person } from "../api";
 import "./tables.css";
 
-// A rejected person is shown as "blocked": they're the ones on the blocked list.
+// A rejected person is shown as "Blocked": they're the ones on the blocked list.
 const LOOKS: Record<Person["status"], { word: string; tone: string }> = {
-  waiting: { word: "waiting", tone: "warn" },
-  approved: { word: "approved", tone: "ok" },
-  rejected: { word: "blocked", tone: "bad" },
-  removed: { word: "removed", tone: "" },
+  waiting: { word: "Waiting", tone: "warn" },
+  approved: { word: "Approved", tone: "ok" },
+  rejected: { word: "Blocked", tone: "bad" },
+  removed: { word: "Removed", tone: "" },
 };
 
 export function StatusPill({ status }: { status: Person["status"] }) {

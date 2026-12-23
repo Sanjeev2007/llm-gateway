@@ -67,7 +67,7 @@ describe("the Companies page", () => {
 
     await open("/companies");
 
-    expect(states()).toEqual(["OOpenAI upgpt-6-lunaMark down", "AAnthropic downclaude-haiku-5-5Mark up"]);
+    expect(states()).toEqual(["OOpenAI Upgpt-6-lunaMark down", "AAnthropic Downclaude-haiku-5-5Mark up"]);
     expect(pick()).toHaveTextContent("Slow");
     expect(screen.getByText(/For testing/)).toHaveTextContent(
       "Model northwind-1. For testing. Goes back to normal after a restart."
@@ -96,7 +96,7 @@ describe("the Companies page", () => {
 
     expect(callsTo(fetch, DOWN)).toHaveLength(1);
     expect(popUps()).toHaveTextContent("OpenAI marked down");
-    expect(states()[0]).toContain("down");
+    expect(states()[0]).toContain("Down");
   });
 
   it("marks a company up straight away, once however often it's pressed", async () => {
@@ -257,7 +257,7 @@ describe("the Companies page", () => {
 
     await open("/companies");
 
-    expect(states()).toEqual(["OOpenAI downgpt-6-luna", "AAnthropic upclaude-haiku-5-5"]);
+    expect(states()).toEqual(["OOpenAI Downgpt-6-luna", "AAnthropic Upclaude-haiku-5-5"]);
     expect(screen.getByText("Out of money")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mark|Save/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
@@ -274,7 +274,7 @@ describe("the Companies page", () => {
     await press("Mark up");
 
     expect(popUps()).toHaveTextContent("OpenAI is already up");
-    expect(states()[0]).toContain("up");
+    expect(states()[0]).toContain("Up");
     expect(screen.queryByRole("button", { name: "Mark up" })).not.toBeInTheDocument();
   });
 

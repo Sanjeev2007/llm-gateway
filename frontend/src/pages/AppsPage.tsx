@@ -18,9 +18,9 @@ import { NoApps } from "./NoApps";
 import "./AppsPage.css";
 
 const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
-  active: { word: "active", tone: "ok" },
-  unused: { word: "unused 3 months", tone: "warn" },
-  deleted: { word: "deleted", tone: "" },
+  active: { word: "Active", tone: "ok" },
+  unused: { word: "Unused 3 months", tone: "warn" },
+  deleted: { word: "Deleted", tone: "" },
 };
 
 export default function AppsPage({ role }: { role: Me["role"] }) {
@@ -157,8 +157,8 @@ function keyLine({ key_state, key_start }: AppRow) {
 function KeyMarks({ matches }: KeyMatches) {
   return (
     <>
-      {matches.some((match) => !match.cancelled) && <span className="pill ok">key match</span>}
-      {matches.some((match) => match.cancelled) && <span className="pill">key match, cancelled</span>}
+      {matches.some((match) => !match.cancelled) && <span className="pill ok">Key match</span>}
+      {matches.some((match) => match.cancelled) && <span className="pill">Key match, cancelled</span>}
     </>
   );
 }

@@ -118,7 +118,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
           <div className="frow" key={company}>
             <b>
               {COMPANY_LABELS[company]}
-              {company === "northwind" && <span className="pill">fake</span>}
+              {company === "northwind" && <span className="pill">Fake</span>}
             </b>
             <div>
               {canChange ? (

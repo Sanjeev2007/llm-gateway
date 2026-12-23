@@ -183,9 +183,9 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
           detail={company.models.join(", ")}
           pill={
             company.mode ? (
-              <span className="pill">fake</span>
+              <span className="pill">Fake</span>
             ) : (
-              <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "down" : "up"}</span>
+              <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "Down" : "Up"}</span>
             )
           }
           rows={{

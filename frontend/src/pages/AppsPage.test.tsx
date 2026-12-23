@@ -52,11 +52,11 @@ describe("the Apps page", () => {
       "",
     ]);
     expect(texts().map((cells) => cells.slice(0, 6))).toEqual([
-      ["SSurvey chatgw_8f3k…", "active", "2", "1,284", "$18.42", "2 min ago"],
-      ["RReport writerkey cancelled", "unused 3 months", "2", "1,284", "$18.42", "2 min ago"],
-      ["SSummariserno key yet", "active", "0", "0", "$18.42", "never"],
-      ["LLocked away—", "active", "2", "1,284", "$18.42", "2 min ago"],
-      ["OOld pilotkey cancelled", "deleted", "2", "1,284", "$18.42", "2 min ago"],
+      ["SSurvey chatgw_8f3k…", "Active", "2", "1,284", "$18.42", "2 min ago"],
+      ["RReport writerkey cancelled", "Unused 3 months", "2", "1,284", "$18.42", "2 min ago"],
+      ["SSummariserno key yet", "Active", "0", "0", "$18.42", "never"],
+      ["LLocked away—", "Active", "2", "1,284", "$18.42", "2 min ago"],
+      ["OOld pilotkey cancelled", "Deleted", "2", "1,284", "$18.42", "2 min ago"],
     ]);
     expect(rows()[4]).toHaveClass("faint");
     expect(screen.getByRole("link", { name: /Survey chat/ })).toHaveAttribute("href", "/apps/1");
@@ -102,7 +102,7 @@ describe("the Apps page", () => {
     gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)] });
     await open("/apps");
 
-    fireEvent.click(screen.getByText("unused 3 months"));
+    fireEvent.click(screen.getByText("Unused 3 months"));
     await pass();
 
     expect(window.location.pathname).toBe("/apps/2");
@@ -159,7 +159,7 @@ describe("the key search", () => {
 
     expect(sent(fetch)).toEqual(['{"part":"rite"}']);
     expect(appNames()).toEqual(["Survey chat", "Report writer", "Old pilot"]);
-    expect(marks()).toEqual([["key match", "key match, cancelled"], [], ["key match, cancelled"]]);
+    expect(marks()).toEqual([["Key match", "Key match, cancelled"], [], ["Key match, cancelled"]]);
     expect(window.location.href).not.toContain("rite");
   });
 
@@ -266,7 +266,7 @@ describe("the key search", () => {
     expect(screen.getByText("Couldn't load the page again. What you see may be out of date.")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveValue("8f3k");
     expect(appNames()).toEqual(["Survey chat"]);
-    expect(marks()).toEqual([["key match"]]);
+    expect(marks()).toEqual([["Key match"]]);
     expect(callsTo(fetch, "/api/apps")).toHaveLength(2);
     expect(sent(fetch)).toHaveLength(1);
   });

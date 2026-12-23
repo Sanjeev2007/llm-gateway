@@ -2,14 +2,20 @@
 import type { RequestStatus } from "../api";
 import "./tables.css";
 
-const STATUS_TONES: Record<RequestStatus, string> = { done: "ok", refused: "warn", failed: "bad", started: "" };
+const LOOKS: Record<RequestStatus, { word: string; tone: string }> = {
+  done: { word: "Done", tone: "ok" },
+  refused: { word: "Refused", tone: "warn" },
+  failed: { word: "Failed", tone: "bad" },
+  started: { word: "Started", tone: "" },
+};
 
-/** The status, and "backup" when another company than the one asked for answered. */
+/** The status, and "Backup" when another company than the one asked for answered. */
 export function StatusPills({ status, backup }: { status: RequestStatus; backup: boolean }) {
+  const { word, tone } = LOOKS[status];
   return (
     <>
-      <span className={`pill ${STATUS_TONES[status]}`}>{status}</span>
-      {backup && <span className="pill">backup</span>}
+      <span className={`pill ${tone}`}>{word}</span>
+      {backup && <span className="pill">Backup</span>}
     </>
   );
 }

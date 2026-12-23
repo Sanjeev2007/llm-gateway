@@ -37,20 +37,20 @@ describe("the People page", () => {
       expect(list(title).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(columns);
     }
     expect(row("Waiting for approval", /raj/)).toHaveTextContent(
-      `rajraj@example.comwaiting${formatWhen("2026-12-20T09:10:00Z")}`
+      `rajraj@example.comWaiting${formatWhen("2026-12-20T09:10:00Z")}`
     );
-    expect(row("People", /asha/)).toHaveTextContent("asha@example.comapprovedAdmin");
-    expect(row("People", /old\.sam/)).toHaveTextContent("sam@example.comremovedViewer");
+    expect(row("People", /asha/)).toHaveTextContent("asha@example.comApprovedAdmin");
+    expect(row("People", /old\.sam/)).toHaveTextContent("sam@example.comRemovedViewer");
     expect(row("People", /old\.sam/)).toHaveClass("faint");
     expect(row("Blocked", /eve/)).toHaveTextContent(
-      `eve@example.comblockedasha${formatWhen("2026-12-19T08:00:00Z")}`
+      `eve@example.comBlockedasha${formatWhen("2026-12-19T08:00:00Z")}`
     );
   });
 
   const raj = { username: "raj", email: "raj@example.com", role: "viewer", status: "waiting" };
 
   it.each([
-    ["the row", () => screen.getByText("waiting").click()],
+    ["the row", () => screen.getByText("Waiting").click()],
     ["the link", () => screen.getByRole("link", { name: /raj/ }).click()],
   ])("opens the person from %s", async (_, click) => {
     gateway({
@@ -64,7 +64,7 @@ describe("the People page", () => {
     await act(async () => click());
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    expect(heading("raj waiting")).toBeInTheDocument();
+    expect(heading("raj Waiting")).toBeInTheDocument();
     expect(window.history.length).toBe(before + 1);
   });
 

@@ -106,7 +106,7 @@ function Facts({ request }: { request: RequestDetails }) {
       </Fact>
       <Fact label="App">
         {app ? app.name : <span className="faint">unknown key</span>}
-        {app?.deleted && <span className="pill">deleted</span>}
+        {app?.deleted && <span className="pill">Deleted</span>}
       </Fact>
       <Fact label="Key" note={request.key_cancelled ? "cancelled" : undefined}>
         {request.key_start ?? (app ? "—" : "Not recognised")}

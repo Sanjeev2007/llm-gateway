@@ -77,11 +77,11 @@ describe("the Live map", () => {
       )
     );
 
-    expect(within(node("OpenAI")).getByText("down")).toHaveClass("bad");
+    expect(within(node("OpenAI")).getByText("Down")).toHaveClass("bad");
     expect(rows("OpenAI")).toEqual(["Failed, last hour2"]);
-    expect(within(node("Anthropic")).getByText("up")).toHaveClass("ok");
+    expect(within(node("Anthropic")).getByText("Up")).toHaveClass("ok");
     expect(within(node("Anthropic")).getByText("a, b")).toBeInTheDocument();
-    expect(within(node("Northwind AI")).getByText("fake")).toBeInTheDocument();
+    expect(within(node("Northwind AI")).getByText("Fake")).toBeInTheDocument();
     expect(rows("Northwind AI")).toEqual(["ModeNever starts", "Failed, last hour5"]);
   });
 

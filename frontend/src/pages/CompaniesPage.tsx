@@ -81,7 +81,7 @@ function RealCompanies({ companies, isAdmin, act }: { companies: CompanyState[];
             <CompanyIcon {...company} />
             <div>
               <b>{company.label}</b>{" "}
-              <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "down" : "up"}</span>
+              <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "Down" : "Up"}</span>
               <small>{company.models.join(", ")}</small>
             </div>
             {isAdmin &&
@@ -121,7 +121,7 @@ function FakeProvider({ company, isAdmin, act }: { company: CompanyState; isAdmi
     <section className="card">
       <div className="card-h">
         <h2>Fake provider</h2>
-        <span className="pill">fake</span>
+        <span className="pill">Fake</span>
       </div>
       <div className="fake-row">
         <b>{company.label}</b>
