@@ -352,7 +352,49 @@ async def test_a_form_that_breaks_a_rule_is_refused(admin, engine, changed, mess
     assert await _rows(engine, "SELECT company, monthly_amount FROM budgets") == [("northwind", 50)]
 
 
-async def test_every_company_field_must_be_sent(admin):
-    """A forgotten alert level must not take the alert away."""
-    answer = await _set(admin, {"company": "northwind", "monthly_amount": "50"})
-    assert _refusal(answer) == (400, "bad_request", "alert_amount needed")
+# --- Only what was changed is sent ---
+
+
+async def _saved(engine):
+    return await _rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company")
+
+
+async def test_a_field_that_is_left_out_keeps_its_saved_value(admin, engine):
+    """So an admin whose page is old can't take back what another one changed meanwhile."""
+    await _set(admin, {"company": "northwind", "alert_amount": "20"})
+    records = len(await _records(engine))
+
+    answer = await _set(admin, {"company": "northwind", "monthly_amount": "60"})
+
+    assert answer.json() == {"budgets": [_budget(monthly_amount="60.00", alert_amount="20.00")]}
+    assert await _saved(engine) == [("northwind", 60, 20)]
+    assert [row[1] for row in (await _records(engine))[records:]] == ["monthly amount changed"]
+
+
+async def test_an_alert_level_sent_as_null_takes_the_alert_away(admin, engine):
+    answer = await _set(admin, {"company": "northwind", "alert_amount": None})
+    assert answer.json() == {"budgets": [_budget(alert_amount=None)]}
+    assert await _saved(engine) == [("northwind", 50, None)]
+
+
+async def test_a_new_budget_needs_no_alert_level(admin, engine):
+    answer = await _set(admin, {"company": "openai", "monthly_amount": "5"})
+    assert answer.json() == {"budgets": [_budget("openai", "5.00", None)]}
+    assert await _saved(engine) == [("northwind", 50, 10), ("openai", 5, None)]
+
+
+async def test_a_company_without_a_budget_needs_a_monthly_amount(admin, engine):
+    records = await _records(engine)
+    changed = {"company": "northwind", "monthly_amount": "60"}
+
+    answer = await _set(admin, changed, {"company": "openai", "alert_amount": "5"})
+
+    assert _refusal(answer) == (400, "bad_request", "monthly_amount needed")
+    assert await _saved(engine) == [("northwind", 50, 10)]
+    assert await _records(engine) == records
+
+
+async def test_a_monthly_amount_cannot_be_sent_as_null(admin, engine):
+    answer = await _set(admin, {"company": "northwind", "monthly_amount": None})
+    assert _refusal(answer) == (400, "bad_request", f"monthly_amount: {AMOUNT_RULE}")
+    assert await _saved(engine) == [("northwind", 50, 10)]

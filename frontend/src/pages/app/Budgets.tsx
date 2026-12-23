@@ -1,55 +1,112 @@
 import { Button } from "@ui-sdk/react/button";
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
-import { setBudgets, type AppBudget, type AppDetails, type Company } from "../../api";
+import { setBudgets, type AppBudget, type AppDetails, type BudgetChange, type Company } from "../../api";
+import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
 import { COMPANY_LABELS } from "../../shared/companies";
 import { DemoTag } from "../../shared/DemoTag";
 import { formatMoney } from "../../shared/formatMoney";
+import { formatDay } from "../../shared/formatWhen";
 import { TableBox } from "../../shared/TableBox";
 import type { PartProps } from "../AppPage";
 
 const COMPANIES = Object.keys(COMPANY_LABELS) as Company[];
 
-// What's in one company's two boxes.
-interface Boxes {
-  monthly: string;
-  alert: string;
-}
+// The two boxes of a company, named as the gateway names them.
+const BOXES = ["monthly_amount", "alert_amount"] as const;
+type Box = (typeof BOXES)[number];
+type Boxes = Record<Box, string>;
+const LABELS: Boxes = { monthly_amount: "Monthly amount", alert_amount: "Alert when left drops to" };
+// What was typed, only in the boxes that were edited. The others show what's saved.
+type Typed = Partial<Record<Company, Partial<Boxes>>>;
+// A message by the box it belongs to.
+type Problems = Partial<Record<`${Company}-${Box}`, string>>;
 
 const asSaved = (budget?: AppBudget): Boxes => ({
-  monthly: budget?.monthly_amount ?? "",
-  alert: budget?.alert_amount ?? "",
+  monthly_amount: budget?.monthly_amount ?? "",
+  alert_amount: budget?.alert_amount ?? "",
 });
 
-// "50" and "50.00" are the same amount. What isn't written as an amount is a change, for the gateway to refuse.
+// "50" and "50.00" are the same amount. What isn't written as an amount is a change.
 function isSame(typed: string, saved: string) {
   const amount = typed.trim();
   return amount === saved || (/^\d+(\.\d+)?$/.test(amount) && saved !== "" && Number(amount) === Number(saved));
 }
 
+// `typed` without one box, which then shows what's saved.
+function drop(typed: Typed, company: Company, box: Box): Typed {
+  const boxes = { ...typed[company] };
+  delete boxes[box];
+  return { ...typed, [company]: boxes };
+}
+
 // Each company's monthly amount and alert level, what's left of it, and the months gone by.
 export default function Budgets({ app, canChange, act }: PartProps) {
-  // Only the companies something was typed for. The others show what's saved.
-  const [typed, setTyped] = useState<Partial<Record<Company, Boxes>>>({});
-  const budgets = COMPANIES.map((company) => {
+  const [typed, setTyped] = useState<Typed>({});
+  const [problems, setProblems] = useState<Problems>({});
+  const rows = COMPANIES.map((company) => {
     const budget = app.budgets.find((one) => one.company === company);
-    return { company, budget, boxes: typed[company] ?? asSaved(budget) };
-  });
-  const changed = budgets.filter(({ budget, boxes }) => {
     const saved = asSaved(budget);
-    return !isSame(boxes.monthly, saved.monthly) || !isSame(boxes.alert, saved.alert);
+    const boxes = { ...saved, ...typed[company] };
+    return { company, budget, saved, boxes, changed: BOXES.filter((box) => !isSame(boxes[box], saved[box])) };
   });
+  const changes = rows.filter((row) => row.changed.length);
+
+  function edit(company: Company, box: Box, text: string, saved: string) {
+    setProblems((now) => ({ ...now, [`${company}-${box}`]: undefined }));
+    setTyped((now) =>
+      text === saved ? drop(now, company, box) : { ...now, [company]: { ...now[company], [box]: text } }
+    );
+  }
+
+  // "50" for a saved "50.00" is only dropped once the box is left, or it couldn't be typed past.
+  function leave(company: Company, box: Box, saved: string) {
+    setTyped((now) => (isSame(now[company]?.[box] ?? saved, saved) ? drop(now, company, box) : now));
+  }
+
+  // What can be checked here, as on the New app form, so that the message shows next to its box.
+  function findProblems() {
+    const found: Problems = {};
+    for (const { company, budget, boxes, changed } of changes) {
+      const [monthly, alert] = [boxes.monthly_amount.trim(), boxes.alert_amount.trim()];
+      // A company without a budget needs a monthly amount.
+      if (!budget || changed.includes("monthly_amount")) {
+        if (!monthly) found[`${company}-monthly_amount`] = "amount needed";
+        else if (!isAmount(monthly)) found[`${company}-monthly_amount`] = AMOUNT_RULE;
+      }
+      if (changed.includes("alert_amount") && alert && !isAmount(alert)) found[`${company}-alert_amount`] = AMOUNT_RULE;
+    }
+    return found;
+  }
 
   async function save() {
+    const found = findProblems();
+    setProblems(found);
+    const [first] = Object.keys(found);
+    if (first) {
+      document.getElementById(first)?.focus(); // which also scrolls it into view
+      return;
+    }
     const sent = typed;
-    const amounts = changed.map(({ company, boxes }) => ({
-      company,
-      monthly_amount: boxes.monthly.trim(),
-      alert_amount: boxes.alert.trim() || null, // empty: no alert
-    }));
+    // Only what was changed, so that another admin's change of the rest stays.
+    const amounts = changes.map(({ company, boxes, changed }) => {
+      const change: BudgetChange = { company };
+      for (const box of changed) change[box] = boxes[box].trim();
+      if (change.alert_amount === "") change.alert_amount = null; // empty: no alert
+      return change;
+    });
     if (await act(() => setBudgets(app.id, amounts), "Budgets saved · logged in the audit")) {
-      // Something else may have been typed while these were being saved.
-      setTyped((now) => (now === sent ? {} : now));
+      // Something else may have been typed while these were being saved: that stays.
+      setTyped((now) => {
+        let left = now;
+        for (const company of COMPANIES) {
+          for (const box of BOXES) {
+            if (now[company]?.[box] === sent[company]?.[box]) left = drop(left, company, box);
+          }
+        }
+        return left;
+      });
     }
   }
 
@@ -60,7 +117,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
       </h2>
       {/* Enter in a box presses Save. */}
       <form className="card section budgets" noValidate onSubmit={(event) => event.preventDefault()}>
-        {budgets.map(({ company, budget, boxes }) => (
+        {rows.map(({ company, budget, saved, boxes }) => (
           <div className="frow" key={company}>
             <b>
               {COMPANY_LABELS[company]}
@@ -69,9 +126,11 @@ export default function Budgets({ app, canChange, act }: PartProps) {
             <div>
               {canChange ? (
                 <AmountBoxes
-                  company={COMPANY_LABELS[company]}
+                  company={company}
                   boxes={boxes}
-                  onChange={(now) => setTyped({ ...typed, [company]: now })}
+                  problems={problems}
+                  onChange={(box, text) => edit(company, box, text, saved[box])}
+                  onLeave={(box) => leave(company, box, saved[box])}
                 />
               ) : (
                 budget && <Amounts budget={budget} />
@@ -86,7 +145,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
         ))}
         {canChange && (
           <div className="form-foot">
-            <Button type="submit" data-variant="solid" disabled={!changed.length} onClick={save}>
+            <Button type="submit" data-variant="solid" disabled={!changes.length} onClick={save}>
               Save
             </Button>
           </div>
@@ -96,30 +155,35 @@ export default function Budgets({ app, canChange, act }: PartProps) {
   );
 }
 
-function AmountBoxes(props: { company: string; boxes: Boxes; onChange: (boxes: Boxes) => void }) {
-  const { company, boxes, onChange } = props;
+interface AmountBoxesProps {
+  company: Company;
+  boxes: Boxes;
+  problems: Problems;
+  onChange: (box: Box, text: string) => void;
+  onLeave: (box: Box) => void;
+}
+
+function AmountBoxes({ company, boxes, problems, onChange, onLeave }: AmountBoxesProps) {
   return (
     <div className="amounts">
-      <label>
-        <span className="help">Monthly amount</span>
-        <Input
-          aria-label={`${company} monthly amount`}
-          autoComplete="off"
-          inputMode="decimal"
-          value={boxes.monthly}
-          onChange={(event) => onChange({ ...boxes, monthly: event.currentTarget.value })}
-        />
-      </label>
-      <label>
-        <span className="help">Alert when left drops to</span>
-        <Input
-          aria-label={`${company} alert when left drops to`}
-          autoComplete="off"
-          inputMode="decimal"
-          value={boxes.alert}
-          onChange={(event) => onChange({ ...boxes, alert: event.currentTarget.value })}
-        />
-      </label>
+      {BOXES.map((box) => {
+        const problem = problems[`${company}-${box}`];
+        return (
+          <Field key={box} invalid={!!problem}>
+            <FieldLabel className="help">{LABELS[box]}</FieldLabel>
+            <Input
+              id={`${company}-${box}`}
+              aria-label={`${COMPANY_LABELS[company]} ${LABELS[box].toLowerCase()}`}
+              autoComplete="off"
+              inputMode="decimal"
+              value={boxes[box]}
+              onChange={(event) => onChange(box, event.currentTarget.value)}
+              onBlur={() => onLeave(box)}
+            />
+            {problem && <FieldError match>{problem}</FieldError>}
+          </Field>
+        );
+      })}
     </div>
   );
 }
@@ -129,11 +193,11 @@ function Amounts({ budget }: { budget: AppBudget }) {
   return (
     <dl className="amounts">
       <div>
-        <dt className="help">Monthly amount</dt>
+        <dt className="help">{LABELS.monthly_amount}</dt>
         <dd>{formatMoney(budget.monthly_amount)}</dd>
       </div>
       <div>
-        <dt className="help">Alert when left drops to</dt>
+        <dt className="help">{LABELS.alert_amount}</dt>
         <dd>{budget.alert_amount === null ? "No alert" : formatMoney(budget.alert_amount)}</dd>
       </div>
     </dl>
@@ -157,24 +221,18 @@ function Money({ budget, deleted }: { budget: AppBudget; deleted: AppDetails["de
         <b>{formatMoney(left)} left</b> · {formatMoney(reserved)} reserved by requests still waiting
         {!deleted && " · unspent money carries into next month"}
       </p>
-      {/* A deleted app gets no more months, so its newest one is past too. */}
-      <Months title={deleted ? "Months" : "Past months"} months={deleted ? months : months.slice(1)} />
+      <PastMonths months={months.filter((month) => month.ended)} />
     </>
   );
 }
 
-// "2026-11-23" is "November 2026".
-function monthName(startsOn: string) {
-  const [year, month] = startsOn.split("-").map(Number);
-  return new Date(year, month - 1).toLocaleString("en-US", { month: "long", year: "numeric" });
-}
-
-function Months({ title, months }: { title: string; months: AppBudget["months"] }) {
+// Named by its first day: a budget's month isn't a calendar month, and two can fall in one.
+function PastMonths({ months }: { months: AppBudget["months"] }) {
   return (
     <TableBox>
       <thead>
         <tr>
-          <th>{title}</th>
+          <th>Past months</th>
           <th>Added</th>
           <th>Spent</th>
         </tr>
@@ -189,7 +247,7 @@ function Months({ title, months }: { title: string; months: AppBudget["months"] 
         )}
         {months.map((month) => (
           <tr key={month.starts_on}>
-            <td>{monthName(month.starts_on)}</td>
+            <td>From {formatDay(month.starts_on)}</td>
             <td>{formatMoney(month.added)}</td>
             <td>{formatMoney(month.spent)}</td>
           </tr>

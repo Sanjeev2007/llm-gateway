@@ -177,7 +177,7 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
             {
                 "company": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00",
                 "left": "50.00", "reserved": "0.00",
-                "months": [{"starts_on": str(date.today()), "added": "50.00", "spent": "0.00"}],
+                "months": [{"starts_on": str(date.today()), "added": "50.00", "spent": "0.00", "ended": False}],
             }
         ],
         "limits": {"requests_per_minute": 60, "tokens_per_minute": 60000, "max_running": 5},

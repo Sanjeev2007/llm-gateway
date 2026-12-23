@@ -101,7 +101,8 @@ export interface AppList {
 export interface AppBudget extends Budget {
   left: string; // all unspent money, so what's reserved is still in it
   reserved: string; // held by waiting requests
-  months: { starts_on: string; added: string; spent: string }[]; // newest first: the first is the current one
+  // Newest first. "ended": the month is over, so it's one of the past ones.
+  months: { starts_on: string; added: string; spent: string; ended: boolean }[];
 }
 
 export interface AppDetails extends AppName {
@@ -393,7 +394,10 @@ export function searchKeys(part: string) {
   return callGateway<KeyMatches>("POST", "/api/keys/search", { part });
 }
 
-export function setBudgets(appId: AppId, budgets: Budget[]) {
+// One company's change: a field that's left out keeps its saved value. An alert level of null is no alert.
+export type BudgetChange = Partial<Budget> & Pick<Budget, "company">;
+
+export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return callGateway<{ budgets: Budget[] }>("POST", `${appPath(appId)}/budgets`, { budgets });
 }
 

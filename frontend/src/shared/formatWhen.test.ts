@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatAgo, formatFullTime, formatWhen } from "./formatWhen";
+import { formatAgo, formatDay, formatFullTime, formatWhen } from "./formatWhen";
 
 // Built from local time, so that the tests pass in every time zone.
 const iso = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString();
@@ -20,6 +20,11 @@ describe("A date and time", () => {
 
   it("shows another year", () => {
     expect(formatWhen(iso(2025, 8, 5, 9, 5))).toBe("5 Sep 2025 09:05");
+  });
+
+  it("gives a day of the gateway's calendar as it is, with the year", () => {
+    expect(formatDay("2026-11-23")).toBe("23 Nov 2026");
+    expect(formatDay("2027-01-01")).toBe("1 Jan 2027");
   });
 
   it("gives the full time with the year and seconds", () => {

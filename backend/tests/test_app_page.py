@@ -130,6 +130,11 @@ async def _starts(browser):
     return [month["starts_on"] for month in budget["months"]]
 
 
+async def _ended(browser):
+    [budget] = (await _page(browser))["budgets"]
+    return [month["ended"] for month in budget["months"]]
+
+
 async def test_each_company_is_shown_with_its_money_and_months_newest_first(admin, viewer, engine):
     await admin.post(
         "/api/apps/1/budgets",
@@ -158,18 +163,18 @@ async def test_each_company_is_shown_with_its_money_and_months_newest_first(admi
     assert page["budgets"] == [
         {
             "company": "openai", "monthly_amount": "12.50", "alert_amount": "2.00", "left": "12.50",
-            "reserved": "0.00", "months": [{"starts_on": str(today), "added": "12.50", "spent": "0.00"}],
+            "reserved": "0.00", "months": [{"starts_on": str(today), "added": "12.50", "spent": "0.00", "ended": False}],
         },
         {
             "company": "anthropic", "monthly_amount": "0.00", "alert_amount": None, "left": "0.00",
-            "reserved": "0.00", "months": [{"starts_on": str(today), "added": "0.00", "spent": "0.00"}],
+            "reserved": "0.00", "months": [{"starts_on": str(today), "added": "0.00", "spent": "0.00", "ended": False}],
         },
         {
             "company": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00", "left": "98.7498976",
             "reserved": "0.00",
             "months": [
-                {"starts_on": str(today), "added": "50.00", "spent": "0.0001024"},
-                {"starts_on": str(add_months(today, -1)), "added": "50.00", "spent": "1.25"},
+                {"starts_on": str(today), "added": "50.00", "spent": "0.0001024", "ended": False},
+                {"starts_on": str(add_months(today, -1)), "added": "50.00", "spent": "1.25", "ended": True},
             ],
         },
     ]
@@ -214,6 +219,30 @@ async def test_a_budget_that_stopped_gets_no_month_and_a_restarted_one_gets_its_
     await _months_from(engine, date(2026, 7, 23), date(2026, 8, 23), date(2026, 12, 20))
     _move_to(admin, date(2027, 1, 20))
     assert (await _starts(admin))[0] == "2027-01-20"
+
+
+async def test_a_stopped_budgets_newest_month_is_over_once_its_next_top_up_date_comes(admin, engine):
+    _move_to(admin, date(2026, 10, 22))
+    await _months_from(engine, date(2026, 7, 23), date(2026, 8, 23), date(2026, 9, 23))  # unused: it stops
+    assert await _ended(admin) == [False, True, True]
+
+    _move_to(admin, date(2026, 10, 23))
+    assert await _ended(admin) == [True, True, True]
+
+
+async def test_a_budget_of_0_dollars_has_an_ended_month_and_no_newer_one(admin, engine):
+    await _run(engine, "UPDATE budgets SET monthly_amount = 0")
+    await _months_from(engine, date(2026, 11, 23))
+    _move_to(admin, TODAY)
+    assert await _starts(admin) == ["2026-11-23"]
+    assert await _ended(admin) == [True]
+
+
+async def test_the_next_top_up_date_keeps_the_day_the_budget_started_on(admin, engine):
+    _move_to(admin, date(2027, 3, 30))
+    await _run(engine, "UPDATE budgets SET monthly_amount = 0")
+    await _months_from(engine, date(2027, 1, 31), date(2027, 2, 28))  # the next is 31 March, not 28
+    assert await _ended(admin) == [False, True]
 
 
 async def test_a_deleted_app_gets_no_top_up_when_its_page_opens(admin, engine):
@@ -262,7 +291,7 @@ async def test_a_deleted_apps_page_still_has_its_name_cancelled_key_and_months(a
         assert (page["name"], page["deleted"], page["key"], page["developers"]) == ("Survey chat", True, None, [])
         assert [(key["start"], key["cancelled_by"]) for key in page["cancelled_keys"]] == [(app_key[:7] + "…", "Raj")]
         [budget] = page["budgets"]
-        assert len(budget["months"]) == 1
+        assert [month["ended"] for month in budget["months"]] == [True]  # nothing more comes
         assert page["last_used"] is not None
 
     # The audit still says its name. That its requests do is in test_delete_app.py.

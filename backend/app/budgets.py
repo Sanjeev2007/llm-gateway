@@ -12,16 +12,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
+from app.dashboard_errors import bad_request
 from app.errors import COMPANY_LABELS, no_budget, over_budget
 from app.models import Budget, BudgetMonth
 from app.outages import companies_down
 from app.settings import FAKE_COMPANY, REAL_PRICE_LIST, ModelConfig, Settings
 from app.text import money_text
-from app.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
+from app.top_ups import bring_budget_up_to_date, month_left, next_top_up_date, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
 TOKENS_PER_MESSAGE = 8
+KEEP = object()  # in a change of budgets: the saved alert level stays (None there means no alert)
 
 
 @dataclass(frozen=True)
@@ -98,18 +100,22 @@ async def _change_monthly_amount(session: AsyncSession, budget: Budget, monthly_
 async def set_budgets(
     session_factory: async_sessionmaker[AsyncSession],
     app_id: int,
-    amounts: dict[str, tuple[Decimal, Decimal | None]],
+    changes: dict[str, tuple],
     admin: str,
     now: datetime,
-) -> None:
-    """Change an app's budgets at these companies (`amounts` as in add_budgets), all of them or none."""
+) -> dict[str, tuple[Decimal, Decimal | None]]:
+    """Change an app's budgets at these companies, all of them or none. Gives what's saved for them now.
+
+    `changes` is (monthly amount, alert level) by company, as in add_budgets, but a monthly amount of None, or an
+    alert level of KEEP, leaves the saved one as it is. So an old page can't undo another admin's change.
+    """
     today = now.date()
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
         budgets = (
             await session.scalars(
                 select(Budget)
-                .where(Budget.app_id == app_id, Budget.company.in_(amounts))
+                .where(Budget.app_id == app_id, Budget.company.in_(changes))
                 .order_by(Budget.id)
                 .with_for_update()
             )
@@ -124,15 +130,24 @@ async def set_budgets(
         old_amounts = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets}
 
         for budget in budgets:
-            monthly_amount, budget.alert_amount = amounts[budget.company]
-            if monthly_amount != budget.monthly_amount:
+            monthly_amount, alert_amount = changes[budget.company]
+            if alert_amount is not KEEP:
+                budget.alert_amount = alert_amount
+            if monthly_amount is not None and monthly_amount != budget.monthly_amount:
                 await _change_monthly_amount(session, budget, monthly_amount, today)
-        missing = {company: new for company, new in amounts.items() if company not in old_amounts}
+        missing = {}
+        for company, (monthly_amount, alert_amount) in changes.items():
+            if company not in old_amounts:
+                if monthly_amount is None:
+                    raise bad_request("monthly_amount needed")
+                missing[company] = (monthly_amount, None if alert_amount is KEEP else alert_amount)
         await add_budgets(session, app_id, missing, today)
+        saved = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets} | missing
 
-        for company, new in amounts.items():
+        for company in changes:
             old = old_amounts.get(company, (None, None))
-            for what, old_value, new_value in zip(("monthly amount changed", "alert level changed"), old, new):
+            changes_of = ("monthly amount changed", "alert level changed")
+            for what, old_value, new_value in zip(changes_of, old, saved[company]):
                 if new_value != old_value:
                     add_audit_record(
                         session,
@@ -144,17 +159,21 @@ async def set_budgets(
                         old_value=_dollars(old_value),
                         new_value=_dollars(new_value),
                     )
+    return {company: saved[company] for company in changes}
 
 
 def _dollars(amount: Decimal | None) -> str | None:
     return None if amount is None else f"${money_text(amount)}"
 
 
-async def describe_budgets(session: AsyncSession, app_id: int) -> list[dict]:
+async def describe_budgets(session: AsyncSession, app_id: int, today: date, deleted: bool) -> list[dict]:
     """The app's budgets as its page shows them. They must already be up to date.
 
     "left" is all the unspent money, so what's reserved is still in it. A request that was waiting at a top-up
     has its money held in the older month, which both numbers include.
+
+    A month has "ended" when a newer one exists, when its next top-up date has come (a stopped or $0 budget
+    gets no newer one), or when the app is `deleted`.
     """
     rows = await session.execute(
         select(Budget, BudgetMonth)
@@ -171,6 +190,7 @@ async def describe_budgets(session: AsyncSession, app_id: int) -> list[dict]:
     for budget, months in sorted(months_of.items(), key=lambda item: companies.index(item[0].company)):
         current, *older = months
         held = sum(month.reserved for month in older)
+        over = deleted or next_top_up_date(months[::-1]) <= today
         shown.append(
             {
                 "company": budget.company,
@@ -179,7 +199,12 @@ async def describe_budgets(session: AsyncSession, app_id: int) -> list[dict]:
                 "left": money_text(month_left(current) + held),
                 "reserved": money_text(current.reserved + held),
                 "months": [
-                    {"starts_on": month.starts_on, "added": money_text(month.added), "spent": money_text(month.spent)}
+                    {
+                        "starts_on": month.starts_on,
+                        "added": money_text(month.added),
+                        "spent": money_text(month.spent),
+                        "ended": over or month is not current,
+                    }
                     for month in months
                 ],
             }

@@ -59,6 +59,12 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
     return anchor_day, cycle_start
 
 
+def next_top_up_date(months: list[BudgetMonth]) -> date:
+    """When the newest of a budget's months is over. `months` is all of them, oldest first."""
+    anchor_day, _ = _active_cycle(months)
+    return next_month_date(months[-1].starts_on, anchor_day)
+
+
 def _day_start(day: date) -> datetime:
     """When this day begins on the gateway's clock, whatever time zone the database is in."""
     return datetime(day.year, day.month, day.day).astimezone()

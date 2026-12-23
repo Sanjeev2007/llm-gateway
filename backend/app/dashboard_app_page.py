@@ -18,8 +18,9 @@ router = APIRouter(prefix="/apps")
 @router.get("/{app_id}")
 async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
     state = request.app.state
+    today = state.clock.today()
     # A budget that wasn't used since its top-up day still has last month as its newest.
-    await bring_due_budgets_up_to_date(state.session_factory, state.clock.today(), app_id)
+    await bring_due_budgets_up_to_date(state.session_factory, today, app_id)
     async with state.session_factory() as session:
         app = await find_app(session, app_id)
         # Through all of the app's keys, cancelled ones too.
@@ -36,7 +37,7 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
             "key": await describe_working_key(session, app_id, with_last_look=asker.role == "admin"),
             "cancelled_keys": await list_cancelled_keys(session, app_id),
             "developers": await list_developers(session, app_id),
-            "budgets": await describe_budgets(session, app_id),
+            "budgets": await describe_budgets(session, app_id, today, app.deleted),
             "limits": {
                 "requests_per_minute": app.requests_per_minute,
                 "tokens_per_minute": app.tokens_per_minute,

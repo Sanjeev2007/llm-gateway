@@ -42,6 +42,7 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
   ...changes,
 });
 
+const RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
 const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const keyBox = () => screen.getByLabelText<HTMLInputElement>("Key", { selector: "input" });
 const button = (name: string) => screen.queryByRole("button", { name });
@@ -541,9 +542,9 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
   left: "72.15",
   reserved: "1.10",
   months: [
-    { starts_on: "2026-12-23", added: "50.00", spent: "3.50" },
-    { starts_on: "2026-11-23", added: "50.00", spent: "24.35" },
-    { starts_on: "2026-10-23", added: "40.00", spent: "0.0001024" },
+    { starts_on: "2026-12-23", added: "50.00", spent: "3.50", ended: false },
+    { starts_on: "2026-11-23", added: "50.00", spent: "24.35", ended: true },
+    { starts_on: "2026-10-23", added: "40.00", spent: "0.0001024", ended: true },
   ],
   ...changes,
 });
@@ -553,6 +554,10 @@ const BUDGETS = [
   budget({ company: "northwind" }),
 ];
 const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const allEnded = (changes: AppDetails["budgets"][number]) => ({
+  ...changes,
+  months: changes.months.map((month) => ({ ...month, ended: true })),
+});
 const block = (company: string) => within(screen.getByText(company, { selector: "b" }).closest<HTMLElement>(".frow")!);
 
 describe("an app's page: budgets", () => {
@@ -569,7 +574,7 @@ describe("an app's page: budgets", () => {
       "$72.15 left · $1.10 reserved by requests still waiting · unspent money carries into next month"
     );
     const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
-    expect(rows).toEqual(["Past monthsAddedSpent", "November 2026$50.00$24.35", "October 2026$40.00$0.0001"]);
+    expect(rows).toEqual(["Past monthsAddedSpent", "From 23 Nov 2026$50.00$24.35", "From 23 Oct 2026$40.00$0.0001"]);
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
   });
 
@@ -607,19 +612,87 @@ describe("an app's page: budgets", () => {
     expect(save("Budgets")).toBeDisabled();
   });
 
-  it("says why amounts are refused, and keeps what was typed", async () => {
+  it("lists the newest month too once it has ended, as a stopped budget's has", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [allEnded(budget())] }))] });
+
+    await open(PAGE);
+
+    expect(block("OpenAI").getAllByRole("row")[1]).toHaveTextContent("From 23 Dec 2026$50.00$3.50");
+  });
+
+  it("sends only the box that was changed, so another admin's change of the other stays", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS })), answer(app({ budgets: [budget({ alert_amount: "20.00" })] }))],
+      [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "60");
+
+    type("App name", "Comet");
+    await pressSave(); // the page loads again, with the alert level someone else set
+    expect(box("OpenAI alert when left drops to")).toHaveValue("20.00");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ company: "openai", monthly_amount: "60" }] });
+  });
+
+  it("forgets a box that says the saved amount again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS })), answer(app({ budgets: [budget({ monthly_amount: "70.00" })] }))],
+      [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "60");
+    type("OpenAI monthly amount", "50.00");
+    type("OpenAI alert when left drops to", "10"); // the same amount, written another way
+    expect(box("OpenAI alert when left drops to")).toHaveValue("10");
+    fireEvent.blur(box("OpenAI alert when left drops to"));
+    expect(box("OpenAI alert when left drops to")).toHaveValue("10.00");
+
+    type("App name", "Comet");
+    await pressSave();
+
+    expect(box("OpenAI monthly amount")).toHaveValue("70.00");
+    expect(save("Budgets")).toBeDisabled();
+  });
+
+  it("says by the box what is wrong with an amount, and sends nothing", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))] });
+    await open(PAGE);
+
+    type("Anthropic monthly amount", "-5");
+    type("Northwind AI monthly amount", "");
+    type("Northwind AI alert when left drops to", "1.005");
+    await pressSave("Budgets");
+
+    expect(box("Anthropic monthly amount")).toHaveAccessibleDescription(RULE);
+    expect(box("Northwind AI monthly amount")).toHaveAccessibleDescription("amount needed");
+    expect(box("Northwind AI alert when left drops to")).toHaveAccessibleDescription(RULE);
+    expect(box("OpenAI monthly amount")).not.toHaveAttribute("aria-invalid");
+    expect(box("Anthropic monthly amount")).toHaveFocus();
+    expect(callsTo(fetch, `${APP}/budgets`)).toHaveLength(0);
+
+    type("Anthropic monthly amount", "5"); // its message goes, the others' stay
+    expect(box("Anthropic monthly amount")).not.toHaveAttribute("aria-invalid");
+    expect(box("Northwind AI monthly amount")).toHaveAccessibleDescription("amount needed");
+  });
+
+  it("pops up what the gateway refuses, and keeps what was typed", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [answer(app({ budgets: BUDGETS }))],
-      [`${APP}/budgets`]: [refused(400, "bad_request", "monthly_amount: must be dollars")],
+      [`${APP}/budgets`]: [refused(409, "out_of_date", "This app was deleted")],
     });
     await open(PAGE);
 
-    type("OpenAI monthly amount", "-5");
+    type("OpenAI monthly amount", "5");
     await pressSave("Budgets");
 
-    expect(popUps()).toHaveTextContent("monthly_amount: must be dollars");
-    expect(box("OpenAI monthly amount")).toHaveValue("-5");
+    expect(popUps()).toHaveTextContent("This app was deleted");
+    expect(box("OpenAI monthly amount")).toHaveValue("5");
   });
 
   it("has boxes for a company the app has no budget at, to give it one", async () => {
@@ -631,12 +704,16 @@ describe("an app's page: budgets", () => {
     await open(PAGE);
     expect(screen.getByText("No budget, so the app can't use OpenAI.")).toBeInTheDocument();
 
+    type("OpenAI alert when left drops to", "1");
+    await pressSave("Budgets");
+    expect(box("OpenAI monthly amount")).toHaveAccessibleDescription("amount needed");
+    expect(callsTo(fetch, `${APP}/budgets`)).toHaveLength(0);
+
+    type("OpenAI alert when left drops to", "");
     type("OpenAI monthly amount", "0");
     await pressSave("Budgets");
 
-    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({
-      budgets: [{ company: "openai", monthly_amount: "0", alert_amount: null }],
-    });
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ company: "openai", monthly_amount: "0" }] });
   });
 });
 
@@ -686,7 +763,7 @@ describe("a deleted app's page", () => {
     deleted: true,
     key: null,
     cancelled_keys: [CANCELLED],
-    budgets: BUDGETS,
+    budgets: BUDGETS.map(allEnded),
     last_used: "2026-12-20T09:10:00Z",
   });
 
@@ -702,9 +779,9 @@ describe("a deleted app's page", () => {
     expect(screen.getByText("No working key.")).toBeInTheDocument();
     expect(screen.getByText("gw_old1…")).toBeInTheDocument();
     expect(screen.getByText("No developers.")).toBeInTheDocument();
-    // Its newest month is past too: it gets no more.
+    // Its newest month has ended too: it gets no more.
     const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
-    expect(rows.slice(0, 2)).toEqual(["MonthsAddedSpent", "December 2026$50.00$3.50"]);
+    expect(rows.slice(0, 2)).toEqual(["Past monthsAddedSpent", "From 23 Dec 2026$50.00$3.50"]);
     expect(screen.queryByText(/carries into next month/)).not.toBeInTheDocument();
     const page = within(document.querySelector<HTMLElement>(".app-page")!);
     expect(page.queryByRole("button")).not.toBeInTheDocument();

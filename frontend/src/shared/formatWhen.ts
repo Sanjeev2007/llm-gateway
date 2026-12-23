@@ -10,6 +10,12 @@ export function formatWhen(iso: string) {
   return `${when.getDate()} ${MONTHS[when.getMonth()]}${year} ${time}`;
 }
 
+/** "23 Nov 2026" from "2026-11-23": a day on the gateway's calendar, which no time zone moves. */
+export function formatDay(date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
 /** "20 Dec 2026, 14:30:05", for where the exact time matters. */
 export function formatFullTime(iso: string) {
   const when = new Date(iso);
