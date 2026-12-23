@@ -22,7 +22,7 @@ A code review asks: does it do what it should, is it more complicated than it ha
 ### 2. Look before you write
 
 - Search for something that already does it (Graphify, then `grep`). Use it, or extend it.
-- One fact or rule lives in one place: money sums in `budgets.py`, error texts in `errors.py`, test settings in `tests/helpers.py`.
+- One fact or rule lives in one place: money sums in `budgets.py` (a request's) and `app_budgets.py` (what admins set and see), error texts in `errors.py`, test settings in `tests/helpers.py`.
 - Two pieces that only look alike may stay apart. The third copy becomes one function.
 
 ### 3. Easy to read
