@@ -18,19 +18,18 @@ from app.role_check import LoggedIn
 router = APIRouter(prefix="/api")
 
 
-def _one_spelling(username: str) -> str:
+def _one_spelling(name: str) -> str:
     """The same letters always as the same characters, or a look-alike could pose as someone else."""
-    if not username.isprintable():
+    if not name.isprintable():
         raise PydanticCustomError("invisible_character", "can't contain invisible characters")
-    return unicodedata.normalize("NFC", username)  # "é" can also be typed as "e" and an accent
+    return unicodedata.normalize("NFC", name)  # "é" can also be typed as "e" and an accent
 
 
 # Spaces around a name don't count, or "raj " could pose as "raj".
 # The database can't index a very long text (254 is the longest an email address can be).
 Name = StringConstraints(strip_whitespace=True, min_length=1, max_length=254)
 Username = Annotated[str, Name, AfterValidator(_one_spelling)]
-# The database can't store a zero byte.
-Email = Annotated[str, Name, StringConstraints(pattern=r"^[^\x00]*$")]
+Email = Annotated[str, Name, AfterValidator(_one_spelling)]
 Password = Annotated[str, StringConstraints(min_length=8)]
 
 

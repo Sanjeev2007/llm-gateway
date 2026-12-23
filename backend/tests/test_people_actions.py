@@ -143,6 +143,12 @@ async def test_rejected_username_or_email_cannot_sign_up_again(admin, mia, usern
     assert (answer.status_code, answer.json()) == (409, BLOCKED)
 
 
+async def test_blocked_email_with_an_invisible_character_is_a_bad_request(admin, mia):
+    await _act(admin, "reject")
+    answer = await sign_up(mia, "New", "mia@example.com\u200b")
+    assert (answer.status_code, answer.json()["error"]["message"]) == (400, "email: can't contain invisible characters")
+
+
 async def test_audit_records_the_rejection(admin, mia, engine):
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
