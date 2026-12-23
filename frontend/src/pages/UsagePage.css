@@ -34,5 +34,5 @@
 /* The whole app's name, over several lines if it's long. */
 .usage-apps .name b {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
