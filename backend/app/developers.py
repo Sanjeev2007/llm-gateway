@@ -1,13 +1,14 @@
 """Developers: who works on which app."""
 from datetime import datetime
 
-from sqlalchemy import Text, column, func, select, text, values
+from sqlalchemy import Text, column, delete, func, select, text, values
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
 from app.dashboard_errors import already_taken, bad_request, not_found
+from app.keys import add_key, cancel_working_key
 from app.models import Developer, DeveloperApp
 
 
@@ -90,6 +91,47 @@ async def add_developer(
         await lock_app(session, app_id)
         await add_developers(session, app_id, [(name, email)], admin, now)
         return await list_developers(session, app_id)
+
+
+async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int]) -> list[Developer]:
+    """Unlink these developers from an app. The caller's transaction already holds the app's row.
+
+    Gives the ones who were on it, as they were. Those now on no app are dropped: only the audit keeps them.
+    """
+    await _lock_developers(session)
+    on_the_app = await session.scalars(
+        select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id, Developer.id.in_(developer_ids))
+    )
+    taken_off = list(on_the_app)
+    ids = [developer.id for developer in taken_off]
+    await session.execute(
+        delete(DeveloperApp).where(DeveloperApp.app_id == app_id, DeveloperApp.developer_id.in_(ids))
+    )
+    on_another_app = select(DeveloperApp.developer_id).where(DeveloperApp.developer_id == Developer.id).exists()
+    await session.execute(delete(Developer).where(Developer.id.in_(ids), ~on_another_app))
+    return taken_off
+
+
+async def remove_developer(
+    session_factory: async_sessionmaker[AsyncSession], app_id: int, developer_id: int, admin: str, now: datetime
+) -> tuple[list[dict], bool]:
+    """Take a developer off an app and replace its key, because they still have the old one.
+
+    Gives who is still on the app, and whether a new key was made: an app without a working key gets none.
+    """
+    async with session_factory() as session, session.begin():
+        await lock_app(session, app_id)
+        taken_off = await take_developers_off(session, app_id, [developer_id])
+        if not taken_off:
+            raise not_found("This developer isn't on this app")
+        add_audit_record(
+            session, who=admin, what="developer removed", when=now, app_id=app_id,
+            developer_name=taken_off[0].name, developer_email=taken_off[0].email,
+        )
+        had_working_key = await cancel_working_key(session, app_id, admin, now)
+        if had_working_key:
+            await add_key(session, app_id, admin, now)
+        return await list_developers(session, app_id), had_working_key
 
 
 async def change_email(

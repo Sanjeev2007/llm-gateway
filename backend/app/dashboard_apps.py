@@ -111,6 +111,16 @@ async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request:
     return {"developers": on_the_app}
 
 
+@router.post("/apps/{app_id}/developers/{developer_id}/remove")
+async def remove_developer(app_id: AppId, developer_id: DeveloperId, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    still_on_it, new_key_made = await developers.remove_developer(
+        state.session_factory, app_id, developer_id, admin.username, state.clock.now()
+    )
+    # Never the key itself: seeing it is a look, which goes in the audit.
+    return {"developers": still_on_it, "new_key_made": new_key_made}
+
+
 @router.post("/developers/{developer_id}/email")
 async def change_email(developer_id: DeveloperId, new: NewEmail, admin: Admin, request: Request) -> dict:
     state = request.app.state
