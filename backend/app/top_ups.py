@@ -97,7 +97,7 @@ async def restart_stopped_budget(
     current_month: BudgetMonth,
     today: date,
 ) -> BudgetMonth:
-    """Restart a stopped budget today with its monthly amount, carrying over only free money."""
+    """Start a stopped or empty $0 budget again today with its monthly amount, carrying over only free money."""
     return await _append_month(session, budget=budget, previous=current_month, starts_on=today)
 
 
@@ -107,12 +107,16 @@ async def bring_budget_up_to_date(
     today: date,
     *,
     app_deleted: bool | None = None,
+    add_zero_months: bool = False,
 ) -> BudgetState:
     """Add any missed monthly top-ups for one budget up to `today`, stopping after 3 unused months.
 
     Caller must already hold SELECT ... FOR UPDATE on `budget`.
     "Stopped" is derived rather than stored: a top-up date passed with 3 months of no passed
     requests before it, so no new month was added.
+
+    A $0 budget gets no months, unless `add_zero_months` asks for the missed ones, with $0 added. That's for
+    just before its amount changes: otherwise the new amount would be added for those dates too.
     """
     # Lock existing months in ascending id order to match settle_request and prevent deadlocks.
     locked_months = (
@@ -131,7 +135,7 @@ async def bring_budget_up_to_date(
     anchor_day, cycle_start = _active_cycle(months)
     next_due = next_month_date(latest.starts_on, anchor_day)
 
-    if next_due > today or budget.monthly_amount <= 0:
+    if next_due > today or (budget.monthly_amount <= 0 and not add_zero_months):
         return BudgetState(current_month=latest)
 
     is_deleted = (
@@ -147,6 +151,10 @@ async def bring_budget_up_to_date(
     last_used = await _last_used_before(session, [m.id for m in months], next_due)
     last_activity = max(last_used, cycle_start) if last_used is not None else cycle_start
     stop_on = add_months(last_activity, UNUSED_MONTHS_BEFORE_STOP)
+    if budget.monthly_amount <= 0 and next_due < stop_on:
+        # It hadn't stopped yet when its dates began to pass without months. Requests after the first of those
+        # dates aren't in last_used, so it can't say that a later one stopped it.
+        stop_on = date.max
 
     added_count = 0
     while next_due <= today:
