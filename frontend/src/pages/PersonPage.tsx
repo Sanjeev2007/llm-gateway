@@ -17,6 +17,7 @@ import {
 import { useGatewayAction } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
+import { ErrorMessage } from "../shared/ErrorMessage";
 import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -329,9 +330,7 @@ function PasswordForm(props: { saving: boolean; save: (password: string) => Prom
       }}
     >
       {error && (
-        <div className="auth-msg" role="alert">
-          {error}
-        </div>
+        <ErrorMessage>{error}</ErrorMessage>
       )}
       <PasswordField isNew />
       <div className="dialog-buttons">

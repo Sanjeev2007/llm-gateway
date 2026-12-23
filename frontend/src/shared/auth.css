@@ -56,15 +56,3 @@
 .auth-card [data-slot="button"] {
   width: 100%;
 }
-
-.auth-msg {
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--red-2);
-  color: var(--red);
-}
-
-.auth-msg.info {
-  background: var(--chip);
-  color: var(--text);
-}

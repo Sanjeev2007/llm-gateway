@@ -9,9 +9,9 @@ import Icon from "../Icon";
 import { AMOUNT_RULE, isAmount } from "../shared/amounts";
 import { COMPANIES, COMPANY_LABELS } from "../shared/companies";
 import { areYouSure } from "../shared/ConfirmBox";
+import { ErrorMessage } from "../shared/ErrorMessage";
 import { popUp } from "../shared/PopUp";
 import { useOnScreen } from "../shared/useOnScreen";
-import "../shared/auth.css";
 import "./NewAppForm.css";
 
 const LIMITS = [
@@ -191,9 +191,7 @@ export default function NewAppForm() {
             <div className="dialog-buttons">
               {/* Here, because these stay in view however far the form is scrolled. */}
               {problems.form && (
-                <div className="auth-msg" role="alert">
-                  {problems.form}
-                </div>
+                <ErrorMessage>{problems.form}</ErrorMessage>
               )}
               <DialogClose disabled={saving}>Cancel</DialogClose>
               <Button type="submit" data-variant="solid" disabled={saving}>
