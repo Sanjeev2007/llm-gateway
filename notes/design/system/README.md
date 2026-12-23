@@ -15,7 +15,7 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 | [03 Budgets](03-budgets-tasks-16-24.md) | 16–24 | Not built | Nothing |
 | [04 Real companies: OpenAI and Anthropic](04-real-companies-tasks-25-27.md) | 25–27 | Not built | Both real keys, $5 credit at each |
 | [05 Sign-up, login and roles](05-sign-up-login-and-roles-tasks-28-34.md) | 28–34 | Not built | Nothing |
-| [06 Audit and people](06-audit-and-people-tasks-35-43.md) | 35–43 | Not built | Nothing |
+| [06 Audit and people](06-audit-and-people-tasks-35-43.md) | 35–43 | Built, draft PR 6 | Nothing |
 | [07 Apps, developers and keys: the backend](07-apps-developers-and-keys-backend-tasks-44-52.md) | 44–52 | Not built | Nothing |
 | [08 Apps screens](08-apps-screens-tasks-53-59.md) | 53–59 | Not built | Nothing |
 | [09 Outage switch and request pages](09-outage-switch-and-request-pages-tasks-60-66.md) | 60–66 | Not built | Nothing |
