@@ -36,8 +36,12 @@ class Company(Base):
     is_down: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
 
-# An app's name with only its letters and numbers, in lowercase. The same as simple_name() in app_names.py.
-SIMPLE_NAME_SQL = "regexp_replace(lower(name), '[^[:alnum:]]', '', 'g')"
+def simple_name_sql(name: str) -> str:
+    """SQL for an app's name with only its letters and numbers, in lowercase: 'Survey-Chat!' -> 'surveychat'."""
+    return f"regexp_replace(lower({name}), '[^[:alnum:]]', '', 'g')"
+
+
+SIMPLE_NAME_SQL = simple_name_sql("name")
 
 
 class App(Base):
@@ -47,6 +51,10 @@ class App(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     # A deleted app is kept, so old requests still show its name.
     deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    requests_per_minute: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("60"))
+    tokens_per_minute: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("60000"))
+    # How many of its requests can run at once.
+    max_running: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("5"))
 
     __table_args__ = (
         # "Survey chat" and "survey-chat" are one name, or their request IDs would look the same.
@@ -54,7 +62,32 @@ class App(Base):
         Index("one_app_per_simple_name", text(SIMPLE_NAME_SQL), unique=True),
         # INVALID_APP starts the request IDs of made-up keys.
         CheckConstraint(f"{SIMPLE_NAME_SQL} NOT IN ('', '{INVALID_APP}')", name="app_name_allowed"),
+        CheckConstraint(
+            "requests_per_minute > 0 AND tokens_per_minute > 0 AND max_running > 0", name="app_limits_above_zero"
+        ),
     )
+
+
+class Developer(Base):
+    """Someone who works on an app and so has its key. Stored once, also when they work on several."""
+
+    __tablename__ = "developers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Capitals don't count.
+    __table_args__ = (Index("one_developer_per_email", text("lower(email)"), unique=True),)
+
+
+class DeveloperApp(Base):
+    """Who works on which app now. When they were added or removed is in the audit."""
+
+    __tablename__ = "developer_app"
+
+    developer_id: Mapped[int] = mapped_column(ForeignKey("developers.id"), primary_key=True)
+    app_id: Mapped[int] = mapped_column(ForeignKey("apps.id"), primary_key=True)
 
 
 class Key(Base):

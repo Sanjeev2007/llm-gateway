@@ -28,8 +28,9 @@ def _one_spelling(name: str) -> str:
 # Spaces around a name don't count, or "raj " could pose as "raj".
 # The database can't index a very long text (254 is the longest an email address can be).
 Name = StringConstraints(strip_whitespace=True, min_length=1, max_length=254)
-Username = Annotated[str, Name, AfterValidator(_one_spelling)]
-Email = Annotated[str, Name, AfterValidator(_one_spelling)]
+CleanName = Annotated[str, Name, AfterValidator(_one_spelling)]
+Username = CleanName
+Email = CleanName
 Password = Annotated[str, StringConstraints(min_length=8)]
 
 
