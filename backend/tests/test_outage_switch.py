@@ -182,7 +182,7 @@ async def test_a_running_request_finishes_at_a_company_marked_down_meanwhile(eng
         running = asyncio.create_task(send(client, key, model=OPENAI_MODEL))
         await asyncio.wait_for(companies["openai"].all_waiting.wait(), timeout=5)
         await _mark(client, "openai")
-        following = await send(client, key, model=OPENAI_MODEL)
+        following = await asyncio.wait_for(send(client, key, model=OPENAI_MODEL), timeout=5)
         companies["openai"].release.set()
         finished = await running
 

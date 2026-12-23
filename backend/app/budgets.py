@@ -15,14 +15,13 @@ from app.audit import add_audit_record
 from app.errors import no_budget, over_budget
 from app.models import Budget, BudgetMonth
 from app.outages import companies_down
-from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
+from app.settings import FAKE_COMPANY, REAL_PRICE_LIST, ModelConfig, Settings
 from app.text import money_text
 from app.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
 TOKENS_PER_MESSAGE = 8
-FAKE_COMPANY = "northwind"
 
 
 @dataclass(frozen=True)
