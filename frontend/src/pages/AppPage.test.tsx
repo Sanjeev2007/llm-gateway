@@ -8,6 +8,7 @@ import {
   VIEWER,
   answer,
   callsTo,
+  confirmWith,
   done,
   follow,
   gateway,
@@ -15,6 +16,7 @@ import {
   held,
   open,
   pass,
+  popUps,
   press,
   refused,
   type,
@@ -42,8 +44,8 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
   ...changes,
 });
 
+const bodyOf = (fetch: ReturnType<typeof gateway>, path: string) => JSON.parse(String(callsTo(fetch, path)[0][1]?.body));
 const RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
-const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const keyBox = () => screen.getByLabelText<HTMLInputElement>("Key", { selector: "input" });
 const button = (name: string) => screen.queryByRole("button", { name });
 // Several boxes have a Save of their own, so it's asked for by the title above its box.
@@ -53,12 +55,6 @@ const save = (title = "Details") => inSection(title).getByRole("button", { name:
 async function pressSave(title = "Details") {
   fireEvent.click(save(title));
   await pass();
-}
-
-// The "Are you sure?" box closes with a short delay.
-async function confirmWith(name: "Confirm" | "Cancel") {
-  await press(name);
-  await pass(500);
 }
 
 beforeEach(() => {
@@ -100,7 +96,7 @@ describe("an app's page: details", () => {
     type("App name", "Comet");
     await pressSave();
 
-    expect(JSON.parse(String(callsTo(fetch, `${APP}/rename`)[0][1]?.body))).toEqual({ name: "Comet" });
+    expect(bodyOf(fetch, `${APP}/rename`)).toEqual({ name: "Comet" });
     expect(popUps()).toHaveTextContent("Saved · logged in the audit");
     expect(heading("Comet")).toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Comet");
@@ -338,7 +334,7 @@ describe("an app's page: key", () => {
     await press("Cancel key");
     await confirmWith("Confirm");
 
-    expect(JSON.parse(String(callsTo(fetch, `${APP}/key/cancel`)[0][1]?.body))).toEqual({ key_id: 4 });
+    expect(bodyOf(fetch, `${APP}/key/cancel`)).toEqual({ key_id: 4 });
     expect(popUps()).toHaveTextContent("Key cancelled · logged in the audit");
     const [, row] = screen.getAllByRole("row");
     expect(row).toHaveTextContent(`gw_old1…asha${formatWhen(CANCELLED.cancelled_at)}`);
@@ -409,7 +405,6 @@ const pressInRow = async (name: string, button: string) => {
   fireEvent.click(inRow(name).getByRole("button", { name: button }));
   await pass();
 };
-const bodyOf = (fetch: ReturnType<typeof gateway>, path: string) => JSON.parse(String(callsTo(fetch, path)[0][1]?.body));
 
 describe("an app's page: developers", () => {
   it("adds a developer, and empties the boxes", async () => {
@@ -522,7 +517,7 @@ describe("an app's page: developers", () => {
     await confirmWith("Confirm");
 
     expect(callsTo(fetch, `${APP}/developers/7/remove`)).toHaveLength(1);
-    expect(JSON.parse(callsTo(fetch, `${APP}/developers/7/remove`)[0][1]!.body as string)).toEqual({
+    expect(bodyOf(fetch, `${APP}/developers/7/remove`)).toEqual({
       key_id: key?.id ?? null,
     });
     expect(popUps().textContent).toContain(message);
@@ -729,7 +724,6 @@ describe("an app's page for a viewer", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
-
 
   it("lists the developers with their emails, and nothing to press", async () => {
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ developers: [LEA, SAM] }))] });

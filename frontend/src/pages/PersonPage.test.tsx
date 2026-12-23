@@ -7,6 +7,7 @@ import {
   VIEWER,
   answer,
   callsTo,
+  confirmWith,
   done,
   follow,
   gateway,
@@ -15,6 +16,7 @@ import {
   loggedOut,
   open,
   pass,
+  popUps,
   press,
   refused,
   type,
@@ -32,7 +34,6 @@ const CHANGE = {
   to: "admin",
 };
 
-const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const buttons = () =>
   [...document.querySelectorAll(".person-actions button")].map((button) => button.textContent);
 
@@ -45,12 +46,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-// The "Are you sure?" box and the dialog close with a short delay.
-async function confirmWith(name: "Confirm" | "Cancel") {
-  await press(name);
-  await pass(500);
-}
 
 describe("the Person page", () => {
   it.each([

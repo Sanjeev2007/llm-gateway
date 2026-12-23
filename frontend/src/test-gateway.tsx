@@ -47,6 +47,14 @@ export async function open(path = "/") {
   return view;
 }
 
+export const popUps = () => screen.getByRole("region", { name: "Notifications" });
+
+// The "Are you sure?" box, and a dialog, close with a short delay.
+export async function confirmWith(name: "Confirm" | "Cancel") {
+  await press(name);
+  await pass(500);
+}
+
 export function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label, { selector: "input" }), { target: { value } });
 }

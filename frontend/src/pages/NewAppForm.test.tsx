@@ -1,7 +1,20 @@
 import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, answer, callsTo, follow, gateway, held, open, pass, press, refused, type } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  callsTo,
+  follow,
+  gateway,
+  held,
+  open,
+  pass,
+  popUps,
+  press,
+  refused,
+  type,
+} from "../test-gateway";
 
 const LIST = { price_list: "real", apps: [] };
 const COMPANIES = ["OpenAI", "Anthropic", "Northwind AI"];
@@ -115,7 +128,7 @@ describe("the New app form", () => {
       max_running: 8,
     });
     expect(window.location.pathname).toBe("/apps/7");
-    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("App saved. Next: create its key.");
+    expect(popUps()).toHaveTextContent("App saved. Next: create its key.");
     noForm();
   });
 
@@ -183,7 +196,7 @@ describe("the New app form", () => {
     await pass(500);
 
     expect(window.location.pathname).toBe("/usage");
-    expect(screen.getByRole("region", { name: "Notifications" })).toHaveTextContent("App saved.");
+    expect(popUps()).toHaveTextContent("App saved.");
   });
 
   it("refuses one email on two rows", async () => {
