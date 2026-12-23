@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.audit import ACTIONS, add_audit_record
+from app.audit import add_audit_record
 from app.db import create_session_factory
 from tests.helpers import running_gateway, set_person, sign_up
 
@@ -69,11 +69,13 @@ async def test_who_narrows_to_one_name_or_to_the_gateway(client, engine):
     assert (await client.get("/api/audit", params={"who": ""})).json()["records"][0]["who"] is None
 
 
-async def test_kind_keeps_the_actions_of_that_kind(client, engine, monkeypatch):
-    monkeypatch.setitem(ACTIONS, "app removed", ("App", "Removed {person}"))  # there's only one kind so far
-    await add(engine, removed("Raj", "a", local(20)), ("Raj", "app removed", "b", local(20)))
+async def test_kind_keeps_the_actions_of_that_kind(client, engine):
+    await add(engine, removed("Raj", "a", local(20)))
+    async with create_session_factory(engine)() as session, session.begin():
+        add_audit_record(session, who=None, what="company found down", company="openai", when=local(20))
     assert await people_listed(client, kind="Person") == ["a"]
-    assert await people_listed(client, kind="App") == ["b"]
+    outages = (await client.get("/api/audit", params={"kind": "Outage switch"})).json()["records"]
+    assert [record["what"] for record in outages] == ["OpenAI found down"]
 
 
 @pytest.mark.parametrize(
@@ -126,10 +128,11 @@ async def test_50_come_first_and_the_rest_follow_while_new_records_arrive(client
 
 
 async def test_filter_choices_are_the_names_in_the_audit_and_the_kinds(client, engine):
-    assert (await client.get("/api/audit/filters")).json() == {"who": [], "kinds": ["Person"], "gateway": False}
+    kinds = ["Person", "App", "Key", "Key looked at", "Developer", "Budget", "Outage switch", "Fake provider"]
+    assert (await client.get("/api/audit/filters")).json() == {"who": [], "kinds": kinds, "gateway": False}
     await add(engine, removed("tom", "a", local(20)), removed("Raj", "b", local(20)), removed("tom", "c", local(20)))
     assert (await client.get("/api/audit/filters")).json() == {
-        "who": ["Raj", "tom"], "kinds": ["Person"], "gateway": False,
+        "who": ["Raj", "tom"], "kinds": kinds, "gateway": False,
     }
     await add(engine, removed(None, "d", local(20)))
     assert (await client.get("/api/audit/filters")).json()["gateway"] is True

@@ -4,10 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, select
+from sqlalchemy.orm import aliased
 
 from app.audit import ACTIONS, describe_record, kind_of
 from app.dashboard_errors import bad_request
-from app.models import AuditRecord
+from app.models import App, AuditRecord
 from app.role_check import Admin
 
 router = APIRouter(prefix="/audit")
@@ -41,15 +42,27 @@ async def list_records(
     if last_day:
         matches.append(AuditRecord.when <= datetime.combine(last_day, time.max).astimezone())
 
-    page = select(AuditRecord).where(*matches).order_by(AuditRecord.id.desc()).limit(PAGE_SIZE)
+    # The app's name and when the key was made come in the same query, so there's none per record.
+    created = aliased(AuditRecord)  # the key's "key created" record
+    page = (
+        select(AuditRecord, App.name, created.when)
+        .outerjoin(App, App.id == AuditRecord.app_id)
+        .outerjoin(created, (created.key_id == AuditRecord.key_id) & (created.what == "key created"))
+        .where(*matches)
+        .order_by(AuditRecord.id.desc())
+        .limit(PAGE_SIZE)
+    )
     if before is not None:
         page = page.where(AuditRecord.id < before)
     async with request.app.state.session_factory() as session:
         total = await session.scalar(select(func.count()).select_from(AuditRecord).where(*matches))
-        records = (await session.scalars(page)).all()
+        rows = (await session.execute(page)).all()
 
     return {
-        "records": [describe_record(record) | {"kind": kind_of(record)} for record in records],
+        "records": [
+            describe_record(record, app_name, key_made_at) | {"kind": kind_of(record)}
+            for record, app_name, key_made_at in rows
+        ],
         "total": total,
     }
 

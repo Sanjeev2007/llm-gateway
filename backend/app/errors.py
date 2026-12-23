@@ -39,6 +39,14 @@ def key_cancelled() -> GatewayError:
     return GatewayError("key_cancelled", "key cancelled", 401)
 
 
+def app_deleted() -> GatewayError:
+    return GatewayError("app_deleted", "app deleted", 401)
+
+
+def both_companies_down() -> GatewayError:
+    return GatewayError("companies_down", "both companies are down", 503)
+
+
 def bad_request(detail: str) -> GatewayError:
     return GatewayError("bad_request", f"bad request: {detail}", 400)
 

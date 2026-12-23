@@ -21,8 +21,8 @@ def bad_request(message: str) -> DashboardError:
     return DashboardError("bad_request", message, 400)
 
 
-def not_found() -> DashboardError:
-    return DashboardError("not_found", "Nobody has this username", 404)
+def not_found(message: str = "Nobody has this username") -> DashboardError:
+    return DashboardError("not_found", message, 404)
 
 
 def out_of_date(message: str) -> DashboardError:
@@ -34,8 +34,8 @@ def last_admin() -> DashboardError:
     return DashboardError("last_admin", "there must always be at least one admin", 409)
 
 
-def already_taken() -> DashboardError:
-    return DashboardError("already_taken", "already taken", 409)
+def already_taken(message: str = "already taken") -> DashboardError:
+    return DashboardError("already_taken", message, 409)
 
 
 def blocked() -> DashboardError:

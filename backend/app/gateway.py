@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse
 
 from app.budgets import reserve_for_request, settle_request
 from app.chat_format import format_reply, parse_chat_request
-from app.errors import GatewayError, invalid_key, key_cancelled, provider_failed
-from app.key_check import KeyMatch, find_key, key_from_header
+from app.errors import GatewayError, provider_failed
+from app.key_check import KeyMatch, check_key, find_key, key_from_header
 from app.parts import fail_part, finish_part, start_part
 from app.providers.base import ProviderError
 from app.request_log import finish_request, save_request
@@ -43,10 +43,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         # The key check comes before anything else (US-04c).
         async with state.session_factory() as session:
             key = await find_key(session, key_from_header(authorization))
-        if key is None:
-            raise invalid_key()
-        if key.cancelled:
-            raise key_cancelled()
+        check_key(key)
         chat = parse_chat_request(raw_body, state.settings)
         provider = state.providers[chat.model.company]
 
