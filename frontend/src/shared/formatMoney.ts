@@ -1,7 +1,8 @@
 // Money comes from the gateway as a text with every decimal. It's only rounded here, to be shown.
 
-/** Four decimals, for what a request cost. */
-export function formatCost(amount: string) {
+/** Four decimals, for what a request cost. "—" when the cost isn't known. */
+export function formatCost(amount: string | null) {
+  if (amount === null) return "—";
   const dollars = Number(amount);
   return dollars > 0 && dollars < 0.0001 ? "<$0.0001" : `$${dollars.toFixed(4)}`;
 }

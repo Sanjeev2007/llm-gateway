@@ -139,10 +139,6 @@
     vertical-align: middle;
   }
 
-  & .name .sub:empty {
-    display: none;
-  }
-
   /* A very long name is cut, so that the boxes stay in view. */
   & .name b {
     max-width: min(320px, 20vw);

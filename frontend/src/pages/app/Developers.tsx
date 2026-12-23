@@ -75,7 +75,7 @@ function Row({ developer, app, canChange, act }: PartProps & { developer: Develo
   return (
     <tr>
       <td title={name}>
-        <NameCell name={name} detail="" />
+        <NameCell name={name} />
       </td>
       <td>
         {canChange ? (

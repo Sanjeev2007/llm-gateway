@@ -7,14 +7,13 @@ import { useNavigate } from "react-router";
 import { createApp, GatewayError, type Company, type NewApp } from "../api";
 import Icon from "../Icon";
 import { AMOUNT_RULE, isAmount } from "../shared/amounts";
-import { COMPANY_LABELS } from "../shared/companies";
+import { COMPANIES, COMPANY_LABELS } from "../shared/companies";
 import { areYouSure } from "../shared/ConfirmBox";
 import { popUp } from "../shared/PopUp";
 import { useOnScreen } from "../shared/useOnScreen";
 import "../shared/auth.css";
 import "./NewAppForm.css";
 
-const COMPANIES = Object.keys(COMPANY_LABELS) as Company[];
 const LIMITS = [
   ["requests_per_minute", "Requests per minute"],
   ["tokens_per_minute", "Tokens per minute"],

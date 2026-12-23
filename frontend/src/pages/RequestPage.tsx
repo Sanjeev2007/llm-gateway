@@ -81,7 +81,7 @@ function Facts({ request }: { request: RequestDetails }) {
     popUp("Copied");
   }
 
-  let cost = real_cost === null ? "—" : formatCost(real_cost);
+  let cost = formatCost(real_cost);
   let costNote: string | undefined;
   if (demo_cost !== null) {
     cost = formatCost(demo_cost);
@@ -260,9 +260,9 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
         lines.map(([label, amounts]) => (
           <tr key={label} className={label === "Total" ? "total" : undefined}>
             <td>{label}</td>
-            <td className="num">{amounts.tokens?.toLocaleString("en")}</td>
-            {demo && <td className="num">{amounts.demo === null ? "—" : formatCost(amounts.demo)}</td>}
-            <td className="num muted">{amounts.real === null ? "—" : formatCost(amounts.real)}</td>
+            <td className="num">{amounts.tokens?.toLocaleString("en-US")}</td>
+            {demo && <td className="num">{formatCost(amounts.demo)}</td>}
+            <td className="num muted">{formatCost(amounts.real)}</td>
           </tr>
         ))}
     </>

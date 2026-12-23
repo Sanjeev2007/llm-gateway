@@ -4,14 +4,12 @@ import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { setBudgets, type AppBudget, type AppDetails, type BudgetChange, type Company } from "../../api";
 import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
-import { COMPANY_LABELS } from "../../shared/companies";
+import { COMPANIES, COMPANY_LABELS } from "../../shared/companies";
 import { DemoTag } from "../../shared/DemoTag";
 import { formatMoney } from "../../shared/formatMoney";
 import { formatDay } from "../../shared/formatWhen";
 import { TableBox } from "../../shared/TableBox";
 import type { PartProps } from "../AppPage";
-
-const COMPANIES = Object.keys(COMPANY_LABELS) as Company[];
 
 // The two boxes of a company, named as the gateway names them.
 const BOXES = ["monthly_amount", "alert_amount"] as const;

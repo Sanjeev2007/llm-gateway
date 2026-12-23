@@ -72,10 +72,9 @@ export interface NewApp {
   name: string;
   developers: Omit<Developer, "id">[];
   budgets: Budget[];
-  // Left out: 60, 60000 and 5.
-  requests_per_minute?: number;
-  tokens_per_minute?: number;
-  max_running?: number;
+  requests_per_minute: number;
+  tokens_per_minute: number;
+  max_running: number;
 }
 
 export interface AppName {
@@ -181,22 +180,15 @@ export interface RequestPart {
   total: Amounts;
 }
 
-export interface RequestDetails {
-  request_id: string;
+// What the list's row has, with the app's id, and without the list's two token counts.
+export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "tokens_out"> {
   app: (AppName & { deleted: boolean }) | null;
   key_start: string | null;
   key_cancelled: boolean;
-  sent_at: string;
-  status: RequestStatus;
-  reason: string | null;
-  took_ms: number | null;
-  backup: boolean;
   backup_reason: string | null; // like "OpenAI was marked down"
   messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
   prompt: string | null; // the saved text, only when `messages` is null
   reply: string | null;
-  real_cost: string | null;
-  demo_cost: string | null;
   parts: RequestPart[];
 }
 
