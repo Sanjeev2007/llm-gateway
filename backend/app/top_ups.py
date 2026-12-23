@@ -47,6 +47,8 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
 
     A month whose start date breaks the expected monthly cadence marks a restart,
     which resets both the anchor day and the start of the active cycle.
+    A $0 budget that gets an amount on the exact date its next month would have started doesn't break it, so it
+    keeps its old top-up day (31 Jan, set on 28 Feb: next on 31 March, not 28 March).
     """
     anchor_day = months[0].starts_on.day
     cycle_start = months[0].starts_on

@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app import budgets
 from app.clock import Clock
+from app.crash_recovery import recover_crashed_requests
 from app.providers.base import ProviderChunk
 from app.top_ups import bring_all_budgets_up_to_date
 from tests.helpers import (
@@ -281,6 +282,40 @@ async def test_a_change_a_request_and_a_top_up_at_once_add_the_due_month_once(ad
     )
     assert (changed.status_code, sent.status_code) == (200, 200)
     assert await _months(engine) == [(date(2026, 11, 1), 50, 35), (date(2026, 12, 1), 50, 85)]
+
+
+async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_forever(admin, engine):
+    # Northwind gets months 1 and 3, OpenAI month 2. Crashed requests hold money in months 2 and 3.
+    await _start_month(engine, date(2026, 11, 1))
+    await _set(admin, _budget("openai"))
+    await _top_up(admin, TODAY)
+    assert await _rows(engine, "SELECT id, budget_id FROM budget_months ORDER BY id") == [(1, 1), (2, 2), (3, 1)]
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE budget_months SET reserved = 1 WHERE id IN (2, 3)"))
+        await conn.execute(
+            text(
+                "INSERT INTO requests (request_id, key_id, status, prompt, reserved_amount, budget_month_id, sent_at)"
+                " SELECT 'crashed_' || id, 1, 'started', '{}', 1, id, now() FROM budget_months WHERE id IN (2, 3)"
+            )
+        )
+
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text("SELECT 1 FROM budget_months WHERE id = 2 FOR UPDATE"))
+        # Recovery is first in line for month 2. It needs month 3 next, so the change may not hold that already.
+        recovery = asyncio.create_task(
+            recover_crashed_requests(admin.app.state.session_factory, recovered_at=admin.app.state.clock.now())
+        )
+        await wait_for_blocked(watcher, [recovery])
+        change = asyncio.create_task(
+            _set(admin, _budget(monthly_amount="20"), _budget("openai", monthly_amount="20"))
+        )
+        await wait_for_blocked(watcher, [recovery, change])
+        await gate.rollback()
+        recovered, answer = await asyncio.gather(recovery, change)
+
+    assert (recovered, answer.status_code) == (2, 200)
+    assert await _rows(engine, "SELECT DISTINCT reserved FROM budget_months") == [(0,)]
+    assert await _rows(engine, "SELECT DISTINCT monthly_amount FROM budgets") == [(20,)]
 
 
 # --- Refused ---

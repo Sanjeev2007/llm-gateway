@@ -114,6 +114,13 @@ async def set_budgets(
                 .with_for_update()
             )
         ).all()
+        # All their months at once and by id, like crash recovery. Budget by budget, the two could wait for each other.
+        await session.execute(
+            select(BudgetMonth.id)
+            .where(BudgetMonth.budget_id.in_([budget.id for budget in budgets]))
+            .order_by(BudgetMonth.id)
+            .with_for_update()
+        )
         old_amounts = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets}
 
         for budget in budgets:
