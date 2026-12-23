@@ -1,0 +1,62 @@
+/* v5's audit page: the filters above the table, in the same card. */
+.page-head h1 > .count {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 20px 0;
+
+  &:last-child {
+    padding-bottom: 20px;
+  }
+
+  & [data-slot="select-trigger"] {
+    min-width: 160px;
+    min-height: 32px;
+  }
+
+  & [data-slot="row"] {
+    display: flex;
+    align-items: center;
+  }
+
+  & input {
+    width: 130px;
+  }
+
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* Long texts wrap instead of pushing the table sideways. */
+.audit .tbl td:nth-child(4) {
+  min-width: 220px;
+  white-space: normal;
+}
+
+.audit .faint {
+  color: var(--faint);
+}
+
+.audit td.none {
+  padding: 24px;
+  text-align: center;
+}
+
+.audit .more {
+  display: flex;
+  justify-content: center;
+  padding: 0 20px 20px;
+}
+
+/* ui-sdk draws an arrow on the calendar's two buttons, and their text is an arrow too. */
+.audit :is([data-slot="calendar-previous"], [data-slot="calendar-next"]) {
+  font-size: 0;
+}

@@ -5,6 +5,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AuditRecord
 
+# Each action, by what a record stores as `what`: its kind and the sentence the dashboard shows.
+ACTIONS = {
+    "person approved": ("Person", "Approved {person} as Viewer"),
+    "person rejected": ("Person", "Blocked {person}"),
+    "person unblocked": ("Person", "Removed {person} from the blocked list"),
+    "role changed": ("Person", "{person}'s role"),
+    "password changed": ("Person", "Set a new password for {person}"),
+    "person removed": ("Person", "Removed {person}"),
+    "person brought back": ("Person", "Approved {person} again"),
+}
+
+
+def kind_of(record: AuditRecord) -> str:
+    return ACTIONS[record.what][0]
+
+
+def sentence_for(record: AuditRecord) -> str:
+    return ACTIONS[record.what][1].format(person=record.person)
+
 
 def add_audit_record(
     session: AsyncSession,
