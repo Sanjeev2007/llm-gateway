@@ -31,3 +31,9 @@ async def reject(which: WhichPerson, admin: Admin, request: Request) -> dict[str
     state = request.app.state
     person = await people.reject(state.session_factory, which.username, admin.username, state.clock.now())
     return _describe(person)
+
+
+@router.post("/unblock", status_code=204)
+async def unblock(which: WhichPerson, admin: Admin, request: Request) -> None:
+    state = request.app.state
+    await people.unblock(state.session_factory, which.username, admin.username, state.clock.now())
