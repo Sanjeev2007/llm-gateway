@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dashboard_errors import not_found, out_of_date
 from app.models import App
 
-AppId = Annotated[int, Path(le=2**31 - 1)]  # the largest id there can be
+AppId = Annotated[int, Path(ge=1, le=2**31 - 1)]  # the ids there can be
 
 
 async def find_app(session: AsyncSession, app_id: int, lock: bool = False) -> App:

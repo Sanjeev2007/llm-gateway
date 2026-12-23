@@ -91,8 +91,9 @@ async def test_an_unknown_app_is_not_found(admin, action):
 
 
 @pytest.mark.parametrize("action", ACTIONS)
-async def test_an_app_id_no_app_can_have_is_a_bad_request(admin, action):
-    assert (await _act(admin, action, app_id=2**31)).status_code == 400
+@pytest.mark.parametrize("app_id", [-3000000000, 0, 2**31])
+async def test_an_app_id_no_app_can_have_is_a_bad_request(admin, action, app_id):
+    assert (await _act(admin, action, app_id)).status_code == 400
 
 
 @pytest.mark.parametrize("action", ACTIONS)

@@ -141,7 +141,7 @@ async def test_filter_choices_are_the_names_in_the_audit_and_the_kinds(client, e
 @pytest.mark.parametrize(
     "filters",
     [{"from": "20 Dec"}, {"to": "2026-13-01"}, {"kind": "Nonsense"}, {"before": "x"}, {"before": 2**31},
-     {"from": "0001-01-01"}, {"to": "9999-12-31"}],
+     {"before": 0}, {"before": -3000000000}, {"from": "0001-01-01"}, {"to": "9999-12-31"}],
 )
 async def test_a_wrong_filter_is_refused(client, filters):
     answer = await client.get("/api/audit", params=filters)
