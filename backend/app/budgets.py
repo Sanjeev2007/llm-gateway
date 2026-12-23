@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
-from app.errors import no_budget, over_budget
+from app.errors import COMPANY_LABELS, no_budget, over_budget
 from app.models import Budget, BudgetMonth
 from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
 from app.text import money_text
@@ -141,6 +141,43 @@ async def set_budgets(
 
 def _dollars(amount: Decimal | None) -> str | None:
     return None if amount is None else f"${money_text(amount)}"
+
+
+async def describe_budgets(session: AsyncSession, app_id: int) -> list[dict]:
+    """The app's budgets as its page shows them. They must already be up to date.
+
+    "left" is all the unspent money, so what's reserved is still in it. A request that was waiting at a top-up
+    has its money held in the older month, which both numbers include.
+    """
+    rows = await session.execute(
+        select(Budget, BudgetMonth)
+        .join(BudgetMonth, BudgetMonth.budget_id == Budget.id)
+        .where(Budget.app_id == app_id)
+        .order_by(BudgetMonth.starts_on.desc(), BudgetMonth.id.desc())
+    )
+    months_of: dict[Budget, list[BudgetMonth]] = {}
+    for budget, month in rows:
+        months_of.setdefault(budget, []).append(month)
+
+    shown = []
+    companies = list(COMPANY_LABELS)
+    for budget, months in sorted(months_of.items(), key=lambda item: companies.index(item[0].company)):
+        current, *older = months
+        held = sum(month.reserved for month in older)
+        shown.append(
+            {
+                "company": budget.company,
+                "monthly_amount": money_text(budget.monthly_amount),
+                "alert_amount": money_text(budget.alert_amount),
+                "left": money_text(month_left(current) + held),
+                "reserved": money_text(current.reserved + held),
+                "months": [
+                    {"starts_on": month.starts_on, "added": money_text(month.added), "spent": money_text(month.spent)}
+                    for month in months
+                ],
+            }
+        )
+    return shown
 
 
 async def reserve_for_request(

@@ -45,7 +45,14 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
 const popUps = () => screen.getByRole("region", { name: "Notifications" });
 const keyBox = () => screen.getByLabelText<HTMLInputElement>("Key", { selector: "input" });
 const button = (name: string) => screen.queryByRole("button", { name });
-const save = () => screen.getByRole("button", { name: "Save" });
+// Several boxes have a Save of their own, so it's asked for by the title above its box.
+const inSection = (title: string) =>
+  within(screen.getByRole("heading", { level: 2, name: new RegExp(`^${title}`) }).nextElementSibling as HTMLElement);
+const save = (title = "Details") => inSection(title).getByRole("button", { name: "Save" });
+async function pressSave(title = "Details") {
+  fireEvent.click(save(title));
+  await pass();
+}
 
 // The "Are you sure?" box closes with a short delay.
 async function confirmWith(name: "Confirm" | "Cancel") {
@@ -90,7 +97,7 @@ describe("an app's page: details", () => {
     expect(save()).toBeDisabled();
 
     type("App name", "Comet");
-    await press("Save");
+    await pressSave();
 
     expect(JSON.parse(String(callsTo(fetch, `${APP}/rename`)[0][1]?.body))).toEqual({ name: "Comet" });
     expect(popUps()).toHaveTextContent("Saved · logged in the audit");
@@ -108,7 +115,7 @@ describe("an app's page: details", () => {
     await open(PAGE);
 
     type("App name", "Rocket");
-    await press("Save");
+    await pressSave();
 
     expect(popUps()).toHaveTextContent("app name already taken");
     expect(screen.getByLabelText("App name")).toHaveValue("Rocket");
@@ -313,7 +320,7 @@ describe("an app's page: key", () => {
     await press("Show");
 
     type("App name", "Comet");
-    await press("Save");
+    await pressSave();
 
     expect(keyBox()).toHaveValue(`gw_new1${"•".repeat(16)}`);
   });
@@ -453,7 +460,126 @@ describe("an app's page: developers", () => {
   });
 });
 
+const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetails["budgets"][number] => ({
+  company: "openai",
+  monthly_amount: "50.00",
+  alert_amount: "10.00",
+  left: "72.15",
+  reserved: "1.10",
+  months: [
+    { starts_on: "2026-12-23", added: "50.00", spent: "3.50" },
+    { starts_on: "2026-11-23", added: "50.00", spent: "24.35" },
+    { starts_on: "2026-10-23", added: "40.00", spent: "0.0001024" },
+  ],
+  ...changes,
+});
+const BUDGETS = [
+  budget(),
+  budget({ company: "anthropic", monthly_amount: "0.00", alert_amount: null, left: "0.00", reserved: "0.00" }),
+  budget({ company: "northwind" }),
+];
+const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const block = (company: string) => within(screen.getByText(company, { selector: "b" }).closest<HTMLElement>(".frow")!);
+
+describe("an app's page: budgets", () => {
+  it("shows each company's amounts, what's left and reserved, and each past month", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))] });
+
+    await open(PAGE);
+
+    expect(box("OpenAI monthly amount")).toHaveValue("50.00");
+    expect(box("OpenAI alert when left drops to")).toHaveValue("10.00");
+    expect(box("Anthropic alert when left drops to")).toHaveValue("");
+    expect(block("OpenAI").getByText("$72.15 left")).toBeInTheDocument();
+    expect(block("OpenAI").getByText(/reserved by requests still waiting/)).toHaveTextContent(
+      "$72.15 left · $1.10 reserved by requests still waiting · unspent money carries into next month"
+    );
+    const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
+    expect(rows).toEqual(["Past monthsAddedSpent", "November 2026$50.00$24.35", "October 2026$40.00$0.0001"]);
+    expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
+  });
+
+  it("says when the prices are demo prices", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ price_list: "demo", budgets: BUDGETS }))] });
+
+    await open(PAGE);
+
+    expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
+  });
+
+  it("sends only the changed companies, with an empty alert level as none", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [
+        answer(app({ budgets: BUDGETS })),
+        answer(app({ budgets: [budget({ monthly_amount: "20.00", alert_amount: null }), ...BUDGETS.slice(1)] })),
+      ],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    expect(save("Budgets")).toBeDisabled();
+
+    type("Northwind AI monthly amount", "50"); // the same amount, written another way
+    expect(save("Budgets")).toBeDisabled();
+    type("OpenAI monthly amount", "20");
+    type("OpenAI alert when left drops to", " ");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({
+      budgets: [{ company: "openai", monthly_amount: "20", alert_amount: null }],
+    });
+    expect(popUps()).toHaveTextContent("Budgets saved · logged in the audit");
+    expect(box("OpenAI monthly amount")).toHaveValue("20.00");
+    expect(save("Budgets")).toBeDisabled();
+  });
+
+  it("says why amounts are refused, and keeps what was typed", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS }))],
+      [`${APP}/budgets`]: [refused(400, "bad_request", "monthly_amount: must be dollars")],
+    });
+    await open(PAGE);
+
+    type("OpenAI monthly amount", "-5");
+    await pressSave("Budgets");
+
+    expect(popUps()).toHaveTextContent("monthly_amount: must be dollars");
+    expect(box("OpenAI monthly amount")).toHaveValue("-5");
+  });
+
+  it("has boxes for a company the app has no budget at, to give it one", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: [BUDGETS[2]] }))],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    expect(screen.getByText("No budget, so the app can't use OpenAI.")).toBeInTheDocument();
+
+    type("OpenAI monthly amount", "0");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({
+      budgets: [{ company: "openai", monthly_amount: "0", alert_amount: null }],
+    });
+  });
+});
+
 describe("an app's page for a viewer", () => {
+  it("has each company's amounts and months as values only", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ budgets: BUDGETS }))] });
+
+    await open(PAGE);
+
+    expect(block("OpenAI").getByText("Monthly amount").nextSibling).toHaveTextContent("$50.00");
+    expect(block("Anthropic").getByText("Alert when left drops to").nextSibling).toHaveTextContent("No alert");
+    expect(block("OpenAI").getByText("$72.15 left")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+
+
   it("lists the developers with their emails, and nothing to press", async () => {
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ developers: [LEA, SAM] }))] });
 

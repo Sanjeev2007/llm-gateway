@@ -184,11 +184,13 @@ async def bring_all_budgets_up_to_date(
     return await _bring_up_to_date(session_factory, budget_ids, today)
 
 
-async def bring_due_budgets_up_to_date(session_factory: async_sessionmaker[AsyncSession], today: date) -> int:
-    """For a page that lists every app: only the budgets that may get a month are touched.
+async def bring_due_budgets_up_to_date(
+    session_factory: async_sessionmaker[AsyncSession], today: date, app_id: int | None = None
+) -> int:
+    """For the dashboard's pages: only the budgets that may get a month are touched, of one app or of every app.
 
-    Normally there are none, and it costs one query. Budgets that have stopped are left out too: their top-up
-    date has passed, but there is nothing to add.
+    Normally there are none, and it costs one query. For every app, budgets that have stopped are left out too:
+    their top-up date has passed, but there is nothing to add. One app's few are simply all looked at.
     """
     newest = (
         select(
@@ -210,6 +212,7 @@ async def bring_due_budgets_up_to_date(session_factory: async_sessionmaker[Async
         )
         .exists()
     )
+    may_not_have_stopped = (newest.c.months < UNUSED_MONTHS_BEFORE_STOP) | used_lately
     async with session_factory() as session:
         budget_ids = (
             await session.scalars(
@@ -220,7 +223,7 @@ async def bring_due_budgets_up_to_date(session_factory: async_sessionmaker[Async
                     App.deleted.is_(False),
                     Budget.monthly_amount > 0,
                     newest.c.starts_on + literal_column("interval '1 month'") <= today,
-                    (newest.c.months < UNUSED_MONTHS_BEFORE_STOP) | used_lately,
+                    may_not_have_stopped if app_id is None else Budget.app_id == app_id,
                 )
                 .order_by(Budget.id.asc())
             )

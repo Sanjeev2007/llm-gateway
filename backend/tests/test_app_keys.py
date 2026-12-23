@@ -1,6 +1,6 @@
 """Tasks 46 to 48: an admin creates, sees and cancels an app's key."""
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 
 from cryptography.fernet import Fernet
 import pytest
@@ -171,7 +171,16 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
         "id": 1, "name": "Survey chat", "deleted": False, "last_used": None,
         "key": {"id": 1, "start": start, "last_looked_at": None, "last_looked_by": None},
         "cancelled_keys": [],
+        "price_list": "real",
         "developers": [],
+        "budgets": [
+            {
+                "company": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00",
+                "left": "50.00", "reserved": "0.00",
+                "months": [{"starts_on": str(date.today()), "added": "50.00", "spent": "0.00"}],
+            }
+        ],
+        "limits": {"requests_per_minute": 60, "tokens_per_minute": 60000, "max_running": 5},
     }
 
 

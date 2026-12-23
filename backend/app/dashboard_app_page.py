@@ -4,18 +4,23 @@ from sqlalchemy import select
 
 from app.app_list import LAST_USED
 from app.app_lookup import AppId, find_app
+from app.budgets import describe_budgets
 from app.developers import list_developers
 from app.keys import describe_working_key, list_cancelled_keys
 from app.models import Key
 from app.models import Request as SentRequest
 from app.role_check import LoggedIn
+from app.top_ups import bring_due_budgets_up_to_date
 
 router = APIRouter(prefix="/apps")
 
 
 @router.get("/{app_id}")
 async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
-    async with request.app.state.session_factory() as session:
+    state = request.app.state
+    # A budget that wasn't used since its top-up day still has last month as its newest.
+    await bring_due_budgets_up_to_date(state.session_factory, state.clock.today(), app_id)
+    async with state.session_factory() as session:
         app = await find_app(session, app_id)
         # Through all of the app's keys, cancelled ones too.
         last_used = await session.scalar(
@@ -26,8 +31,15 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
             "name": app.name,
             "deleted": app.deleted,
             "last_used": last_used,
+            "price_list": state.settings.price_list,
             # Only an admin sees who looked at the key, so for a viewer the audit isn't even read.
             "key": await describe_working_key(session, app_id, with_last_look=asker.role == "admin"),
             "cancelled_keys": await list_cancelled_keys(session, app_id),
             "developers": await list_developers(session, app_id),
+            "budgets": await describe_budgets(session, app_id),
+            "limits": {
+                "requests_per_minute": app.requests_per_minute,
+                "tokens_per_minute": app.tokens_per_minute,
+                "max_running": app.max_running,
+            },
         }

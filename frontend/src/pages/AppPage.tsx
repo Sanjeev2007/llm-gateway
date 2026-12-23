@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
+import { DemoTag } from "../shared/DemoTag";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
@@ -8,6 +9,7 @@ import { popUp, popUpRefusal } from "../shared/PopUp";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
+import Budgets from "./app/Budgets";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
@@ -100,6 +102,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
 
   return (
     <div className="app-page">
+      {app.price_list === "demo" && <DemoTag top />}
       <div className="page-head">
         <div className="app-initial" aria-hidden="true">
           {initial.toUpperCase()}
@@ -119,6 +122,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
       <Details {...part} onDeleted={backToApps} />
       <GatewayKey {...part} />
       <Developers {...part} />
+      <Budgets {...part} />
     </div>
   );
 }
