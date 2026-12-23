@@ -106,6 +106,7 @@ An admin can add an app with its developers, budgets and limits, give it a key, 
 - **Given** I set a new budget on 15 December, **when** its next top-up comes, **then** it comes on 15 January: the same day each month, counted from the day the budget was set. *(Added 20 Dec.)*
 - **Given** a month has ended, **when** I open the app's budget, **then** I still see that month's spending and what was added that month.
 - **Given** an app has $35 left in March, **when** I change its monthly amount from $50 to $20, **then** what's left stays $35, the new $20 is added at the next top-up ($55 in April), and March still shows $50 added.
+- **Given** an app was given $50 this month and has $35 left, **when** I raise its monthly amount to $80, **then** $65 is left at once and this month shows $80 added. Lowering it and raising it again adds nothing more. *(Added 23 Dec.)*
 - **Given** an app's budget for a company hasn't been used for 3 months, **when** the 3 months pass, **then** the admins get an alert, on the dashboard and by email, and the monthly top-up for that budget stops by itself. *(Dashboard and email: decided 19 Dec.)*
 - **Given** an app's top-up has stopped, **when** it sends requests, **then** it can still spend what's left.
 - **Given** an app's top-up has stopped, **when** what's left reaches $0 (say on 10 May), **then** the top-up starts again, the $50 is added straight away, and from then on it comes on that date each month (10 June, not 1 June). So a budget's month doesn't always start on the 1st. "Reaches $0" means the money left can't cover a request: the $50 is added straight away and that request goes through. *(Decided 20 Dec.)*
@@ -183,7 +184,7 @@ In one step: mark it deleted, cancel its key (no new one), stop its top-ups, tak
 
 ### Change a budget (task 52)
 
-The new monthly amount is used from the next top-up. What's left now and what this month shows as added don't change. The alert level counts at once.
+Raised: this month's added money goes up to the new amount at once, if it's below it, so what's left goes up by the difference. Raising it twice, or lowering it and raising it again, never adds more than that (23 Dec). Lowered: the new amount is used from the next top-up, and what's left now and what this month shows as added don't change (18 Dec). The alert level counts at once.
 
 ## 5. Data
 
