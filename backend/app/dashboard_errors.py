@@ -30,6 +30,11 @@ def out_of_date(message: str) -> DashboardError:
     return DashboardError("out_of_date", message, 409)
 
 
+def key_unreadable() -> DashboardError:
+    # Not why: that's about the secret in .env, and goes in the gateway's own log.
+    return DashboardError("key_unreadable", "This key can't be shown", 500)
+
+
 def last_admin() -> DashboardError:
     return DashboardError("last_admin", "there must always be at least one admin", 409)
 
@@ -80,6 +85,8 @@ async def _answer_invalid_fields(request: Request, exc: RequestValidationError) 
     if first["type"] == "string_too_short":  # in the dashboard's own words, not the library's
         shortest = first["ctx"]["min_length"]
         message = f"{field} needed" if shortest == 1 else f"{field} must be at least {shortest} characters"
+    elif first["type"] == "missing":
+        message = f"{field} needed"
     return await _answer(request, bad_request(message))
 
 

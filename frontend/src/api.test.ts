@@ -1,17 +1,36 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  addDeveloper,
   approvePerson,
   bringBackPerson,
+  cancelKey,
+  changeDeveloperEmail,
   changeRole,
+  createApp,
+  createKey,
+  deleteApp,
+  getApp,
+  getApps,
   getAudit,
   getAuditFilters,
+  getCompanies,
   getPeople,
   getPerson,
+  getRequest,
+  getRequests,
   logIn,
   logOut,
+  markCompanyDown,
+  markCompanyUp,
   rejectPerson,
+  removeDeveloper,
   removePerson,
+  renameApp,
+  searchKeys,
+  setBudgets,
+  setFakeMode,
   setPassword,
+  showKey,
   unblockPerson,
   whoAmI,
 } from "./api";
@@ -105,6 +124,52 @@ describe("Addresses of the People and Audit pages", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: "raj", ...rest }),
+    });
+  });
+});
+
+const APP = {
+  name: "Survey chat",
+  developers: [{ name: "Ravi", email: "ravi@example.com" }],
+  budgets: [{ company: "openai" as const, monthly_amount: "50.00", alert_amount: null }],
+};
+
+describe("The calls for apps, companies and requests", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each<[string, string, () => Promise<unknown>, object?]>([
+    ["GET", "/api/apps", () => getApps()],
+    ["GET", "/api/apps/3", () => getApp(3)],
+    ["POST", "/api/apps", () => createApp(APP), APP],
+    ["POST", "/api/apps/3/rename", () => renameApp(3, "Poll chat"), { name: "Poll chat" }],
+    ["POST", "/api/apps/3/delete", () => deleteApp(3)],
+    ["POST", "/api/apps/3/developers", () => addDeveloper(3, "Ravi", "r@x.in"), { name: "Ravi", email: "r@x.in" }],
+    ["POST", "/api/apps/3/developers/7/remove", () => removeDeveloper(3, 7)],
+    ["POST", "/api/developers/7/email", () => changeDeveloperEmail(7, "r@x.in"), { email: "r@x.in" }],
+    ["POST", "/api/apps/3/key/create", () => createKey(3)],
+    ["POST", "/api/apps/3/key/show", () => showKey(3)],
+    ["POST", "/api/apps/3/key/cancel", () => cancelKey(3, 8), { key_id: 8 }],
+    ["POST", "/api/keys/search", () => searchKeys("8f3"), { part: "8f3" }],
+    ["POST", "/api/apps/3/budgets", () => setBudgets(3, APP.budgets), { budgets: APP.budgets }],
+    ["GET", "/api/companies", () => getCompanies()],
+    ["POST", "/api/companies/openai/down", () => markCompanyDown("openai")],
+    ["POST", "/api/companies/anthropic/up", () => markCompanyUp("anthropic")],
+    ["PUT", "/api/companies/northwind/mode", () => setFakeMode("slow"), { mode: "slow" }],
+    ["GET", "/api/requests", () => getRequests()],
+    ["GET", "/api/requests?before=a_1%26b", () => getRequests("a_1&b")],
+    ["GET", "/api/requests/a%2Fb%3Fc", () => getRequest("a/b?c")],
+    ["GET", "/api/apps/3%2Fkey%3F", () => getApp("3/key?")],
+  ])("asks %s %s", async (method, path, call, body) => {
+    const fetchSpy = answerWith(Response.json({}));
+
+    await call();
+
+    expect(fetchSpy).toHaveBeenCalledWith(path, {
+      method,
+      headers: body && { "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
     });
   });
 });

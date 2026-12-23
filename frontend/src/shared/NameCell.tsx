@@ -1,15 +1,21 @@
+import type { ReactNode } from "react";
 import "./tables.css";
 
-// v5's two-line cell: round initial, the name, and a quieter second line.
-export function NameCell({ name, detail }: { name: string; detail: string }) {
-  const [initial] = name; // the first whole character, also when it takes two code units
+// v5's two-line cell: round initial, the name, and a quieter second line. `mark` goes after the name.
+// `unknown`: there's nobody to name, so the name is faint and the initial is "?".
+export function NameCell(props: { name: string; detail: ReactNode; mark?: ReactNode; unknown?: boolean }) {
+  const { name, detail, mark, unknown } = props;
+  const [initial] = unknown ? "?" : name; // the first whole character, also when it takes two code units
   return (
     <div className="name">
       <span className="ini" aria-hidden="true">
         {initial.toUpperCase()}
       </span>
       <div>
-        <b>{name}</b>
+        <b className={unknown ? "faint" : undefined}>
+          {name}
+          {mark && <> {mark}</>}
+        </b>
         <span className="sub">{detail}</span>
       </div>
     </div>

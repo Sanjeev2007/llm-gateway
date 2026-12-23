@@ -1,0 +1,358 @@
+"""Task 52: an admin changes an app's monthly amounts and alert levels."""
+import asyncio
+from datetime import date
+
+import pytest
+from sqlalchemy import text
+
+from app import budgets
+from app.clock import Clock
+from app.crash_recovery import recover_crashed_requests
+from app.providers.base import ProviderChunk
+from app.top_ups import bring_all_budgets_up_to_date
+from tests.helpers import (
+    FakeProvider,
+    another_browser,
+    make_settings,
+    running_gateway,
+    send,
+    set_person,
+    sign_up,
+    wait_for_blocked,
+)
+
+TODAY = date(2026, 12, 3)
+AMOUNT_RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00"
+
+
+@pytest.fixture
+async def admin(engine, app_key):
+    """Raj's browser. He's the admin. There's one app, with a budget at Northwind only: $50, alert at $10."""
+    free_reply = FakeProvider(ProviderChunk(text="ok", tokens_in=0, tokens_out=0))
+    async with running_gateway(make_settings(test_today=TODAY), providers={"northwind": free_reply}) as running:
+        await sign_up(running)
+        yield running
+
+
+def _budget(company="northwind", monthly_amount="50.00", alert_amount="10.00"):
+    return {"company": company, "monthly_amount": monthly_amount, "alert_amount": alert_amount}
+
+
+async def _set(browser, *changed, app_id=1):
+    return await browser.post(f"/api/apps/{app_id}/budgets", json={"budgets": changed})
+
+
+async def _set_amount(admin, monthly_amount):
+    """Change Northwind's monthly amount."""
+    answer = await _set(admin, _budget(monthly_amount=monthly_amount))
+    assert answer.status_code == 200, answer.text
+
+
+async def _start_month(engine, starts_on, *, monthly_amount=50, added=50, spent=0):
+    """Northwind's budget as it would be with only this month."""
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE budgets SET monthly_amount = :m"), {"m": monthly_amount})
+        await conn.execute(
+            text("UPDATE budget_months SET starts_on = :d, added = :a, spent = :s"),
+            {"d": starts_on, "a": added, "s": spent},
+        )
+
+
+async def _spend_all(engine):
+    """Leave nothing in the newest month."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE budget_months SET spent = carried_over + added"
+                " WHERE id = (SELECT max(id) FROM budget_months)"
+            )
+        )
+
+
+async def _top_up(admin, day):
+    """The gateway's day becomes this one, and the budgets are brought up to date."""
+    admin.app.state.clock = Clock(day)
+    await bring_all_budgets_up_to_date(admin.app.state.session_factory, day)
+
+
+async def _rows(engine, query):
+    async with engine.connect() as conn:
+        return [tuple(row) for row in await conn.execute(text(query))]
+
+
+async def _months(engine, company="northwind"):
+    """(starts on, added, left) of each month."""
+    return await _rows(
+        engine,
+        "SELECT starts_on, added, carried_over + added - spent FROM budget_months m"
+        f" JOIN budgets b ON b.id = budget_id WHERE company = '{company}' ORDER BY m.id",
+    )
+
+
+async def _records(engine):
+    return await _rows(engine, 'SELECT who, what, app_id, company, "from", "to" FROM audit_records ORDER BY id')
+
+
+def _refusal(answer):
+    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
+
+
+# --- Saving and the audit ---
+
+
+async def test_companies_without_a_budget_get_their_own_starting_today(admin, engine):
+    changed = [_budget("openai", "50.00", "10.50"), _budget("anthropic", "20.00", None)]
+    answer = await _set(admin, *changed)
+    assert (answer.status_code, answer.json()) == (200, {"budgets": changed})
+    assert await _months(engine, "openai") == [(TODAY, 50, 50)]
+    assert await _months(engine, "anthropic") == [(TODAY, 20, 20)]
+    assert await _records(engine) == [
+        ("Raj", "monthly amount changed", 1, "openai", None, "$50.00"),
+        ("Raj", "alert level changed", 1, "openai", None, "$10.50"),
+        ("Raj", "monthly amount changed", 1, "anthropic", None, "$20.00"),
+    ]
+
+
+async def test_each_value_that_changed_is_in_the_audit_and_no_other(admin, engine):
+    await _set(admin, _budget("openai", "50"), _budget("anthropic", "20"))
+    before = len(await _records(engine))
+    await _set(
+        admin, _budget("openai", "20", "10"), _budget("anthropic", "20.00", None), _budget("northwind", "50", "5")
+    )
+    assert (await _records(engine))[before:] == [
+        ("Raj", "monthly amount changed", 1, "openai", "$50.00", "$20.00"),
+        ("Raj", "alert level changed", 1, "anthropic", "$10.00", None),
+        ("Raj", "alert level changed", 1, "northwind", "$10.00", "$5.00"),
+    ]
+    assert await _rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company") == [
+        ("anthropic", 20, None), ("northwind", 50, 5), ("openai", 20, 10),
+    ]
+
+
+async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("forced")
+
+    before = await _rows(engine, "SELECT * FROM budgets")
+    monkeypatch.setattr(budgets, "add_audit_record", fail)
+    with pytest.raises(RuntimeError, match="forced"):
+        await _set(admin, _budget(monthly_amount="20"), _budget("openai"))
+    assert await _rows(engine, "SELECT * FROM budgets") == before
+
+
+# --- The new amount counts from the next top-up ---
+
+
+async def test_35_left_stays_35_and_is_55_after_the_next_top_up(admin, engine):
+    await _start_month(engine, date(2026, 11, 15), spent=15)
+    await _set_amount(admin, "20")
+    assert await _months(engine) == [(date(2026, 11, 15), 50, 35)]
+    await _top_up(admin, date(2026, 12, 15))
+    assert await _months(engine) == [(date(2026, 11, 15), 50, 35), (date(2026, 12, 15), 20, 55)]
+
+
+async def test_a_top_up_that_was_already_due_gets_the_old_amount(admin, engine):
+    await _start_month(engine, date(2026, 11, 1), spent=15)
+    await _set_amount(admin, "20")
+    await _top_up(admin, date(2027, 1, 1))
+    assert await _months(engine) == [
+        (date(2026, 11, 1), 50, 35), (date(2026, 12, 1), 50, 85), (date(2027, 1, 1), 20, 105),
+    ]
+
+
+async def test_a_waiting_requests_money_stays_reserved(admin, engine):
+    await _start_month(engine, date(2026, 11, 15), spent=15)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE budget_months SET carried_over = 7, reserved = 3"))
+    await _set_amount(admin, "20")
+    assert await _rows(engine, "SELECT added, carried_over, spent, reserved FROM budget_months") == [(50, 7, 15, 3)]
+
+
+async def test_a_stopped_budget_stays_stopped_until_its_money_runs_out(admin, engine, app_key):
+    await _start_month(engine, date(2026, 6, 1))
+    stopped = [(date(2026, 6, 1), 50, 50), (date(2026, 7, 1), 50, 100), (date(2026, 8, 1), 50, 150)]
+    for amount in ("30", "0", "20"):  # also when it was $0 in between
+        await _set_amount(admin, amount)
+    await _top_up(admin, date(2027, 1, 1))
+    assert await _months(engine) == stopped
+
+    await _spend_all(engine)
+    assert (await send(admin, app_key)).status_code == 200
+    assert (await _months(engine))[-1] == (date(2027, 1, 1), 20, 20)
+
+
+# --- From $0 to an amount ---
+
+
+async def test_0_with_nothing_left_starts_today_like_a_new_budget(admin, engine, app_key):
+    await _start_month(engine, date(2026, 6, 20), monthly_amount=0, added=0)
+    assert (await send(admin, app_key)).json()["error"]["type"] == "no_budget"
+    await _set_amount(admin, "50")
+    assert (await send(admin, app_key)).status_code == 200
+    await _top_up(admin, date(2027, 1, 2))
+    assert await _months(engine) == [(date(2026, 6, 20), 0, 0), (TODAY, 50, 50)]
+    await _top_up(admin, date(2027, 1, 3))
+    assert (await _months(engine))[2:] == [(date(2027, 1, 3), 50, 100)]
+
+
+@pytest.mark.parametrize(
+    ("already_added", "new_amount", "added", "left"),
+    [
+        (0, "50", 50, 50),
+        (50, "80", 80, 30),
+        (50, "20", 50, 0),  # money that was already added isn't taken back, so it's never below $0
+    ],
+)
+async def test_0_with_nothing_left_in_a_month_that_started_today(
+    admin, engine, already_added, new_amount, added, left
+):
+    await _start_month(engine, TODAY, monthly_amount=0, added=already_added, spent=already_added)
+    await _set_amount(admin, new_amount)
+    assert await _months(engine) == [(TODAY, added, left)]
+
+
+async def test_0_with_money_left_gets_the_new_amount_at_the_next_top_up_only(admin, engine, app_key):
+    await _start_month(engine, date(2026, 6, 15), monthly_amount=0, spent=15)
+    # Used now and then, so it isn't a budget that stops after 3 unused months.
+    for day in (date(2026, 6, 20), date(2026, 11, 20)):
+        admin.app.state.clock = Clock(day)
+        assert (await send(admin, app_key)).status_code == 200
+    admin.app.state.clock = Clock(TODAY)
+
+    await _set_amount(admin, "20")
+    assert (await _months(engine))[-1] == (date(2026, 11, 15), 0, 35)
+    await _top_up(admin, date(2026, 12, 15))
+    assert await _months(engine) == [
+        (date(2026, 6, 15), 50, 35),
+        *((date(2026, month, 15), 0, 35) for month in range(7, 12)),
+        (date(2026, 12, 15), 20, 55),
+    ]
+
+
+async def test_0_with_money_left_and_unused_for_3_months_gets_no_top_up(admin, engine, app_key):
+    await _start_month(engine, date(2026, 6, 15), monthly_amount=0, spent=15)
+    await _set_amount(admin, "20")
+    await _top_up(admin, date(2026, 12, 15))
+    assert (await _months(engine))[-1] == (date(2026, 11, 15), 0, 35)
+
+    await _spend_all(engine)
+    assert (await send(admin, app_key)).status_code == 200
+    assert (await _months(engine))[-1] == (date(2026, 12, 15), 20, 20)
+
+
+# --- At the same moment ---
+
+
+async def _at_once(engine, hold, *actions):
+    """Start these while `hold` keeps a row locked, so that they really overlap."""
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text(hold))
+        running = [asyncio.create_task(action) for action in actions]
+        await wait_for_blocked(watcher, running)
+        await gate.rollback()
+        return await asyncio.gather(*running)
+
+
+async def test_of_two_admins_at_once_the_second_starts_from_what_the_first_saved(admin, engine):
+    await _set(admin, _budget("openai"))
+    before = len(await _records(engine))
+    # In opposite order: neither may wait for the other forever.
+    answers = await _at_once(
+        engine,
+        "SELECT 1 FROM apps FOR UPDATE",
+        _set(admin, _budget("openai", "20"), _budget("northwind", "20")),
+        _set(admin, _budget("northwind", "30"), _budget("openai", "30")),
+    )
+    assert [answer.status_code for answer in answers] == [200, 200]
+    for company in ("openai", "northwind"):
+        first, second = [row[4:] for row in (await _records(engine))[before:] if row[3] == company]
+        assert first[0] == "$50.00"
+        assert first[1] == second[0]
+        assert {first[1], second[1]} == {"$20.00", "$30.00"}
+
+
+async def test_a_change_a_request_and_a_top_up_at_once_add_the_due_month_once(admin, engine, app_key):
+    await _start_month(engine, date(2026, 11, 1), spent=15)
+    changed, sent, _ = await _at_once(
+        engine,
+        "SELECT 1 FROM budgets FOR UPDATE",
+        _set(admin, _budget(monthly_amount="20")),
+        send(admin, app_key),
+        bring_all_budgets_up_to_date(admin.app.state.session_factory, TODAY),
+    )
+    assert (changed.status_code, sent.status_code) == (200, 200)
+    assert await _months(engine) == [(date(2026, 11, 1), 50, 35), (date(2026, 12, 1), 50, 85)]
+
+
+async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_forever(admin, engine):
+    # Northwind gets months 1 and 3, OpenAI month 2. Crashed requests hold money in months 2 and 3.
+    await _start_month(engine, date(2026, 11, 1))
+    await _set(admin, _budget("openai"))
+    await _top_up(admin, TODAY)
+    assert await _rows(engine, "SELECT id, budget_id FROM budget_months ORDER BY id") == [(1, 1), (2, 2), (3, 1)]
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE budget_months SET reserved = 1 WHERE id IN (2, 3)"))
+        await conn.execute(
+            text(
+                "INSERT INTO requests (request_id, key_id, status, prompt, reserved_amount, budget_month_id, sent_at)"
+                " SELECT 'crashed_' || id, 1, 'started', '{}', 1, id, now() FROM budget_months WHERE id IN (2, 3)"
+            )
+        )
+
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text("SELECT 1 FROM budget_months WHERE id = 2 FOR UPDATE"))
+        # Recovery is first in line for month 2. It needs month 3 next, so the change may not hold that already.
+        recovery = asyncio.create_task(
+            recover_crashed_requests(admin.app.state.session_factory, recovered_at=admin.app.state.clock.now())
+        )
+        await wait_for_blocked(watcher, [recovery])
+        change = asyncio.create_task(
+            _set(admin, _budget(monthly_amount="20"), _budget("openai", monthly_amount="20"))
+        )
+        await wait_for_blocked(watcher, [recovery, change])
+        await gate.rollback()
+        recovered, answer = await asyncio.gather(recovery, change)
+
+    assert (recovered, answer.status_code) == (2, 200)
+    assert await _rows(engine, "SELECT DISTINCT reserved FROM budget_months") == [(0,)]
+    assert await _rows(engine, "SELECT DISTINCT monthly_amount FROM budgets") == [(20,)]
+
+
+# --- Refused ---
+
+
+async def test_a_viewer_cannot_change_budgets(admin, engine):
+    async with another_browser(admin) as viewer:
+        await sign_up(viewer, "Mia", "mia@example.com")
+        await set_person(engine, "Mia", "status", "approved")
+        answer = await _set(viewer, _budget(monthly_amount="20"))
+    assert _refusal(answer) == (403, "not_allowed", "Only admins can do this")
+    assert await _rows(engine, "SELECT monthly_amount FROM budgets") == [(50,)]
+
+
+async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
+    assert _refusal(await _set(admin, _budget(), app_id=99)) == (404, "not_found", "There is no such app")
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE apps SET deleted = true"))
+    assert _refusal(await _set(admin, _budget())) == (409, "out_of_date", "This app was deleted")
+
+
+@pytest.mark.parametrize(
+    ("changed", "message"),
+    [
+        ([], "budgets: at least one company is needed"),
+        ([_budget(), _budget(monthly_amount="20")], "budgets: the same company is there twice"),
+        ([_budget("acme")], "company: Input should be 'openai', 'anthropic' or 'northwind'"),
+        ([_budget(monthly_amount="20"), _budget("openai", "-1")], f"monthly_amount: {AMOUNT_RULE}"),
+        ([_budget(alert_amount="1.005")], f"alert_amount: {AMOUNT_RULE}"),
+    ],
+)
+async def test_a_form_that_breaks_a_rule_is_refused(admin, engine, changed, message):
+    assert _refusal(await _set(admin, *changed)) == (400, "bad_request", message)
+    assert await _rows(engine, "SELECT company, monthly_amount FROM budgets") == [("northwind", 50)]
+
+
+async def test_every_company_field_must_be_sent(admin):
+    """A forgotten alert level must not take the alert away."""
+    answer = await _set(admin, {"company": "northwind", "monthly_amount": "50"})
+    assert _refusal(answer) == (400, "bad_request", "alert_amount needed")

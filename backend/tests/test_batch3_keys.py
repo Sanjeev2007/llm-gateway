@@ -3,7 +3,7 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text
 
-from app.app_names import AppNameError
+from app.dashboard_errors import DashboardError
 from app.key_lock import KeySecretError, lock_key, make_key, unlock_key
 from scripts.seed import seed
 
@@ -65,7 +65,7 @@ async def test_seed_adds_app_and_key_and_printed_key_is_not_in_database(engine, 
 
 async def test_seed_run_twice_is_refused_and_leaves_one_app(engine, key_secret):
     await seed(engine)
-    with pytest.raises(AppNameError, match="app name already taken"):
+    with pytest.raises(DashboardError, match="app name already taken"):
         await seed(engine)
     async with engine.connect() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM apps")) == 1

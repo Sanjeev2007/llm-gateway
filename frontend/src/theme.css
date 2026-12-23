@@ -124,6 +124,10 @@ b {
   font-weight: 500;
 }
 
+.faint {
+  color: var(--faint);
+}
+
 :is(a, button, [tabindex]):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
