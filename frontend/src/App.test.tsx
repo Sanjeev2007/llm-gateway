@@ -6,13 +6,22 @@ function health(database: string) {
   return Response.json({ status: "ok", company_name: "Veridian Insights", database });
 }
 
+// The health screen only shows to an approved person.
+function fetchAsApproved() {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  fetch.mockResolvedValueOnce(
+    Response.json({ username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" })
+  );
+  return fetch;
+}
+
 describe("Dashboard health screen", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it("shows company name and gateway ok when backend responds", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(health("ok"));
+    fetchAsApproved().mockResolvedValueOnce(health("ok"));
 
     render(<App />);
 
@@ -21,7 +30,7 @@ describe("Dashboard health screen", () => {
   });
 
   it("shows database down when backend reports database down", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(health("down"));
+    fetchAsApproved().mockResolvedValueOnce(health("down"));
 
     render(<App />);
 
@@ -30,7 +39,7 @@ describe("Dashboard health screen", () => {
   });
 
   it("says it can't reach the gateway when the backend is stopped", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fetchAsApproved().mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
     render(<App />);
 
@@ -43,7 +52,7 @@ describe("Dashboard health screen", () => {
   });
 
   it("loads the page when Try again is pressed and the gateway is back", async () => {
-    vi.spyOn(globalThis, "fetch")
+    fetchAsApproved()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(health("ok"));
 

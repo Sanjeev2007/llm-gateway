@@ -2,7 +2,7 @@
 
 One place that all of a company's apps call instead of calling OpenAI or Anthropic directly. It controls who gets in, limits spending, switches to a backup when a provider fails, and shows what happened.
 
-> **Status:** in design. Nothing to run yet.
+> **Status:** Phase 1 is being built. The gateway answers with OpenAI, Anthropic and a fake company, Northwind AI.
 
 ## Planned features
 
@@ -28,7 +28,15 @@ What each column holds and why: [07-schema](notes/design/07-schema.md).
 
 ## Setup
 
-Runs locally. Copy `.env.example` to `.env` and add your provider keys. `.env` is never committed.
+Runs locally. Copy `.env.example` to `.env`, add your provider keys and make the key secret as the file says. `.env` is never committed.
+
+With PostgreSQL running and the database named in `settings.yaml` created, make the tables and start the gateway:
+
+```sh
+cd backend
+uv run alembic upgrade head
+uv run python -m app.main
+```
 
 ## Layout
 

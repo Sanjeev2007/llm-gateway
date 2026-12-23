@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.budgets import reserve_for_request, settle_request
 from app.chat_format import format_reply, parse_chat_request
-from app.errors import GatewayError, invalid_key, key_cancelled, not_implemented, provider_failed
+from app.errors import GatewayError, invalid_key, key_cancelled, provider_failed
 from app.key_check import KeyMatch, find_key, key_from_header
 from app.parts import fail_part, finish_part, start_part
 from app.providers.base import ProviderError
@@ -48,9 +48,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         if key.cancelled:
             raise key_cancelled()
         chat = parse_chat_request(raw_body, state.settings)
-        provider = state.providers.get(chat.model.company)
-        if provider is None:
-            raise not_implemented(chat.model.company)
+        provider = state.providers[chat.model.company]
 
         # Check, reserve and save as started in one transaction so reserved and requests never drift.
         async with state.session_factory() as session, session.begin():

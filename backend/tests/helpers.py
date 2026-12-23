@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import httpx
+from sqlalchemy import text
 import yaml
 
 from app.main import create_app
@@ -82,3 +83,56 @@ async def send(client, key, content="Hi", model="northwind-1", **extra):
 
 async def sign_up(client, username="Raj", email="raj@example.com", password=PASSWORD):
     return await client.post("/api/sign-up", json={"username": username, "password": password, "email": email})
+
+
+async def _in_small_blocks(body: bytes):
+    for start in range(0, len(body), 7):  # a line arrives over several blocks, as on a network
+        yield body[start : start + 7]
+
+
+def event_stream(events: list[str]) -> httpx.Response:
+    """A real company's streamed reply, made of these events (each one's lines written out)."""
+    return httpx.Response(200, content=_in_small_blocks("".join(f"{event}\n\n" for event in events).encode()))
+
+
+class StandInCompany:
+    """Plays the real companies: answers with `reply`, and keeps what it was sent."""
+
+    def __init__(self, monkeypatch, reply: httpx.Response) -> None:
+        self.reply = reply
+        self.sent: list[httpx.Request] = []
+        transport = httpx.MockTransport(self._answer)
+        # Where a real call would leave the computer (conftest.py refuses it there).
+        monkeypatch.setattr(
+            httpx.AsyncHTTPTransport, "handle_async_request", lambda _, request: transport.handle_async_request(request)
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append(request)
+        return self.reply
+
+
+async def add_budget(engine, company: str) -> None:
+    """Give the one seeded app a budget at this company too, with $50 for this month."""
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": company})
+        budget_id = await conn.scalar(
+            text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, :c, 50 FROM apps RETURNING id"),
+            {"c": company},
+        )
+        await conn.execute(
+            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
+            {"b": budget_id},
+        )
+
+
+async def only_part(engine):
+    async with engine.connect() as conn:
+        return (await conn.execute(text("SELECT * FROM parts"))).one()
+
+
+async def budget_money(engine, company: str) -> tuple:
+    """(spent, reserved) of the budget at this company."""
+    query = "SELECT spent, reserved FROM budget_months m JOIN budgets b ON b.id = m.budget_id WHERE b.company = :c"
+    async with engine.connect() as conn:
+        return tuple((await conn.execute(text(query), {"c": company})).one())
