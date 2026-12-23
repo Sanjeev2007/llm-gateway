@@ -25,6 +25,7 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
 export default function AppsPage({ role }: { role: Me["role"] }) {
   const [page, reload] = useLoad(getApps);
   const isAdmin = role === "admin";
+  const keySearch = useKeySearch(isAdmin, reload);
 
   return (
     <>
@@ -33,36 +34,38 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
       </PageHead>
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
-      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} reload={reload} />}
+      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} keySearch={keySearch} />}
     </>
   );
 }
 
-function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolean; reload: () => void }) {
+// What is typed in the search box, and whose keys matched it. Held above the list, so that both outlive a
+// reload of the list that fails.
+function useKeySearch(isAdmin: boolean, reload: () => void) {
   const [search, setSearch] = useState("");
   const [matches, setMatches] = useState<KeyMatches["matches"]>([]);
   // The text whose keys were asked for, until something else is typed.
   const asked = useRef("");
-  const matchesOf = (app: AppRow) => matches.filter((match) => match.app_id === app.id);
-  const found = apps.filter(
-    (app) => app.name.toLowerCase().includes(search.toLowerCase()) || matchesOf(app).length > 0
-  );
+  // Numbered, so that a late answer to an older search is dropped, also one for the same text.
+  const newest = useRef(0);
 
   function changeSearch(typed: string) {
     setSearch(typed);
     setMatches([]);
     asked.current = "";
+    newest.current += 1;
   }
 
   // Only on Enter, and once per text: each match is saved as a look in the audit.
-  async function findKeys() {
+  async function findKeys(apps: AppRow[]) {
     if (!isAdmin || !search.trim() || asked.current === search) {
       return;
     }
     asked.current = search;
+    const mine = ++newest.current;
     try {
       const answer = await searchKeys(search);
-      if (asked.current !== search) {
+      if (mine !== newest.current) {
         return; // something else was typed meanwhile
       }
       setMatches(answer.matches);
@@ -71,12 +74,24 @@ function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolea
         reload();
       }
     } catch (refusal) {
-      if (asked.current === search) {
+      if (mine === newest.current) {
         asked.current = ""; // so that Enter tries again
         popUpRefusal(refusal);
       }
     }
   }
+
+  return { search, matches, changeSearch, findKeys };
+}
+
+type AppsProps = AppList & { isAdmin: boolean; keySearch: ReturnType<typeof useKeySearch> };
+
+function Apps({ apps, price_list, isAdmin, keySearch }: AppsProps) {
+  const { search, matches, changeSearch, findKeys } = keySearch;
+  const matchesOf = (app: AppRow) => matches.filter((match) => match.app_id === app.id);
+  const found = apps.filter(
+    (app) => app.name.toLowerCase().includes(search.toLowerCase()) || matchesOf(app).length > 0
+  );
 
   if (!apps.length) {
     return (
@@ -94,7 +109,7 @@ function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolea
         className="search"
         onSubmit={(event) => {
           event.preventDefault();
-          findKeys();
+          findKeys(apps);
         }}
       >
         <Icon>

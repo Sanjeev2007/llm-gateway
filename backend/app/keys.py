@@ -1,6 +1,7 @@
 """An app's gateway key: what an admin does with it, and what the app's page shows of it."""
 from datetime import datetime
 import logging
+import re
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -77,8 +78,8 @@ async def search_keys(
 
     Each match is saved as a look first: if the looks can't be saved, nothing is answered.
     """
-    # Every key starts with "gw_", so it says nothing about which key is meant.
-    if len(part.removeprefix(KEY_PREFIX)) < SHORTEST_SEARCH:
+    # Every key starts with "gw_", so neither that nor its end ("w_", "_") says which key is meant.
+    if len(re.sub(r"^(g?w)?_", "", part)) < SHORTEST_SEARCH:
         raise bad_request(f"Type at least {SHORTEST_SEARCH} characters of the key, not counting {KEY_PREFIX}")
     async with session_factory() as session, session.begin():
         # The app isn't locked, because nothing about it changes. Saving a look still holds its row for a

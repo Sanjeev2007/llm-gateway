@@ -49,7 +49,7 @@ def _refusal(answer):
     return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
 
 
-@pytest.mark.parametrize("part", ["CCsh", "gw_new", "DDD", KEY, f"  {KEY}\n", "w_newC"])
+@pytest.mark.parametrize("part", ["CCsh", "gw_new", "DDD", KEY, f"  {KEY}\n", "w_newC", "_newC"])
 async def test_any_part_of_a_key_finds_its_app_and_is_one_look(admin, engine, part):
     answer = await _search(admin, part)
 
@@ -72,7 +72,8 @@ async def test_no_match_is_no_look(admin, engine, part):
     assert await _looks(engine) == []
 
 
-@pytest.mark.parametrize("part", ["", "ne", " ne ", "gw", "gw_", "gw_ne", " gw_ne "])
+# The end of "gw_" doesn't count either: "w_n" or "_ne" would match by one or two characters of a key.
+@pytest.mark.parametrize("part", ["", "ne", " ne ", "gw", "gw_", "gw_ne", " gw_ne ", "w_n", "w_ne", "_ne", " _ne "])
 async def test_too_short_a_part_is_refused(admin, engine, part):
     assert _refusal(await _search(admin, part)) == TOO_SHORT
     assert await _looks(engine) == []

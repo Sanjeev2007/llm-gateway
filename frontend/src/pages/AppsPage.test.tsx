@@ -192,6 +192,23 @@ describe("the key search", () => {
     expect(screen.queryByText("too short")).not.toBeInTheDocument();
   });
 
+  it("drops a late refusal for a text that was changed, changed back and searched again", async () => {
+    const [first, second] = [held(), held()];
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)], [SEARCH]: [first.reply, second.reply] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+    type("Search apps", "8f3");
+    type("Search apps", "8f3k");
+    await enter();
+
+    await first.release(refused(400, "bad_request", "too short"));
+    await second.release(matches([1, false]));
+
+    expect(appNames()).toEqual(["Survey chat"]);
+    expect(screen.queryByText("too short")).not.toBeInTheDocument();
+  });
+
   it("searches once when Enter is pressed twice", async () => {
     const fetch = gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)], [SEARCH]: [matches([1, false])] });
     await open("/apps");
@@ -231,6 +248,24 @@ describe("the key search", () => {
     await enter();
 
     expect(appNames()).toEqual(["Just added"]);
+  });
+
+  it("keeps the text and the matches when loading the list again fails, then works", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST), unreachable, answer({ ...LIST, apps: [...APPS, app(6, "Just added")] })],
+      [SEARCH]: [matches([6, false])],
+    });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+
+    await press("Try again");
+
+    expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveValue("8f3k");
+    expect(appNames()).toEqual(["Just added"]);
+    expect(marks()).toEqual([["key match"]]);
+    expect(sent(fetch)).toHaveLength(1);
   });
 
   it.each([
