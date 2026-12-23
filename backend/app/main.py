@@ -92,6 +92,8 @@ def create_app(
         if retry_task is not None:
             retry_task.cancel()
             await asyncio.gather(retry_task, return_exceptions=True)
+        for provider in app.state.providers.values():
+            await provider.close()
         await engine.dispose()
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)

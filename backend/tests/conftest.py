@@ -6,6 +6,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from cryptography.fernet import Fernet
+import httpx
 import pytest
 from sqlalchemy import make_url, text
 
@@ -49,6 +50,17 @@ def test_database_tables():
     _alembic("downgrade", "base")
     _alembic("upgrade", "head")
     yield
+
+
+@pytest.fixture(autouse=True)
+def no_real_companies(monkeypatch):
+    """No test reaches a real company, even with real keys in .env: every real HTTP call is refused.
+    A test that needs a company puts a stand-in in the same place."""
+
+    async def refuse(transport, request):
+        raise AssertionError(f"a test tried to reach {request.url.host}")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
 
 
 @pytest.fixture
