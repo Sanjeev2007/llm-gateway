@@ -88,8 +88,8 @@ async def list_requests(request: Request, before: str | None = None) -> dict:
 def _messages(prompt: str) -> list[dict[str, str]] | None:
     """The saved prompt as messages with their roles. None when it can't be read so: a refused one may be any text."""
     try:
-        sent = [(message["role"], message["content"]) for message in json.loads(prompt)["messages"]]
-    except (ValueError, RecursionError, LookupError, TypeError):
+        sent = [(message["role"], message["content"]) for message in _sent_body(prompt)["messages"]]
+    except (LookupError, TypeError):
         return None
     messages = []
     for role, content in sent:
@@ -152,7 +152,7 @@ async def open_request(request_id: str, request: Request) -> dict:
         .where(SavedRequest.request_id == request_id)
     )
     async with request.app.state.session_factory() as session:
-        row = (await session.execute(one)).one_or_none()
+        row = (await session.execute(one)).one_or_none() if _could_exist(request_id) else None
         if row is None:
             raise not_found("There is no such request")
         parts = (await session.scalars(select(Part).where(Part.request_id == request_id).order_by(Part.id))).all()
@@ -160,7 +160,8 @@ async def open_request(request_id: str, request: Request) -> dict:
         backup_reason = None
         if summary["backup"]:
             asked = _asked_company(row, settings)
-            if await was_marked_down(session, asked, row.sent_at):
+            # As it was when the first try began: the gateway looks at the switch after the request has arrived.
+            if await was_marked_down(session, asked, parts[0].started_at):
                 backup_reason = f"{company_label(asked)} was marked down"
 
     messages = _messages(row.prompt)

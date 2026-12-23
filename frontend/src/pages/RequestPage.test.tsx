@@ -86,6 +86,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => toast.dismiss());
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("A request's page", () => {
@@ -283,7 +284,19 @@ describe("A request's page", () => {
 
     expect(writeText).toHaveBeenCalledWith(ID);
     expect(screen.getByText("Copied")).toBeInTheDocument();
-    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["is refused", { writeText: () => Promise.reject(new Error("NotAllowedError")) }],
+    ["isn't there at all", undefined],
+  ])("says so when copying %s", async (_, clipboard) => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard });
+    await openRequest();
+
+    await press("Copy request ID");
+
+    expect(screen.getByText("Couldn't copy. Select the ID and copy it yourself.")).toBeInTheDocument();
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
   });
 
   it("is the same for a viewer", async () => {

@@ -122,6 +122,8 @@ async def switch(engine, company, what, when):
         ([("openai", "company marked down", -120), ("openai", "company marked up", -60)], None),
         ([("openai", "company marked down", -60), ("openai", "company marked up", 60)], "OpenAI was marked down"),
         ([("openai", "company marked down", 60)], None),
+        # The gateway looks at the switch after the request has arrived (0 s), just before the try begins (2 s).
+        ([("openai", "company marked down", 1)], "OpenAI was marked down"),
         # Two switches at once: the one saved last counts, though its time is the earlier one.
         ([("openai", "company marked up", -59), ("openai", "company marked down", -60)], "OpenAI was marked down"),
         ([("openai", "company marked down", -59), ("openai", "company marked up", -60)], None),
@@ -132,7 +134,8 @@ async def switch(engine, company, what, when):
 async def test_a_backup_says_why_by_the_audit_of_when_it_was_sent(client, engine, records, reason):
     for company, what, seconds in records:
         await switch(engine, company, what, SENT_AT + timedelta(seconds=seconds))
-    await add_request(engine, "a", part("anthropic"), prompt=prompt_for("gpt-6-luna"))
+    tried = part("anthropic", started_at=SENT_AT + timedelta(seconds=2))
+    await add_request(engine, "a", tried, prompt=prompt_for("gpt-6-luna"))
 
     page = await opened(client, "a")
 
@@ -255,8 +258,21 @@ async def test_a_body_that_is_not_json_is_shown_as_sent(client, app_key):
     assert (page["messages"], page["prompt"]) == (None, "<script>alert(1)</script>")
 
 
-async def test_a_request_that_does_not_exist_is_not_found(client):
-    answer = await client.get("/api/requests/nothing")
+async def test_a_body_with_a_bom_in_front_shows_its_messages(client, app_key):
+    body = '\ufeff{"model": "northwind-1", "messages": [{"role": "user", "content": "Hi"}]}'
+    await post_chat(client, app_key, content=body.encode())
+    [row] = (await listed(client))["requests"]
+
+    page = await opened(client, row["request_id"])
+
+    assert (page["status"], page["prompt"]) == ("done", None)
+    assert page["messages"] == [{"role": "user", "content": "Hi"}]
+
+
+@pytest.mark.parametrize("request_id", ["nothing", "%00", "a%00"])
+async def test_a_request_that_does_not_exist_is_not_found(client, engine, request_id):
+    await add_request(engine, "a")
+    answer = await client.get(f"/api/requests/{request_id}")
     assert answer.status_code == 404
     assert answer.json()["error"] == {"type": "not_found", "message": "There is no such request"}
 

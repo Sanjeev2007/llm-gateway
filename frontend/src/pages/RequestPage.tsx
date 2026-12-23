@@ -79,7 +79,12 @@ function Facts({ request }: { request: RequestDetails }) {
   const [answeredBy, model] = whoAnswered(request);
 
   async function copy() {
-    await navigator.clipboard.writeText(id);
+    try {
+      await navigator.clipboard.writeText(id); // there's no clipboard at all on a page that isn't secure
+    } catch {
+      popUp("Couldn't copy. Select the ID and copy it yourself.");
+      return;
+    }
     popUp("Copied");
   }
 
