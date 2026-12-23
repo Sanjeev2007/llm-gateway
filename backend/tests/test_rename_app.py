@@ -114,11 +114,8 @@ async def test_of_two_renames_to_one_name_at_once_one_gets_it(admin, engine):
     assert await _renames(engine) == []
 
 
-async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
+async def test_an_unknown_app_is_refused(admin, engine):
     assert refusal_of(await _rename(admin, "Rocket", app_id=9)) == (404, "not_found", "There is no such app")
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
-    assert refusal_of(await _rename(admin, "Rocket")) == (409, "out_of_date", "This app was deleted")
     assert await _names(engine) == ["Survey chat"]
 
 

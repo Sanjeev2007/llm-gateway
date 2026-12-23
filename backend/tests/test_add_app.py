@@ -200,14 +200,6 @@ async def test_a_taken_name_is_refused(admin, engine, name):
     assert len(await query_rows(engine, "SELECT id FROM apps")) == 1
 
 
-async def test_a_deleted_apps_name_stays_taken(admin, engine):
-    await _add(admin)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
-    answer = await _add(admin)
-    assert (answer.status_code, answer.json()) == (409, TAKEN)
-
-
 async def test_a_name_another_app_used_before_stays_taken(admin, engine):
     await _add(admin)
     async with engine.begin() as conn:

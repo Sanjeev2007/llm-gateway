@@ -49,17 +49,25 @@ async def _records(engine):
 
 
 async def _state(engine):
-    """Everything that deleting changes: which apps are deleted, the keys, developers, links and new records."""
+    """The apps with their names, the keys, developers, links, budget amounts and new records."""
     return [
-        await query_rows(engine, "SELECT id, deleted FROM apps ORDER BY id"),
+        await query_rows(engine, "SELECT id, name, deleted FROM apps ORDER BY id"),
         await query_rows(engine, "SELECT id, cancelled FROM keys ORDER BY id"),
         await query_rows(engine, "SELECT name FROM developers ORDER BY id"),
         await query_rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2"),
+        await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY id"),
         await _records(engine),
     ]
 
 
-NOTHING_CHANGED = [[(1, False), (2, False)], [(1, False)], [("Sam",)], [(1, 1)], []]
+NOTHING_CHANGED = [
+    [(1, "Survey chat", False), (2, "Rocket", False)],
+    [(1, False)],
+    [("Sam",)],
+    [(1, 1)],
+    [("northwind", 50, 10)],
+    [],
+]
 
 
 # --- What deleting does ---
@@ -69,10 +77,11 @@ async def test_the_app_is_marked_deleted_without_a_key_or_developers(admin, engi
     answer = await _delete(admin)
     assert (answer.status_code, answer.content) == (204, b"")
     assert await _state(engine) == [
-        [(1, True), (2, False)],
+        [(1, "Survey chat", True), (2, "Rocket", False)],
         [(1, True)],  # no new key
         [],
         [],
+        [("northwind", 50, 10)],
         [("Raj", "app deleted", 1, None), ("Raj", "key cancelled", 1, 1)],
     ]
     # Sam is gone from the list, but the audit still has him.

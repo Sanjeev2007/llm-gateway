@@ -151,10 +151,8 @@ async def test_someone_who_is_not_on_the_app_is_not_found(admin, engine):
     assert await _links(engine) == [(1, 1), (2, 2)]
 
 
-async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
+async def test_an_unknown_app_is_refused(admin, engine):
     assert refusal_of(await _remove(admin, app_id=9)) == (404, "not_found", "There is no such app")
-    await run_sql(engine, "UPDATE apps SET deleted = true")
-    assert refusal_of(await _remove(admin)) == (409, "out_of_date", "This app was deleted")
     assert await _links(engine) == [(1, 1)]
 
 

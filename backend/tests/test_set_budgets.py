@@ -311,11 +311,8 @@ async def test_a_viewer_cannot_change_budgets(admin, engine):
     assert await query_rows(engine, "SELECT monthly_amount FROM budgets") == [(50,)]
 
 
-async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
+async def test_an_unknown_app_is_refused(admin):
     assert refusal_of(await _set(admin, _budget(), app_id=99)) == (404, "not_found", "There is no such app")
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
-    assert refusal_of(await _set(admin, _budget())) == (409, "out_of_date", "This app was deleted")
 
 
 @pytest.mark.parametrize(

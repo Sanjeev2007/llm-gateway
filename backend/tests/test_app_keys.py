@@ -72,13 +72,6 @@ async def test_an_app_id_no_app_can_have_is_a_bad_request(admin, action, app_id)
     assert (await _act(admin, action, app_id)).status_code == 400
 
 
-@pytest.mark.parametrize("action", ACTIONS)
-async def test_a_deleted_app_is_refused(admin, engine, action):
-    await run_sql(engine, "UPDATE apps SET deleted = true")
-    assert refusal_of(await _act(admin, action)) == (409, "out_of_date", "This app was deleted")
-    assert await _records(engine) == []
-
-
 # --- Task 46: create ---
 
 

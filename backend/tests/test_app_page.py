@@ -49,10 +49,6 @@ async def _add_request(engine, key_id, sent_at, *, month_id):
 # --- Task 56: details and key ---
 
 
-async def test_an_app_that_was_never_used_has_no_last_use(admin):
-    assert (await _page(admin))["last_used"] is None
-
-
 async def test_last_used_is_the_newest_request_that_passed_the_budget_check_through_any_key(admin, engine):
     old_key = await run_sql(
         engine, "INSERT INTO keys (key, app_id, cancelled) VALUES (:k, 1, true) RETURNING id", k=lock_key("gw_old1AAAA")

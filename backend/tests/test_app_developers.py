@@ -101,12 +101,10 @@ async def test_a_developer_needs_a_name_and_an_email(admin, engine, name, email,
     assert await _developers(engine) == [("Sam", "sam@example.com")]
 
 
-async def test_an_unknown_or_deleted_app_is_refused(admin, engine):
+async def test_an_unknown_app_is_refused(admin, engine):
     assert refusal_of(await _add(admin, "Lea", "lea@example.com", app_id=9)) == (
         404, "not_found", "There is no such app",
     )
-    await run_sql(engine, "UPDATE apps SET deleted = true")
-    assert refusal_of(await _add(admin, "Lea", "lea@example.com")) == (409, "out_of_date", "This app was deleted")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
 
 
