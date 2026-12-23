@@ -30,7 +30,8 @@ def _describe(request: Request, name: str, is_down: bool) -> dict:
 
 @router.get("")
 async def list_companies(request: Request) -> dict:
-    down = await companies_down(request.app.state.session_factory)
+    async with request.app.state.session_factory() as session:
+        down = await companies_down(session)
     # The labels are in the page's order: OpenAI, Anthropic, Northwind AI.
     return {"companies": [_describe(request, name, down[name]) for name in COMPANY_LABELS if name in down]}
 

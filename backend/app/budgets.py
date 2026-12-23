@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import no_budget, over_budget
 from app.models import Budget, BudgetMonth
+from app.outages import companies_down
 from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
 from app.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
@@ -80,7 +81,10 @@ async def reserve_for_request(
         if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
             month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
         else:
-            raise over_budget(model.company, other_real_companies(settings, model.company))
+            # A company that's marked down can't be chosen now, so it isn't suggested.
+            down = await companies_down(session)
+            others = [name for name in other_real_companies(settings, model.company) if not down.get(name)]
+            raise over_budget(model.company, others)
 
     month.reserved = month.reserved + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)

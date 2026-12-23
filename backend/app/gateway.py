@@ -1,4 +1,4 @@
-"""One request, from arriving to the reply: key check, budget reserve, log, company, log again."""
+"""One request, from arriving to the reply: key check, which company, budget reserve, log, company, log again."""
 from datetime import datetime
 from decimal import Decimal
 import logging
@@ -10,6 +10,7 @@ from app.budgets import reserve_for_request, settle_request
 from app.chat_format import format_reply, parse_chat_request
 from app.errors import GatewayError, provider_failed
 from app.key_check import KeyMatch, check_key, find_key, key_from_header
+from app.outages import choose_model
 from app.parts import fail_part, finish_part, start_part
 from app.providers.base import ProviderError
 from app.request_log import finish_request, save_request
@@ -45,14 +46,16 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
             key = await find_key(session, key_from_header(authorization))
         check_key(key)
         chat = parse_chat_request(raw_body, state.settings)
-        provider = state.providers[chat.model.company]
+        # From here on only this model counts: its company is called, and its budget pays.
+        model = await choose_model(state.session_factory, chat.model, state.settings)
+        provider = state.providers[model.company]
 
         # Check, reserve and save as started in one transaction so reserved and requests never drift.
         async with state.session_factory() as session, session.begin():
             reservation = await reserve_for_request(
                 session,
                 app_id=key.app_id,
-                model=chat.model,
+                model=model,
                 messages=chat.messages,
                 max_tokens=chat.max_tokens,
                 settings=state.settings,
@@ -68,14 +71,14 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
                 reserved_amount=reservation.reserved_amount,
                 budget_month_id=reservation.budget_month_id,
             )
-            part_id = await start_part(session, request_id, chat.model, started_at=state.clock.now())
+            part_id = await start_part(session, request_id, model, started_at=state.clock.now())
     except GatewayError as error:
         return await _record_refusal(app, key, error, prompt, sent_at)
 
     try:
-        result = await provider.chat(model=chat.model.name, messages=chat.messages, max_tokens=chat.max_tokens)
+        result = await provider.chat(model=model.name, messages=chat.messages, max_tokens=chat.max_tokens)
     except ProviderError as failure:
-        log.warning("%s: %s failed: %s", request_id, chat.model.company, failure)
+        log.warning("%s: %s failed: %s", request_id, model.company, failure)
         error = provider_failed()
         async with state.session_factory() as session, session.begin():
             await fail_part(
@@ -93,7 +96,7 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
     received_at = state.clock.now()
     async with state.session_factory() as session, session.begin():
         charged_cost = await finish_part(
-            session, part_id, chat.model, result, ended_at=received_at, price_list=state.settings.price_list
+            session, part_id, model, result, ended_at=received_at, price_list=state.settings.price_list
         )
         await settle_request(
             session,
