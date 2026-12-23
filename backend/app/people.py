@@ -1,11 +1,12 @@
 """People: everyone with a dashboard account."""
 from datetime import datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.dashboard_errors import already_taken
+from app.audit import add_audit_record
+from app.dashboard_errors import already_taken, blocked, not_found, out_of_date
 from app.logins import add_login
 from app.models import Person
 from app.passwords import hash_password
@@ -38,6 +39,55 @@ async def sign_up(
             .returning(Person)
         )
         if person is None:
-            raise already_taken()
+            raise blocked() if await _is_blocked(session, username, email) else already_taken()
         login_id = add_login(session, person.username, now)
     return person, login_id
+
+
+async def _is_blocked(session: AsyncSession, username: str, email: str) -> bool:
+    """Is the username or the email a rejected person's? Capitals don't count."""
+    query = select(Person.username).where(
+        Person.status == "rejected",
+        or_(func.lower(Person.username) == func.lower(username), func.lower(Person.email) == func.lower(email)),
+    )
+    # Two rows can match: one by the username, another by the email.
+    return await session.scalar(query.limit(1)) is not None
+
+
+async def _lock_person(session: AsyncSession, username: str) -> Person:
+    """The person with exactly this username, locked until the caller's transaction ends.
+
+    So of two admins changing one person at once, the second sees what the first did.
+    """
+    person = await session.get(Person, username, with_for_update=True)
+    if person is None:
+        raise not_found()
+    return person
+
+
+async def approve(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> Person:
+    """A waiting person gets in, as the viewer they signed up as."""
+    async with session_factory() as session, session.begin():
+        person = await _lock_person(session, username)
+        if person.status != "waiting":
+            raise out_of_date(f"{person.username} isn't waiting any more")
+        person.status = "approved"
+        add_audit_record(
+            session, who=admin, what="person approved", when=now, person=person.username,
+            old_value="waiting", new_value="approved",
+        )
+    return person
+
+
+async def reject(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> Person:
+    """A waiting person is turned away: their username and email are blocked from signing up."""
+    async with session_factory() as session, session.begin():
+        person = await _lock_person(session, username)
+        if person.status != "waiting":
+            raise out_of_date(f"{person.username} isn't waiting any more")
+        person.status = "rejected"
+        add_audit_record(
+            session, who=admin, what="person rejected", when=now, person=person.username,
+            old_value="waiting", new_value="rejected",
+        )
+    return person
