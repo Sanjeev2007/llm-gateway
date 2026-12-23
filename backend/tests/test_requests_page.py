@@ -8,6 +8,7 @@ from sqlalchemy import event, text
 
 from app.db import create_session_factory
 from app.models import Company, Part, Request
+from app.request_queries import request_rows
 from tests.helpers import make_settings, running_gateway, send, sign_up
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
@@ -174,14 +175,19 @@ async def test_a_failed_try_at_the_backup_has_no_model_and_is_still_marked(clien
     assert row["backup"] is True
 
 
-# Valid for the gateway's own reader, not for PostgreSQL's.
-ONLY_PYTHON_READS = ['{"model": "gpt-6-luna", "temperature": NaN}', '{"model": "gpt-6-luna", "content": "\\u0000"}']
+# JSON the gateway's own reader takes and PostgreSQL's doesn't.
+ONLY_PYTHON_READS = {
+    "nan": '{"model": "gpt-6-luna", "temperature": NaN}',
+    "zero-byte": '{"model": "gpt-6-luna", "content": "\\u0000"}',
+    "half-an-emoji": '{"model": "gpt-6-luna", "content": "cut off \\ud83d"}',
+    "bom": '\ufeff{"model": " gpt-6-luna "}',
+}
 
 
 @pytest.mark.parametrize(
     "prompt",
-    ["not json", "", '["gpt-6-luna"]', "[" * 100_000, *ONLY_PYTHON_READS],  # the fourth: deeper than PostgreSQL reads
-    ids=["not-json", "empty", "a-list", "deeply-nested", "nan", "zero-byte"],
+    ["not json", "", '["gpt-6-luna"]', "[" * 100_000, *ONLY_PYTHON_READS.values()],  # "[": deeper than PostgreSQL reads
+    ids=["not-json", "empty", "a-list", "deeply-nested", *ONLY_PYTHON_READS],
 )
 async def test_no_prompt_of_a_refused_request_can_break_the_list(client, engine, prompt):
     await add_request(engine, "a", status="refused", prompt=prompt)
@@ -189,11 +195,32 @@ async def test_no_prompt_of_a_refused_request_can_break_the_list(client, engine,
     assert row["backup"] is False
 
 
-@pytest.mark.parametrize("prompt", ["not json", *ONLY_PYTHON_READS], ids=["not-json", "nan", "zero-byte"])
-async def test_a_prompt_postgresql_cannot_read_gives_no_mark_rather_than_an_error(client, engine, prompt):
+@pytest.mark.parametrize("prompt", ONLY_PYTHON_READS.values(), ids=ONLY_PYTHON_READS)
+async def test_backup_is_marked_for_a_prompt_only_the_gateway_can_read(client, engine, prompt):
+    await add_request(engine, "a", part("anthropic"), prompt=prompt)
+    [row] = (await listed(client))["requests"]
+    assert row["backup"] is True
+    assert (await client.get("/api/requests/a")).json()["backup"] is True
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    ["not json", '["gpt-6-luna"]', '{"model": 5, "temperature": NaN}', '{"temperature": NaN}'],
+    ids=["not-json", "a-list", "a-number", "no-model"],
+)
+async def test_no_mark_when_the_model_cannot_be_told(client, engine, prompt):
     await add_request(engine, "a", part("anthropic"), prompt=prompt)
     [row] = (await listed(client))["requests"]
     assert row["backup"] is False
+
+
+async def test_the_list_reads_a_prompt_only_when_postgresql_cannot(engine):
+    await add_request(engine, "readable", part("anthropic"))
+    await add_request(engine, "unreadable", part("anthropic"), prompt=ONLY_PYTHON_READS["nan"])
+    await add_request(engine, "refused", prompt="not json", status="refused")
+    async with engine.connect() as conn:
+        read = {row.request_id: row.unread_prompt for row in await conn.execute(request_rows())}
+    assert read == {"readable": None, "unreadable": ONLY_PYTHON_READS["nan"], "refused": None}
 
 
 async def test_with_the_demo_list_the_answer_says_so_and_gives_both_costs(engine, app_key):
@@ -227,8 +254,10 @@ async def test_exactly_one_page_has_no_more(client, engine):
     assert (len(body["requests"]), body["more"]) == (50, False)
 
 
-async def test_load_more_from_a_request_that_does_not_exist_is_refused(client):
-    answer = await client.get("/api/requests", params={"before": "nothing"})
+@pytest.mark.parametrize("before", ["nothing", "\x00", "a\x00"])
+async def test_load_more_from_a_request_that_does_not_exist_is_refused(client, engine, before):
+    await add_request(engine, "a")
+    answer = await client.get("/api/requests", params={"before": before})
     assert answer.status_code == 400
     assert answer.json()["error"]["type"] == "bad_request"
 

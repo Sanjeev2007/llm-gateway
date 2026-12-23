@@ -21,9 +21,26 @@ router = APIRouter(prefix="/requests")
 PAGE_SIZE = 50
 
 
+def _sent_body(prompt: str) -> object:
+    """The saved prompt as the gateway read it. None when it isn't JSON."""
+    try:
+        return json.loads(prompt.removeprefix("\ufeff"))  # the gateway reads past a BOM, so this does too
+    except (ValueError, RecursionError):
+        return None
+
+
+def _could_exist(request_id: str) -> bool:
+    """No request's ID has a zero byte, and the database can't even look for one."""
+    return "\x00" not in request_id
+
+
 def _asked_company(row: Row, settings: Settings) -> str | None:
     """The company of the model the app asked for. None when that can't be told."""
-    model = settings.models.get((row.asked_model or "").strip())
+    asked = row.asked_model
+    if row.unread_prompt is not None:
+        body = _sent_body(row.unread_prompt)
+        asked = body.get("model") if isinstance(body, dict) else None
+    model = settings.models.get(asked.strip()) if isinstance(asked, str) else None
     return model.company if model else None
 
 
@@ -51,7 +68,8 @@ async def list_requests(request: Request, before: str | None = None) -> dict:
     page = request_rows().order_by(SavedRequest.sent_at.desc(), SavedRequest.request_id.desc()).limit(PAGE_SIZE + 1)
     async with request.app.state.session_factory() as session:
         if before is not None:
-            sent_at = await session.scalar(select(SavedRequest.sent_at).where(SavedRequest.request_id == before))
+            last_shown = select(SavedRequest.sent_at).where(SavedRequest.request_id == before)
+            sent_at = await session.scalar(last_shown) if _could_exist(before) else None
             if sent_at is None:
                 raise bad_request("before: there is no such request")
             # Older than the last row shown, or sent at the same moment with a smaller ID.

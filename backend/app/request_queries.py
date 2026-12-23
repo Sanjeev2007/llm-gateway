@@ -9,7 +9,9 @@ from app.models import App, AuditRecord, Key, Part, Request
 
 
 def request_rows() -> Select:
-    """One row per request: its app (none for a made-up key), its parts added up and the model it asked for."""
+    """One row per request: its app (none for a made-up key), its parts added up and the model it asked for.
+
+    The model is `asked_model`, unless PostgreSQL can't read the prompt: then the prompt comes as `unread_prompt`."""
     parts = (
         select(
             func.sum(Part.tokens_in).label("tokens_in"),
@@ -24,11 +26,13 @@ def request_rows() -> Select:
     )
     # The model the app asked for is only in the saved prompt. It's read only for a request that reached a company,
     # whose prompt the gateway could read. A refused one may be any text, and PostgreSQL stops with an error on text
-    # nested deeply enough. Python also takes some JSON that PostgreSQL doesn't (NaN, \u0000): no model then.
-    asked_model = case(
-        (parts.c.company.is_(None), None),
-        (func.pg_input_is_valid(Request.prompt, "jsonb"), cast(Request.prompt, JSONB)["model"].astext),
-    )
+    # nested deeply enough.
+    no_company = parts.c.company.is_(None)
+    readable = func.pg_input_is_valid(Request.prompt, "jsonb")
+    asked_model = case((no_company, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
+    # The gateway takes some JSON that PostgreSQL doesn't (NaN, \u0000, half an emoji, a BOM in front). Only then is
+    # the prompt itself read, so that the list normally carries none.
+    unread_prompt = case((no_company, None), (~readable, Request.prompt))
     return (
         select(
             Request.request_id,
@@ -41,6 +45,7 @@ def request_rows() -> Select:
             App.deleted.label("app_deleted"),
             *parts.c,
             asked_model.label("asked_model"),
+            unread_prompt.label("unread_prompt"),
         )
         .outerjoin(Key, Key.id == Request.key_id)
         .outerjoin(App, App.id == Key.app_id)
