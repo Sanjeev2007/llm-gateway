@@ -105,7 +105,7 @@ async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_k
 
 
 async def test_a_company_that_is_not_connected_yet_is_refused_without_a_part(engine, app_key):
-    async with running_gateway() as client:
+    async with running_gateway(providers={}) as client:
         response = await send(client, app_key, model="gpt-6-luna")
     [row] = await _rows(engine)
     assert response.status_code == 501

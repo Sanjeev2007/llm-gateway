@@ -36,6 +36,9 @@ class Provider(ABC):
     ) -> AsyncIterator[ProviderChunk]:
         """Yield reply pieces and final token counts from the provider."""
 
+    async def close(self) -> None:
+        """Close what the provider holds open, when the gateway stops."""
+
     async def chat(
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> ProviderResult:
