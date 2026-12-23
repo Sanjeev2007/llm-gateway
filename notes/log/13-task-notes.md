@@ -36,3 +36,4 @@ Batch 6 (task 13) · model: opus · bugs: none
 Batch 7 (task 15) · model: opus · bugs: none
 Round 0 (fixes F1–F7, clean-ups C1–C7 on PR 2) · model: opus · bugs: none
 Round 2, PR 4 (tasks 25–27) · model: 25 and 26 sonnet-high, 27 opus-high · bugs: a crash while saving a failure could print a company's error text, key included, in the server log (found by the agent, fixed) · not done until I've tested with the real keys
+Round 2, PR 5 (tasks 28–34) · model: 28 opus-medium, 29 and 31 opus-high, 30 opus-medium planned but built by the same opus-high agent, 32 and 34 sonnet-medium, 33 sonnet-high · bugs, all found by the reviews and fixed: look-alike usernames, password hashes in database errors, two gateway copies logging each other out, an old password getting in while it's changed, another website clearing the login cookie, a late sign-up answer thrown away, the wrong screen after a login ended

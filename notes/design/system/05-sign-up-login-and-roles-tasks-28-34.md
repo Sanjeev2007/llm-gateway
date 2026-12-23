@@ -2,7 +2,7 @@
 
 > **Phase 1.** Written 22 Dec 2026 by AI from my notes. Requirements, stories and "Done when" lines are copied word for word.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** not built.
+> **Status:** built on the branch `pr-5-login-and-roles` (draft PR 5), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 
 ## 1. Goal

@@ -441,6 +441,8 @@ curl http://127.0.0.1:8000/v1/chat/completions -H "Authorization: Bearer YOUR_KE
 curl -X PUT http://127.0.0.1:8000/api/companies/northwind/mode -H "Content-Type: application/json" -d '{"mode":"error"}'
 ```
 
+*From PR 5 on (task 31), only an admin can change the mode. Log in first with `curl -c /tmp/admin-cookie.txt http://127.0.0.1:8000/api/login -H "Content-Type: application/json" -d '{"username":"…","password":"…"}'`, add `-b /tmp/admin-cookie.txt` to the curl above, and delete the file afterwards: it holds a working login.*
+
 ## 12. What I have to do
 
 **Decisions:** none left for these tasks. My picks from 22 Dec are used here.
