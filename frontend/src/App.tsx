@@ -1,7 +1,7 @@
 import { OverlayHost } from "@ui-sdk/react/overlays";
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
-import { GatewayError, logOut, whoAmI, type Me } from "./api";
+import { GatewayError, logOut, onLoginEnded, whoAmI, type Me } from "./api";
 import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
@@ -21,6 +21,11 @@ type Screen =
   // `unreachable`: a page change couldn't ask the gateway, so the error shows in place of the page.
   | { kind: "in"; me: Me; unreachable?: boolean };
 
+// Login, saying why when the gateway ended the login.
+function loggedOutScreen(refusal: GatewayError): Screen {
+  return { kind: "out", message: refusal.type === "logged_out" ? refusal.message : undefined };
+}
+
 async function askWhoAmI(): Promise<Screen> {
   try {
     return { kind: "in", me: await whoAmI() };
@@ -28,7 +33,7 @@ async function askWhoAmI(): Promise<Screen> {
     if (!(refusal instanceof GatewayError) || refusal.type === "unreachable") {
       return { kind: "unreachable" };
     }
-    return { kind: "out", message: refusal.type === "logged_out" ? refusal.message : undefined };
+    return loggedOutScreen(refusal);
   }
 }
 
@@ -75,6 +80,18 @@ function Dashboard() {
       show(next);
     }
   }
+
+  // Any other call made while logged in can find the login ended too.
+  useEffect(() => {
+    if (screen.kind !== "in") {
+      return;
+    }
+    onLoginEnded((refusal) => {
+      newest.current += 1;
+      show(loggedOutScreen(refusal));
+    });
+    return () => onLoginEnded(undefined);
+  }, [screen.kind]);
 
   useEffect(() => {
     if (screen.kind === "loading") {
