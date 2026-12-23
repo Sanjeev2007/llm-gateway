@@ -101,6 +101,21 @@ async def test_a_developer_needs_a_name_and_an_email(admin, engine, name, email,
     assert await _developers(engine) == [("Sam", "sam@example.com")]
 
 
+@pytest.mark.parametrize(
+    ("address", "body"),
+    [
+        ("/api/apps/2/developers", {"name": "Lea", "email": "lea@example"}),
+        ("/api/developers/1/email", {"email": "sam@example"}),
+    ],
+)
+async def test_an_email_that_is_not_one_is_refused_and_nothing_changes(admin, engine, address, body):
+    answer = await admin.post(address, json=body)
+    assert refusal_of(answer) == (400, "bad_request", "email: must look like name@company.com")
+    assert await _developers(engine) == [("Sam", "sam@example.com")]
+    assert await _links(engine) == [(1, 1)]
+    assert await _records(engine) == []
+
+
 async def test_an_unknown_app_is_refused(admin, engine):
     assert refusal_of(await _add(admin, "Lea", "lea@example.com", app_id=9)) == (
         404, "not_found", "There is no such app",
