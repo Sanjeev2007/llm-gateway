@@ -2,13 +2,12 @@ import { useCallback } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
-import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
-import { popUp, popUpRefusal } from "../shared/PopUp";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
+import { useAct, type Act } from "../shared/useAct";
 import { useLoad } from "../shared/useLoad";
 import { useOnScreen } from "../shared/useOnScreen";
 import Budgets from "./app/Budgets";
@@ -16,13 +15,6 @@ import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
 import "./AppPage.css";
-
-/**
- * One change an admin makes. Says `message` when it worked, then does `then` (loads the page again),
- * and gives whether it worked. A refusal is said instead. The button that called this stays pending
- * until the returned promise settles.
- */
-export type Act = (call: () => Promise<unknown>, message?: string, then?: () => unknown) => Promise<boolean>;
 
 export interface PartProps {
   app: AppDetails;
@@ -57,27 +49,15 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   const navigate = useNavigate();
   const onScreen = useOnScreen();
 
-  const act: Act = async (call, message, then = reload) => {
-    try {
-      await call();
-    } catch (refusal) {
-      popUpRefusal(refusal);
-      // Not after other refusals: an unreachable gateway would then take the whole page away.
-      if (isStale(refusal)) {
-        // Going to the same address makes the app ask who's logged in again: their role may have changed.
-        if (onScreen.current) {
-          navigate(".", { replace: true });
-        }
-        await reload();
-      }
-      return false;
+  // Going to the same address makes the app ask who's logged in again: their role may have changed.
+  function goAgain() {
+    if (onScreen.current) {
+      navigate(".", { replace: true });
     }
-    if (message) {
-      popUp(message);
-    }
-    await then();
-    return true;
-  };
+    return reload();
+  }
+
+  const act = useAct(reload, goAgain);
 
   function backToApps() {
     if (onScreen.current) {

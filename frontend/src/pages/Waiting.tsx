@@ -9,9 +9,7 @@ export default function Waiting({ username, onLogOut }: { username: string; onLo
   return (
     <AuthCard>
       <h1>Waiting for approval</h1>
-      {error && (
-        <ErrorMessage>{error}</ErrorMessage>
-      )}
+      {error && <ErrorMessage>{error}</ErrorMessage>}
       <p className="auth-note">
         You've signed up as {username}. An admin has to approve you first. The dashboard opens by itself once they do.
       </p>

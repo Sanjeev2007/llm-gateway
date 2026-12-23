@@ -190,9 +190,7 @@ export default function NewAppForm() {
 
             <div className="dialog-buttons">
               {/* Here, because these stay in view however far the form is scrolled. */}
-              {problems.form && (
-                <ErrorMessage>{problems.form}</ErrorMessage>
-              )}
+              {problems.form && <ErrorMessage>{problems.form}</ErrorMessage>}
               <DialogClose disabled={saving}>Cancel</DialogClose>
               <Button type="submit" data-variant="solid" disabled={saving}>
                 Save app

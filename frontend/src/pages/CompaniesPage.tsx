@@ -11,11 +11,10 @@ import {
   type Me,
 } from "../api";
 import { areYouSure } from "../shared/ConfirmBox";
-import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
-import { popUp, popUpRefusal } from "../shared/PopUp";
 import { Unreachable } from "../shared/Unreachable";
+import { useAct, type Act } from "../shared/useAct";
 import { useLoad } from "../shared/useLoad";
 import "../shared/tables.css";
 import "./CompaniesPage.css";
@@ -32,29 +31,11 @@ const MODE_WORDS: Record<FakeMode, string> = {
 };
 const MODES = Object.entries(MODE_WORDS).map(([value, label]) => ({ value: value as FakeMode, label }));
 
-// The button that called this stays pending until the returned promise settles.
-// It answers whether the call worked.
-type Act = (call: () => Promise<unknown>, message: string) => Promise<boolean>;
-
 export default function CompaniesPage({ role }: { role: Me["role"] }) {
   const [page, reload] = useLoad(getCompanies);
   const isAdmin = role === "admin";
 
-  const act: Act = async (call, message) => {
-    try {
-      await call();
-    } catch (refusal) {
-      popUpRefusal(refusal);
-      // Not after other refusals: an unreachable gateway would then take the whole page away.
-      if (isStale(refusal)) {
-        await reload();
-      }
-      return false;
-    }
-    popUp(message);
-    await reload();
-    return true;
-  };
+  const act = useAct(reload);
 
   const companies = page.state === "loaded" ? page.data.companies : [];
   const real = companies.filter((company) => company.mode === null);

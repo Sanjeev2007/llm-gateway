@@ -22,10 +22,11 @@ import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
-import { popUp, popUpRefusal } from "../shared/PopUp";
+import { popUp } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
+import { useAct } from "../shared/useAct";
 import { useLoad } from "../shared/useLoad";
 import { useOnScreen } from "../shared/useOnScreen";
 import "./PersonPage.css";
@@ -71,20 +72,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
     return reload();
   }
 
-  // The button that called this stays pending until the returned promise settles.
-  async function act(call: () => Promise<unknown>, message: string, then = showNewState) {
-    try {
-      await call();
-    } catch (refusal) {
-      popUpRefusal(refusal);
-      if (isStale(refusal)) {
-        await showNewState();
-      }
-      return;
-    }
-    popUp(message);
-    await then();
-  }
+  const act = useAct(showNewState);
 
   async function reject() {
     const sure = await areYouSure(
@@ -329,9 +317,7 @@ function PasswordForm(props: { saving: boolean; save: (password: string) => Prom
         run(() => props.save(password), props.onSaved);
       }}
     >
-      {error && (
-        <ErrorMessage>{error}</ErrorMessage>
-      )}
+      {error && <ErrorMessage>{error}</ErrorMessage>}
       <PasswordField isNew />
       <div className="dialog-buttons">
         <DialogClose disabled={props.saving}>Cancel</DialogClose>
