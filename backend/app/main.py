@@ -17,6 +17,7 @@ from app import (
     dashboard_companies,
     dashboard_errors,
     dashboard_keys,
+    dashboard_live_map,
     dashboard_login,
     dashboard_people,
     dashboard_requests,
@@ -144,6 +145,7 @@ def create_app(
     dashboard.include_router(dashboard_app_list.router)
     dashboard.include_router(dashboard_app_page.router)
     dashboard.include_router(dashboard_requests.router)
+    dashboard.include_router(dashboard_live_map.router)
     app.include_router(dashboard)
     return app
 

@@ -14,6 +14,7 @@ import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import NewAppForm from "./NewAppForm";
+import { NoApps } from "./NoApps";
 import "./AppsPage.css";
 
 const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
@@ -90,13 +91,7 @@ function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolea
   );
 
   if (!apps.length) {
-    return (
-      <div className="state-box">
-        <h1>No apps yet</h1>
-        <p>Add an app to give it a key, limits and a budget.</p>
-        {isAdmin && <NewAppForm />}
-      </div>
-    );
+    return <NoApps isAdmin={isAdmin} />;
   }
   return (
     <div className="card apps">

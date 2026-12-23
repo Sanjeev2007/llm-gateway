@@ -3,6 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import add_audit_record
 from app.errors import COMPANY_LABELS, company_label
@@ -29,12 +30,17 @@ def _describe(request: Request, name: str, is_down: bool) -> dict:
     }
 
 
+async def describe_companies(request: Request, session: AsyncSession) -> list[dict]:
+    """Every company as the Companies page and the Live map show it."""
+    down = await companies_down(session)
+    # The labels are in the pages' order: OpenAI, Anthropic, Northwind AI.
+    return [_describe(request, name, down[name]) for name in COMPANY_LABELS if name in down]
+
+
 @router.get("")
 async def list_companies(request: Request) -> dict:
     async with request.app.state.session_factory() as session:
-        down = await companies_down(session)
-    # The labels are in the page's order: OpenAI, Anthropic, Northwind AI.
-    return {"companies": [_describe(request, name, down[name]) for name in COMPANY_LABELS if name in down]}
+        return {"companies": await describe_companies(request, session)}
 
 
 async def _switch(request: Request, name: str, down: bool, admin: str) -> dict:

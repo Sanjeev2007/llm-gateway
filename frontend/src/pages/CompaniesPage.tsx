@@ -10,6 +10,8 @@ import {
   type FakeMode,
   type Me,
 } from "../api";
+import { MODE_WORDS } from "../shared/companies";
+import { CompanyIcon } from "../shared/CompanyIcon";
 import { areYouSure } from "../shared/ConfirmBox";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
@@ -19,16 +21,6 @@ import { useLoad } from "../shared/useLoad";
 import "../shared/tables.css";
 import "./CompaniesPage.css";
 
-const MODE_WORDS: Record<FakeMode, string> = {
-  normal: "Normal",
-  slow: "Slow",
-  never_starts: "Never starts",
-  stops_halfway: "Stops halfway",
-  error: "Error",
-  too_many_requests: "Too many requests",
-  out_of_money: "Out of money",
-  written_wrong: "Written wrong",
-};
 const MODES = Object.entries(MODE_WORDS).map(([value, label]) => ({ value: value as FakeMode, label }));
 
 export default function CompaniesPage({ role }: { role: Me["role"] }) {
@@ -86,9 +78,7 @@ function RealCompanies({ companies, isAdmin, act }: { companies: CompanyState[];
       <ul>
         {companies.map((company) => (
           <li key={company.name}>
-            <span className="company-icon" data-company={company.name} aria-hidden="true">
-              {company.label[0]}
-            </span>
+            <CompanyIcon {...company} />
             <div>
               <b>{company.label}</b>{" "}
               <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "down" : "up"}</span>

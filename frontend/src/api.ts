@@ -140,6 +140,13 @@ export interface CompanyState {
   mode: FakeMode | null; // null for a real company
 }
 
+// The last hour, as of when it was asked for.
+export interface LiveMap {
+  apps: (AppName & { developers: number; requests: number; refused: number })[]; // by name, without deleted ones
+  gateway: { running: number; requests: number; refused: number }; // made-up keys count too
+  companies: (CompanyState & { requests: number; failed: number })[]; // every try at the company counts
+}
+
 export type RequestStatus = "started" | "done" | "failed" | "refused";
 
 export interface RequestRow {
@@ -407,6 +414,10 @@ export function markCompanyUp(name: Company) {
 
 export function setFakeMode(mode: FakeMode) {
   return callGateway<{ mode: FakeMode }>("PUT", "/api/companies/northwind/mode", { mode });
+}
+
+export function getLiveMap() {
+  return callGateway<LiveMap>("GET", "/api/live-map");
 }
 
 // `before` is the last row's request ID, for "Load more".

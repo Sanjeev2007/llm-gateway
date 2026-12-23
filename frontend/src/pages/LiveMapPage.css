@@ -2,105 +2,7 @@
 .live-map {
   font-variant-numeric: tabular-nums;
 
-  .sub {
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  .example-tag {
-    margin-left: auto;
-    padding: 4px 8px;
-    border: 1px dashed var(--amber);
-    border-radius: var(--radius-chip);
-    background: var(--amber-2);
-    font-size: 12px;
-    color: var(--amber);
-    white-space: nowrap;
-  }
-
-  .health-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 24px;
-    padding: 12px 16px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--panel);
-    color: var(--muted);
-  }
-
-  .health-line::before {
-    content: "";
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ok-line);
-  }
-
-  .health-line b {
-    color: var(--text);
-  }
-
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 24px;
-    margin-bottom: 24px;
-  }
-
-  .tile {
-    display: grid;
-    align-content: start;
-    gap: 4px;
-    padding: 20px;
-  }
-
-  .tile-value {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    font-size: 28px;
-    font-weight: 500;
-    line-height: 1.1;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-  }
-
-  .trend {
-    flex: none;
-    margin-bottom: 4px;
-  }
-
-  .trend polyline {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .trend circle {
-    fill: currentColor;
-  }
-
-  .good {
-    color: var(--ok);
-  }
-
-  .bad {
-    color: var(--red);
-  }
-
-  .note {
-    font-size: 13px;
-    color: var(--faint);
-  }
-
   .traffic {
-    margin-bottom: 24px;
     overflow-x: auto;
   }
 
@@ -126,14 +28,14 @@
     border-top: 2px dashed var(--red);
   }
 
-  .legend i.idle {
+  .legend i.quiet {
     border-top: 2px dotted var(--faint);
   }
 
   .map-wrap {
     position: relative;
-    min-width: 860px;
-    height: 520px;
+    box-sizing: content-box;
+    min-width: 900px;
     margin: 16px 20px 20px;
     overflow: hidden;
     border: 1px solid var(--border);
@@ -142,34 +44,36 @@
     background-size: 18px 18px;
   }
 
-  .edges {
+  .lines {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
   }
 
-  .edge {
+  .line {
     fill: none;
     stroke: var(--ok-line);
     stroke-width: 2.5;
   }
 
-  .edge.quiet {
+  .line.down {
+    stroke: var(--red);
+    stroke-dasharray: 7 5;
+  }
+
+  .line.quiet {
+    stroke: var(--faint);
     stroke-width: 1.5;
     stroke-dasharray: 2 4;
   }
 
-  .edge.fake {
-    stroke: var(--faint);
-  }
-
-  .flow {
+  .dot {
     fill: var(--ok-line);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .flow {
+    .dot {
       display: none;
     }
   }
@@ -185,7 +89,7 @@
   .node {
     position: absolute;
     width: 212px;
-    /* `top` is the node's middle, where its edge arrives. */
+    /* `top` is the node's middle, where its line arrives. */
     transform: translateY(-50%);
     padding: 12px;
     border: 1px solid var(--border);
@@ -206,29 +110,40 @@
 
   .node-name {
     flex: 1;
+    min-width: 0;
   }
 
-  .node .sub {
+  .node-name b {
+    display: block;
+  }
+
+  .node-name :is(a, .sub) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .node-name a:hover {
+    text-decoration: underline;
+  }
+
+  .sub {
     font-size: 12px;
+    color: var(--muted);
   }
 
   .node-icon {
     display: grid;
     place-items: center;
     flex: none;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius-chip);
     background: var(--hover);
     font-size: 12px;
     font-weight: 600;
-  }
-
-  /* A company's icon has its own colour (set inline). */
-  .node-icon[style] {
-    border: 0;
-    color: #fff;
   }
 
   .gateway .node-icon {
@@ -266,7 +181,7 @@
     font-size: 12px;
   }
 
-  .edge-label {
+  .line-label {
     position: absolute;
     transform: translate(-50%, -50%);
     padding: 1px 8px;
@@ -276,86 +191,5 @@
     font-size: 12px;
     color: var(--muted);
     white-space: nowrap;
-  }
-
-  .lower {
-    display: grid;
-    grid-template-columns: 3fr 2fr;
-    gap: 24px;
-  }
-
-  @media (max-width: 1000px) {
-    .lower {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  /* The count beside "Needs attention" is as high as its text, not the lists' 28px. */
-  .card-h .count {
-    height: auto;
-    padding: 2px 12px;
-  }
-
-  .attention {
-    margin: 16px 20px 20px;
-    padding: 0;
-    list-style: none;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-in);
-  }
-
-  .attention li {
-    display: flex;
-    gap: 12px;
-    padding: 14px 16px;
-  }
-
-  .attention li + li {
-    border-top: 1px solid var(--border);
-  }
-
-  .attention svg {
-    flex: none;
-    margin-top: 2px;
-    color: var(--muted);
-  }
-
-  .attention .warning svg {
-    color: var(--amber);
-  }
-
-  .headroom {
-    display: grid;
-    gap: 16px;
-    padding: 16px 20px 20px;
-  }
-
-  .headroom-row {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px 12px;
-  }
-
-  .headroom-row.full .used {
-    font-weight: 500;
-    color: var(--amber);
-  }
-
-  .bar {
-    grid-column: 1 / -1;
-    height: 6px;
-    overflow: hidden;
-    border-radius: 99px;
-    background: var(--hover);
-  }
-
-  .bar i {
-    display: block;
-    height: 100%;
-    background: var(--text);
-  }
-
-  .headroom-row.full .bar i {
-    background: var(--amber);
   }
 }

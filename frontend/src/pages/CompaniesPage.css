@@ -52,25 +52,6 @@
   }
 }
 
-.company-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-chip);
-  color: #fff;
-  font-weight: 600;
-
-  &[data-company="openai"] {
-    background: #10a37f;
-  }
-
-  &[data-company="anthropic"] {
-    background: #c96442;
-  }
-}
-
 .fake-row {
   display: grid;
   grid-template-columns: 160px 1fr;
