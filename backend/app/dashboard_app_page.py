@@ -4,6 +4,7 @@ from sqlalchemy import select
 
 from app.app_list import LAST_USED
 from app.app_lookup import AppId, find_app
+from app.developers import list_developers
 from app.keys import describe_working_key, list_cancelled_keys
 from app.models import Key
 from app.models import Request as SentRequest
@@ -28,4 +29,5 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
             # Only an admin sees who looked at the key, so for a viewer the audit isn't even read.
             "key": await describe_working_key(session, app_id, with_last_look=asker.role == "admin"),
             "cancelled_keys": await list_cancelled_keys(session, app_id),
+            "developers": await list_developers(session, app_id),
         }

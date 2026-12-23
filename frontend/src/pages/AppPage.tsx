@@ -9,6 +9,7 @@ import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import Details from "./app/Details";
+import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
 import "./AppPage.css";
 
@@ -117,6 +118,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
 
       <Details {...part} onDeleted={backToApps} />
       <GatewayKey {...part} />
+      <Developers {...part} />
     </div>
   );
 }

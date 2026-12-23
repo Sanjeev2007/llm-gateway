@@ -75,3 +75,20 @@ async def test_the_full_key_is_never_in_what_the_page_loads(admin, viewer, app_k
     await admin.post("/api/apps/1/key/show")
     for browser in (admin, viewer):
         assert app_key not in (await browser.get("/api/apps/1")).text
+
+
+# --- Task 57: developers ---
+
+
+async def test_the_page_lists_who_is_on_the_app_now(admin, viewer):
+    for name in ("Sam", "Lea"):
+        await admin.post("/api/apps/1/developers", json={"name": name, "email": f"{name.lower()}@example.com"})
+    both = [
+        {"id": 2, "name": "Lea", "email": "lea@example.com"},
+        {"id": 1, "name": "Sam", "email": "sam@example.com"},
+    ]
+    assert (await _page(admin))["developers"] == both
+    assert (await _page(viewer))["developers"] == both
+
+    await admin.post("/api/apps/1/developers/1/remove")
+    assert (await _page(admin))["developers"] == both[:1]

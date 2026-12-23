@@ -337,7 +337,134 @@ describe("an app's page: key", () => {
   });
 });
 
+const SAM = { id: 7, name: "Sam", email: "sam@example.com" };
+const LEA = { id: 8, name: "Lea", email: "lea@example.com" };
+const emailBox = (name: string) => screen.getByLabelText<HTMLInputElement>(`${name}'s email`);
+// The Save and Remove of one developer's row.
+const inRow = (name: string) => within(emailBox(name).closest("tr")!);
+const pressInRow = async (name: string, button: string) => {
+  fireEvent.click(inRow(name).getByRole("button", { name: button }));
+  await pass();
+};
+const bodyOf = (fetch: ReturnType<typeof gateway>, path: string) => JSON.parse(String(callsTo(fetch, path)[0][1]?.body));
+
+describe("an app's page: developers", () => {
+  it("adds a developer, and empties the boxes", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ developers: [SAM] }))],
+      [`${APP}/developers`]: [answer({ developers: [SAM] })],
+    });
+    await open(PAGE);
+    expect(screen.getByText("No developers.")).toBeInTheDocument();
+
+    type("Developer name", " Sam ");
+    type("Developer email", "sam@example.com");
+    await press("+ Add developer");
+
+    expect(bodyOf(fetch, `${APP}/developers`)).toEqual({ name: "Sam", email: "sam@example.com" });
+    expect(popUps()).toHaveTextContent("Developer added");
+    expect(emailBox("Sam")).toHaveValue("sam@example.com");
+    expect(screen.getByLabelText("Developer name")).toHaveValue("");
+    expect(screen.getByLabelText("Developer email")).toHaveValue("");
+  });
+
+  it("says why a developer can't be added, and keeps what was typed", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ developers: [SAM] }))],
+      [`${APP}/developers`]: [refused(409, "already_taken", "Sam is already on this app")],
+    });
+    await open(PAGE);
+
+    type("Developer name", "Sam");
+    type("Developer email", "sam@example.com");
+    await press("+ Add developer");
+
+    expect(popUps()).toHaveTextContent("Sam is already on this app");
+    expect(screen.getByLabelText("Developer name")).toHaveValue("Sam");
+    expect(screen.getByLabelText("Developer email")).toHaveValue("sam@example.com");
+  });
+
+  it("saves one row's new email, and Save is off until it's changed", async () => {
+    const changed = { ...SAM, email: "sam@new.example" };
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ developers: [LEA, SAM] })), answer(app({ developers: [LEA, changed] }))],
+      ["/api/developers/7/email"]: [answer(changed)],
+    });
+    await open(PAGE);
+    expect(inRow("Sam").getByRole("button", { name: "Save" })).toBeDisabled();
+
+    type("Sam's email", "sam@new.example");
+    type("Lea's email", "lea@typed.example");
+    await pressInRow("Sam", "Save");
+
+    expect(bodyOf(fetch, "/api/developers/7/email")).toEqual({ email: "sam@new.example" });
+    expect(popUps()).toHaveTextContent("Email saved · every app they are on shows it");
+    expect(inRow("Sam").getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(emailBox("Lea")).toHaveValue("lea@typed.example"); // another row keeps what's typed in it
+  });
+
+  it("says a taken email is taken, and keeps what was typed", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ developers: [SAM] }))],
+      ["/api/developers/7/email"]: [refused(409, "already_taken", "another developer has this email")],
+    });
+    await open(PAGE);
+
+    type("Sam's email", "lea@example.com");
+    await pressInRow("Sam", "Save");
+
+    expect(popUps()).toHaveTextContent("another developer has this email");
+    expect(emailBox("Sam")).toHaveValue("lea@example.com");
+  });
+
+  it.each([
+    [KEY, "The app's key is cancelled and a new one is made. You need to send it to the others.", true,
+      "Developer removed · copy the new key"],
+    [null, "The app has no working key, so no new one is made.", false, "Developer removed"],
+  ])("asks before removing, saying what happens to the key %#", async (key, text, made, message) => {
+    const newKey = key && { ...key, id: 5, start: "gw_new1…" };
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ key, developers: [SAM] })), answer(app({ key: newKey }))],
+      [`${APP}/developers/7/remove`]: [answer({ developers: [], new_key_made: made })],
+    });
+    await open(PAGE);
+
+    await pressInRow("Sam", "Remove");
+    expect(screen.getByRole("alertdialog", { name: "Remove Sam from Survey chat?" })).toHaveAccessibleDescription(text);
+    await confirmWith("Cancel");
+    expect(callsTo(fetch, `${APP}/developers/7/remove`)).toHaveLength(0);
+
+    await pressInRow("Sam", "Remove");
+    await confirmWith("Confirm");
+
+    expect(callsTo(fetch, `${APP}/developers/7/remove`)).toHaveLength(1);
+    expect(popUps().textContent).toContain(message);
+    expect(screen.getByText("No developers.")).toBeInTheDocument();
+    if (made) {
+      // Only its start: the admin presses Show to see it, which is a look.
+      expect(keyBox()).toHaveValue(`gw_new1${"•".repeat(16)}`);
+      expect(callsTo(fetch, `${APP}/key/show`)).toHaveLength(0);
+    }
+  });
+});
+
 describe("an app's page for a viewer", () => {
+  it("lists the developers with their emails, and nothing to press", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ developers: [LEA, SAM] }))] });
+
+    await open(PAGE);
+
+    expect(screen.getByRole("row", { name: /Lea/ })).toHaveTextContent("lea@example.com");
+    expect(screen.getByRole("row", { name: /Sam/ })).toHaveTextContent("sam@example.com");
+    expect(screen.queryByRole("button", { name: /Save|Remove|Add/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/email|Developer/)).not.toBeInTheDocument();
+  });
+
   it("has the name, the start of the key and the cancelled keys, and nothing to press or type in", async () => {
     const key = { id: 4, start: "gw_8f3k…" };
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ key, cancelled_keys: [CANCELLED] }))] });

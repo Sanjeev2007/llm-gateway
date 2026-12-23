@@ -129,3 +129,45 @@
     }
   }
 }
+
+.app-page .developers {
+  & th:last-child {
+    width: 1%;
+  }
+
+  & td {
+    vertical-align: middle;
+  }
+
+  & .name .sub:empty {
+    display: none;
+  }
+
+  /* A very long name is cut, so that the boxes stay in view. */
+  & .name b {
+    max-width: min(320px, 20vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .dev-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+
+    & input {
+      width: 240px;
+    }
+  }
+
+  & .add-developer {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    padding-top: 0;
+
+    & input {
+      width: 200px;
+    }
+  }
+}

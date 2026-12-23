@@ -171,6 +171,7 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
         "id": 1, "name": "Survey chat", "deleted": False, "last_used": None,
         "key": {"id": 1, "start": start, "last_looked_at": None, "last_looked_by": None},
         "cancelled_keys": [],
+        "developers": [],
     }
 
 
