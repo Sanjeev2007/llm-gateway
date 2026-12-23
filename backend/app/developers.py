@@ -93,16 +93,16 @@ async def add_developer(
         return await list_developers(session, app_id)
 
 
-async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int]) -> list[Developer]:
-    """Unlink these developers from an app. The caller's transaction already holds the app's row.
+async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int] | None) -> list[Developer]:
+    """Unlink these developers, or everyone (None), from an app. The caller's transaction already holds its row.
 
     Gives the ones who were on it, as they were. Those now on no app are dropped: only the audit keeps them.
     """
     await _lock_developers(session)
-    on_the_app = await session.scalars(
-        select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id, Developer.id.in_(developer_ids))
-    )
-    taken_off = list(on_the_app)
+    on_the_app = select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id)
+    if developer_ids is not None:
+        on_the_app = on_the_app.where(Developer.id.in_(developer_ids))
+    taken_off = list(await session.scalars(on_the_app))
     ids = [developer.id for developer in taken_off]
     await session.execute(
         delete(DeveloperApp).where(DeveloperApp.app_id == app_id, DeveloperApp.developer_id.in_(ids))

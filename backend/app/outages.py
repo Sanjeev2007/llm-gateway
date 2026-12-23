@@ -7,7 +7,7 @@ from app.clock import Clock
 from app.dashboard_errors import bad_request, not_found, out_of_date
 from app.errors import COMPANY_LABELS, both_companies_down, company_label
 from app.models import AuditRecord, Company
-from app.settings import ModelConfig, Settings
+from app.settings import FAKE_COMPANY, ModelConfig, Settings
 
 # The first shows that a company is down, the second confirms it. More would only fill the audit.
 RECORDS_PER_OUTAGE = 2
@@ -72,7 +72,7 @@ async def set_company_down(
     session_factory: async_sessionmaker[AsyncSession], name: str, down: bool, who: str, clock: Clock
 ) -> None:
     """Mark a company down or up, with its audit record."""
-    if name == "northwind":
+    if name == FAKE_COMPANY:
         raise bad_request("Northwind AI can't be marked down: it has its own modes")
     new, old = ("down", "up") if down else ("up", "down")
     async with session_factory() as session, session.begin():

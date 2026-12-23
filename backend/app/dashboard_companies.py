@@ -9,6 +9,7 @@ from app.errors import COMPANY_LABELS, company_label
 from app.outages import companies_down, set_company_down
 from app.providers.northwind import MODES, mode_words
 from app.role_check import Admin
+from app.settings import FAKE_COMPANY
 
 router = APIRouter(prefix="/companies")
 
@@ -24,7 +25,7 @@ def _describe(request: Request, name: str, is_down: bool) -> dict:
         "label": company_label(name),
         "is_down": is_down,
         "models": [model.name for model in state.settings.models.values() if model.company == name],
-        "mode": state.providers[name].mode if name == "northwind" else None,
+        "mode": state.providers[name].mode if name == FAKE_COMPANY else None,
     }
 
 
@@ -55,7 +56,7 @@ async def mark_up(name: str, admin: Admin, request: Request) -> dict:
 @router.put("/northwind/mode")
 async def set_fake_mode(change: ModeChange, admin: Admin, request: Request) -> dict[str, str]:
     state = request.app.state
-    fake = state.providers["northwind"]
+    fake = state.providers[FAKE_COMPANY]
     async with fake.changing_mode:
         if change.mode != fake.mode:
             async with state.session_factory() as session, session.begin():
@@ -63,7 +64,7 @@ async def set_fake_mode(change: ModeChange, admin: Admin, request: Request) -> d
                     session,
                     who=admin.username,
                     what="fake mode changed",
-                    company="northwind",
+                    company=FAKE_COMPANY,
                     old_value=mode_words(fake.mode),
                     new_value=mode_words(change.mode),
                     when=state.clock.now(),

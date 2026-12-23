@@ -187,7 +187,7 @@ async def bring_budget_up_to_date(
 async def bring_all_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession],
     today: date,
-) -> int:
+) -> None:
     """Bring every active budget up to date on startup, one short transaction per budget."""
     async with session_factory() as session:
         budget_ids = (
@@ -198,19 +198,19 @@ async def bring_all_budgets_up_to_date(
                 .order_by(Budget.id.asc())
             )
         ).all()
-    return await _bring_up_to_date(session_factory, budget_ids, today)
+    await _bring_up_to_date(session_factory, budget_ids, today)
 
 
 async def bring_due_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], today: date, app_id: int | None = None
-) -> int:
+) -> None:
     """For the dashboard's pages, of one app or of every app: only the budgets that get a month are locked.
 
     Normally there are none, and finding that out takes one query, or two when some budgets have stopped.
     """
     async with session_factory() as session:
         budget_ids = await _find_due_budgets(session, today, app_id)
-    return await _bring_up_to_date(session_factory, budget_ids, today)
+    await _bring_up_to_date(session_factory, budget_ids, today)
 
 
 async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | None = None) -> list[int]:
@@ -263,9 +263,8 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
 
 async def _bring_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], budget_ids: list[int], today: date
-) -> int:
-    """Bring these budgets up to date, one short transaction each. Gives how many months were added."""
-    added_count = 0
+) -> None:
+    """Bring these budgets up to date, one short transaction each."""
     for budget_id in budget_ids:
         async with session_factory() as session, session.begin():
             budget = await session.scalar(
@@ -276,6 +275,4 @@ async def _bring_up_to_date(
             )
             if budget is None:
                 continue
-            state = await bring_budget_up_to_date(session, budget, today, app_deleted=False)
-            added_count += state.months_added
-    return added_count
+            await bring_budget_up_to_date(session, budget, today, app_deleted=False)

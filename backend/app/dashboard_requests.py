@@ -9,7 +9,7 @@ from sqlalchemy import Row, select, tuple_
 from app.chat_format import text_of
 from app.dashboard_errors import bad_request, not_found
 from app.errors import company_label
-from app.key_lock import KeySecretError, unlock_key
+from app.keys import key_start
 from app.models import Key, Part
 from app.models import Request as SavedRequest
 from app.request_queries import request_rows, was_marked_down
@@ -102,16 +102,6 @@ def _messages(prompt: str) -> list[dict[str, str]] | None:
     return messages or None
 
 
-def _key_start(locked_key: str | None) -> str | None:
-    """Like "gw_8f3k…": enough to tell keys apart."""
-    if locked_key is None:
-        return None
-    try:
-        return f"{unlock_key(locked_key)[:7]}…"
-    except KeySecretError:
-        return None
-
-
 def _split(price: ModelPrice | None, part: Part, cost: Decimal | None) -> tuple[Decimal | None, Decimal | None]:
     """The input's and the output's share of a part's cost. None for both when this price doesn't give that cost."""
     if price is None or cost is None or part.tokens_in is None:
@@ -148,7 +138,7 @@ async def open_request(request_id: str, request: Request) -> dict:
     settings = request.app.state.settings
     one = (
         request_rows()
-        .add_columns(SavedRequest.prompt, SavedRequest.reply, Key.key, Key.cancelled)
+        .add_columns(SavedRequest.prompt, SavedRequest.reply, Key)
         .where(SavedRequest.request_id == request_id)
     )
     async with request.app.state.session_factory() as session:
@@ -164,11 +154,12 @@ async def open_request(request_id: str, request: Request) -> dict:
             if await was_marked_down(session, asked, parts[0].started_at):
                 backup_reason = f"{company_label(asked)} was marked down"
 
+    key = row.Key  # None for a made-up key
     messages = _messages(row.prompt)
     return summary | {
         "app": summary["app"] and {"id": row.app_id} | summary["app"],
-        "key_start": _key_start(row.key),
-        "key_cancelled": bool(row.cancelled),
+        "key_start": key and key_start(key),
+        "key_cancelled": bool(key and key.cancelled),
         "backup_reason": backup_reason,
         "messages": messages,
         "prompt": row.prompt if messages is None else None,

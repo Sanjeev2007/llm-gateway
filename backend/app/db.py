@@ -3,6 +3,8 @@ import asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
+LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold, so also the largest id there can be
+
 
 def create_engine_for_url(database_url: str) -> AsyncEngine:
     return create_async_engine(

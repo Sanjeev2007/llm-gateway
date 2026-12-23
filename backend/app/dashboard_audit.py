@@ -8,6 +8,7 @@ from sqlalchemy.orm import aliased
 
 from app.audit import ACTIONS, describe_record, kind_of
 from app.dashboard_errors import bad_request
+from app.db import LARGEST_INTEGER
 from app.models import App, AuditRecord
 from app.role_check import Admin
 
@@ -26,7 +27,7 @@ async def list_records(
     kind: str | None = None,
     first_day: Annotated[Day, Query(alias="from")] = None,
     last_day: Annotated[Day, Query(alias="to")] = None,
-    before: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,  # the ids there can be
+    before: Annotated[int | None, Query(ge=1, le=LARGEST_INTEGER)] = None,
 ) -> dict:
     matches = []
     if who is not None:

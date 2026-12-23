@@ -10,6 +10,7 @@ from pydantic_core import PydanticCustomError
 from app import apps, developers
 from app.app_lookup import AppId
 from app.dashboard_login import CleanName, Email
+from app.db import LARGEST_INTEGER
 from app.errors import COMPANY_LABELS
 from app.role_check import Admin
 
@@ -17,7 +18,6 @@ router = APIRouter()
 
 COMPANIES = tuple(COMPANY_LABELS)
 MAX_AMOUNT = 1_000_000
-LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold
 
 
 def _read_amount(value: object) -> Decimal:

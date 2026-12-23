@@ -17,10 +17,9 @@ from app.dashboard_errors import DashboardError
 from app.db import create_engine_for_url, create_session_factory
 from app.key_lock import KeySecretError, lock_key, make_key
 from app.models import Company, Key
-from app.settings import SettingsError, load_settings
+from app.settings import FAKE_COMPANY, SettingsError, load_settings
 
 DEFAULT_APP_NAME = "App 1"
-NORTHWIND_COMPANY = "northwind"
 SEED_MONTHLY_AMOUNT = Decimal(50)
 SEED_ALERT_AMOUNT = Decimal(10)
 
@@ -33,10 +32,10 @@ async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
     session_factory = create_session_factory(engine)
     async with session_factory() as session, session.begin():
         # The gateway may not have started yet when the seed runs.
-        await session.execute(insert(Company).values(name=NORTHWIND_COMPANY).on_conflict_do_nothing())
+        await session.execute(insert(Company).values(name=FAKE_COMPANY).on_conflict_do_nothing())
         app = await save_app(session, app_name)
         session.add(Key(key=locked, app_id=app.id))
-        amounts = {NORTHWIND_COMPANY: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
+        amounts = {FAKE_COMPANY: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
         await add_budgets(session, app.id, amounts, Clock().today())
     return plain_key
 
