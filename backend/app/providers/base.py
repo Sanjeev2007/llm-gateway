@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+from app.key_cleaning import without_real_keys
 from app.text import clean_text
 
 
@@ -42,7 +43,9 @@ class Provider(ABC):
     async def chat(
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> ProviderResult:
-        """Collect the pieces into one full reply. Any failure comes out as a ProviderError."""
+        """Collect the pieces into one full reply. Any failure comes out as a ProviderError.
+
+        Everything a company says passes through here, so this is where the real keys are taken out."""
         pieces: list[str] = []
         tokens_in = 0
         tokens_out = 0
@@ -58,17 +61,16 @@ class Provider(ABC):
                     tokens_out = chunk.tokens_out
                 if chunk.finish_reason is not None:
                     finish_reason = chunk.finish_reason
-        except ProviderError as error:
+        except Exception as exc:  # noqa: BLE001 - every failure comes out as a ProviderError
+            # Of an unexpected error only the kind: its text could hold anything.
+            how = str(exc) if isinstance(exc, ProviderError) else f"unexpected error: {type(exc).__name__}"
+            error = ProviderError(without_real_keys(how))
             error.words_received = "".join(pieces)
-            raise
-        except Exception as exc:
-            # Only the kind of error: its text could hold anything, even a key.
-            error = ProviderError(f"unexpected error: {type(exc).__name__}")
-            error.words_received = "".join(pieces)
-            raise error from exc
+            # Not "from exc": a traceback printed later would show the first error's text, key and all.
+            raise error from None
 
         return ProviderResult(
-            reply=clean_text("".join(pieces)),
+            reply=without_real_keys(clean_text("".join(pieces))),
             tokens_in=tokens_in,
             tokens_out=tokens_out,
             model=model,
