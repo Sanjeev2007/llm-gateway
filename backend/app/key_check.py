@@ -6,6 +6,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.errors import invalid_key, key_cancelled
 from app.key_lock import KeySecretError, unlock_key
 from app.models import App, Key
 
@@ -47,3 +48,11 @@ async def find_key(session: AsyncSession, plain_key: str | None) -> KeyMatch | N
         if hmac.compare_digest(stored.encode(), plain_key.encode()):
             return KeyMatch(key_id=key_id, app_id=app_id, app_name=app_name, cancelled=cancelled)
     return None
+
+
+def check_key(key: KeyMatch | None) -> None:
+    """Refuse the request of an app whose key can't be used."""
+    if key is None:
+        raise invalid_key()
+    if key.cancelled:
+        raise key_cancelled()

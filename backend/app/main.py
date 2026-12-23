@@ -9,11 +9,17 @@ import uvicorn
 from app import (
     companies,
     crash_recovery,
+    dashboard_app_list,
+    dashboard_app_page,
+    dashboard_apps,
     dashboard_audit,
+    dashboard_budgets,
     dashboard_companies,
     dashboard_errors,
+    dashboard_keys,
     dashboard_login,
     dashboard_people,
+    dashboard_requests,
 )
 from app.clock import Clock
 from app.db import check_database, create_engine_for_url, create_session_factory
@@ -132,6 +138,12 @@ def create_app(
     dashboard.include_router(dashboard_companies.router)
     dashboard.include_router(dashboard_people.router)
     dashboard.include_router(dashboard_audit.router)
+    dashboard.include_router(dashboard_apps.router)
+    dashboard.include_router(dashboard_keys.router)
+    dashboard.include_router(dashboard_budgets.router)
+    dashboard.include_router(dashboard_app_list.router)
+    dashboard.include_router(dashboard_app_page.router)
+    dashboard.include_router(dashboard_requests.router)
     app.include_router(dashboard)
     return app
 
