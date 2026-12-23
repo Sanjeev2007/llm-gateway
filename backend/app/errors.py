@@ -48,10 +48,6 @@ def provider_failed() -> GatewayError:
     return GatewayError("provider_failed", "provider failed", 502)
 
 
-def not_implemented(company: str) -> GatewayError:
-    return GatewayError("not_implemented", f"provider '{company}' is not implemented yet", 501)
-
-
 def over_budget(company: str, other_companies: list[str]) -> GatewayError:
     if other_companies:
         names = " or ".join(company_label(name) for name in other_companies)

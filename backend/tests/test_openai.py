@@ -8,7 +8,15 @@ from sqlalchemy import text
 
 from app.providers.base import ProviderError
 from app.providers.openai import OpenAIProvider
-from tests.helpers import running_gateway, send
+from tests.helpers import (
+    StandInCompany,
+    add_budget,
+    budget_money,
+    event_stream,
+    only_part,
+    running_gateway,
+    send,
+)
 
 PRETEND_KEY = "sk-pretend-openai-key"
 
@@ -20,63 +28,22 @@ def piece(content: str, finish_reason: str | None = None) -> dict:
 USAGE = {"choices": [], "usage": {"prompt_tokens": 11, "completion_tokens": 3, "total_tokens": 14}}
 
 
-async def _in_small_blocks(body: bytes):
-    for start in range(0, len(body), 7):  # a line arrives over several blocks, as on a network
-        yield body[start : start + 7]
-
-
 def stream(*events: dict, done: bool = True) -> httpx.Response:
-    lines = [f"data: {json.dumps(event, ensure_ascii=False)}" for event in events] + (["data: [DONE]"] if done else [])
-    return httpx.Response(200, content=_in_small_blocks("".join(f"{line}\n\n" for line in lines).encode()))
-
-
-class StandInOpenAI:
-    """Answers with `reply`, and keeps what it was sent."""
-
-    def __init__(self) -> None:
-        self.reply = stream(piece("Hello"), piece(" there"), piece("", "stop"), USAGE)
-        self.sent: list[httpx.Request] = []
-
-    def answer(self, request: httpx.Request) -> httpx.Response:
-        self.sent.append(request)
-        return self.reply
+    lines = [f"data: {json.dumps(event, ensure_ascii=False)}" for event in events]
+    return event_stream(lines + (["data: [DONE]"] if done else []))
 
 
 @pytest.fixture
 def openai(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", PRETEND_KEY)
-    company = StandInOpenAI()
-    transport = httpx.MockTransport(company.answer)
-    monkeypatch.setattr(
-        httpx.AsyncHTTPTransport, "handle_async_request", lambda _, request: transport.handle_async_request(request)
-    )
-    return company
+    return StandInCompany(monkeypatch, stream(piece("Hello"), piece(" there"), piece("", "stop"), USAGE))
 
 
 @pytest.fixture
 async def openai_app_key(engine, app_key):
     """The seeded app, with an OpenAI budget too."""
-    async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
-        budget_id = await conn.scalar(
-            text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, 'openai', 50 FROM apps RETURNING id")
-        )
-        await conn.execute(
-            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
-            {"b": budget_id},
-        )
+    await add_budget(engine, "openai")
     return app_key
-
-
-async def _part(engine):
-    async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT * FROM parts"))).one()
-
-
-async def _openai_money(engine):
-    async with engine.connect() as conn:
-        month = "SELECT spent, reserved FROM budget_months m JOIN budgets b ON b.id = m.budget_id"
-        return (await conn.execute(text(f"{month} WHERE b.company = 'openai'"))).one()
 
 
 async def test_pieces_become_one_reply_and_the_reported_tokens_are_saved(engine, openai_app_key, openai):
@@ -89,10 +56,10 @@ async def test_pieces_become_one_reply_and_the_reported_tokens_are_saved(engine,
     assert body["choices"][0]["message"] == {"role": "assistant", "content": "Hello there"}
     assert body["choices"][0]["finish_reason"] == "stop"
     assert body["usage"] == {"prompt_tokens": 11, "completion_tokens": 3, "total_tokens": 14}
-    part = await _part(engine)
+    part = await only_part(engine)
     assert (part.company, part.model, part.tokens_in, part.tokens_out) == ("openai", "gpt-6-luna", 11, 3)
     assert part.real_cost == Decimal("0.0000023")  # 11 and 3 tokens at the test price list
-    assert tuple(await _openai_money(engine)) == (part.real_cost, 0)
+    assert await budget_money(engine, "openai") == (part.real_cost, 0)
 
 
 async def test_what_openai_is_sent_has_thinking_off_and_no_extras(openai_app_key, openai):
@@ -159,9 +126,9 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app
 
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
-    part = await _part(engine)
+    part = await only_part(engine)
     assert (part.failed, part.error) == (True, error)
-    assert tuple(await _openai_money(engine)) == (0, 0)
+    assert await budget_money(engine, "openai") == (0, 0)
     assert len(openai.sent) == 1  # no retry
 
 

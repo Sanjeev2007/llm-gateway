@@ -104,17 +104,6 @@ async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_k
         assert await conn.scalar(text("SELECT count(*) FROM parts")) == 0
 
 
-async def test_a_company_that_is_not_connected_yet_is_refused_without_a_part(engine, app_key):
-    async with running_gateway(providers={}) as client:
-        response = await send(client, app_key, model="gpt-6-luna")
-    [row] = await _rows(engine)
-    assert response.status_code == 501
-    assert response.json()["error"]["message"] == "provider 'openai' is not implemented yet"
-    assert (row.status, row.reason) == ("refused", "provider 'openai' is not implemented yet")
-    async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM parts")) == 0
-
-
 async def test_stream_false_gets_a_normal_reply(app_key):
     async with running_gateway() as client:
         assert (await send(client, app_key, stream=False)).status_code == 200
