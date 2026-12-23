@@ -20,6 +20,11 @@ SLOW_SECONDS_PER_WORD = 2.0
 SLOW_SECONDS_TOTAL = 20.0
 
 
+def mode_words(mode: str) -> str:
+    """A mode as the dashboard's pick words it: "never_starts" is "Never starts"."""
+    return mode.replace("_", " ").capitalize()
+
+
 def _estimate_tokens(text: str) -> int:
     words = text.split()
     return max(1, len(words))
@@ -34,6 +39,8 @@ class NorthwindProvider(Provider):
     def __init__(self) -> None:
         # Kept in memory only, so a restart goes back to normal.
         self.mode = DEFAULT_MODE
+        # One save of the mode at a time, so that each audit record follows on from the one before.
+        self.changing_mode = asyncio.Lock()
 
     async def stream_chat(
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
