@@ -1,5 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { logIn, logOut, whoAmI } from "./api";
+import {
+  approvePerson,
+  bringBackPerson,
+  changeRole,
+  getAudit,
+  getAuditFilters,
+  getPeople,
+  getPerson,
+  logIn,
+  logOut,
+  rejectPerson,
+  removePerson,
+  setPassword,
+  unblockPerson,
+  whoAmI,
+} from "./api";
 
 function answerWith(response: Response) {
   return vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(response);
@@ -45,5 +60,51 @@ describe("Calls to the gateway", () => {
     answerWith(new Response(null, { status: 204 }));
 
     await expect(logOut()).resolves.toBeUndefined();
+  });
+});
+
+describe("Addresses of the People and Audit pages", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["the lists", () => getPeople(), "/api/people"],
+    ["a person", () => getPerson("a/b?c&d .."), "/api/people/person?username=a%2Fb%3Fc%26d+.."],
+    ["the audit", () => getAudit(), "/api/audit"],
+    ["the gateway's records", () => getAudit({ who: "" }), "/api/audit?who="],
+    ["filters not chosen", () => getAudit({ kind: "", from: "", to: "" }), "/api/audit"],
+    [
+      "every filter",
+      () => getAudit({ who: "raj", kind: "Person", from: "2026-12-14", to: "2026-12-23", before: 51 }),
+      "/api/audit?who=raj&kind=Person&from=2026-12-14&to=2026-12-23&before=51",
+    ],
+    ["the filters' choices", () => getAuditFilters(), "/api/audit/filters"],
+  ])("reads %s", async (_, call, address) => {
+    const fetchSpy = answerWith(Response.json({}));
+
+    await call();
+
+    expect(fetchSpy).toHaveBeenCalledWith(address, { method: "GET", headers: undefined, body: undefined });
+  });
+
+  it.each([
+    ["approve", () => approvePerson("raj"), {}],
+    ["reject", () => rejectPerson("raj"), {}],
+    ["unblock", () => unblockPerson("raj"), {}],
+    ["role", () => changeRole("raj", "admin"), { role: "admin" }],
+    ["password", () => setPassword("raj", "a-test-password"), { password: "a-test-password" }],
+    ["remove", () => removePerson("raj"), {}],
+    ["bring-back", () => bringBackPerson("raj"), {}],
+  ])("sends %s with the username in the body", async (action, call, rest) => {
+    const fetchSpy = answerWith(new Response(null, { status: 204 }));
+
+    await call();
+
+    expect(fetchSpy).toHaveBeenCalledWith(`/api/people/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "raj", ...rest }),
+    });
   });
 });

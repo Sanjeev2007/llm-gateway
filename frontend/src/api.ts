@@ -9,6 +9,48 @@ export interface Person {
 
 export type Me = Person & { company_name: string };
 
+export type PersonDetails = Person & { email: string };
+
+// Times are ISO texts with a time zone.
+export interface PeopleLists {
+  waiting: { username: string; email: string; signed_up_at: string }[];
+  people: PersonDetails[];
+  blocked: { username: string; email: string; blocked_by: string; blocked_at: string }[];
+}
+
+export interface AuditRecord {
+  id: number;
+  when: string;
+  who: string | null; // null: the gateway did it
+  kind: string;
+  what: string;
+  from: string | null;
+  to: string | null;
+}
+
+export type PersonPageDetails = PersonDetails & {
+  recent_changes?: Omit<AuditRecord, "kind">[]; // left out for a viewer
+};
+
+export interface AuditFilters {
+  who?: string; // not given: anyone. Empty: the gateway.
+  kind?: string;
+  from?: string; // a date like 2026-12-23
+  to?: string;
+  before?: number; // the last record's id, for "Load more"
+}
+
+export interface AuditList {
+  records: AuditRecord[];
+  total: number;
+}
+
+export interface AuditChoices {
+  who: string[];
+  kinds: string[];
+  gateway: boolean;
+}
+
 export type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
@@ -18,6 +60,9 @@ export type GatewayErrorType =
   | "blocked"
   | "not_allowed"
   | "already_taken"
+  | "not_found"
+  | "out_of_date"
+  | "last_admin"
   | "unreachable";
 
 export class GatewayError extends Error {
@@ -73,4 +118,55 @@ export function logOut() {
 
 export function whoAmI() {
   return callGateway<Me>("GET", "/api/me");
+}
+
+export function getPeople() {
+  return callGateway<PeopleLists>("GET", "/api/people");
+}
+
+// A username may contain "/" or "?", so it is never part of an address's path.
+export function getPerson(username: string) {
+  return callGateway<PersonPageDetails>("GET", `/api/people/person?${new URLSearchParams({ username })}`);
+}
+
+export function approvePerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/approve", { username });
+}
+
+export function rejectPerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/reject", { username });
+}
+
+export function unblockPerson(username: string) {
+  return callGateway<void>("POST", "/api/people/unblock", { username });
+}
+
+export function changeRole(username: string, role: Person["role"]) {
+  return callGateway<PersonDetails>("POST", "/api/people/role", { username, role });
+}
+
+export function setPassword(username: string, password: string) {
+  return callGateway<void>("POST", "/api/people/password", { username, password });
+}
+
+export function removePerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/remove", { username });
+}
+
+export function bringBackPerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/bring-back", { username });
+}
+
+export function getAudit({ who, kind, from, to, before }: AuditFilters = {}) {
+  const query = new URLSearchParams();
+  if (who !== undefined) query.set("who", who);
+  if (kind) query.set("kind", kind);
+  if (from) query.set("from", from);
+  if (to) query.set("to", to);
+  if (before !== undefined) query.set("before", String(before));
+  return callGateway<AuditList>("GET", query.size ? `/api/audit?${query}` : "/api/audit");
+}
+
+export function getAuditFilters() {
+  return callGateway<AuditChoices>("GET", "/api/audit/filters");
 }
