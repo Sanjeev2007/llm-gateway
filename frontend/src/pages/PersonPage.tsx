@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import {
   approvePerson,
   bringBackPerson,
@@ -20,6 +20,7 @@ import { areYouSure } from "../shared/ConfirmBox";
 import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
+import { NotFound } from "../shared/NotFound";
 import { popUp, popUpRefusal } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
@@ -42,15 +43,7 @@ export default function PersonPage({ role }: { role: Me["role"] }) {
     if (page.error.type !== "not_found") {
       return <Unreachable onTryAgain={reload} />;
     }
-    return (
-      <div className="state-box">
-        <h1>Person not found</h1>
-        <p>Nothing here has that address.</p>
-        <Link className="btn" to="/people">
-          Go to People
-        </Link>
-      </div>
-    );
+    return <NotFound what="Person" to="/people" list="People" />;
   }
   return <Person person={page.data} isAdmin={role === "admin"} reload={reload} />;
 }

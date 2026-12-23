@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
 import Icon from "../Icon";
 import { COMPANY_LABELS } from "../shared/companies";
@@ -8,6 +8,7 @@ import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
 import { formatAgo, formatFullTime } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
+import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
 import { popUp } from "../shared/PopUp";
 import { formatTook, StatusPills } from "../shared/requestLooks";
@@ -24,15 +25,7 @@ export default function RequestPage() {
 
   // Any 404: an address like /requests/a%2Fb reaches no address of the gateway's, so it has no refusal of ours.
   if (page.state === "failed" && page.error.status === 404) {
-    return (
-      <div className="state-box">
-        <h1>Request not found</h1>
-        <p>Nothing here has that address.</p>
-        <Link className="btn" to="/requests">
-          Go to Requests
-        </Link>
-      </div>
-    );
+    return <NotFound what="Request" to="/requests" list="Requests" />;
   }
   return (
     <div className="request-page">

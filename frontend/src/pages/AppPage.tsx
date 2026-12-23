@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useCallback } from "react";
+import { useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
+import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
 import { popUp, popUpRefusal } from "../shared/PopUp";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
+import { useOnScreen } from "../shared/useOnScreen";
 import Budgets from "./app/Budgets";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
@@ -37,15 +39,7 @@ export default function AppPage({ role }: { role: Me["role"] }) {
   // A hand-typed address can also be no app's id (bad_request), or reach no address of the gateway's: 404, or
   // 405 for /apps/1%2Frename, which is a change's address.
   if (page.state === "failed" && ([404, 405].includes(page.error.status) || page.error.type === "bad_request")) {
-    return (
-      <div className="state-box">
-        <h1>App not found</h1>
-        <p>Nothing here has that address.</p>
-        <Link className="btn" to="/apps">
-          Go to Apps
-        </Link>
-      </div>
-    );
+    return <NotFound what="App" to="/apps" list="Apps" />;
   }
   if (page.state === "loaded") {
     return <App app={page.data} isAdmin={role === "admin"} reload={reload} />;
@@ -61,14 +55,7 @@ export default function AppPage({ role }: { role: Me["role"] }) {
 
 function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: () => Promise<void> }) {
   const navigate = useNavigate();
-  // An answer may arrive after the page was left, and mustn't bring it back.
-  const onScreen = useRef(true);
-  useEffect(() => {
-    onScreen.current = true;
-    return () => {
-      onScreen.current = false;
-    };
-  }, []);
+  const onScreen = useOnScreen();
 
   const act: Act = async (call, message, then = reload) => {
     try {
