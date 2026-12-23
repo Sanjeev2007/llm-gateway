@@ -199,6 +199,29 @@ export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "
   parts: RequestPart[];
 }
 
+// Requests still running count in `requests` only.
+export interface UsageTotals {
+  requests: number;
+  done: number;
+  refused: number;
+  failed: number;
+  tokens_in: number;
+  tokens_out: number;
+  real_cost: string;
+  demo_cost: string;
+}
+
+export type AppUsage = UsageTotals & {
+  app: (AppName & { deleted: boolean }) | null; // null: all made-up keys together
+  last_request: string;
+};
+
+export interface Usage {
+  price_list: PriceList;
+  total: UsageTotals;
+  apps: AppUsage[]; // highest cost first, made-up keys last
+}
+
 export type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
@@ -428,4 +451,8 @@ export function getRequests(before?: string) {
 
 export function getRequest(requestId: string) {
   return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
+}
+
+export function getUsage() {
+  return callGateway<Usage>("GET", "/api/usage");
 }

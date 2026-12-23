@@ -23,6 +23,9 @@ import {
 } from "./test-gateway";
 import { approvePerson, getPeople } from "./api";
 
+// What the Usage page loads when there are no requests yet.
+const NO_USAGE = answer({ price_list: "real", total: {}, apps: [] });
+
 const menuLink = (name: string) =>
   within(screen.getByRole("navigation", { name: "Pages" })).queryByRole("link", { name });
 
@@ -103,7 +106,7 @@ describe("a page change inside the dashboard", () => {
 
   it("shows the error in place of the page when the gateway can't be reached, until Try again works", async () => {
     const check = held();
-    const fetch = gateway({ "/api/me": [answer(ADMIN), unreachable, check.reply] });
+    const fetch = gateway({ "/api/me": [answer(ADMIN), unreachable, check.reply], "/api/usage": [NO_USAGE] });
     await open();
 
     await follow("Usage");
@@ -206,8 +209,8 @@ describe("a call inside the dashboard that finds the login ended", () => {
   ] as const;
 
   it.each(CALLS)("shows Login and why, and %s never hears of it", async (_, address, call) => {
-    gateway({ "/api/me": [answer(ADMIN)], [address]: [loggedOut] });
-    await open("/usage"); // a page that loads nothing of its own
+    gateway({ "/api/me": [answer(ADMIN)], [address]: [loggedOut], "/api/usage": [NO_USAGE] });
+    await open("/usage"); // a page that doesn't make this call itself
     const heard = vi.fn();
 
     act(() => void call().then(heard, heard));
@@ -220,8 +223,8 @@ describe("a call inside the dashboard that finds the login ended", () => {
   });
 
   it("shows Login without a message when there is no login at all", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [notLoggedIn] });
-    await open("/usage"); // a page that loads nothing of its own
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [notLoggedIn], "/api/usage": [NO_USAGE] });
+    await open("/usage"); // a page that doesn't make this call itself
 
     act(() => void getPeople());
     await pass();
