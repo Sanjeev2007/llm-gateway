@@ -1,0 +1,150 @@
+import { Button } from "@ui-sdk/react/button";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
+import type { Me } from "./api";
+import Icon from "./Icon";
+import AppsPage from "./pages/AppsPage";
+import AuditPage from "./pages/AuditPage";
+import CompaniesPage from "./pages/CompaniesPage";
+import LiveMapPage from "./pages/LiveMapPage";
+import PeoplePage from "./pages/PeoplePage";
+import RequestsPage from "./pages/RequestsPage";
+import UsagePage from "./pages/UsagePage";
+import "./Shell.css";
+import ThemeSwitch from "./ThemeSwitch";
+
+const PAGES = [
+  {
+    path: "",
+    name: "Live map",
+    icon: (
+      <>
+        <path d="m10.586 5.414-5.172 5.172M18.586 13.414l-5.172 5.172M6 12h12" />
+        <circle cx="12" cy="20" r="2" />
+        <circle cx="12" cy="4" r="2" />
+        <circle cx="20" cy="12" r="2" />
+        <circle cx="4" cy="12" r="2" />
+      </>
+    ),
+  },
+  {
+    path: "usage",
+    name: "Usage",
+    icon: <path d="M3 3v16a2 2 0 0 0 2 2h16M18 17V9M13 17V5M8 17v-3" />,
+  },
+  {
+    path: "requests",
+    name: "Requests",
+    icon: <path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13" />,
+  },
+  {
+    path: "apps",
+    name: "Apps",
+    icon: (
+      <>
+        <rect width="7" height="7" x="3" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="3" rx="1" />
+        <rect width="7" height="7" x="14" y="14" rx="1" />
+        <rect width="7" height="7" x="3" y="14" rx="1" />
+      </>
+    ),
+  },
+  {
+    path: "companies",
+    name: "Companies",
+    icon: (
+      <>
+        <path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3" />
+        <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" />
+        <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+      </>
+    ),
+  },
+  {
+    path: "people",
+    name: "People",
+    icon: (
+      <>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <circle cx="9" cy="7" r="4" />
+      </>
+    ),
+  },
+  {
+    path: "audit",
+    name: "Audit",
+    icon: (
+      <>
+        <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+        <path d="m9 12 2 2 4-4" />
+      </>
+    ),
+  },
+];
+
+// The dashboard around every page: the sidebar, the "where I am" line, and the page itself.
+export default function Shell({ me, onLogOut }: { me: Me; onLogOut: () => void | Promise<void> }) {
+  const section = useLocation().pathname.split("/")[1];
+  const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => page.path !== "audit");
+
+  return (
+    <div className="app">
+      <aside>
+        <div className="brand">
+          <div className="logo">
+            <Icon>
+              <path d="M4 7h7M4 17h7M13 12h7M11 7l2 5-2 5" />
+            </Icon>
+          </div>
+          <div>
+            <b>LLM Gateway</b>
+            <span>{me.company_name}</span>
+          </div>
+        </div>
+        <nav aria-label="Pages">
+          {shown.map((page) => (
+            <NavLink key={page.path} to={`/${page.path}`}>
+              <Icon>{page.icon}</Icon>
+              {page.name}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="side-foot">
+          <div className="who">
+            <div className="avatar" aria-hidden="true">
+              {me.username.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <div>{me.username}</div>
+              <div className="role">{me.role === "admin" ? "Admin" : "Viewer"}</div>
+            </div>
+          </div>
+          <ThemeSwitch />
+          <Button className="side-btn" onClick={onLogOut}>
+            <Icon>
+              <path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            </Icon>
+            Log out
+          </Button>
+        </div>
+      </aside>
+      <main>
+        <nav className="topbar" aria-label="Where you are">
+          {PAGES.find((page) => page.path === section)?.name}
+        </nav>
+        <div className="content">
+          <Routes>
+            <Route index element={<LiveMapPage />} />
+            <Route path="usage" element={<UsagePage />} />
+            <Route path="requests" element={<RequestsPage />} />
+            <Route path="apps" element={<AppsPage />} />
+            <Route path="companies" element={<CompaniesPage />} />
+            <Route path="people" element={<PeoplePage />} />
+            <Route path="audit" element={<AuditPage role={me.role} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
+      </main>
+    </div>
+  );
+}
