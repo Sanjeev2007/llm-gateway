@@ -68,7 +68,7 @@ Built by their own subagent (the **key-task agent**), one at a time. After each 
 6. **Review each task as soon as its subagent finishes it**, not at the end of the PR (23 Dec). Nothing is joined, and no task that needs it starts, before it passes:
    - Read the diff yourself against the design file, run the tests, and look for: anything outside the task, a weakened test, a key in the code or logs, a choice my notes don't cover.
    - Read it once more against the [code rules](code-rules.md): anything unnecessary, written twice, hard to read or slow.
-   - On tasks in the PRs with money, logins or keys (5 and 7), a new subagent that didn't write the code also runs `/code-review medium` on that task's diff.
+   - On every task, a new subagent that didn't write the code also runs `/code-review medium` on that task's diff (23 Dec, was only in PRs 5 and 7). Neighbouring tasks can share one review.
    - You decide which findings count. Send them to the subagent that built the task, because it knows the code. If it's gone, start a new one. Then check the fix and run the tests again. A fix is its own commit with the task's number.
 7. If a task's tests fail twice, redo it one step up: effort first, then model. Tell me when that happens.
 8. **One small check per PR, after joining** and before my walkthrough, for what only shows once the pieces are together: two agents writing the same helper, or parts that don't fit. A subagent runs `/simplify` on the joined changes, you decide what to keep, a subagent makes the fixes. Keep only fixes that fit the design files and the "Don't simplify these" list, run all tests again, and tell me what changed, including what the reviews in step 6 found.
