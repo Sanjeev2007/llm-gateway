@@ -2,7 +2,7 @@
 
 > **Phase 1.** Written 22 Dec 2026 by AI from my notes. Requirements, stories and "Done when" lines are copied word for word.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** built on the branch `pr-4-real-companies` (draft PR 4), with stand-ins. **Not done until tried with the $5 credits and both real keys.**
+> **Status:** built, on the branch `phase-1`, and tried with both real keys (23 Dec): real replies in one format, the token counts match what each company reported, and no key was found anywhere.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 
 ## 1. Goal
