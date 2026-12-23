@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { logIn } from "../api";
-import { AuthCard, AuthForm } from "./AuthCard";
-import { PasswordField, TextField } from "./AuthFields";
+import { AuthCard, AuthForm } from "../shared/AuthCard";
+import { PasswordField, TextField } from "../shared/AuthFields";
 
 export default function Login({ message, onSignedIn }: { message?: string; onSignedIn: () => void }) {
   return (

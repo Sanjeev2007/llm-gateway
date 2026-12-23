@@ -82,6 +82,15 @@ describe("opening the dashboard", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("shows Login, not the Sign up form, at /signup when not logged in", async () => {
+    gateway({ "/api/me": [notLoggedIn] });
+
+    await open("/signup");
+
+    expect(heading("Log in")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
+  });
+
   it("says you've been logged out when the gateway ended the login", async () => {
     gateway({ "/api/me": [loggedOut] });
 
@@ -144,21 +153,27 @@ describe("Login", () => {
     expect(callsTo(fetch, "/api/login")).toHaveLength(1);
   });
 
-  it("ignores an answer that arrives after moving to Sign up", async () => {
+  it("lets the person in when the answer arrives after moving to Sign up", async () => {
     const login = held();
-    const fetch = gateway({ "/api/me": [notLoggedIn], "/api/login": [login.reply] });
+    gateway({ "/api/me": [notLoggedIn, answer(APPROVED)], "/api/login": [login.reply] });
     await open();
 
     await press("Log in");
     await follow("Sign up");
     await login.release(answer(APPROVED));
+    await pass();
 
-    expect(heading("Sign up")).toBeInTheDocument();
-    expect(callsTo(fetch, "/api/me")).toHaveLength(1);
+    expect(dashboard()).toBeInTheDocument();
   });
 });
 
 describe("Sign up", () => {
+  // Logged out, Sign up is only reached through the link on Login.
+  async function openSignUp() {
+    await open();
+    await follow("Sign up");
+  }
+
   async function signUpAs(username: string) {
     type("Username", username);
     type("Password", "test-password");
@@ -179,7 +194,7 @@ describe("Sign up", () => {
 
   it("takes the first person straight in", async () => {
     const fetch = gateway({ "/api/me": [notLoggedIn, answer(APPROVED)], "/api/sign-up": [answer(APPROVED)] });
-    await open("/signup");
+    await openSignUp();
 
     await signUpAs("raj");
 
@@ -194,7 +209,7 @@ describe("Sign up", () => {
 
   it("shows the second person the Waiting screen", async () => {
     gateway({ "/api/me": [notLoggedIn, answer(WAITING)], "/api/sign-up": [answer(WAITING)] });
-    await open("/signup");
+    await openSignUp();
 
     await signUpAs("raj");
 
@@ -209,7 +224,7 @@ describe("Sign up", () => {
     ["bad_request", "The password needs at least 8 characters"],
   ])("shows the gateway's %s message", async (errorType, message) => {
     gateway({ "/api/me": [notLoggedIn], "/api/sign-up": [refused(400, errorType, message)] });
-    await open("/signup");
+    await openSignUp();
 
     await signUpAs("raj");
 
@@ -246,6 +261,16 @@ describe("Waiting screen", () => {
 
     await pass(3000);
 
+    expect(screen.getByRole("status")).toHaveTextContent("You've been logged out");
+  });
+
+  it("goes to Login, not Sign up, when rejected while at /signup", async () => {
+    gateway({ "/api/me": [answer(WAITING), loggedOut] });
+    await open("/signup");
+
+    await pass(3000);
+
+    expect(heading("Log in")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("You've been logged out");
   });
 

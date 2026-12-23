@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import { AuthCard, useGatewayAction } from "./AuthCard";
+import { AuthCard, useGatewayAction } from "../shared/AuthCard";
 
 // App.tsx does the checking for approval while this screen is open.
 export default function Waiting({ username, onLogOut }: { username: string; onLogOut: () => Promise<void> }) {

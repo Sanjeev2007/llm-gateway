@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { GatewayError } from "../api";
 import "./auth.css";
 
@@ -13,26 +13,18 @@ export function AuthCard({ children }: { children: ReactNode }) {
   );
 }
 
-// One press at a time, the gateway's refusal as text, and nothing happens if the screen has gone.
+// One press at a time, and the gateway's refusal as text. `then` runs even if the screen has
+// gone: a sign-up or login that succeeded has already set the cookie.
 export function useGatewayAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const shown = useRef(true);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
 
   async function run(call: () => Promise<unknown>, then?: () => void) {
     setBusy(true);
     setError("");
     try {
       await call();
-      if (shown.current) {
-        then?.();
-      }
+      then?.();
     } catch (refusal) {
       if (!(refusal instanceof GatewayError)) {
         throw refusal;

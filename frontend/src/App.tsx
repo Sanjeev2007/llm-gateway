@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes, useNavigate } from "react-router";
 import { GatewayError, logOut, whoAmI, type Me } from "./api";
-import { AuthCard } from "./pages/AuthCard";
+import { AuthCard } from "./shared/AuthCard";
 import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
@@ -112,6 +112,14 @@ function Dashboard() {
   const navigate = useNavigate();
   const waiting = screen.kind === "in" && screen.me.status !== "approved";
 
+  // Someone who turns out to be logged out always sees Login first, whatever the address was.
+  function show(next: Screen) {
+    if (next.kind === "out") {
+      navigate("/", { replace: true });
+    }
+    setScreen(next);
+  }
+
   useEffect(() => {
     if (screen.kind !== "loading") {
       return;
@@ -119,7 +127,7 @@ function Dashboard() {
     let cancelled = false;
     askWhoAmI().then((next) => {
       if (!cancelled) {
-        setScreen(next);
+        show(next);
       }
     });
     return () => {
@@ -141,7 +149,7 @@ function Dashboard() {
           return;
         }
         if (next.kind !== "unreachable") {
-          setScreen(next);
+          show(next);
         }
         checkLater();
       }, CHECK_APPROVAL_EVERY_MS);
