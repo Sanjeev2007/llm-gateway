@@ -3,11 +3,11 @@ from decimal import Decimal
 import re
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Path, Request
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from pydantic_core import PydanticCustomError
 
-from app import apps
+from app import apps, developers
 from app.app_lookup import AppId
 from app.dashboard_login import CleanName, Email
 from app.errors import COMPANY_LABELS
@@ -31,6 +31,7 @@ def _read_amount(value: object) -> Decimal:
 # Money travels as a text, so that no decimal is lost on the way.
 Amount = Annotated[Decimal, BeforeValidator(_read_amount)]
 Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
+DeveloperId = Annotated[int, Path(le=LARGEST_INTEGER)]
 
 
 class NewDeveloper(BaseModel):
@@ -46,6 +47,10 @@ class CompanyBudget(BaseModel):
 
 class NewName(BaseModel):
     name: CleanName
+
+
+class NewEmail(BaseModel):
+    email: Email
 
 
 def _check_developers(developers: list[NewDeveloper]) -> list[NewDeveloper]:
@@ -92,3 +97,26 @@ async def rename_app(app_id: AppId, new: NewName, admin: Admin, request: Request
     state = request.app.state
     app = await apps.rename_app(state.session_factory, app_id, new.name, admin.username, state.clock.now())
     return {"id": app.id, "name": app.name}
+
+
+@router.post("/apps/{app_id}/developers")
+async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    on_the_app = await developers.add_developer(
+        state.session_factory,
+        app_id=app_id,
+        name=new.name,
+        email=new.email,
+        admin=admin.username,
+        now=state.clock.now(),
+    )
+    return {"developers": on_the_app}
+
+
+@router.post("/developers/{developer_id}/email")
+async def change_email(developer_id: DeveloperId, new: NewEmail, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    developer = await developers.change_email(
+        state.session_factory, developer_id, new.email, admin.username, state.clock.now()
+    )
+    return {"id": developer.id, "name": developer.name, "email": developer.email}
