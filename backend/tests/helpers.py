@@ -1,4 +1,5 @@
 """Shared by the tests: settings, a running gateway and one way to send a request."""
+import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from decimal import Decimal
@@ -52,6 +53,30 @@ async def running_gateway(settings: Settings | None = None, providers=None):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             client.app = app
             yield client
+
+
+def another_browser(client) -> httpx.AsyncClient:
+    """A second browser on the same gateway, with its own cookies."""
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test")
+
+
+async def wait_for_blocked(watcher, requests):
+    """Wait until every request still running waits for a lock in the database."""
+    waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+    async with asyncio.timeout(10):
+        while await watcher.scalar(waiting) < sum(not request.done() for request in requests):
+            await watcher.rollback()  # the list of waiting connections is fixed per transaction
+            await asyncio.sleep(0.01)
+
+
+async def answer_when_overtaken(engine, change, request):
+    """Make this change in the database, but only save it once the request has started and waits for it."""
+    async with engine.connect() as admin, engine.connect() as watcher:
+        await admin.execute(text(change))
+        answer = asyncio.create_task(request)
+        await wait_for_blocked(watcher, [answer])
+        await admin.commit()
+        return await answer
 
 
 class FakeProvider(Provider):

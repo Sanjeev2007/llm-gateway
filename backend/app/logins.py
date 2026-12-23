@@ -78,3 +78,8 @@ async def log_out(session_factory: async_sessionmaker[AsyncSession], login_id: s
     """End this one login. The person's other devices stay logged in."""
     async with session_factory() as session, session.begin():
         await session.execute(delete(Login).where(Login.id == login_id))
+
+
+async def end_all_logins(session: AsyncSession, username: str) -> None:
+    """End every login of this person, in the caller's transaction. Their person row can't go while any remain."""
+    await session.execute(delete(Login).where(Login.person == username))

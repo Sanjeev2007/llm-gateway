@@ -16,7 +16,10 @@ import {
   press,
   type,
   unreachable,
+  notLoggedIn,
+  refused,
 } from "./test-gateway";
+import { approvePerson, getPeople } from "./api";
 
 const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
 const VIEWER = { ...ADMIN, role: "viewer" };
@@ -194,5 +197,59 @@ describe("the test page", () => {
 
     expect(document.querySelector('[data-slot="toast"]')).toHaveTextContent("Message 1");
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("a call inside the dashboard that finds the login ended", () => {
+  const CALLS = [
+    ["a page's loading", "/api/people", getPeople],
+    ["an action", "/api/people/approve", () => approvePerson("raj")],
+  ] as const;
+
+  it.each(CALLS)("shows Login and why, and %s never hears of it", async (_, address, call) => {
+    gateway({ "/api/me": [answer(ADMIN)], [address]: [loggedOut] });
+    await open("/people");
+    const heard = vi.fn();
+
+    act(() => void call().then(heard, heard));
+    await pass();
+
+    expect(screen.getByText("You've been logged out")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/");
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("shows Login without a message when there is no login at all", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [notLoggedIn] });
+    await open("/people");
+
+    act(() => void getPeople());
+    await pass();
+
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(screen.queryByText("You've been logged out")).not.toBeInTheDocument();
+  });
+
+  it("shows no pop-up over Login when it was Log out", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/logout": [loggedOut] });
+    await open();
+
+    await press("Log out");
+
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="toast"]')).not.toBeInTheDocument();
+  });
+
+  it("leaves wrong details on the Login form", async () => {
+    const wrong = refused(401, "wrong_details", "wrong username or password");
+    gateway({ "/api/me": [notLoggedIn], "/api/login": [wrong] });
+    await open();
+
+    type("Username", "asha");
+    type("Password", "test-password");
+    await press("Log in");
+
+    expect(screen.getByText("wrong username or password")).toBeInTheDocument();
   });
 });

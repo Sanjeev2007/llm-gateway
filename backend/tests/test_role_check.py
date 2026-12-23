@@ -7,9 +7,9 @@ from fastapi.routing import iter_route_contexts
 import pytest
 from sqlalchemy import text
 
-from app.dashboard_errors import logged_out, not_allowed, not_logged_in, still_waiting
+from app.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
 from app.role_check import Admin, check_role
-from tests.helpers import running_gateway, sign_up
+from tests.helpers import PASSWORD, running_gateway, sign_up
 
 FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
 NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
@@ -128,3 +128,33 @@ async def test_changed_role_counts_at_the_next_request(client, engine):
 async def test_refusal_comes_before_the_fields_are_checked(client):
     answer = await client.request(*FAKE_MODE, json={"mode": "unknown"})
     assert (answer.status_code, answer.json()["error"]["type"]) == (401, "not_logged_in")
+
+
+async def _change_mode_from(client, headers):
+    """Raj, the admin, changes Northwind's mode. Gives the answer and the mode after it."""
+    await client.post("/api/login", json={"username": "Raj", "password": PASSWORD})
+    answer = await client.request(*FAKE_MODE, json={"mode": "slow"}, headers=headers)
+    return answer, client.app.state.providers["northwind"].mode
+
+
+@pytest.mark.parametrize("sender", ["same-site", "cross-site"])
+async def test_change_sent_by_another_page_is_refused(client, sender):
+    answer, mode = await _change_mode_from(client, {"Sec-Fetch-Site": sender})
+    assert (answer.status_code, answer.json()["error"]["message"]) == (403, not_from_the_dashboard().message)
+    assert mode == "normal"
+
+
+@pytest.mark.parametrize("headers", [{"Sec-Fetch-Site": "same-origin"}, {}])
+async def test_change_sent_by_the_dashboard_or_without_a_browser_works(client, headers):
+    answer, mode = await _change_mode_from(client, headers)
+    assert (answer.status_code, mode) == (200, "slow")
+
+
+@pytest.mark.parametrize("sender", ["same-site", "cross-site"])
+async def test_looking_is_allowed_from_any_page(client, sender):
+    @client.app.get("/api/page", dependencies=[Depends(check_role)])
+    async def page():
+        return "for everyone"
+
+    await client.post("/api/login", json={"username": "Raj", "password": PASSWORD})
+    assert (await client.get("/api/page", headers={"Sec-Fetch-Site": sender})).status_code == 200

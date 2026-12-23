@@ -1,16 +1,21 @@
 """Tasks 29 and 30: logging in, "who am I", logging out and logins that end."""
-import asyncio
 from datetime import datetime, timedelta
 from http.cookies import SimpleCookie
 import json
 import time
 
-import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from tests.helpers import PASSWORD, make_settings, running_gateway, sign_up
+from tests.helpers import (
+    PASSWORD,
+    another_browser,
+    answer_when_overtaken,
+    make_settings,
+    running_gateway,
+    sign_up,
+)
 
 RAJ = {"username": "Raj", "role": "admin", "status": "approved"}
 MIA = {"username": "Mia", "role": "viewer", "status": "waiting"}
@@ -27,10 +32,6 @@ async def client(engine):
         yield running
 
 
-def _another_browser(client):
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test")
-
-
 async def _log_in(client, username="Raj", password=PASSWORD):
     # json.dumps, because httpx's own json= can't send half a character ("\ud800").
     body = json.dumps({"username": username, "password": password})
@@ -42,22 +43,6 @@ async def _count_logins(engine):
         return await conn.scalar(text("SELECT count(*) FROM logins"))
 
 
-async def _answer_when_overtaken(engine, change, request):
-    """Make this change in the database, but only save it once the request has started and waits for it."""
-    async with engine.connect() as admin, engine.connect() as watcher:
-        await admin.execute(text(change))
-        answer = asyncio.create_task(request)
-        waiting = text(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
-        )
-        async with asyncio.timeout(10):
-            while not answer.done() and await watcher.scalar(waiting) == 0:
-                await watcher.rollback()  # the list of waiting connections is fixed per transaction
-                await asyncio.sleep(0.01)
-        await admin.commit()
-        return await answer
-
-
 async def test_right_details_log_in(client):
     answer = await _log_in(client)
     assert (answer.status_code, answer.json()) == (200, RAJ)
@@ -66,7 +51,7 @@ async def test_right_details_log_in(client):
 
 
 async def test_logged_in_on_two_browsers_both_work(client):
-    async with _another_browser(client) as other:
+    async with another_browser(client) as other:
         await _log_in(client)
         await _log_in(other)
         assert client.cookies["login_8000"] != other.cookies["login_8000"]
@@ -152,7 +137,7 @@ async def test_missing_field_is_a_bad_request(client, body):
 @pytest.mark.parametrize("change", ["status = 'removed'", "password = 'another hash'"])
 async def test_person_changed_during_the_password_check_is_not_logged_in(client, engine, change):
     before = await _count_logins(engine)
-    answer = await _answer_when_overtaken(engine, f"UPDATE people SET {change}", _log_in(client))
+    answer = await answer_when_overtaken(engine, f"UPDATE people SET {change}", _log_in(client))
     assert (answer.status_code, answer.json()) == (401, WRONG_DETAILS)
     assert await _count_logins(engine) == before
 
@@ -200,7 +185,7 @@ def _set_clock(client, now):
 
 
 async def test_log_out_ends_the_login_on_this_device_only(client):
-    async with _another_browser(client) as other:
+    async with another_browser(client) as other:
         await _log_in(client)
         await _log_in(other)
         old_cookie = {"Cookie": f"login_8000={client.cookies['login_8000']}"}
@@ -256,6 +241,6 @@ async def test_24_hours_count_from_the_last_use(client):
 
 async def test_login_deleted_while_it_is_used_does_not_pass_or_come_back(client, engine):
     await _log_in(client)
-    answer = await _answer_when_overtaken(engine, "DELETE FROM logins", client.get("/api/me"))
+    answer = await answer_when_overtaken(engine, "DELETE FROM logins", client.get("/api/me"))
     assert (answer.status_code, answer.json()) == (401, LOGGED_OUT)
     assert await _count_logins(engine) == 0

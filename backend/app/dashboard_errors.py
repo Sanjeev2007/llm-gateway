@@ -21,8 +21,21 @@ def bad_request(message: str) -> DashboardError:
     return DashboardError("bad_request", message, 400)
 
 
+def not_found() -> DashboardError:
+    return DashboardError("not_found", "Nobody has this username", 404)
+
+
+def out_of_date(message: str) -> DashboardError:
+    """The person changed meanwhile, so the button that was pressed no longer fits."""
+    return DashboardError("out_of_date", message, 409)
+
+
 def already_taken() -> DashboardError:
     return DashboardError("already_taken", "already taken", 409)
+
+
+def blocked() -> DashboardError:
+    return DashboardError("blocked", "This username or email is blocked", 409)
 
 
 def wrong_details() -> DashboardError:
@@ -35,6 +48,10 @@ def still_waiting() -> DashboardError:
 
 def not_allowed() -> DashboardError:
     return DashboardError("not_allowed", "Only admins can do this", 403)
+
+
+def not_from_the_dashboard() -> DashboardError:
+    return DashboardError("not_allowed", "Changes can only be made from the dashboard itself", 403)
 
 
 def not_logged_in() -> DashboardError:
