@@ -1,15 +1,18 @@
 import { isStale } from "./isStale";
 import { popUp, popUpRefusal } from "./PopUp";
 
+// Gets the message that was said, so that a page that can't be loaded again can say it once more.
+type Then = (said?: string) => unknown;
+
 /**
- * One change someone makes. Says `message` when it worked, then does `then` (loads the page again),
- * and gives whether it worked. A refusal is said instead. The button that called this stays pending
- * until the returned promise settles.
+ * One change someone makes. Says `message` when it worked (a function, when only the answer tells what to
+ * say), then does `then` (loads the page again), and gives whether it worked. A refusal is said instead.
+ * The button that called this stays pending until the returned promise settles.
  */
-export type Act = (call: () => Promise<unknown>, message?: string, then?: () => unknown) => Promise<boolean>;
+export type Act = (call: () => Promise<unknown>, message?: string | (() => string), then?: Then) => Promise<boolean>;
 
 /** `after` follows a change that worked, and `onStale` a refusal that says the page is out of date. */
-export function useAct(after: () => unknown, onStale = after): Act {
+export function useAct(after: Then, onStale: () => unknown = after): Act {
   return async (call, message, then = after) => {
     try {
       await call();
@@ -21,10 +24,11 @@ export function useAct(after: () => unknown, onStale = after): Act {
       }
       return false;
     }
-    if (message) {
-      popUp(message);
+    const said = typeof message === "function" ? message() : message;
+    if (said) {
+      popUp(said);
     }
-    await then();
+    await then(said);
     return true;
   };
 }

@@ -224,6 +224,15 @@ describe("the Companies page", () => {
     expect(states()).toHaveLength(2);
   });
 
+  it("says so when trying again for that fails", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [] }), unreachable] });
+    await open("/companies");
+
+    await press("Try again");
+
+    expect(popUps()).toHaveTextContent("Couldn't load the page again. What you see may be out of date.");
+  });
+
   it("offers the eight modes", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies()] });
     await open("/companies");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GatewayError } from "../api";
 import { popUp } from "./PopUp";
+import { useOnScreen } from "./useOnScreen";
 
 export type Loaded<Data> =
   | { state: "loading" }
@@ -11,27 +12,33 @@ export type Loaded<Data> =
  * Loads a page's data. `load` must stay the same function between drawings (a function from api.ts,
  * or useCallback): a new one means other data, so it shows as loading again.
  * `reload` asks again, for after an action or "Try again", and keeps what's shown until the answer. If data is
- * shown and it can't be loaded again, it stays, with what was typed on it, and a pop-up says so.
+ * shown and it can't be loaded again, it stays, with what was typed on it, and a pop-up says so. `done` is what
+ * an action that worked has just said: that pop-up then says both. Once the page was left, nothing is said.
  */
 export function useLoad<Data>(load: () => Promise<Data>) {
   const [answer, setAnswer] = useState<{ load: () => Promise<Data>; result: Loaded<Data> }>();
   const current = useRef(load);
   const newest = useRef(0);
   const shownData = useRef<() => Promise<Data>>(undefined); // the `load` whose data is on screen, if any
+  const onScreen = useOnScreen();
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (done?: string) => {
     const mine = ++newest.current;
     const load = current.current;
     const result: Loaded<Data> = await load().then(
       (data) => ({ state: "loaded", data }),
       (error: GatewayError) => ({ state: "failed", error })
     );
-    if (mine !== newest.current) {
+    if (mine !== newest.current || !onScreen.current) {
       return;
     }
     // "not_found" isn't a failure to load: the gateway answered that what's shown is gone.
     if (result.state === "failed" && result.error.type !== "not_found" && shownData.current === load) {
-      popUp("Couldn't load the page again. What you see may be out of date.");
+      popUp(
+        done
+          ? `${done.replace(/\.$/, "")}. The page couldn't be loaded again, so it may be out of date.`
+          : "Couldn't load the page again. What you see may be out of date."
+      );
       return;
     }
     shownData.current = result.state === "loaded" ? load : undefined;

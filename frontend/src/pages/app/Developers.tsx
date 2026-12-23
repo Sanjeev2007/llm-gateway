@@ -4,7 +4,6 @@ import { useState } from "react";
 import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
-import { popUp } from "../../shared/PopUp";
 import { TableBox } from "../../shared/TableBox";
 import type { PartProps } from "../AppPage";
 
@@ -74,11 +73,14 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
         : "The app has no working key, so no new one is made."
     );
     if (sure) {
-      await act(async () => {
-        const { new_key_made } = await removeDeveloper(app.id, id, key?.id ?? null);
-        if (new_key_made) onNewKey();
-        popUp(new_key_made ? "Developer removed · copy the new key" : "Developer removed");
-      });
+      let madeKey = false;
+      await act(
+        async () => {
+          madeKey = (await removeDeveloper(app.id, id, key?.id ?? null)).new_key_made;
+          if (madeKey) onNewKey();
+        },
+        () => (madeKey ? "Developer removed · copy the new key" : "Developer removed")
+      );
     }
   }
 

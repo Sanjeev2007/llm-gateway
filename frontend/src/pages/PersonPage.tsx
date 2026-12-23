@@ -53,7 +53,7 @@ export default function PersonPage({ role }: { role: Me["role"] }) {
 interface PersonProps {
   person: PersonPageDetails;
   isAdmin: boolean;
-  reload: () => Promise<void>;
+  reload: (done?: string) => Promise<void>;
 }
 
 function Person({ person, isAdmin, reload }: PersonProps) {
@@ -65,11 +65,11 @@ function Person({ person, isAdmin, reload }: PersonProps) {
 
   // Going to the same address makes the app ask who's logged in again: the change may have been to
   // the admin's own role or login.
-  function showNewState() {
+  function showNewState(done?: string) {
     if (onScreen.current) {
       navigate(`?${query}`, { replace: true });
     }
-    return reload();
+    return reload(done);
   }
 
   const act = useAct(showNewState);
@@ -210,7 +210,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
         onSaved={() => {
           setResetting(false);
           popUp("Password changed");
-          showNewState();
+          showNewState("Password changed");
         }}
       />
 

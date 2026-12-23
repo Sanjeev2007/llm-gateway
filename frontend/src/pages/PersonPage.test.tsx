@@ -20,6 +20,7 @@ import {
   press,
   refused,
   type,
+  unreachable,
 } from "../test-gateway";
 
 const RAJ = "/api/people/person?username=raj";
@@ -298,6 +299,21 @@ describe("Reset password", () => {
     await press("Reset password");
     expect(within(box()!).getByLabelText("Password", { selector: "input" })).toHaveValue("");
     expect(within(box()!).getByText("At least 8 characters.")).toBeInTheDocument();
+  });
+
+  it("says the password changed also when the page can't be loaded again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [RAJ]: [answer(person("approved")), unreachable],
+      "/api/people/password": [done],
+    });
+    await open(PAGE);
+
+    await typePassword("test-password");
+
+    expect(popUps()).toHaveTextContent(
+      "Password changed. The page couldn't be loaded again, so it may be out of date."
+    );
   });
 
   it("shows a refusal inside the dialog", async () => {

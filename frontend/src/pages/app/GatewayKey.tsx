@@ -34,22 +34,33 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
   const show = () =>
     act(async () => setHeld({ ...(await showKey(app.id)), page: app }), "Key shown · this look is saved in the audit");
 
-  async function toClipboard(key: string, message: string) {
+  // Gives what to say: the key was copied, or it's in the box to copy by hand.
+  async function toClipboard(key: string, copied: string) {
     try {
       await navigator.clipboard.writeText(key);
-      popUp(message);
+      return copied;
     } catch {
-      // Some browsers refuse to copy after waiting for an answer. Then the key is shown, to copy by hand.
+      // Some browsers refuse to copy after waiting for an answer. Then the key is shown.
       setHeld({ key, isNew: full?.isNew, page: app });
-      popUp("The browser didn't let it be copied. Copy it from the box.");
+      return "The browser didn't let it be copied. Copy it from the box.";
     }
   }
 
   // A key that was just created is already here. Any other is asked for, which the gateway saves as a look.
-  const copy = () =>
-    full?.isNew
-      ? toClipboard(full.key, "Copied")
-      : act(async () => toClipboard((await showKey(app.id)).key, "Key copied · this look is saved in the audit"));
+  async function copy() {
+    if (full?.isNew) {
+      popUp(await toClipboard(full.key, "Copied"));
+      return;
+    }
+    let said = "";
+    await act(
+      async () => {
+        const { key } = await showKey(app.id);
+        said = await toClipboard(key, "Key copied · this look is saved in the audit");
+      },
+      () => said
+    );
+  }
 
   async function cancel(keyId: number) {
     const sure = await areYouSure(`Cancel ${app.name}'s key?`, "The app stops working at once, until a new key is created.");

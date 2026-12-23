@@ -14,6 +14,7 @@ import {
   gateway,
   heading,
   held,
+  loggedOut,
   open,
   pass,
   popUps,
@@ -45,6 +46,7 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
 });
 
 const bodyOf = (fetch: ReturnType<typeof gateway>, path: string) => JSON.parse(String(callsTo(fetch, path)[0][1]?.body));
+const NOT_LOADED = "The page couldn't be loaded again, so it may be out of date.";
 const RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
 const keyBox = () => screen.getByLabelText<HTMLInputElement>("Key", { selector: "input" });
 const button = (name: string) => screen.queryByRole("button", { name });
@@ -276,7 +278,7 @@ describe("an app's page: key", () => {
 
     await press("Create key");
 
-    expect(popUps()).toHaveTextContent("Couldn't load the page again. What you see may be out of date.");
+    expect(popUps()).toHaveTextContent(`Key created · logged in the audit. ${NOT_LOADED}`);
     expect(heading("Survey chat")).toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Typed, not saved");
     expect(keyBox()).toHaveValue(FULL_KEY);
@@ -515,9 +517,11 @@ describe("an app's page: developers", () => {
     await pressInRow("Sam", "Remove");
     await confirmWith("Confirm");
     expect(keyBox()).toHaveValue(HIDDEN);
+    expect(popUps()).toHaveTextContent(`Developer removed · copy the new key. ${NOT_LOADED}`);
 
     await press("Copy");
     expect(writeText).toHaveBeenCalledExactlyOnceWith(newKey);
+    expect(popUps()).toHaveTextContent(`Key copied · this look is saved in the audit. ${NOT_LOADED}`);
   });
 
   it("removes nobody when the key changed meanwhile, says so and loads the page again", async () => {
@@ -620,6 +624,38 @@ describe("an app's page: budgets", () => {
     await open(PAGE);
 
     expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
+  });
+
+  it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS })), unreachable],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+
+    type("OpenAI monthly amount", "20");
+    await pressSave("Budgets");
+
+    expect(popUps()).toHaveTextContent(`Budgets saved · logged in the audit. ${NOT_LOADED}`);
+  });
+
+  it("says nothing about loading again once Login has replaced the page", async () => {
+    const reload = held();
+    gateway({
+      "/api/me": [answer(ADMIN), loggedOut],
+      [APP]: [answer(app({ budgets: BUDGETS })), reload.reply],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "20");
+    await pressSave("Budgets");
+
+    await follow("Usage");
+    await reload.release(loggedOut);
+
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(popUps()).not.toHaveTextContent("loaded again");
   });
 
   it("sends only the changed companies, with an empty alert level as none", async () => {

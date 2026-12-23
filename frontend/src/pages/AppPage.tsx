@@ -45,7 +45,7 @@ export default function AppPage({ role }: { role: Me["role"] }) {
   );
 }
 
-function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: () => Promise<void> }) {
+function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: (done?: string) => Promise<void> }) {
   const navigate = useNavigate();
   const onScreen = useOnScreen();
   // Counts the removals that replaced the key. The key section then starts again, without any key it held.
