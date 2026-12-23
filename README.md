@@ -13,12 +13,13 @@ One place that all of a company's apps call instead of calling OpenAI or Anthrop
 - A log of every request
 - A fake provider that fails on command, for testing
 - Login with admin approval, admin and viewer roles, and an audit log
+- A live map of the last hour and a usage page for the last 7 days, both in a small version
 
 **Phase 2: it survives and explains itself**
 - Early timeouts, retries, and switching to a backup provider
 - Request and token limits per minute
 - A step-by-step trace of each request
-- A usage page and request search
+- Usage charts, a live map that moves by itself, and request search
 
 ## Database schema
 
