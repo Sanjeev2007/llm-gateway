@@ -2,7 +2,7 @@
 
 One place that all of a company's apps call instead of calling OpenAI or Anthropic directly. It controls who gets in, limits spending, switches to a backup when a provider fails, and shows what happened.
 
-> **Status:** Phase 1 is being built. The gateway answers with OpenAI, Anthropic and a fake company, Northwind AI.
+> **Status:** Phase 1 is built. The calls to the real OpenAI and Anthropic still have to be tested with real keys. A fake company, Northwind AI, works without any key.
 
 ## Planned features
 
