@@ -1,6 +1,6 @@
 import { Input } from "@ui-sdk/react/input";
-import { useState } from "react";
-import { getApps, type AppList, type AppRow, type Me } from "../api";
+import { useRef, useState } from "react";
+import { getApps, searchKeys, type AppList, type AppRow, type KeyMatches, type Me } from "../api";
 import Icon from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
 import { formatMoney } from "../shared/formatMoney";
@@ -8,6 +8,7 @@ import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { popUpRefusal } from "../shared/PopUp";
 import { TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
@@ -32,14 +33,50 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
       </PageHead>
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
-      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} />}
+      {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} reload={reload} />}
     </>
   );
 }
 
-function Apps({ apps, price_list, isAdmin }: AppList & { isAdmin: boolean }) {
+function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolean; reload: () => void }) {
   const [search, setSearch] = useState("");
-  const found = apps.filter((app) => app.name.toLowerCase().includes(search.toLowerCase()));
+  const [matches, setMatches] = useState<KeyMatches["matches"]>([]);
+  // The text whose keys were asked for, until something else is typed.
+  const asked = useRef("");
+  const matchesOf = (app: AppRow) => matches.filter((match) => match.app_id === app.id);
+  const found = apps.filter(
+    (app) => app.name.toLowerCase().includes(search.toLowerCase()) || matchesOf(app).length > 0
+  );
+
+  function changeSearch(typed: string) {
+    setSearch(typed);
+    setMatches([]);
+    asked.current = "";
+  }
+
+  // Only on Enter, and once per text: each match is saved as a look in the audit.
+  async function findKeys() {
+    if (!isAdmin || !search.trim() || asked.current === search) {
+      return;
+    }
+    asked.current = search;
+    try {
+      const answer = await searchKeys(search);
+      if (asked.current !== search) {
+        return; // something else was typed meanwhile
+      }
+      setMatches(answer.matches);
+      // The key of an app that was added after this page was opened.
+      if (answer.matches.some((match) => !apps.some((app) => app.id === match.app_id))) {
+        reload();
+      }
+    } catch (refusal) {
+      if (asked.current === search) {
+        asked.current = ""; // so that Enter tries again
+        popUpRefusal(refusal);
+      }
+    }
+  }
 
   if (!apps.length) {
     return (
@@ -53,7 +90,13 @@ function Apps({ apps, price_list, isAdmin }: AppList & { isAdmin: boolean }) {
   return (
     <div className="card apps">
       {price_list === "demo" && <DemoTag top />}
-      <div className="search">
+      <form
+        className="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          findKeys();
+        }}
+      >
         <Icon>
           <circle cx="11" cy="11" r="8" />
           <path d="m21 21-4.3-4.3" />
@@ -62,9 +105,12 @@ function Apps({ apps, price_list, isAdmin }: AppList & { isAdmin: boolean }) {
           aria-label="Search apps"
           placeholder={isAdmin ? "Search apps by name, or any part of a key" : "Search apps by name"}
           value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)}
+          // It may be a part of a key, which the browser mustn't keep or send to a spelling service.
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => changeSearch(event.currentTarget.value)}
         />
-      </div>
+      </form>
       <TableBox>
         <thead>
           <tr>
@@ -79,7 +125,7 @@ function Apps({ apps, price_list, isAdmin }: AppList & { isAdmin: boolean }) {
         </thead>
         <tbody>
           {found.map((app) => (
-            <Row key={app.id} app={app} />
+            <Row key={app.id} app={app} matches={matchesOf(app)} />
           ))}
           {!found.length && (
             <tr>
@@ -101,7 +147,17 @@ function keyLine({ key_state, key_start }: AppRow) {
   return key_start ?? "—"; // a working key that can't be unlocked
 }
 
-function Row({ app }: { app: AppRow }) {
+// Several keys of one app can match: its working one, and cancelled ones.
+function KeyMarks({ matches }: KeyMatches) {
+  return (
+    <>
+      {matches.some((match) => !match.cancelled) && <span className="pill ok">key match</span>}
+      {matches.some((match) => match.cancelled) && <span className="pill">key match, cancelled</span>}
+    </>
+  );
+}
+
+function Row({ app, matches }: { app: AppRow } & KeyMatches) {
   const status = STATUSES[app.status];
 
   return (
@@ -111,7 +167,7 @@ function Row({ app }: { app: AppRow }) {
       // A long name is cut, so the whole of it shows on hover.
       first={
         <div title={app.name}>
-          <NameCell name={app.name} detail={keyLine(app)} />
+          <NameCell name={app.name} detail={keyLine(app)} mark={matches.length > 0 && <KeyMarks matches={matches} />} />
         </div>
       }
     >

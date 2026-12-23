@@ -1,6 +1,7 @@
 """The real keys never show up in the replies, the request log or the server log (task 27, US-03).
 
-An app's own key never shows up in the database or the server log either (tasks 46 to 48).
+An app's own key never shows up in the database or the server log either (tasks 46 to 48), nor does a part
+of it that an admin searches for (task 55).
 """
 import logging
 import traceback
@@ -156,3 +157,21 @@ async def test_no_gateway_key_in_the_database_the_server_log_or_a_refusal(engine
     for text in everything:
         assert app_key not in text
         assert new_key not in text
+
+
+async def test_no_searched_part_of_a_key_in_the_database_the_server_log_or_a_refusal(
+    engine, app_key, full_server_log, capsys
+):
+    part = app_key[10:30]
+    async with running_gateway() as client:
+        await sign_up(client)
+        found = await client.post("/api/keys/search", json={"part": part})
+        refused = await client.post("/api/keys/search", json={"part": [part]})
+
+    assert found.json() == {"matches": [{"app_id": 1, "cancelled": False}]}
+    assert refused.status_code == 400
+    printed = capsys.readouterr()
+    saved = await everything_saved(engine)
+    assert "key looked at" in saved
+    for text in (found.text, refused.text, saved, full_server_log.text, printed.out, printed.err):
+        assert part not in text

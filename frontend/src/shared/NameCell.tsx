@@ -11,7 +11,7 @@ export function NameCell({ name, detail, mark }: { name: string; detail: ReactNo
       </span>
       <div>
         <b>
-          {name}
+          <span>{name}</span>
           {mark && <> {mark}</>}
         </b>
         <span className="sub">{detail}</span>
