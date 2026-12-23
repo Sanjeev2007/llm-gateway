@@ -1,15 +1,69 @@
 """People: everyone with a dashboard account."""
 from datetime import datetime
 
-from sqlalchemy import and_, func, or_, select, text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Row, and_, func, or_, select, text
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.audit import add_audit_record
 from app.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
 from app.logins import add_login, end_all_logins
-from app.models import Person
+from app.models import AuditRecord, Person
 from app.passwords import hash_password
+
+RECENT_CHANGES = 50
+
+
+async def list_people(session_factory: async_sessionmaker[AsyncSession]) -> dict[str, list[dict]]:
+    """Everyone, in the three lists of the People page. Only the columns it shows, never a password."""
+    waiting = (
+        select(Person.username, Person.email, Person.signed_up_at)
+        .where(Person.status == "waiting")
+        .order_by(Person.signed_up_at, Person.username)  # longest waiting first
+    )
+    approved_or_removed = (
+        select(Person.username, Person.email, Person.role, Person.status)
+        .where(Person.status.in_(("approved", "removed")))
+        .order_by(func.lower(Person.username))
+    )
+    # Someone can be blocked, unblocked, sign up and be blocked again: only the newest block counts.
+    last_block = (
+        select(AuditRecord.id, AuditRecord.person, AuditRecord.who, AuditRecord.when)
+        .where(AuditRecord.what == "person rejected")
+        .ext(distinct_on(AuditRecord.person))
+        .order_by(AuditRecord.person, AuditRecord.id.desc())
+        .subquery()
+    )
+    blocked_people = (
+        select(Person.username, Person.email, last_block.c.who.label("blocked_by"), last_block.c.when.label("blocked_at"))
+        .join(last_block, last_block.c.person == Person.username)
+        .where(Person.status == "rejected")
+        .order_by(last_block.c.id.desc())  # newest block first
+    )
+    queries = {"waiting": waiting, "people": approved_or_removed, "blocked": blocked_people}
+    async with session_factory() as session:
+        return {name: [row._asdict() for row in await session.execute(query)] for name, query in queries.items()}
+
+
+async def look_up(
+    session_factory: async_sessionmaker[AsyncSession], username: str, with_changes: bool
+) -> tuple[Row, list[AuditRecord] | None]:
+    """One person, and the newest audit records about them. Without `with_changes` the audit isn't read."""
+    async with session_factory() as session:
+        query = select(Person.username, Person.email, Person.role, Person.status).where(Person.username == username)
+        person = (await session.execute(query)).one_or_none()
+        if person is None:
+            raise not_found()
+        if not with_changes:
+            return person, None
+        changes = await session.scalars(
+            select(AuditRecord)
+            # Capitals don't count: "Mia" who is unblocked and signs up again as "mia" is the same username.
+            .where(func.lower(AuditRecord.person) == func.lower(username))
+            .order_by(AuditRecord.id.desc())
+            .limit(RECENT_CHANGES)
+        )
+        return person, list(changes)
 
 
 async def sign_up(

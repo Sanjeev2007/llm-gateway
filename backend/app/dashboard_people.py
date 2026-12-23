@@ -3,11 +3,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
+from sqlalchemy import Row
 
 from app import people
+from app.audit import describe_record
 from app.dashboard_login import Password, Username
 from app.models import Person
-from app.role_check import Admin
+from app.role_check import Admin, LoggedIn
 
 router = APIRouter(prefix="/people")
 
@@ -25,8 +27,26 @@ class NewPassword(WhichPerson):
     password: Password
 
 
-def _describe(person: Person) -> dict[str, str]:
+def _describe(person: Person | Row) -> dict[str, str]:
     return {"username": person.username, "email": person.email, "role": person.role, "status": person.status}
+
+
+# Viewers get the same three lists as admins.
+@router.get("")
+async def list_people(request: Request) -> dict:
+    return await people.list_people(request.app.state.session_factory)
+
+
+@router.get("/person")
+async def person_page(username: Username, asker: LoggedIn, request: Request) -> dict:
+    # Only an admin reads the audit, so for a viewer it isn't even looked at.
+    person, changes = await people.look_up(
+        request.app.state.session_factory, username, with_changes=asker.role == "admin"
+    )
+    page = _describe(person)
+    if changes is None:
+        return page
+    return page | {"recent_changes": [describe_record(record) for record in changes]}
 
 
 @router.post("/approve")

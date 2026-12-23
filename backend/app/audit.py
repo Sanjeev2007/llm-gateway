@@ -25,6 +25,18 @@ def sentence_for(record: AuditRecord) -> str:
     return ACTIONS[record.what][1].format(person=record.person)
 
 
+def describe_record(record: AuditRecord) -> dict:
+    """A record as the dashboard reads it: `what` is the sentence, not what's stored."""
+    return {
+        "id": record.id,
+        "when": record.when,
+        "who": record.who,
+        "what": sentence_for(record),
+        "from": record.old_value,
+        "to": record.new_value,
+    }
+
+
 def add_audit_record(
     session: AsyncSession,
     *,
