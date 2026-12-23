@@ -13,7 +13,7 @@ export type Loaded<Data> =
  * or useCallback): a new one means other data, so it shows as loading again.
  * `reload` asks again, for after an action or "Try again", and keeps what's shown until the answer. If data is
  * shown and it can't be loaded again, it stays, with what was typed on it, and a pop-up says so. `done` is what
- * an action that worked has just said: that pop-up then says both. Once the page was left, nothing is said.
+ * an action has just said: that pop-up then says both. Once the page was left, nothing is said.
  */
 export function useLoad<Data>(load: () => Promise<Data>) {
   const [answer, setAnswer] = useState<{ load: () => Promise<Data>; result: Loaded<Data> }>();

@@ -417,6 +417,20 @@ describe("an app's page: key", () => {
     expect(keyBox()).toHaveValue(`gw_new1${"•".repeat(16)}`);
   });
 
+  it("keeps a refusal's words when the page can't be loaded again after it", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), unreachable],
+      [`${APP}/key/cancel`]: [refused(409, "out_of_date", "This key was replaced by a new one")],
+    });
+    await open(PAGE);
+
+    await press("Cancel key");
+    await confirmWith("Confirm");
+
+    expect(popUps()).toHaveTextContent(`This key was replaced by a new one. ${NOT_LOADED}`);
+  });
+
   it("stops showing a key that was replaced meanwhile", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],

@@ -53,11 +53,11 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   const [newKeys, setNewKeys] = useState(0);
 
   // Going to the same address makes the app ask who's logged in again: their role may have changed.
-  function goAgain() {
+  function goAgain(said?: string) {
     if (onScreen.current) {
       navigate(".", { replace: true });
     }
-    return reload();
+    return reload(said);
   }
 
   const act = useAct(reload, goAgain);

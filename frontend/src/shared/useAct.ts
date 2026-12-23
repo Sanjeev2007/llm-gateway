@@ -1,3 +1,4 @@
+import type { GatewayError } from "../api";
 import { isStale } from "./isStale";
 import { popUp, popUpRefusal } from "./PopUp";
 
@@ -12,7 +13,7 @@ type Then = (said?: string) => unknown;
 export type Act = (call: () => Promise<unknown>, message?: string | (() => string), then?: Then) => Promise<boolean>;
 
 /** `after` follows a change that worked, and `onStale` a refusal that says the page is out of date. */
-export function useAct(after: Then, onStale: () => unknown = after): Act {
+export function useAct(after: Then, onStale: Then = after): Act {
   return async (call, message, then = after) => {
     try {
       await call();
@@ -20,7 +21,7 @@ export function useAct(after: Then, onStale: () => unknown = after): Act {
       popUpRefusal(refusal);
       // Not after other refusals: loading again would add a second pop-up when the gateway can't be reached.
       if (isStale(refusal)) {
-        await onStale();
+        await onStale((refusal as GatewayError).message);
       }
       return false;
     }
