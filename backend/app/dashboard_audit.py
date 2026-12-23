@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, select
 
-from app.audit import ACTIONS, kind_of, sentence_for
+from app.audit import ACTIONS, describe_record, kind_of
 from app.dashboard_errors import bad_request
 from app.models import AuditRecord
 from app.role_check import Admin
@@ -49,18 +49,7 @@ async def list_records(
         records = (await session.scalars(page)).all()
 
     return {
-        "records": [
-            {
-                "id": record.id,
-                "when": record.when,
-                "who": record.who,
-                "kind": kind_of(record),
-                "what": sentence_for(record),
-                "from": record.old_value,
-                "to": record.new_value,
-            }
-            for record in records
-        ],
+        "records": [describe_record(record) | {"kind": kind_of(record)} for record in records],
         "total": total,
     }
 
