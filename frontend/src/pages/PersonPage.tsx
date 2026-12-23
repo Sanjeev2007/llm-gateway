@@ -6,7 +6,6 @@ import {
   approvePerson,
   bringBackPerson,
   changeRole,
-  GatewayError,
   getPerson,
   rejectPerson,
   removePerson,
@@ -19,6 +18,7 @@ import { useGatewayAction } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
 import { formatWhen } from "../shared/formatWhen";
+import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import { popUp, popUpRefusal } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
@@ -27,11 +27,6 @@ import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import { useOnScreen } from "../shared/useOnScreen";
 import "./PersonPage.css";
-
-// Refusals that mean what's on screen is old: the person changed meanwhile, or the admin's own role did.
-const STALE: GatewayError["type"][] = ["out_of_date", "not_found", "not_allowed"];
-
-const isStale = (refusal: unknown) => refusal instanceof GatewayError && STALE.includes(refusal.type);
 
 // Opened as /people/person?username=raj
 export default function PersonPage({ role }: { role: Me["role"] }) {

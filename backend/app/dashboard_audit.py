@@ -26,7 +26,7 @@ async def list_records(
     kind: str | None = None,
     first_day: Annotated[Day, Query(alias="from")] = None,
     last_day: Annotated[Day, Query(alias="to")] = None,
-    before: Annotated[int | None, Query(le=2**31 - 1)] = None,  # the largest id there can be
+    before: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,  # the ids there can be
 ) -> dict:
     matches = []
     if who is not None:

@@ -5,7 +5,7 @@
 > **Changed later on 23 Dec: my mentor reviews all of Phase 1 at once, on `main`.** Where this file says otherwise, this counts:
 > - No pull requests in between. Everything is joined on the branch `phase-1`. After my QA test there's one PR to `main`, merged only when I say so. Where this file says "PR", read "part" (the same tasks as before).
 > - Rounds 4 and 5 (tasks 44–66) run without a stop in between, and don't wait for a quiz.
-> - The walkthroughs and quizzes stay. I do them before my mentor's review.
+> - No walkthrough after each round any more: one final walkthrough of all rounds once everything is built. It comes before the PR to `main`, and it isn't skipped. The quizzes stay, before my mentor's review.
 > - Reviews don't change: every task gets a separate `/code-review medium`, and each part one `/simplify`.
 >
 > It replaces the batches and modes in `tasks.md` and the hybrid loop in `working-with-ai-blueprint.md`.

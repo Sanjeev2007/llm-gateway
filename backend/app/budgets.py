@@ -4,21 +4,24 @@ The budget row is locked with SELECT ... FOR UPDATE only for the short database
 step before calling the company — never while waiting on a reply.
 """
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.app_lookup import lock_app
+from app.audit import add_audit_record
 from app.errors import no_budget, over_budget
 from app.models import Budget, BudgetMonth
-from app.settings import REAL_PRICE_LIST, ModelConfig, Settings
+from app.outages import companies_down
+from app.settings import FAKE_COMPANY, REAL_PRICE_LIST, ModelConfig, Settings
+from app.text import money_text
 from app.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
 TOKENS_PER_MESSAGE = 8
-FAKE_COMPANY = "northwind"
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,87 @@ async def add_budgets(
     )
 
 
+def _has_no_budget(budget: Budget, month: BudgetMonth) -> bool:
+    """$0 a month with nothing left is the same as having no budget at all."""
+    return budget.monthly_amount <= 0 and month_left(month) <= 0
+
+
+async def _change_monthly_amount(session: AsyncSession, budget: Budget, monthly_amount: Decimal, today: date) -> None:
+    """Use another monthly amount from the next top-up on. What's left now stays the same.
+
+    Only a budget that counts as none starts today, like a new one. Caller must have locked `budget`.
+    """
+    # Top-ups that were already due still get the old amount.
+    month = (await bring_budget_up_to_date(session, budget, today, app_deleted=False)).current_month
+    starts_today = _has_no_budget(budget, month)
+    if budget.monthly_amount <= 0 and not starts_today:
+        await bring_budget_up_to_date(session, budget, today, app_deleted=False, add_zero_months=True)
+
+    budget.monthly_amount = monthly_amount
+    if not starts_today:
+        return
+    if month.starts_on == today:
+        # A budget has one month per start date. Money already added today is never taken back.
+        month.added = max(month.added, monthly_amount)
+    else:
+        await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
+
+
+async def set_budgets(
+    session_factory: async_sessionmaker[AsyncSession],
+    app_id: int,
+    amounts: dict[str, tuple[Decimal, Decimal | None]],
+    admin: str,
+    now: datetime,
+) -> None:
+    """Change an app's budgets at these companies (`amounts` as in add_budgets), all of them or none."""
+    today = now.date()
+    async with session_factory() as session, session.begin():
+        await lock_app(session, app_id)
+        budgets = (
+            await session.scalars(
+                select(Budget)
+                .where(Budget.app_id == app_id, Budget.company.in_(amounts))
+                .order_by(Budget.id)
+                .with_for_update()
+            )
+        ).all()
+        # All their months at once and by id, like crash recovery. Budget by budget, the two could wait for each other.
+        await session.execute(
+            select(BudgetMonth.id)
+            .where(BudgetMonth.budget_id.in_([budget.id for budget in budgets]))
+            .order_by(BudgetMonth.id)
+            .with_for_update()
+        )
+        old_amounts = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets}
+
+        for budget in budgets:
+            monthly_amount, budget.alert_amount = amounts[budget.company]
+            if monthly_amount != budget.monthly_amount:
+                await _change_monthly_amount(session, budget, monthly_amount, today)
+        missing = {company: new for company, new in amounts.items() if company not in old_amounts}
+        await add_budgets(session, app_id, missing, today)
+
+        for company, new in amounts.items():
+            old = old_amounts.get(company, (None, None))
+            for what, old_value, new_value in zip(("monthly amount changed", "alert level changed"), old, new):
+                if new_value != old_value:
+                    add_audit_record(
+                        session,
+                        who=admin,
+                        what=what,
+                        when=now,
+                        app_id=app_id,
+                        company=company,
+                        old_value=_dollars(old_value),
+                        new_value=_dollars(new_value),
+                    )
+
+
+def _dollars(amount: Decimal | None) -> str | None:
+    return None if amount is None else f"${money_text(amount)}"
+
+
 async def reserve_for_request(
     session: AsyncSession,
     *,
@@ -88,17 +172,19 @@ async def reserve_for_request(
     if month is None:
         raise no_budget(model.company)
 
-    left = month_left(month)
-    if budget.monthly_amount <= 0 and left <= 0:
+    if _has_no_budget(budget, month):
         raise no_budget(model.company)
 
     needed = max_request_cost(model, messages, max_tokens, settings.price_list)
-    free = left - month.reserved
+    free = month_left(month) - month.reserved
     if needed > free:
         if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
             month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
         else:
-            raise over_budget(model.company, other_real_companies(settings, model.company))
+            # A company that's marked down can't be chosen now, so it isn't suggested.
+            down = await companies_down(session)
+            others = [name for name in other_real_companies(settings, model.company) if not down.get(name)]
+            raise over_budget(model.company, others)
 
     month.reserved = month.reserved + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)

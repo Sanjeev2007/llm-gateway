@@ -3,11 +3,12 @@ from decimal import Decimal
 import re
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Path, Request
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from pydantic_core import PydanticCustomError
 
-from app import apps
+from app import apps, developers
+from app.app_lookup import AppId
 from app.dashboard_login import CleanName, Email
 from app.errors import COMPANY_LABELS
 from app.role_check import Admin
@@ -30,6 +31,7 @@ def _read_amount(value: object) -> Decimal:
 # Money travels as a text, so that no decimal is lost on the way.
 Amount = Annotated[Decimal, BeforeValidator(_read_amount)]
 Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
+DeveloperId = Annotated[int, Path(ge=1, le=LARGEST_INTEGER)]
 
 
 class NewDeveloper(BaseModel):
@@ -43,11 +45,17 @@ class CompanyBudget(BaseModel):
     alert_amount: Amount | None
 
 
-def _check_developers(developers: list[NewDeveloper]) -> list[NewDeveloper]:
+class NewName(BaseModel):
+    name: CleanName
+
+
+class NewEmail(BaseModel):
+    email: Email
+
+
+def _check_any_developer(developers: list[NewDeveloper]) -> list[NewDeveloper]:
     if not developers:
         raise PydanticCustomError("no_developer", "an app needs at least one")
-    if len({developer.email.casefold() for developer in developers}) < len(developers):
-        raise PydanticCustomError("same_email", "the same email is there twice")
     return developers
 
 
@@ -60,7 +68,7 @@ def _check_every_company(budgets: list[CompanyBudget]) -> list[CompanyBudget]:
 
 class NewApp(BaseModel):
     name: CleanName
-    developers: Annotated[list[NewDeveloper], AfterValidator(_check_developers)]
+    developers: Annotated[list[NewDeveloper], AfterValidator(_check_any_developer)]
     budgets: Annotated[list[CompanyBudget], AfterValidator(_check_every_company)]
     requests_per_minute: Limit = 60
     tokens_per_minute: Limit = 60_000
@@ -74,9 +82,55 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
         state.session_factory,
         name=new.name,
         limits=new.model_dump(include={"requests_per_minute", "tokens_per_minute", "max_running"}),
-        developers={developer.email: developer.name for developer in new.developers},
+        developers=[(developer.name, developer.email) for developer in new.developers],
         amounts={budget.company: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
         admin=admin.username,
         now=state.clock.now(),
     )
     return {"id": app.id, "name": app.name}
+
+
+@router.post("/apps/{app_id}/rename")
+async def rename_app(app_id: AppId, new: NewName, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    app = await apps.rename_app(state.session_factory, app_id, new.name, admin.username, state.clock.now())
+    return {"id": app.id, "name": app.name}
+
+
+@router.post("/apps/{app_id}/delete", status_code=204)
+async def delete_app(app_id: AppId, admin: Admin, request: Request) -> None:
+    state = request.app.state
+    await apps.delete_app(state.session_factory, app_id, admin.username, state.clock.now())
+
+
+@router.post("/apps/{app_id}/developers")
+async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    on_the_app = await developers.add_developer(
+        state.session_factory,
+        app_id=app_id,
+        name=new.name,
+        email=new.email,
+        admin=admin.username,
+        now=state.clock.now(),
+    )
+    return {"developers": on_the_app}
+
+
+@router.post("/apps/{app_id}/developers/{developer_id}/remove")
+async def remove_developer(app_id: AppId, developer_id: DeveloperId, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    still_on_it, new_key_made = await developers.remove_developer(
+        state.session_factory, app_id, developer_id, admin.username, state.clock.now()
+    )
+    # Never the key itself: seeing it is a look, which goes in the audit.
+    return {"developers": still_on_it, "new_key_made": new_key_made}
+
+
+@router.post("/developers/{developer_id}/email")
+async def change_email(developer_id: DeveloperId, new: NewEmail, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    developer = await developers.change_email(
+        state.session_factory, developer_id, new.email, admin.username, state.clock.now()
+    )
+    return {"id": developer.id, "name": developer.name, "email": developer.email}

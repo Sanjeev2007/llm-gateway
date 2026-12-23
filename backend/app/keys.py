@@ -104,12 +104,21 @@ async def cancel_working_key(session: AsyncSession, app_id: int, admin: str, now
     return True
 
 
-async def cancel_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin: str, now: datetime) -> None:
-    """The app's key stops working from the next request on. Nothing new is made."""
+async def cancel_key(
+    session_factory: async_sessionmaker[AsyncSession], app_id: int, key_id: int, admin: str, now: datetime
+) -> None:
+    """The app's key stops working from the next request on. Nothing new is made.
+
+    `key_id` is the key the admin saw: on an old page that can be another one than the key that works now.
+    """
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
-        if not await cancel_working_key(session, app_id, admin, now):
+        key = await _working_key(session, app_id)
+        if key is None:
             raise _no_working_key()
+        if key.id != key_id:
+            raise out_of_date("This key was replaced by a new one")
+        await cancel_working_key(session, app_id, admin, now)
 
 
 def key_start(key: Key) -> str | None:
@@ -125,7 +134,7 @@ async def describe_working_key(session: AsyncSession, app_id: int, with_last_loo
     key = await _working_key(session, app_id)
     if key is None:
         return None
-    shown = {"start": key_start(key)}
+    shown = {"id": key.id, "start": key_start(key)}
     if with_last_look:
         looks = await session.execute(
             select(AuditRecord.when, AuditRecord.who)

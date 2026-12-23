@@ -47,6 +47,8 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
 
     A month whose start date breaks the expected monthly cadence marks a restart,
     which resets both the anchor day and the start of the active cycle.
+    A $0 budget that gets an amount on the exact date its next month would have started doesn't break it, so it
+    keeps its old top-up day (31 Jan, set on 28 Feb: next on 31 March, not 28 March).
     """
     anchor_day = months[0].starts_on.day
     cycle_start = months[0].starts_on
@@ -108,7 +110,7 @@ async def restart_stopped_budget(
     current_month: BudgetMonth,
     today: date,
 ) -> BudgetMonth:
-    """Restart a stopped budget today with its monthly amount, carrying over only free money."""
+    """Start a stopped or empty $0 budget again today with its monthly amount, carrying over only free money."""
     return await _append_month(session, budget=budget, previous=current_month, starts_on=today)
 
 
@@ -118,12 +120,16 @@ async def bring_budget_up_to_date(
     today: date,
     *,
     app_deleted: bool | None = None,
+    add_zero_months: bool = False,
 ) -> BudgetState:
     """Add any missed monthly top-ups for one budget up to `today`, stopping after 3 unused months.
 
     Caller must already hold SELECT ... FOR UPDATE on `budget`.
     "Stopped" is derived rather than stored: a top-up date passed with 3 months of no passed
     requests before it, so no new month was added.
+
+    A $0 budget gets no months, unless `add_zero_months` asks for the missed ones, with $0 added. That's for
+    just before its amount changes: otherwise the new amount would be added for those dates too.
     """
     # Lock existing months in ascending id order to match settle_request and prevent deadlocks.
     locked_months = (
@@ -142,7 +148,7 @@ async def bring_budget_up_to_date(
     anchor_day, cycle_start = _active_cycle(months)
     next_due = next_month_date(latest.starts_on, anchor_day)
 
-    if next_due > today or budget.monthly_amount <= 0:
+    if next_due > today or (budget.monthly_amount <= 0 and not add_zero_months):
         return BudgetState(current_month=latest)
 
     is_deleted = (
@@ -156,6 +162,10 @@ async def bring_budget_up_to_date(
     # Only requests strictly before the due date count, so spending remaining money after a stop
     # cannot retroactively un-stop the budget.
     stop_on = _stops_on(cycle_start, await _last_used_before(session, [m.id for m in months], next_due))
+    if budget.monthly_amount <= 0 and next_due < stop_on:
+        # It hadn't stopped yet when its dates began to pass without months. Requests after the first of those
+        # dates don't count towards stop_on, so it can't say that a later one stopped it.
+        stop_on = date.max
 
     added_count = 0
     while next_due <= today:
@@ -196,7 +206,10 @@ async def bring_due_budgets_up_to_date(session_factory: async_sessionmaker[Async
 
 
 async def _find_due_budgets(session: AsyncSession, today: date) -> list[int]:
-    """The budgets that would get a month today, by the same rule as bring_budget_up_to_date, in two queries."""
+    """The budgets that would get a month today, by the same rule as bring_budget_up_to_date, in two queries.
+
+    That's as it runs for a request or a page, without add_zero_months: a $0 budget gets nothing then.
+    """
     # A top-up date is never sooner than one calendar month after the newest month began.
     a_month_old = (
         select(BudgetMonth.budget_id)

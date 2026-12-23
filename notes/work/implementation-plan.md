@@ -2,6 +2,7 @@
 
 > Written 22 Dec 2026 by AI from my notes and picks. Covers tasks 16 to 66 and 102, and the 7 fixes and 8 clean-ups on PR 2. **Nothing is built until I say so.**
 > It says **in what order, by whom and in which files**. How each part works is in the [design files](../design/system/README.md). The rounds and rules are in [building-workflow](building-workflow.md).
+> **Changed on 23 Dec:** my mentor reviews all of Phase 1 at once, on `main`. PRs 1–6 and 10 are closed without merging. Rounds 4 and 5 are built in one go on the branch `phase-1`, with no pull requests and no stop in between. Where a table or line below names another branch or PR for tasks 44–66, `phase-1` counts. The rules are in [AGENTS.md](../../AGENTS.md), 6 and 7.
 > If this plan and the [decisions log](../log/02-decisions-log.md) disagree, the log wins.
 
 ## 1. The rounds in one table

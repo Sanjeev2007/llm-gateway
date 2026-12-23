@@ -57,11 +57,10 @@ def provider_failed() -> GatewayError:
 
 
 def over_budget(company: str, other_companies: list[str]) -> GatewayError:
+    hint = None
     if other_companies:
         names = " or ".join(company_label(name) for name in other_companies)
         hint = f"You can choose another company: {names}."
-    else:
-        hint = "You can choose another company."
     return GatewayError("over_budget", f"over budget for {company_label(company)}", 402, hint=hint)
 
 

@@ -88,7 +88,8 @@ async def test_what_anthropic_is_sent(anthropic_app_key, anthropic):
         {"role": "system", "content": "Be brief."},
         {"role": "user", "content": "Hi"},
         {"role": "assistant", "content": "Hello"},
-        {"role": "system", "content": "Answer in French."},
+        {"role": "developer", "content": "Answer in French."},
+        {"role": "system", "content": "No jokes."},
         {"role": "user", "content": "Again"},
     ]
     async with running_gateway() as client:
@@ -100,8 +101,12 @@ async def test_what_anthropic_is_sent(anthropic_app_key, anthropic):
     assert str(sent.url) == "https://api.anthropic.com/v1/messages"
     assert json.loads(sent.content) == {
         "model": MODEL,
-        "system": [{"type": "text", "text": "Be brief."}, {"type": "text", "text": "Answer in French."}],
-        "messages": [messages[1], messages[2], messages[4]],
+        "system": [
+            {"type": "text", "text": "Be brief."},
+            {"type": "text", "text": "Answer in French."},
+            {"type": "text", "text": "No jokes."},
+        ],
+        "messages": [messages[1], messages[2], messages[5]],
         "max_tokens": 500,  # the short reply limit, as the app asked for none
         "thinking": {"type": "disabled"},
         "stream": True,
