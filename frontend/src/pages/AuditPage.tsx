@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord, type Me } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -35,38 +35,33 @@ function Audit() {
   const load = useCallback(() => getAudit(filters), [filters]);
   const [first, reload] = useLoad(load);
   const [choices, reloadChoices] = useLoad(getAuditFilters);
-  // What "Load more" has added to the first 50.
-  const [more, setMore] = useState<AuditRecord[]>([]);
-  // The filters as they are now, to tell that a "Load more" answer is for older ones.
-  const newest = useRef(filters);
+  // What "Load more" has added, kept for each first page: older records only follow on from the page they were
+  // asked from, and a late answer for another page changes nothing that is shown.
+  const [more, setMore] = useState(new Map<unknown, AuditRecord[]>());
 
   function narrow(change: AuditFilters) {
-    newest.current = { ...filters, ...change };
-    setFilters(newest.current);
-    setMore([]);
+    setFilters({ ...filters, ...change });
   }
 
-  const records = first.state === "loaded" ? [...first.data.records, ...more] : [];
+  const page = first.state === "loaded" ? first.data : undefined;
+  const added = more.get(page) ?? [];
+  const records = page ? [...page.records, ...added] : [];
   // The first page's total. A later answer also counts records that arrived meanwhile, which "Load more" never reaches.
-  const total = first.state === "loaded" ? first.data.total : 0;
+  const total = page?.total ?? 0;
   const filtered = Object.values(filters).some((value) => value !== undefined);
   const { who, kinds, gateway } = choices.state === "loaded" ? choices.data : { who: [], kinds: [], gateway: false };
 
   const failure = first.state === "failed" ? first.error : choices.state === "failed" ? choices.error : undefined;
 
   function tryAgain() {
-    setMore([]); // the first page is asked for again, and may start higher up
     reloadChoices();
     return reload();
   }
 
   async function loadMore() {
-    const asked = filters;
     try {
-      const next = await getAudit({ ...asked, before: records[records.length - 1].id });
-      if (newest.current === asked) {
-        setMore([...more, ...next.records]);
-      }
+      const next = await getAudit({ ...filters, before: records[records.length - 1].id });
+      setMore((all) => new Map(all).set(page, [...added, ...next.records]));
     } catch (refusal) {
       popUpRefusal(refusal);
     }
