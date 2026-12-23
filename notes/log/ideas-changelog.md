@@ -7,6 +7,7 @@
 Each entry: what changed, from what to what, and why (if known).
 
 ## 23 Dec 2026
+- **One final walkthrough instead of one per round.** All rounds are finished first, then I go through everything once, before it goes to `main`.
 - **One review of all of Phase 1, on `main`.** My mentor couldn't follow the stacked PRs, some open and some drafts. They're closed without merging. Tasks 44–66 are built in one go on the branch `phase-1`, and `main` gets everything at once after my QA test.
 - **My hand testing moves to one QA pass on the real screens (round 5).** Before, I tested each PR by hand as soon as it was ready. The walkthrough and quiz stay in each round.
 - **The orchestrator only manages, and the number of subagents depends on the work.** Before (22 Dec), it built the 10 key tasks itself, with at most two subagents next to it. Now subagents build everything.
