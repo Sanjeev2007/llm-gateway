@@ -2,7 +2,7 @@
 
 > **Phase 1.** Written 22 Dec 2026 by AI from my notes. Requirements, stories and "Done when" lines are copied word for word.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** not built.
+> **Status:** built on the branch `pr-5-login-and-roles` (draft PR 5), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 
 ## 1. Goal
@@ -196,7 +196,7 @@ A message that they're waiting for approval, and **Log out**. No other page open
 - **Sidebar, on the left of every page:** the logo with "LLM Gateway" and the company name. Then Live map, Usage, Requests, Apps, Companies, People, Audit. At the bottom: who I am and my role, "Light theme" or "Dark theme", and **Log out**.
 - **Viewers don't see Audit.** If they type its address: "Only admins can see the audit".
 - **Top of the page:** where I am, like "Apps / Survey chat".
-- **Landing page:** the Live map. The real one is only built in Phase 2. Until then its page shows v5's Live map with the prototype's made-up numbers and a small label, "Preview: example numbers". It reads nothing from the gateway, so its numbers won't match the other pages. Tasks 91–94 replace it.
+- **Landing page:** the Live map. Since 23 Dec it's a small real one (part of task 91): my own apps, the gateway and the three companies, with the requests of the last hour, as of when the page was opened. It replaced the preview with made-up numbers (22 Dec). Tasks 91–94 add the rest in Phase 2.
 - v5's "Running · 184 req/min" line needs live numbers. It comes with the live map (task 92).
 - The task 4 status page goes away.
 
@@ -215,7 +215,7 @@ The box comes before: delete app, cancel key, remove developer, reject a sign-up
 |---|---|
 | Loading | v5's grey loading look. The button can't be pressed twice while waiting |
 | Error, gateway not reachable | **Can't reach the gateway**, "The dashboard couldn't load this page. Requests from apps may still be working. Check that the gateway is running, then try again.", **Try again** |
-| Empty | Each page is a placeholder for now, except the Live map preview. Real empty states are in each page's own file |
+| Empty | Each page has its own, in its own file. The Live map and Apps: "No apps yet". Usage: "No usage yet" |
 
 Task 99 checks these states on every page (Phase 2).
 
@@ -281,6 +281,8 @@ A blank "Why" means none was recorded.
 | 22 Dec | The Waiting screen checks by itself every few seconds, and lets the person in once an admin approves them |  |
 | 22 Dec | Until the real Live map is built (tasks 91 to 95), its page shows v4's Live map with the prototype's made-up numbers, and everyone lands on it after logging in | "its just there to show what itll look like" |
 | 22 Dec | That preview has a small label, like "Preview: example numbers" |  |
+| 23 Dec | A small real Live map replaces the preview (part of task 91), and a small real Usage page the empty one (part of tasks 83 and 85) | "this is something basic why isnt this in phase 1", "the usage tab earlier was just blank" |
+| 23 Dec | On a wide window the pages are centred beside the sidebar, at the same width as before | "everything is not alligned properly its to the left" |
 | 22 Dec | A viewer who types the Audit page's address sees "Only admins can see the audit" |  |
 | 22 Dec | Someone rejected while on the Waiting screen goes to Login with "You've been logged out", like a removed person | |
 | 22 Dec | **UI design locked: v5 (`notes/ui/ui-prototype-v5.html`) is the final design. Replaces v4.** Font Inter instead of Geist, 8px corners on buttons and boxes, tables in a thin box inside a card, two-line rows. Green buttons and dark by default stay | |
@@ -309,6 +311,7 @@ A blank "Why" means none was recorded.
 
 - **Build:** one check that every dashboard address uses: logged in? approved? admin where needed?
 - **Done when:** with no login, every dashboard address refuses me. As a viewer, I call an admin-only address directly → refused.
+- **Note:** Northwind's mode address (task 15) becomes admin-only here (22 Dec). Task 60 adds the audit record.
 - **From:** US-10
 
 #### 32. Login, Sign-up and Waiting screens

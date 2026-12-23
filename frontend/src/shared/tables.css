@@ -1,0 +1,190 @@
+/* v5's lists: cards with a table in a thin box, pills, name cells and the grey loading look.
+   The card itself (.card, .card-h) is in Shell.css. */
+.card.section {
+  margin-bottom: 24px;
+}
+
+/* A count stays next to the card's title. */
+.card-h:has(> .count) {
+  justify-content: flex-start;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tbl {
+  overflow: auto;
+  margin: 16px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-in);
+
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  & th {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--faint);
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  & th:first-child {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* A column of numbers. */
+  & :is(th, td).num {
+    text-align: right;
+  }
+
+  & td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+
+  & td.muted {
+    color: var(--faint);
+  }
+
+  & tr:last-child td {
+    border-bottom: 0;
+  }
+
+  & tbody tr:hover td {
+    background: var(--row-hover);
+  }
+
+  /* Rows that open a page, with an arrow at the end. */
+  & tr.click {
+    cursor: pointer;
+  }
+
+  & :is(th, td).go {
+    width: 48px;
+    padding-left: 0;
+    text-align: right;
+    color: var(--faint);
+  }
+
+  & tr.click:hover td.go {
+    color: var(--text);
+  }
+
+  /* The one row that says there's nothing to list. */
+  & td.none {
+    padding: 24px;
+    text-align: center;
+  }
+}
+
+/* "Load more", under a table. */
+.more {
+  display: flex;
+  justify-content: center;
+  padding: 0 20px 20px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin: -3px 0;
+  padding: 0 9px;
+  border-radius: var(--radius-chip);
+  background: var(--chip);
+  color: var(--chip-ink);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+
+  &.ok {
+    background: var(--ok-2);
+    color: var(--ok);
+  }
+
+  &.bad {
+    background: var(--red-2);
+    color: var(--red);
+  }
+
+  &.warn {
+    background: var(--amber-2);
+    color: var(--amber);
+  }
+}
+
+.name {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+
+  & .ini {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--chip);
+    color: var(--chip-ink);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  & b {
+    display: block;
+  }
+
+  & .sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--faint);
+    font-size: 13px;
+  }
+}
+
+.skeleton {
+  min-height: 160px;
+  background: linear-gradient(90deg, transparent, var(--hover), transparent) var(--panel);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 150% 0;
+  }
+
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    background: var(--hover);
+    opacity: 0.5;
+    animation: none;
+  }
+}

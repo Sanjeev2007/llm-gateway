@@ -1,0 +1,227 @@
+"""Shared by the tests: settings, a running gateway and one way to send a request."""
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import replace
+from decimal import Decimal
+from pathlib import Path
+
+import httpx
+from sqlalchemy import text
+import yaml
+
+from app.main import create_app
+from app.providers.base import Provider, ProviderChunk
+from app.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
+from tests.conftest import TEST_DATABASE_URL
+
+NORTHWIND_PRICE = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))
+DEMO_PRICE = ModelPrice(input_per_1m=Decimal(50), output_per_1m=Decimal(200))
+PASSWORD = "correct horse"
+
+
+def make_settings(**changes) -> Settings:
+    def model(name, company, backup):
+        return ModelConfig(name=name, company=company, backup_model=backup, real_price=NORTHWIND_PRICE, demo_price=DEMO_PRICE)
+
+    settings = Settings(
+        company_name="Veridian Insights",
+        port=8000,
+        database_url=TEST_DATABASE_URL,
+        models={
+            "gpt-6-luna": model("gpt-6-luna", "openai", "claude-haiku-5-5"),
+            "claude-haiku-5-5": model("claude-haiku-5-5", "anthropic", "gpt-6-luna"),
+            "northwind-1": model("northwind-1", "northwind", "gpt-6-luna"),
+        },
+    )
+    return replace(settings, **changes)
+
+
+def write_settings_file(folder: Path, **changes) -> Path:
+    """A copy of the project's settings.yaml with some fields changed."""
+    fields = yaml.safe_load(DEFAULT_SETTINGS_PATH.read_text(encoding="utf-8")) | changes
+    path = folder / "settings.yaml"
+    path.write_text(yaml.safe_dump(fields), encoding="utf-8")
+    return path
+
+
+@asynccontextmanager
+async def running_gateway(settings: Settings | None = None, providers=None):
+    """Start a gateway on the test database and give a client for it. `client.app` is the app."""
+    app = create_app(settings or make_settings(), providers=providers)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            client.app = app
+            yield client
+
+
+def another_browser(client) -> httpx.AsyncClient:
+    """A second browser on the same gateway, with its own cookies."""
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test")
+
+
+@asynccontextmanager
+async def viewer_of(admin, engine):
+    """Mia's browser on the admin's gateway. She's a viewer."""
+    async with another_browser(admin) as viewer:
+        await sign_up(viewer, "Mia", "mia@example.com")
+        await set_person(engine, "Mia", "status", "approved")
+        yield viewer
+
+
+def refusal_of(answer):
+    return answer.status_code, answer.json()["error"]["type"], answer.json()["error"]["message"]
+
+
+async def wait_for_blocked(watcher, requests):
+    """Wait until every request still running waits for a lock in the database."""
+    waiting = text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+    async with asyncio.timeout(10):
+        while await watcher.scalar(waiting) < sum(not request.done() for request in requests):
+            await watcher.rollback()  # the list of waiting connections is fixed per transaction
+            await asyncio.sleep(0.01)
+
+
+async def at_once(engine, hold, *actions):
+    """Start these while `hold` keeps a lock, so that they really overlap. Gives their answers in the same order."""
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text(hold))
+        running = [asyncio.create_task(action) for action in actions]
+        await wait_for_blocked(watcher, running)
+        await gate.rollback()
+        return await asyncio.gather(*running)
+
+
+async def query_rows(engine, query) -> list[tuple]:
+    async with engine.connect() as conn:
+        return [tuple(row) for row in await conn.execute(text(query))]
+
+
+async def run_sql(engine, query, **values):
+    """Run one statement and save it. Gives the first value of what it returns, if it returns rows."""
+    async with engine.begin() as conn:
+        result = await conn.execute(text(query), values)
+        return result.scalar() if result.returns_rows else None
+
+
+async def set_person(engine, username, column, value):
+    """Change one column of a person directly in the database."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(f"UPDATE people SET {column} = :value WHERE username = :username"),
+            {"value": value, "username": username},
+        )
+
+
+async def answer_when_overtaken(engine, change, request):
+    """Make this change in the database, but only save it once the request has started and waits for it."""
+    async with engine.connect() as admin, engine.connect() as watcher:
+        await admin.execute(text(change))
+        answer = asyncio.create_task(request)
+        await wait_for_blocked(watcher, [answer])
+        await admin.commit()
+        return await answer
+
+
+@asynccontextmanager
+async def audit_saves_slowly(engine):
+    """A save of a record takes long enough for a second change to arrive meanwhile."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "CREATE FUNCTION slow_record() RETURNS trigger LANGUAGE plpgsql "
+                "AS 'BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END'"
+            )
+        )
+        await conn.execute(
+            text("CREATE TRIGGER slow_record BEFORE INSERT ON audit_records FOR EACH ROW EXECUTE FUNCTION slow_record()")
+        )
+    try:
+        yield
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP FUNCTION slow_record CASCADE"))
+
+
+class FakeProvider(Provider):
+    """Sends these pieces, then fails if given an error. `called` says if it was asked at all."""
+
+    def __init__(self, *chunks: ProviderChunk, error: Exception | None = None) -> None:
+        self.chunks = chunks
+        self.error = error
+        self.called = False
+
+    async def stream_chat(self, model, messages, max_tokens: int = 500):
+        self.called = True
+        for chunk in self.chunks:
+            yield chunk
+        if self.error:
+            raise self.error
+
+
+async def post_chat(client, key, **body):
+    """Post any body as this key's app: `json=` or `content=`, as in httpx."""
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    return await client.post("/v1/chat/completions", headers=headers, **body)
+
+
+async def send(client, key, content="Hi", model="northwind-1", **extra):
+    body = {"model": model, "messages": [{"role": "user", "content": content}], **extra}
+    return await post_chat(client, key, json=body)
+
+
+async def sign_up(client, username="Raj", email="raj@example.com", password=PASSWORD):
+    return await client.post("/api/sign-up", json={"username": username, "password": password, "email": email})
+
+
+async def _in_small_blocks(body: bytes):
+    for start in range(0, len(body), 7):  # a line arrives over several blocks, as on a network
+        yield body[start : start + 7]
+
+
+def event_stream(events: list[str]) -> httpx.Response:
+    """A real company's streamed reply, made of these events (each one's lines written out)."""
+    return httpx.Response(200, content=_in_small_blocks("".join(f"{event}\n\n" for event in events).encode()))
+
+
+class StandInCompany:
+    """Plays the real companies: answers with `reply`, and keeps what it was sent."""
+
+    def __init__(self, monkeypatch, reply: httpx.Response) -> None:
+        self.reply = reply
+        self.sent: list[httpx.Request] = []
+        transport = httpx.MockTransport(self._answer)
+        # Where a real call would leave the computer (conftest.py refuses it there).
+        monkeypatch.setattr(
+            httpx.AsyncHTTPTransport, "handle_async_request", lambda _, request: transport.handle_async_request(request)
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append(request)
+        return self.reply
+
+
+async def add_budget(engine, company: str) -> None:
+    """Give the one seeded app a budget at this company too, with $50 for this month."""
+    async with engine.begin() as conn:
+        await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": company})
+        budget_id = await conn.scalar(
+            text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, :c, 50 FROM apps RETURNING id"),
+            {"c": company},
+        )
+        await conn.execute(
+            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
+            {"b": budget_id},
+        )
+
+
+async def only_part(engine):
+    async with engine.connect() as conn:
+        return (await conn.execute(text("SELECT * FROM parts"))).one()
+
+
+async def budget_money(engine, company: str) -> tuple:
+    """(spent, reserved) of the budget at this company."""
+    query = "SELECT spent, reserved FROM budget_months m JOIN budgets b ON b.id = m.budget_id WHERE b.company = :c"
+    async with engine.connect() as conn:
+        return tuple((await conn.execute(text(query), {"c": company})).one())

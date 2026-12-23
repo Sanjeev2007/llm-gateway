@@ -1,0 +1,108 @@
+"""Task 16: Budgets and Budget months tables, their rules and the seed."""
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from app.clock import Clock
+from scripts.seed import SEED_ALERT_AMOUNT, SEED_MONTHLY_AMOUNT, seed
+
+
+async def _add_app_and_company(conn, app_name: str = "App 1", company: str = "northwind") -> int:
+    await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": company})
+    return await conn.scalar(text("INSERT INTO apps (name) VALUES (:n) RETURNING id"), {"n": app_name})
+
+
+async def _add_budget(conn, app_id: int, company: str = "northwind", monthly: str = "50") -> int:
+    return await conn.scalar(
+        text("INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, :c, :m) RETURNING id"),
+        {"a": app_id, "c": company, "m": Decimal(monthly)},
+    )
+
+
+async def test_second_budget_for_same_app_and_company_is_refused(engine):
+    async with engine.begin() as conn:
+        app_id = await _add_app_and_company(conn)
+        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai')"))
+        await _add_budget(conn, app_id, "northwind")
+        # Another company for the same app is allowed.
+        await _add_budget(conn, app_id, "openai")
+
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await _add_budget(conn, app_id, "northwind")
+
+
+async def test_second_month_with_same_start_date_is_refused(engine):
+    async with engine.begin() as conn:
+        app_id = await _add_app_and_company(conn)
+        budget_id = await _add_budget(conn, app_id)
+        await conn.execute(
+            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, :d, 50)"),
+            {"b": budget_id, "d": date(2026, 12, 15)},
+        )
+        # A later month for the same budget is allowed.
+        await conn.execute(
+            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, :d, 50)"),
+            {"b": budget_id, "d": date(2027, 1, 15)},
+        )
+
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, :d, 50)"),
+                {"b": budget_id, "d": date(2026, 12, 15)},
+            )
+
+
+async def test_budget_and_month_require_existing_parents_and_keep_all_decimals(engine):
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await conn.execute(text("INSERT INTO companies (name) VALUES ('northwind')"))
+            await _add_budget(conn, app_id=999)
+
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            app_id = await conn.scalar(text("INSERT INTO apps (name) VALUES ('App 1') RETURNING id"))
+            await _add_budget(conn, app_id, company="no_such_company")
+
+    with pytest.raises(IntegrityError):
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (999, :d, 50)"),
+                {"d": date(2026, 12, 15)},
+            )
+
+    tiny = Decimal("0.000000223456789")
+    async with engine.begin() as conn:
+        app_id = await _add_app_and_company(conn, "Tiny app")
+        budget_id = await _add_budget(conn, app_id)
+        await conn.execute(
+            text("INSERT INTO budget_months (budget_id, starts_on, added, spent) VALUES (:b, :d, 1, :s)"),
+            {"b": budget_id, "d": date(2026, 12, 15), "s": tiny},
+        )
+        row = (await conn.execute(text("SELECT carried_over, spent, reserved, alert_sent FROM budget_months"))).one()
+    assert (row.carried_over, row.spent, row.reserved, row.alert_sent) == (0, tiny, 0, False)
+
+
+async def test_seed_creates_northwind_budget_and_first_month(engine, key_secret):
+    today = Clock().now().date()
+    await seed(engine, "Survey chat")
+
+    async with engine.connect() as conn:
+        [app_id] = (await conn.scalars(text("SELECT id FROM apps WHERE name = 'Survey chat'"))).all()
+        [budget] = (await conn.execute(text("SELECT * FROM budgets"))).all()
+        [month] = (await conn.execute(text("SELECT * FROM budget_months"))).all()
+
+    assert (budget.app_id, budget.company) == (app_id, "northwind")
+    assert (budget.monthly_amount, budget.alert_amount) == (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)
+    assert (month.budget_id, month.starts_on, month.added) == (budget.id, today, SEED_MONTHLY_AMOUNT)
+    assert (month.carried_over, month.spent, month.reserved, month.alert_sent) == (0, 0, 0, False)
+
+    # Seeding a second app when 'northwind' is already in companies works cleanly too.
+    await seed(engine, "Other app")
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM budgets")) == 2
+        assert await conn.scalar(text("SELECT count(*) FROM budget_months")) == 2

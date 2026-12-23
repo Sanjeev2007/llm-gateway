@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import os
 from pathlib import Path
@@ -6,10 +7,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 import yaml
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SETTINGS_PATH = REPO_ROOT / "settings.yaml"
-VALID_PRICE_LISTS = ("real", "demo")
+REAL_PRICE_LIST = "real"
+DEMO_PRICE_LIST = "demo"
+VALID_PRICE_LISTS = (REAL_PRICE_LIST, DEMO_PRICE_LIST)
+FAKE_COMPANY = "northwind"
 
 
 class SettingsError(Exception):
@@ -21,13 +24,9 @@ class ModelPrice:
     input_per_1m: Decimal
     output_per_1m: Decimal
 
-    @property
-    def input_per_token(self) -> Decimal:
-        return self.input_per_1m / Decimal("1000000")
-
-    @property
-    def output_per_token(self) -> Decimal:
-        return self.output_per_1m / Decimal("1000000")
+    def cost(self, tokens_in: int, tokens_out: int) -> Decimal:
+        """Dollars for this many tokens, with every decimal kept."""
+        return (tokens_in * self.input_per_1m + tokens_out * self.output_per_1m) / Decimal(1_000_000)
 
 
 @dataclass(frozen=True)
@@ -38,14 +37,28 @@ class ModelConfig:
     real_price: ModelPrice
     demo_price: ModelPrice
 
+    def active_price(self, price_list: str) -> ModelPrice:
+        """The price list that counts towards budgets."""
+        return self.demo_price if price_list == DEMO_PRICE_LIST else self.real_price
+
+    def part_costs(self, tokens_in: int, tokens_out: int, price_list: str) -> tuple[Decimal, Decimal | None, Decimal]:
+        """(real_cost, demo_cost, charged_cost) for a finished part."""
+        real_cost = self.real_price.cost(tokens_in, tokens_out)
+        demo_cost = self.demo_price.cost(tokens_in, tokens_out) if price_list == DEMO_PRICE_LIST else None
+        charged_cost = demo_cost if demo_cost is not None else real_cost
+        return real_cost, demo_cost, charged_cost
+
 
 @dataclass(frozen=True)
 class Settings:
     company_name: str
     port: int
     database_url: str
-    price_list: str = "real"
+    price_list: str = REAL_PRICE_LIST
+    short_reply_limit: int = 500
+    long_reply_limit: int = 4000
     models: dict[str, ModelConfig] = field(default_factory=dict)
+    test_today: date | None = None
 
 
 def get_settings_path() -> Path:
@@ -119,8 +132,52 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
             raise SettingsError(
                 f"Settings file {settings_path}: model '{name}' cannot be its own backup_model."
             )
+        # While a company is marked down, its backup answers: at the same company it would be down too.
+        backup_company = models[cfg.backup_model].company
+        if cfg.company != FAKE_COMPANY and backup_company in (cfg.company, FAKE_COMPANY):
+            raise SettingsError(
+                f"Settings file {settings_path}: model '{name}' has backup_model '{cfg.backup_model}' "
+                f"at {backup_company}, but it must be at the other real company."
+            )
 
     return models
+
+
+def _parse_reply_limit(raw_value: object, name: str, settings_path: Path) -> int:
+    if isinstance(raw_value, bool) or not isinstance(raw_value, int) or raw_value <= 0:
+        raise SettingsError(
+            f"Settings file {settings_path}: {name} must be a whole number above 0, got {raw_value!r}."
+        )
+    return raw_value
+
+
+def _parse_reply_limits(raw: dict, settings_path: Path) -> tuple[int, int]:
+    short_limit = _parse_reply_limit(raw["short_reply_limit"], "short_reply_limit", settings_path)
+    long_limit = _parse_reply_limit(raw["long_reply_limit"], "long_reply_limit", settings_path)
+    if short_limit > long_limit:
+        raise SettingsError(
+            f"Settings file {settings_path}: short_reply_limit ({short_limit}) "
+            f"cannot be above long_reply_limit ({long_limit})."
+        )
+    return short_limit, long_limit
+
+
+def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, date) and not isinstance(raw_value, datetime):
+        return raw_value
+    if isinstance(raw_value, str):
+        cleaned = raw_value.strip()
+        try:
+            parsed = date.fromisoformat(cleaned)
+        except ValueError as exc:
+            raise SettingsError(
+                f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}."
+            ) from exc
+        if cleaned == parsed.isoformat():
+            return parsed
+    raise SettingsError(f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}.")
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -142,6 +199,7 @@ def load_settings(path: Path | None = None) -> Settings:
         raise SettingsError(f"Settings file {settings_path} must contain key/value settings.")
 
     missing = [key for key in ("company_name", "port", "database_url", "price_list", "models") if not raw.get(key)]
+    missing += [key for key in ("short_reply_limit", "long_reply_limit") if raw.get(key) is None]
     if missing:
         raise SettingsError(
             f"Settings file {settings_path} is missing required field(s): {', '.join(missing)}."
@@ -162,12 +220,17 @@ def load_settings(path: Path | None = None) -> Settings:
             f"Expected one of: {', '.join(VALID_PRICE_LISTS)}."
         )
 
+    short_reply_limit, long_reply_limit = _parse_reply_limits(raw, settings_path)
     models = _parse_models(raw["models"], settings_path)
+    test_today = _parse_test_today(raw.get("test_today"), settings_path)
 
     return Settings(
         company_name=str(raw["company_name"]).strip(),
         port=port,
         database_url=str(raw["database_url"]).strip(),
         price_list=price_list,
+        short_reply_limit=short_reply_limit,
+        long_reply_limit=long_reply_limit,
         models=models,
+        test_today=test_today,
     )

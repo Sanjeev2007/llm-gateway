@@ -64,7 +64,7 @@ Only what my answers so far said. The rest comes with features 5 to 20.
 | prompt | The full request the app sent | 17 Dec decision: keep the full prompt and reply |
 | reply | The full reply sent back | 17 Dec decision |
 | reserved_amount | How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
-| budget_month | Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
+| budget_month_id | Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
 | sent_at | When the app sent the request (when it reached the gateway) | Q35: "time sent" |
 | received_at | When the reply came back. Empty when no reply came back, e.g. refused (Q36). Time taken = received_at − sent_at, worked out, not stored | Q35: "time received"; follow-up: time taken is the difference |
 
@@ -141,7 +141,7 @@ One per budget per month, so past months stay visible. A "month" starts on the t
 Rules from my answers:
 - Unspent money carries over: $20 left in December + $50 = $70 for January (Q22 follow-up).
 - No use for 3 months: the admins get an alert, and the top-up stops by itself (Q23, Q24).
-- Changing the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30).
+- Lowering the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30). Raising it counts right away: this month's `added` goes up to the new amount (changed 23 Dec).
 - A request is checked against the money that isn't reserved, straight away. Not enough: refused. A retry after earlier requests finish can go through (Q29).
 - With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
 - "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
@@ -236,7 +236,7 @@ Product: **PostgreSQL** (picked 20 Dec with the stack): it locks only the one bu
 | Developers | developer id | email (unique, 19 Dec decision) | none | Email is unique (19 Dec decision) but can change (Q101), so it's the alternate key, not the primary key. Name isn't unique |
 | Developer ↔ app link | (developer, app) | none | developer → Developers, app → Apps | One row per developer per app, current only (Q101–103) |
 | Keys | key id | none | app → Apps | The key itself is encrypted (Q9) and may be replaced; an id is used instead. One working key per app (Q6) |
-| Requests | request_id | none | key → Keys (empty for a made-up key, Q13), budget_month → Budget months (empty if nothing was reserved, 22 Dec) | request_id is already unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
+| Requests | request_id | none | key → Keys (empty for a made-up key, Q13), budget_month_id → Budget months (empty if nothing was reserved, 22 Dec) | request_id is already unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
 | Parts | part id | none | request → Requests, company → Companies | Several parts per request (Q69, Q75); nothing answered makes one part unique by itself |
 | Checks | (request, check) | none | request → Requests | Each check happens once per request (Q84) |
 | Budgets | budget id | (app, company) | app → Apps, company → Companies | One budget per app per company (17 Dec) |

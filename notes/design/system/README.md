@@ -10,16 +10,16 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 
 | File | Tasks | Status | Waits for |
 |---|---|---|---|
-| [01 Setup, first request and keys](01-setup-first-request-and-keys-tasks-1-9.md) | 1–9 | Built, on `main`. 6 changes to make | Nothing |
-| [02 Key check, request log and cost](02-key-check-request-log-and-cost-tasks-10-15.md) | 10–15 | Built, draft PR 2. 1 change to make | Nothing |
-| [03 Budgets](03-budgets-tasks-16-24.md) | 16–24 | Not built | Nothing |
-| [04 Real companies: OpenAI and Anthropic](04-real-companies-tasks-25-27.md) | 25–27 | Not built | Both real keys, $5 credit at each |
-| [05 Sign-up, login and roles](05-sign-up-login-and-roles-tasks-28-34.md) | 28–34 | Not built | Nothing |
-| [06 Audit and people](06-audit-and-people-tasks-35-43.md) | 35–43 | Not built | Nothing |
-| [07 Apps, developers and keys: the backend](07-apps-developers-and-keys-backend-tasks-44-52.md) | 44–52 | Not built | Nothing |
-| [08 Apps screens](08-apps-screens-tasks-53-59.md) | 53–59 | Not built | Nothing |
-| [09 Outage switch and request pages](09-outage-switch-and-request-pages-tasks-60-66.md) | 60–66 | Not built | Nothing |
-| [10 Survey chat, the first demo app](10-survey-chat-task-102.md) | 102 | Not built. Moved from Phase 2 on 22 Dec. Can be built early, checked after task 66 | Nothing. Both real keys for the demo |
+| [01 Setup, first request and keys](01-setup-first-request-and-keys-tasks-1-9.md) | 1–9 | Built, on `phase-1` | Nothing |
+| [02 Key check, request log and cost](02-key-check-request-log-and-cost-tasks-10-15.md) | 10–15 | Built, on `phase-1` | Nothing |
+| [03 Budgets](03-budgets-tasks-16-24.md) | 16–24 | Built, on `phase-1` | Nothing |
+| [04 Real companies: OpenAI and Anthropic](04-real-companies-tasks-25-27.md) | 25–27 | Built, on `phase-1`, tried with the real keys | Both real keys, $5 credit at each |
+| [05 Sign-up, login and roles](05-sign-up-login-and-roles-tasks-28-34.md) | 28–34 | Built, on `phase-1` | Nothing |
+| [06 Audit and people](06-audit-and-people-tasks-35-43.md) | 35–43 | Built, on `phase-1` | Nothing |
+| [07 Apps, developers and keys: the backend](07-apps-developers-and-keys-backend-tasks-44-52.md) | 44–52 | Built, on `phase-1` | Nothing |
+| [08 Apps screens](08-apps-screens-tasks-53-59.md) | 53–59 | Built, on `phase-1` | Nothing |
+| [09 Outage switch and request pages](09-outage-switch-and-request-pages-tasks-60-66.md) | 60–66 | Built, on `phase-1`, tried with the real keys | Nothing |
+| [10 Survey chat, the first demo app](10-survey-chat-task-102.md) | 102 | Built, on `phase-1`, tried with the real keys | Nothing. Both real keys for the demo |
 
 ## Phase 2 (tasks 67–107): files not written yet
 

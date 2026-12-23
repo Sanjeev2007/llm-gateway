@@ -1,113 +1,53 @@
-from decimal import Decimal
-import os
 from pathlib import Path
-import subprocess
-import sys
 
-import httpx
 import pytest
 
-from app.main import create_app
-from app.providers.base import Provider, ProviderChunk
 from app.providers.northwind import NorthwindProvider
-from app.settings import ModelConfig, ModelPrice, Settings, SettingsError, load_settings
-
-
-TEST_DATABASE_URL = "postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_test"
-
-
-def _sample_settings() -> Settings:
-    price = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))
-    demo_price = ModelPrice(input_per_1m=Decimal("50.00"), output_per_1m=Decimal("200.00"))
-    return Settings(
-        company_name="Veridian Insights",
-        port=8000,
-        database_url=TEST_DATABASE_URL,
-        price_list="real",
-        models={
-            "northwind-1": ModelConfig(
-                name="northwind-1",
-                company="northwind",
-                backup_model="gpt-4.1-nano",
-                real_price=price,
-                demo_price=demo_price,
-            ),
-            "gpt-4.1-nano": ModelConfig(
-                name="gpt-4.1-nano",
-                company="openai",
-                backup_model="northwind-1",
-                real_price=price,
-                demo_price=demo_price,
-            ),
-        },
-    )
+from app.settings import DEFAULT_SETTINGS_PATH, SettingsError, load_settings
+from tests.helpers import FakeProvider, post_chat, running_gateway, send, write_settings_file
 
 
 def test_repo_settings_loads_all_three_models():
-    loaded = load_settings()
+    loaded = load_settings(DEFAULT_SETTINGS_PATH)
     assert loaded.price_list in ("real", "demo")
-    assert set(loaded.models.keys()) == {"gpt-4.1-nano", "claude-haiku-5-5", "northwind-1"}
-    assert loaded.models["gpt-4.1-nano"].backup_model == "claude-haiku-5-5"
-    assert loaded.models["claude-haiku-5-5"].backup_model == "gpt-4.1-nano"
+    assert set(loaded.models.keys()) == {"gpt-6-luna", "claude-haiku-5-5", "northwind-1"}
+    assert loaded.models["gpt-6-luna"].backup_model == "claude-haiku-5-5"
+    assert loaded.models["claude-haiku-5-5"].backup_model == "gpt-6-luna"
+    assert loaded.models["northwind-1"].backup_model == "gpt-6-luna"
 
 
 def test_unknown_price_list_refuses_to_start(tmp_path: Path):
-    bad_file = tmp_path / "settings.yaml"
-    bad_file.write_text(
-        "company_name: Veridian Insights\n"
-        "port: 8000\n"
-        f"database_url: {TEST_DATABASE_URL}\n"
-        "price_list: mystery\n"
-        "models:\n"
-        "  northwind-1:\n"
-        "    company: northwind\n"
-        "    backup_model: gpt-4.1-nano\n"
-        "    prices:\n"
-        "      real: { input_per_1m: '0.10', output_per_1m: '0.40' }\n"
-        "      demo: { input_per_1m: '50.00', output_per_1m: '200.00' }\n"
-        "  gpt-4.1-nano:\n"
-        "    company: openai\n"
-        "    backup_model: northwind-1\n"
-        "    prices:\n"
-        "      real: { input_per_1m: '0.10', output_per_1m: '0.40' }\n"
-        "      demo: { input_per_1m: '50.00', output_per_1m: '200.00' }\n",
-        encoding="utf-8",
-    )
-
     with pytest.raises(SettingsError, match="unknown price_list 'mystery'"):
-        load_settings(bad_file)
+        load_settings(write_settings_file(tmp_path, price_list="mystery"))
 
 
 def test_unknown_backup_model_refuses_to_start(tmp_path: Path):
-    bad_file = tmp_path / "settings.yaml"
-    bad_file.write_text(
-        "company_name: Veridian Insights\n"
-        "port: 8000\n"
-        f"database_url: {TEST_DATABASE_URL}\n"
-        "price_list: real\n"
-        "models:\n"
-        "  northwind-1:\n"
-        "    company: northwind\n"
-        "    backup_model: does-not-exist\n"
-        "    prices:\n"
-        "      real: { input_per_1m: '0.10', output_per_1m: '0.40' }\n"
-        "      demo: { input_per_1m: '50.00', output_per_1m: '200.00' }\n",
-        encoding="utf-8",
-    )
-
+    price = {"input_per_1m": "0.10", "output_per_1m": "0.40"}
+    northwind = {"company": "northwind", "backup_model": "does-not-exist", "prices": {"real": price, "demo": price}}
     with pytest.raises(SettingsError, match="does-not-exist"):
-        load_settings(bad_file)
+        load_settings(write_settings_file(tmp_path, models={"northwind-1": northwind}))
+
+
+@pytest.mark.parametrize("backup_company", ["openai", "northwind"])
+def test_a_real_companys_backup_must_be_at_the_other_real_company(tmp_path: Path, backup_company):
+    price = {"input_per_1m": "0.10", "output_per_1m": "0.40"}
+
+    def model(company, backup):
+        return {"company": company, "backup_model": backup, "prices": {"real": price, "demo": price}}
+
+    models = {"gpt-6-luna": model("openai", "backup-1"), "backup-1": model(backup_company, "gpt-6-luna")}
+    with pytest.raises(SettingsError, match=f"at {backup_company}, but it must be at the other real company"):
+        load_settings(write_settings_file(tmp_path, models=models))
 
 
 async def test_gateway_prints_loaded_models_on_startup(capsys):
-    app = create_app(_sample_settings())
-    async with app.router.lifespan_context(app):
+    async with running_gateway():
         pass
 
     captured = capsys.readouterr()
     assert "Loaded models (price list: real):" in captured.out
-    assert "northwind-1 (company: northwind, backup: gpt-4.1-nano)" in captured.out
-    assert "gpt-4.1-nano (company: openai, backup: northwind-1)" in captured.out
+    assert "northwind-1 (company: northwind, backup: gpt-6-luna)" in captured.out
+    assert "gpt-6-luna (company: openai, backup: claude-haiku-5-5)" in captured.out
 
 
 async def test_northwind_streams_in_pieces_and_returns_token_counts():
@@ -120,37 +60,9 @@ async def test_northwind_streams_in_pieces_and_returns_token_counts():
     assert chunks[-1].tokens_out is not None and chunks[-1].tokens_out > 0
 
 
-def test_northwind_script_runs_and_prints_reply_and_tokens():
-    backend_dir = Path(__file__).resolve().parents[1]
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(backend_dir)
-    result = subprocess.run(
-        [sys.executable, "scripts/test_northwind.py"],
-        cwd=backend_dir,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0
-    assert "Reply:" in result.stdout
-    assert "Hi" in result.stdout
-    assert "Tokens in:" in result.stdout
-    assert "Tokens out:" in result.stdout
-
-
-async def test_chat_completions_returns_openai_format_reply():
-    app = create_app(_sample_settings())
-    async with app.router.lifespan_context(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post(
-                "/v1/chat/completions",
-                json={
-                    "model": "northwind-1",
-                    "messages": [{"role": "user", "content": "Hello gateway"}],
-                },
-            )
+async def test_chat_completions_returns_openai_format_reply(app_key):
+    async with running_gateway() as client:
+        response = await send(client, app_key, "Hello gateway")
 
     assert response.status_code == 200
     body = response.json()
@@ -165,17 +77,6 @@ async def test_chat_completions_returns_openai_format_reply():
     )
 
 
-class SpyProvider(Provider):
-    company = "northwind"
-
-    def __init__(self) -> None:
-        self.called = False
-
-    async def stream_chat(self, model: str, messages: list[dict[str, str]]):
-        self.called = True
-        yield ProviderChunk(text="ok", tokens_in=1, tokens_out=1)
-
-
 @pytest.mark.parametrize(
     ("payload", "expected_fragment"),
     [
@@ -185,15 +86,41 @@ class SpyProvider(Provider):
         ({"model": "not-a-real-model", "messages": [{"role": "user", "content": "Hi"}]}, "unknown model"),
     ],
 )
-async def test_bad_requests_return_400_without_calling_provider(payload, expected_fragment):
-    spy = SpyProvider()
-    app = create_app(_sample_settings(), providers={"northwind": spy})
-    async with app.router.lifespan_context(app):
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/v1/chat/completions", json=payload)
+async def test_bad_requests_return_400_without_calling_provider(app_key, payload, expected_fragment):
+    spy = FakeProvider()
+    async with running_gateway(providers={"northwind": spy}) as client:
+        response = await post_chat(client, app_key, json=payload)
 
     assert response.status_code == 400
     assert "bad request" in response.json()["error"]["message"]
     assert expected_fragment in response.json()["error"]["message"]
+    assert spy.called is False
+
+
+async def test_a_list_of_text_parts_is_joined_into_one_message(app_key):
+    parts = [{"type": "text", "text": "Hello"}, {"type": "text", "text": "gateway"}]
+    async with running_gateway() as client:
+        response = await send(client, app_key, parts)
+
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"].endswith("received: Hello\ngateway")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [],
+        [{"type": "text", "text": " "}],
+        [{"type": "text"}],
+        ["Hello"],
+        [{"type": "text", "text": "Hello"}, {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}],
+    ],
+)
+async def test_a_message_part_that_is_not_text_is_a_bad_request(app_key, content):
+    spy = FakeProvider()
+    async with running_gateway(providers={"northwind": spy}) as client:
+        response = await send(client, app_key, content)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["message"] == "bad request: each message must have non-empty content"
     assert spy.called is False

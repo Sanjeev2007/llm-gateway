@@ -673,6 +673,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 ## Stage K: Usage, alerts, live map
 
 **83. Usage numbers (backend)**
+> A small version is in Phase 1 (23 Dec), with part of 85: four totals and the "By app" table for the last 7 days. The periods, models, days, charts and CSV stay here.
 - Build: one address that adds up the request log: cost, tokens, requests and errors, by app, model and day, for a chosen period. Nothing is stored. Deleted apps still count.
 - Done when: for one day and one app, the numbers equal what I add up from the request log by hand.
 - From: US-17, 18 Dec (totals aren't stored)
@@ -724,6 +725,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: medium
 
 **91. Live map: the picture**
+> A small version is in Phase 1 (23 Dec): my real apps and the three companies, up or down, with the requests of the last hour. It's loaded when the page opens. Blocked apps and Q9 stay here.
 - Build: the Live map page, replacing the preview from task 33 (22 Dec): each app on one side, the gateway in the middle, OpenAI, Anthropic and Northwind AI (labelled "fake") on the other, joined by lines as in v5. Deleted apps aren't shown. A company marked down shows as down. A blocked app shows as blocked, with the reason.
 - Done when: the map shows my apps and all three companies. I mark OpenAI down → it shows as down. An app that's over budget shows as blocked, with the reason.
 - From: US-21, 19 Dec, v5

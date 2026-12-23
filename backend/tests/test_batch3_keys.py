@@ -3,8 +3,9 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text
 
+from app.dashboard_errors import DashboardError
 from app.key_lock import KeySecretError, lock_key, make_key, unlock_key
-from scripts.seed import SeedError, seed
+from scripts.seed import seed
 
 
 def test_new_key_starts_with_gw_and_is_different_each_time():
@@ -64,7 +65,7 @@ async def test_seed_adds_app_and_key_and_printed_key_is_not_in_database(engine, 
 
 async def test_seed_run_twice_is_refused_and_leaves_one_app(engine, key_secret):
     await seed(engine)
-    with pytest.raises(SeedError, match="already exists"):
+    with pytest.raises(DashboardError, match="app name already taken"):
         await seed(engine)
     async with engine.connect() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM apps")) == 1

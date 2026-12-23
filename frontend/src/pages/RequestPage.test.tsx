@@ -1,0 +1,345 @@
+// Task 66: one request's page, inside the whole app with a stand-in gateway.
+import { toast } from "@ui-sdk/react/toast";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RequestDetails, RequestPart } from "../api";
+import { ADMIN, answer, gateway, heading, held, open, pass, press, refused, VIEWER, type Reply, whereAmI } from "../test-gateway";
+
+const NOW = new Date(2026, 11, 23, 15, 0, 0);
+const ID = "survey-chat_20261223_145800_8f3k";
+const NOTHING_USED = "No tokens used: the request stopped before reaching an AI company.";
+
+const amounts = (tokens: number | null, real: string | null, demo: string | null = null) => ({ tokens, real, demo });
+const UNKNOWN = amounts(null, null);
+
+function part(more: Partial<RequestPart> = {}): RequestPart {
+  return {
+    company: "openai",
+    model: "gpt-6-luna",
+    failed: false,
+    error: null,
+    running: false,
+    input: amounts(994, "0.0000994", "0.0497"),
+    output: amounts(426, "0.000213", "0.1065"),
+    total: amounts(1420, "0.0003124", "0.1562"),
+    ...more,
+  };
+}
+
+function details(more: Partial<RequestDetails> = {}): RequestDetails {
+  return {
+    request_id: ID,
+    app: { id: 1, name: "Survey chat", deleted: false },
+    key_start: "gw_8f3k…",
+    key_cancelled: false,
+    sent_at: new Date(NOW.getTime() - 120_000).toISOString(),
+    status: "done",
+    reason: null,
+    took_ms: 1240,
+    backup: false,
+    backup_reason: null,
+    messages: [
+      { role: "system", content: "Ask one short question at a time." },
+      { role: "user", content: "I prescribe it mostly for patients over 60." },
+    ],
+    prompt: null,
+    reply: "Thank you. Roughly what share stay on it?",
+    real_cost: "0.0003124",
+    demo_cost: "0.1562",
+    parts: [part()],
+    ...more,
+  };
+}
+
+const nothingCharged = { took_ms: null, reply: null, real_cost: null, demo_cost: null, parts: [] };
+
+function request(replies: Record<string, Reply[]>, me: object = ADMIN) {
+  return gateway({ "/api/me": [answer(me)], ...replies });
+}
+
+async function openRequest(more: Partial<RequestDetails> = {}, me: object = ADMIN) {
+  request({ [`/api/requests/${ID}`]: [answer(details(more))] }, me);
+  return open(`/requests/${ID}`);
+}
+
+/** A fact of the strip at the top: its value, then the quieter line under it. */
+function fact(label: string) {
+  const cell = screen.getByText(label, { selector: ".facts .l" }).parentElement!;
+  return [...cell.children].slice(1).map((line) => line.textContent);
+}
+
+const tableRows = () =>
+  screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
+
+const reasons = () => [...document.querySelectorAll(".reason")].map((box) => box.textContent);
+
+const shownText = (selector: string) => [...document.querySelectorAll(selector)].map((box) => box.textContent);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  act(() => toast.dismiss());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("A request's page", () => {
+  it("opens with a click on its row in the list", async () => {
+    const { demo_cost, real_cost, took_ms, sent_at, status, reason, backup } = details();
+    const row = { request_id: ID, app: { name: "Survey chat", deleted: false }, tokens_in: 994, tokens_out: 426 };
+    const rest = { demo_cost, real_cost, took_ms, sent_at, status, reason, backup };
+    request({
+      "/api/requests": [answer({ price_list: "demo", more: false, requests: [{ ...row, ...rest }] })],
+      [`/api/requests/${ID}`]: [answer(details())],
+    });
+    await open("/requests");
+
+    fireEvent.click(screen.getByRole("cell", { name: "994 → 426" }));
+    await pass();
+
+    expect(window.location.pathname).toBe(`/requests/${ID}`);
+    expect(fact("Request ID")[0]).toBe(ID);
+  });
+
+  it("shows the facts at the top", async () => {
+    await openRequest();
+
+    expect(whereAmI()).toHaveTextContent(`Requests/${ID}`);
+    expect(fact("App")).toEqual(["Survey chat"]);
+    expect(fact("Key")).toEqual(["gw_8f3k…"]);
+    expect(fact("Time")).toEqual(["23 Dec 2026, 14:58:00", "2 min ago"]);
+    expect(fact("Status")).toEqual(["Done"]);
+    expect(fact("Answered by")).toEqual(["OpenAI", "gpt-6-luna"]);
+    expect(fact("Took")).toEqual(["1.2 s"]);
+    expect(fact("Cost (demo)")).toEqual(["$0.1562", "real $0.0003"]);
+    expect(screen.getByText("Demo prices")).toBeInTheDocument();
+    expect(reasons()).toEqual([]);
+  });
+
+  it("shows each message with its role, and the reply", async () => {
+    await openRequest();
+
+    expect(shownText(".messages .role")).toEqual(["system", "user"]);
+    expect(shownText(".codebox")).toEqual([
+      "Ask one short question at a time.",
+      "I prescribe it mostly for patients over 60.",
+      "Thank you. Roughly what share stay on it?",
+    ]);
+  });
+
+  it("shows a prompt and a reply as text, never as HTML", async () => {
+    await openRequest({ messages: null, prompt: "<img src=x onerror=alert(1)>", reply: "<b>bold</b>" });
+
+    expect(shownText(".codebox")).toEqual(["<img src=x onerror=alert(1)>", "<b>bold</b>"]);
+    expect(document.querySelector(".codebox :is(img, b)")).toBeNull();
+  });
+
+  it("shows the input, output and total of a part, for demo and real", async () => {
+    await openRequest();
+
+    expect(tableRows()).toEqual([
+      ["OpenAI · gpt-6-lunareply complete"],
+      ["Input", "994", "$0.0497", "<$0.0001"],
+      ["Output", "426", "$0.1065", "$0.0002"],
+      ["Total", "1,420", "$0.1562", "$0.0003"],
+    ]);
+  });
+
+  it("has no demo column or tag for a request made with real prices", async () => {
+    const real = part({ input: amounts(100, "0.01"), output: amounts(20, "0.02"), total: amounts(120, "0.03") });
+    await openRequest({ demo_cost: null, real_cost: "0.03", parts: [real] });
+
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["", "Tokens", "Real"]);
+    expect(tableRows()[3]).toEqual(["Total", "120", "$0.0300"]);
+    expect(fact("Cost")).toEqual(["$0.0300"]);
+    expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
+  });
+
+  it("keeps the demo total when its split can't be worked out", async () => {
+    await openRequest({
+      parts: [part({ input: amounts(994, "0.0001", null), output: amounts(426, "0.0002", null) })],
+    });
+
+    expect(tableRows()[1]).toEqual(["Input", "994", "—", "$0.0001"]);
+    expect(tableRows()[3]).toEqual(["Total", "1,420", "$0.1562", "$0.0003"]);
+  });
+
+  it("says which company the backup was, and why", async () => {
+    await openRequest({
+      backup: true,
+      backup_reason: "OpenAI was marked down",
+      parts: [part({ company: "anthropic", model: "claude-haiku-5-5" })],
+    });
+
+    expect(reasons()).toEqual(["Answered by the backup. OpenAI was marked down, so the request went to Anthropic."]);
+    expect(fact("Status")).toEqual(["DoneBackup"]);
+    expect(fact("Answered by")).toEqual(["Anthropic", "claude-haiku-5-5"]);
+  });
+
+  it("shows both parts of a request that has two", async () => {
+    const failed = part({ model: null, failed: true, error: "500 server error", total: amounts(0, "0.00", "0.00") });
+    await openRequest({
+      backup: true,
+      parts: [failed, part({ company: "anthropic", model: "claude-haiku-5-5" })],
+    });
+
+    expect(tableRows().map((cells) => cells[0])).toEqual([
+      "OpenAI500 server error: no tokens, nothing charged",
+      "Anthropic · claude-haiku-5-5reply complete",
+      "Input",
+      "Output",
+      "Total",
+    ]);
+    expect(reasons()).toEqual(["Answered by the backup. The request went to Anthropic."]);
+  });
+
+  it("shows why a request was refused, and that no tokens were used", async () => {
+    await openRequest({ ...nothingCharged, status: "refused", reason: "over budget for OpenAI" });
+
+    expect(reasons()).toEqual(["Refused: over budget for OpenAI."]);
+    expect(tableRows()).toEqual([[NOTHING_USED]]);
+    expect(fact("Answered by")).toEqual(["No company", "stopped before one was called"]);
+    expect(fact("Took")).toEqual(["—"]);
+    expect(fact("Cost")).toEqual(["—", "nothing charged"]);
+    expect(shownText(".codebox").at(-1)).toBe("No reply: over budget for OpenAI");
+  });
+
+  it("shows why a request failed", async () => {
+    const nothing = amounts(0, "0.00", "0.00");
+    await openRequest({
+      status: "failed",
+      reason: "provider failed",
+      reply: null,
+      took_ms: null,
+      real_cost: "0.00",
+      demo_cost: "0.00",
+      parts: [part({ model: null, failed: true, error: "500 server error", total: nothing })],
+    });
+
+    expect(reasons()).toEqual(["Failed: provider failed."]);
+    expect(fact("Answered by")).toEqual(["Nobody", "OpenAI was tried"]);
+    expect(fact("Cost (demo)")).toEqual(["$0.0000", "real $0.0000"]);
+    expect(tableRows()).toEqual([["OpenAI500 server error: no tokens, nothing charged"]]);
+    expect(shownText(".codebox").at(-1)).toBe("No reply: provider failed");
+  });
+
+  it("shows a request that's still running", async () => {
+    await openRequest({
+      status: "started",
+      reply: null,
+      took_ms: null,
+      real_cost: null,
+      demo_cost: null,
+      parts: [part({ running: true, input: UNKNOWN, output: UNKNOWN, total: UNKNOWN })],
+    });
+
+    expect(fact("Status")).toEqual(["Started"]);
+    expect(fact("Answered by")).toEqual(["Waiting for OpenAI", "gpt-6-luna"]);
+    expect(fact("Took")).toEqual(["—", "still running"]);
+    expect(fact("Cost")).toEqual(["—", "not known yet"]);
+    expect(tableRows()).toEqual([["OpenAI · gpt-6-lunastill running, cost not known yet"]]);
+    expect(shownText(".codebox").at(-1)).toBe("No reply: still running");
+  });
+
+  it("says so when a try's tokens and cost aren't known", async () => {
+    const stopped = part({ failed: true, error: "gateway crashed", input: UNKNOWN, output: UNKNOWN, total: UNKNOWN });
+    await openRequest({
+      status: "failed",
+      reason: "gateway crashed",
+      reply: null,
+      real_cost: null,
+      demo_cost: null,
+      parts: [stopped],
+    });
+
+    expect(tableRows()).toEqual([["OpenAI · gpt-6-lunagateway crashed: tokens and cost not known"]]);
+    expect(fact("Cost")).toEqual(["—", "not known"]);
+  });
+
+  it("marks a deleted app and a cancelled key", async () => {
+    await openRequest({ app: { id: 2, name: "Old pilot app", deleted: true }, key_cancelled: true });
+
+    expect(fact("App")).toEqual(["Old pilot appDeleted"]);
+    expect(fact("Key")).toEqual(["gw_8f3k…", "cancelled"]);
+  });
+
+  it("shows an unknown key", async () => {
+    await openRequest({ ...nothingCharged, app: null, key_start: null, status: "refused", reason: "invalid key" });
+
+    expect(fact("App")).toEqual(["unknown key"]);
+    expect(fact("Key")).toEqual(["Not recognised"]);
+  });
+
+  it("copies the request ID and says so", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await openRequest();
+
+    await press("Copy request ID");
+
+    expect(writeText).toHaveBeenCalledWith(ID);
+    expect(screen.getByText("Copied")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["is refused", { writeText: () => Promise.reject(new Error("NotAllowedError")) }],
+    ["isn't there at all", undefined],
+  ])("says so when copying %s", async (_, clipboard) => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard });
+    await openRequest();
+
+    await press("Copy request ID");
+
+    expect(screen.getByText("Couldn't copy. Select the ID and copy it yourself.")).toBeInTheDocument();
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+  });
+
+  it("is the same for a viewer", async () => {
+    await openRequest({}, VIEWER);
+
+    expect(fact("App")).toEqual(["Survey chat"]);
+    expect(screen.getByRole("button", { name: "Copy request ID" })).toBeInTheDocument();
+  });
+
+  it("says when there's no such request, with a link to Requests", async () => {
+    request({
+      "/api/requests/nothing": [refused(404, "not_found", "There is no such request")],
+      "/api/requests": [answer({ price_list: "real", more: false, requests: [] })],
+    });
+    await open("/requests/nothing");
+
+    expect(heading("Request not found")).toBeInTheDocument();
+    expect(whereAmI()).toHaveTextContent("Requests/Not found");
+    fireEvent.click(screen.getByRole("link", { name: "Go to Requests" }));
+    await pass();
+    expect(heading("No requests yet")).toBeInTheDocument();
+  });
+
+  it("says the same for an address the gateway has no answer of its own for", async () => {
+    const noSuchAddress = () => Response.json({ detail: "Not Found" }, { status: 404 });
+    request({ "/api/requests/a%2Fb": [noSuchAddress] });
+    await open("/requests/a%2Fb");
+
+    expect(heading("Request not found")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to Requests" })).toBeInTheDocument();
+  });
+
+  it("shows it's loading, then that the gateway can't be reached, and tries again", async () => {
+    const first = held();
+    request({ [`/api/requests/${ID}`]: [first.reply, answer(details())] });
+    await open(`/requests/${ID}`);
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+
+    await first.release(() => new Response("", { status: 502 }));
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+
+    await press("Try again");
+    expect(fact("App")).toEqual(["Survey chat"]);
+  });
+});

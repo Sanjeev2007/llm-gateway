@@ -51,6 +51,7 @@ Database topic used here:
 - **Given** I set a new budget on 15 December, **when** its next top-up comes, **then** it comes on 15 January: the same day each month, counted from the day the budget was set. *(Added 20 Dec.)*
 - **Given** a month has ended, **when** I open the app's budget, **then** I still see that month's spending and what was added that month.
 - **Given** an app has $35 left in March, **when** I change its monthly amount from $50 to $20, **then** what's left stays $35, the new $20 is added at the next top-up ($55 in April), and March still shows $50 added.
+- **Given** an app was given $50 this month and has $35 left, **when** I raise its monthly amount to $80, **then** $65 is left at once and this month shows $80 added. Lowering it and raising it again adds nothing more. *(Added 23 Dec.)*
 - **Given** an app's budget for a company hasn't been used for 3 months, **when** the 3 months pass, **then** the admins get an alert, on the dashboard and by email, and the monthly top-up for that budget stops by itself. *(Dashboard and email: decided 19 Dec.)*
 - **Given** an app's top-up has stopped, **when** it sends requests, **then** it can still spend what's left.
 - **Given** an app's top-up has stopped, **when** what's left reaches $0 (say on 10 May), **then** the top-up starts again, the $50 is added straight away, and from then on it comes on that date each month (10 June, not 1 June). So a budget's month doesn't always start on the 1st. "Reaches $0" means the money left can't cover a request: the $50 is added straight away and that request goes through. *(Decided 20 Dec.)*
@@ -170,6 +171,7 @@ flowchart TD
     Q -->|no| Z[New month starts today:<br/>monthly amount added, request goes through]
 ```
 
+- There is no background job. A missing month is added whenever the budget is used: before a request, when the gateway starts, and when a page shows the budget (22 Dec).
 - A budget's month runs from the day it was set: 15 Dec, then 15 Jan. Never moved to the 1st.
 - Set on the 31st: the top-up comes on the last day of a shorter month, then on the 31st again.
 - The gateway was off for more than one top-up date: each missed month is added when it's back.
@@ -222,6 +224,7 @@ Only one month per budget per start date. `carried_over` and `reserved` are deli
 | Table | New column |
 |---|---|
 | `requests` | `reserved_amount`: how much this request reserved |
+| `requests` | `budget_month_id`: which budget month holds that money. Empty if nothing was reserved (22 Dec) |
 | `parts` | `demo_cost`: empty when the real price list is in use |
 
 ### Settings file
@@ -266,7 +269,7 @@ Doesn't apply. Budgets are shown on the app's page (task 58) and set in tasks 52
 | Stops halfway | The part's cost is unknown and nothing is charged until task 73. **Known gap in Phase 1** |
 | The real cost is above what was reserved | The real cost is charged, so "left" can go a little below $0 |
 | A very long prompt | The company charges more than our one price. Known limit (22 Dec) |
-| Monthly amount changed mid-month | Nothing changes now. The new amount comes at the next top-up |
+| Monthly amount changed mid-month | Raised: this month gets the difference at once (23 Dec). Lowered: nothing changes now, the new amount comes at the next top-up |
 | Stopped budget, and even a new top-up can't cover the request | Refused as over budget. Nothing is added, and it stays stopped |
 | The app has no budget at that company, or $0 a month and nothing left | Refused: "no budget for Anthropic". Nothing is sent |
 | A request is waiting when the new month starts | The old month pays. See the example in section 4 |

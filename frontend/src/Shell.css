@@ -1,0 +1,229 @@
+/* The v5 frame: sidebar, "where I am" line and the parts every page is built from. */
+.app {
+  /* The sidebar is drawn 25% bigger than the rest. */
+  --z: 1.125;
+  display: grid;
+  grid-template-columns: calc(216px * var(--z)) 1fr;
+  min-height: 100vh;
+}
+
+.app > aside {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh / var(--z));
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  zoom: var(--z);
+}
+
+.brand {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.brand b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.brand span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+aside nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+}
+
+aside nav a,
+.side-btn,
+.theme-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius);
+  line-height: 20px;
+  color: var(--muted);
+}
+
+aside nav a:hover,
+.side-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+aside nav a.active {
+  background: var(--hover);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.who .role {
+  color: var(--faint);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--hover);
+  font-weight: 500;
+}
+
+.theme-switch {
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.side-btn {
+  justify-content: flex-start;
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.app > main {
+  position: relative;
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  /* The right end is left free for the demo tag (shared.css), which a long name mustn't reach. */
+  padding: 0 130px 0 20px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+
+/* On one thing's page the list is a quieter link, and the thing's name follows it (Crumb.tsx). */
+.topbar > a,
+#crumb-end > span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.topbar > a:hover {
+  color: var(--text);
+}
+
+#crumb-end {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+#crumb-end > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content {
+  max-width: 1280px;
+  /* In the middle of the space beside the sidebar, on a window wider than that. */
+  margin: 0 auto;
+  padding: 24px 32px;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.page-head h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.page-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.card-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 20px 20px 0;
+}
+
+.card-h h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-weight: 500;
+}
+
+.btn:hover {
+  background: var(--hover);
+}

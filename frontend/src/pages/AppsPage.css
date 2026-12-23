@@ -1,0 +1,41 @@
+.page-head > .new-app-button {
+  margin-left: auto;
+}
+
+/* v5's apps list: the search box above the table, in the same card. */
+.apps {
+  & .search {
+    position: relative;
+    width: 360px;
+    max-width: 100%;
+    padding: 20px 20px 0;
+
+    & svg {
+      position: absolute;
+      bottom: 9px;
+      left: 30px;
+      width: 14px;
+      height: 14px;
+      color: var(--faint);
+    }
+
+    & input {
+      padding-left: 32px;
+    }
+  }
+
+  /* A very long name is cut, so that the other columns stay in view. */
+  & .name b {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  & .name b > span:first-child,
+  & .name .sub {
+    max-width: min(320px, 15vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

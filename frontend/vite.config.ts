@@ -24,12 +24,14 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/health": backendTarget,
+      "/api": backendTarget,
     },
   },
   test: {
     environment: "jsdom",
     globals: true,
     setupFiles: "./src/test-setup.ts",
+    // Node 25+ has its own localStorage, empty without a file, which hides jsdom's.
+    poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
   },
 });

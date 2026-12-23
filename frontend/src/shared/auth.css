@@ -1,0 +1,58 @@
+/* Login, Sign-up and Waiting, as drawn in v5 */
+.auth {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  padding: 32px 16px;
+}
+
+.auth-brand {
+  font-weight: 600;
+}
+
+.auth-card {
+  width: 380px;
+  max-width: 92vw;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 24px;
+}
+
+.auth-card,
+.auth-card form {
+  display: grid;
+  gap: 16px;
+}
+
+.auth h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.auth p {
+  margin: 0;
+}
+
+.auth-note,
+.auth-alt {
+  color: var(--muted);
+}
+
+.auth-alt {
+  text-align: center;
+}
+
+.auth-alt a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ui-sdk styles the fields and buttons; here they only span the card. */
+.auth-card [data-slot="button"] {
+  width: 100%;
+}

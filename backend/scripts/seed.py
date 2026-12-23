@@ -1,40 +1,42 @@
-"""Seed (test helper): add one app with one working key and print the key.
+"""Seed (test helper): add one app with a working key and a Northwind budget, and print the key.
 
 Run from backend/:  uv run python -m scripts.seed  [--name "App 1"]
 """
 import argparse
 import asyncio
+from decimal import Decimal
 import sys
 
-from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.app_budgets import add_budgets
+from app.apps import save_app
+from app.clock import Clock
+from app.dashboard_errors import DashboardError
 from app.db import create_engine_for_url, create_session_factory
 from app.key_lock import KeySecretError, lock_key, make_key
-from app.models import App, Key
-from app.settings import SettingsError, load_settings
+from app.models import Company, Key
+from app.settings import FAKE_COMPANY, SettingsError, load_settings
 
 DEFAULT_APP_NAME = "App 1"
-
-
-class SeedError(Exception):
-    pass
+SEED_MONTHLY_AMOUNT = Decimal(50)
+SEED_ALERT_AMOUNT = Decimal(10)
 
 
 async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
-    """Add the app and its key. Returns the readable key (never stored)."""
+    """Add the app, its key and its Northwind budget. Returns the readable key (never stored)."""
     plain_key = make_key()
     locked = lock_key(plain_key)  # fails early if the secret is missing
 
     session_factory = create_session_factory(engine)
     async with session_factory() as session, session.begin():
-        taken = await session.scalar(select(App.id).where(App.name == app_name))
-        if taken is not None:
-            raise SeedError(f"App '{app_name}' already exists, so the seed was not run again.")
-        app = App(name=app_name)
-        session.add(app)
-        await session.flush()  # gives the app its id
+        # The gateway may not have started yet when the seed runs.
+        await session.execute(insert(Company).values(name=FAKE_COMPANY).on_conflict_do_nothing())
+        app = await save_app(session, app_name)
         session.add(Key(key=locked, app_id=app.id))
+        amounts = {FAKE_COMPANY: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
+        await add_budgets(session, app.id, amounts, Clock().today())
     return plain_key
 
 
@@ -52,7 +54,7 @@ async def main() -> int:
     engine = create_engine_for_url(settings.database_url)
     try:
         plain_key = await seed(engine, args.name)
-    except (SeedError, KeySecretError) as exc:
+    except (DashboardError, KeySecretError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     finally:

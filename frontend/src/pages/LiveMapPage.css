@@ -1,0 +1,195 @@
+/* Everything is nested under .live-map, so these short names can't clash with another screen's. */
+.live-map {
+  font-variant-numeric: tabular-nums;
+
+  .traffic {
+    overflow-x: auto;
+  }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .legend i {
+    width: 18px;
+    border-top: 2px solid var(--ok-line);
+  }
+
+  .legend i.down {
+    border-top: 2px dashed var(--red);
+  }
+
+  .legend i.quiet {
+    border-top: 2px dotted var(--faint);
+  }
+
+  .map-wrap {
+    position: relative;
+    box-sizing: content-box;
+    min-width: 900px;
+    margin: 16px 20px 20px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-in);
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  .lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .line {
+    fill: none;
+    stroke: var(--ok-line);
+    stroke-width: 2.5;
+  }
+
+  .line.down {
+    stroke: var(--red);
+    stroke-dasharray: 7 5;
+  }
+
+  .line.quiet {
+    stroke: var(--faint);
+    stroke-width: 1.5;
+    stroke-dasharray: 2 4;
+  }
+
+  .dot {
+    fill: var(--ok-line);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      display: none;
+    }
+  }
+
+  .col-label {
+    position: absolute;
+    top: 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--faint);
+  }
+
+  .node {
+    position: absolute;
+    width: 212px;
+    /* `top` is the node's middle, where its line arrives. */
+    transform: translateY(-50%);
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--panel);
+  }
+
+  .node.gateway {
+    width: 240px;
+    border-color: var(--faint);
+  }
+
+  .node-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .node-name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .node-name b {
+    display: block;
+  }
+
+  .node-name :is(a, .sub) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .node-name a:hover {
+    text-decoration: underline;
+  }
+
+  .sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .node-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-chip);
+    background: var(--hover);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .gateway .node-icon {
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .node-row {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .node-row b {
+    color: var(--text);
+  }
+
+  .node-row + .node-row {
+    margin-top: 0;
+    padding-top: 3px;
+    border-top: 0;
+  }
+
+  /* v5's size in a node. The shared pill is taller: the extra classes here win whichever file loads last. */
+  .node .pill {
+    align-self: flex-start;
+    height: 20px;
+    margin: 0;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .line-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    background: var(--panel);
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+}

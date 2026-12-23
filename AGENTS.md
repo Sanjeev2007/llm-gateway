@@ -2,7 +2,7 @@
 
 These rules apply the same way to all of them.
 
-**Goal:** Phase 1 complete (tasks 1–66, then 102, in `notes/work/tasks.md`), demo on Thu 24 Dec 2026. Build the way `notes/work/building-workflow.md` says (orchestrator and subagents, agreed 22 Dec). I said to start tasks 44–66 on 23 Dec. No Phase 2 work, except task 102 (Survey chat), which moved to Phase 1 on 22 Dec. Before starting, check which tasks are already done: look at `git log` on `phase-1`.
+**Goal:** Phase 1 complete (tasks 1–66, then 102, in `notes/work/tasks.md`), demo on Thu 24 Dec 2026. Build the way `notes/work/building-workflow.md` says (orchestrator and subagents, agreed 22 Dec). I said to start tasks 44–66 on 23 Dec. No Phase 2 work, except task 102 (Survey chat), which moved to Phase 1 on 22 Dec, and small real versions of the Live map (task 91) and the Usage page (tasks 83 and 85), which moved on 23 Dec. Before starting, check which tasks are already done: look at `git log` on `phase-1`.
 
 1. **How we work.** The AI writes all the code (approved by my mentor). I explain it in code review, and test by hand once the real screens are there (round 5). This replaces the apprentice process: don't use the apprentice skill, even if it's listed. Ignore the learning / ai tags in `notes/work/tasks.md`.
 2. **Read `notes/` before anything else** (index: `notes/README.md`): `design/` (`01-scope`, `03-requirements`, `04-user-stories`, `07-schema`, `hld/`), `work/` (`tasks.md`, `11-test-cases`), `log/` (`13-task-notes`, `06-bug-notes`, `02-decisions-log`). The notes are the memory, not the chat.

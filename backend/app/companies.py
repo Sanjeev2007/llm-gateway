@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.models import Company
 from app.settings import Settings
 
+RETRY_SECONDS = 5.0
+
 
 def companies_in_settings(settings: Settings) -> list[str]:
     return sorted({cfg.company for cfg in settings.models.values()})

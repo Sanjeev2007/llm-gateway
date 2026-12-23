@@ -1,0 +1,23 @@
+/* v5's requests list. */
+.requests {
+  /* The whole app's name, but the ID under it stays on one line. */
+  & .name b {
+    white-space: normal;
+  }
+
+  & .pill + .pill {
+    margin-left: 4px;
+  }
+
+  /* A reason can be long (it names the model that was asked for), so it wraps. */
+  & .why {
+    display: inline-block;
+    max-width: 280px;
+    margin-left: 8px;
+    color: var(--muted);
+    font-size: 13px;
+    white-space: normal;
+    overflow-wrap: break-word;
+    vertical-align: top;
+  }
+}

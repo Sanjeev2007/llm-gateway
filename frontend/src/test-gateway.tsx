@@ -1,0 +1,81 @@
+// A stand-in gateway and the steps of using the app, for tests that render all of it.
+// The tests use fake timers, so `pass` is what lets answers arrive.
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { vi } from "vitest";
+import App from "./App";
+
+export type Reply = () => Response | Promise<Response>;
+
+// What "who am I" answers for an admin and for a viewer.
+export const ADMIN = { username: "asha", role: "admin", status: "approved", company_name: "Veridian Insights" };
+export const VIEWER = { ...ADMIN, role: "viewer" };
+
+export function refused(status: number, type: string, message: string) {
+  return () => Response.json({ error: { type, message } }, { status });
+}
+export const answer = (body: object) => () => Response.json(body);
+export const done = () => new Response(null, { status: 204 });
+export const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
+export const notLoggedIn = refused(401, "not_logged_in", "not logged in");
+export const loggedOut = refused(401, "logged_out", "You've been logged out");
+
+const LANDING_PAGE: Record<string, Reply[]> = {
+  "/api/live-map": [answer({ apps: [], gateway: { running: 0, requests: 0, refused: 0 }, companies: [] })],
+};
+
+// Each address answers with its replies in turn, then repeats the last one. An address written with its
+// method, like "POST /api/apps", has replies of its own. The landing page's address has an answer by itself.
+export function gateway(replies: Record<string, Reply[]>) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)] ?? LANDING_PAGE[String(path)];
+    return (queue.length > 1 ? queue.shift()! : queue[0])();
+  });
+}
+
+export const callsTo = (fetch: ReturnType<typeof gateway>, path: string) =>
+  fetch.mock.calls.filter(([to]) => to === path);
+
+// A reply that waits until the test releases it.
+export function held() {
+  let release: (response: Response) => void = () => {};
+  const promise = new Promise<Response>((resolve) => (release = resolve));
+  return { reply: () => promise, release: (reply: () => Response) => act(async () => release(reply())) };
+}
+
+export const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+export async function open(path = "/") {
+  window.history.pushState({}, "", path);
+  const view = render(<App />);
+  await pass();
+  return view;
+}
+
+export const popUps = () => screen.getByRole("region", { name: "Notifications" });
+
+// The "Are you sure?" box, and a dialog, close with a short delay.
+export async function confirmWith(name: "Confirm" | "Cancel") {
+  await press(name);
+  await pass(500);
+}
+
+export function type(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label, { selector: "input" }), { target: { value } });
+}
+
+export async function press(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await pass();
+}
+
+export async function follow(name: string) {
+  fireEvent.click(screen.getByRole("link", { name }));
+  await pass();
+}
+
+export const heading = (name: string) => screen.queryByRole("heading", { name });
+
+export const whereAmI = () => screen.getByRole("navigation", { name: "Where you are" });
+
+/** The landing page's title: it says the dashboard is open, on the Live map. */
+export const dashboard = () => heading("Live map");

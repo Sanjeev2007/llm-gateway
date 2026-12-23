@@ -2,7 +2,7 @@
 
 One place that all of a company's apps call instead of calling OpenAI or Anthropic directly. It controls who gets in, limits spending, switches to a backup when a provider fails, and shows what happened.
 
-> **Status:** in design. Nothing to run yet.
+> **Status:** Phase 1 is built, and tested with the real OpenAI and Anthropic (23 Dec). A fake company, Northwind AI, works without any key.
 
 ## Planned features
 
@@ -13,12 +13,13 @@ One place that all of a company's apps call instead of calling OpenAI or Anthrop
 - A log of every request
 - A fake provider that fails on command, for testing
 - Login with admin approval, admin and viewer roles, and an audit log
+- A live map of the last hour and a usage page for the last 7 days, both in a small version
 
 **Phase 2: it survives and explains itself**
 - Early timeouts, retries, and switching to a backup provider
 - Request and token limits per minute
 - A step-by-step trace of each request
-- A usage page and request search
+- Usage charts, a live map that moves by itself, and request search
 
 ## Database schema
 
@@ -28,7 +29,25 @@ What each column holds and why: [07-schema](notes/design/07-schema.md).
 
 ## Setup
 
-Runs locally. Copy `.env.example` to `.env` and add your provider keys. `.env` is never committed.
+Runs locally. Copy `.env.example` to `.env`, add your provider keys and make the key secret as the file says. `.env` is never committed.
+
+With PostgreSQL running and the database named in `settings.yaml` created, make the tables and start the gateway:
+
+```sh
+cd backend
+uv run alembic upgrade head
+uv run python -m app.main
+```
+
+Then start the dashboard in a second terminal:
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and sign up. The first person to sign up is the admin.
 
 ## Layout
 

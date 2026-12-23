@@ -1,0 +1,458 @@
+// Every call from the dashboard to the gateway. The login is an HttpOnly cookie, which the browser
+// sends by itself, so the page never handles a token.
+
+export interface Person {
+  username: string;
+  role: "admin" | "viewer";
+  status: "waiting" | "approved" | "rejected" | "removed";
+}
+
+export type Me = Person & { company_name: string };
+
+export type PersonDetails = Person & { email: string };
+
+// Times are ISO texts with a time zone.
+export interface PeopleLists {
+  waiting: { username: string; email: string; signed_up_at: string }[];
+  people: PersonDetails[];
+  blocked: { username: string; email: string; blocked_by: string; blocked_at: string }[];
+}
+
+export interface AuditRecord {
+  id: number;
+  when: string;
+  who: string | null; // null: the gateway did it
+  kind: string;
+  what: string;
+  from: string | null;
+  to: string | null;
+}
+
+export type PersonPageDetails = PersonDetails & {
+  recent_changes?: Omit<AuditRecord, "kind">[]; // left out for a viewer
+};
+
+export interface AuditFilters {
+  who?: string; // not given: anyone. Empty: the gateway.
+  kind?: string;
+  from?: string; // a date like 2026-12-23
+  to?: string;
+  before?: number; // the last record's id, for "Load more"
+}
+
+export interface AuditList {
+  records: AuditRecord[];
+  total: number;
+}
+
+export interface AuditChoices {
+  who: string[];
+  kinds: string[];
+  gateway: boolean;
+}
+
+export type Company = "openai" | "anthropic" | "northwind";
+
+export type PriceList = "real" | "demo";
+
+// Money is always a text with every decimal ("50.00", "0.0001024"), going in and out.
+export interface Budget {
+  company: Company;
+  monthly_amount: string;
+  alert_amount: string | null; // null: no alert
+}
+
+export interface Developer {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface NewApp {
+  name: string;
+  developers: Omit<Developer, "id">[];
+  budgets: Budget[];
+  requests_per_minute: number;
+  tokens_per_minute: number;
+  max_running: number;
+}
+
+export interface AppName {
+  id: number;
+  name: string;
+}
+
+export interface AppRow extends AppName {
+  status: "active" | "unused" | "deleted";
+  key_start: string | null; // like "gw_8f3k…", null when there's no key
+  key_state: "none" | "working" | "cancelled";
+  developers: number;
+  requests_7d: number;
+  spent: string;
+  last_used: string | null; // null: never
+}
+
+export interface AppList {
+  price_list: PriceList;
+  apps: AppRow[];
+}
+
+export interface AppBudget extends Budget {
+  left: string; // all unspent money, so what's reserved is still in it
+  reserved: string; // held by waiting requests
+  // Newest first. "ended": the month is over, so it's one of the past ones.
+  months: { starts_on: string; added: string; spent: string; ended: boolean }[];
+}
+
+export interface AppDetails extends AppName {
+  deleted: boolean;
+  last_used: string | null;
+  price_list: PriceList;
+  // The two "last looked" fields are left out for a viewer, and null when nobody has looked.
+  // `start` is null when the key can't be unlocked.
+  key: { id: number; start: string | null; last_looked_at?: string | null; last_looked_by?: string | null } | null;
+  // Newest first. Who and when are null for a key cancelled before there was an audit.
+  cancelled_keys: { id: number; start: string | null; cancelled_by: string | null; cancelled_at: string | null }[];
+  developers: Developer[];
+  budgets: AppBudget[]; // openai, anthropic, northwind
+  limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
+}
+
+export interface KeyMatches {
+  matches: { app_id: number; cancelled: boolean }[]; // one per key
+}
+
+export type FakeMode =
+  | "normal"
+  | "slow"
+  | "never_starts"
+  | "stops_halfway"
+  | "error"
+  | "too_many_requests"
+  | "out_of_money"
+  | "written_wrong";
+
+export interface CompanyState {
+  name: Company;
+  label: string;
+  is_down: boolean;
+  models: string[];
+  mode: FakeMode | null; // null for a real company
+}
+
+// The last hour, as of when it was asked for.
+export interface LiveMap {
+  apps: (AppName & { developers: number; requests: number; refused: number })[]; // by name, without deleted ones
+  gateway: { running: number; requests: number; refused: number }; // made-up keys count too
+  companies: (CompanyState & { requests: number; failed: number })[]; // every try at the company counts
+}
+
+export type RequestStatus = "started" | "done" | "failed" | "refused";
+
+export interface RequestRow {
+  request_id: string;
+  app: { name: string; deleted: boolean } | null; // null: unknown key
+  status: RequestStatus;
+  reason: string | null;
+  backup: boolean;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  real_cost: string | null;
+  demo_cost: string | null;
+  took_ms: number | null;
+  sent_at: string;
+}
+
+export interface RequestList {
+  price_list: PriceList;
+  more: boolean;
+  requests: RequestRow[]; // 50 at a time, newest first
+}
+
+// null: nothing to add up, which isn't the same as 0.
+export interface Amounts {
+  tokens: number | null;
+  real: string | null;
+  demo: string | null;
+}
+
+export interface RequestPart {
+  company: Company;
+  model: string | null; // null: it failed before any model answered
+  failed: boolean;
+  error: string | null;
+  running: boolean;
+  input: Amounts;
+  output: Amounts;
+  total: Amounts;
+}
+
+// What the list's row has, with the app's id, and without the list's two token counts.
+export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "tokens_out"> {
+  app: (AppName & { deleted: boolean }) | null;
+  key_start: string | null;
+  key_cancelled: boolean;
+  backup_reason: string | null; // like "OpenAI was marked down"
+  messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
+  prompt: string | null; // the saved text, only when `messages` is null
+  reply: string | null;
+  parts: RequestPart[];
+}
+
+// Requests still running count in `requests` only.
+export interface UsageTotals {
+  requests: number;
+  done: number;
+  refused: number;
+  failed: number;
+  tokens_in: number;
+  tokens_out: number;
+  real_cost: string;
+  demo_cost: string;
+}
+
+export type AppUsage = UsageTotals & {
+  app: (AppName & { deleted: boolean }) | null; // null: all made-up keys together
+  last_request: string;
+};
+
+export interface Usage {
+  price_list: PriceList;
+  total: UsageTotals;
+  apps: AppUsage[]; // highest cost first, made-up keys last
+}
+
+export type GatewayErrorType =
+  | "bad_request"
+  | "wrong_details"
+  | "not_logged_in"
+  | "logged_out"
+  | "waiting"
+  | "blocked"
+  | "not_allowed"
+  | "already_taken"
+  | "not_found"
+  | "out_of_date"
+  | "last_admin"
+  | "key_unreadable"
+  | "unreachable";
+
+export class GatewayError extends Error {
+  constructor(
+    readonly type: GatewayErrorType,
+    message: string,
+    readonly status: number // 0 when no answer came at all
+  ) {
+    super(message);
+  }
+}
+
+function unreachable(status: number) {
+  return new GatewayError("unreachable", "Can't reach the gateway", status);
+}
+
+let loginEnded: ((refusal: GatewayError) => void) | undefined;
+
+// While set, a call that finds the login has ended goes here and never answers, so that no page shows
+// the refusal on its way to Login. whoAmI is left out: whoever asks it acts on the answer.
+export function onLoginEnded(run: typeof loginEnded) {
+  loginEnded = run;
+}
+
+async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string, body?: object): Promise<Answer> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body && { "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw unreachable(0);
+  }
+  if (res.status === 204) {
+    return undefined as Answer;
+  }
+  const answer = await res.json().catch(() => undefined);
+  if (res.ok && answer) {
+    return answer;
+  }
+  const error = answer?.error;
+  if (error?.type && error.message) {
+    const refusal = new GatewayError(error.type, error.message, res.status);
+    if (loginEnded && path !== "/api/me" && (refusal.type === "logged_out" || refusal.type === "not_logged_in")) {
+      loginEnded(refusal);
+      return new Promise<never>(() => {});
+    }
+    throw refusal;
+  }
+  throw unreachable(res.status);
+}
+
+export function signUp(username: string, password: string, email: string) {
+  return callGateway<Person>("POST", "/api/sign-up", { username, password, email });
+}
+
+export function logIn(username: string, password: string) {
+  return callGateway<Person>("POST", "/api/login", { username, password });
+}
+
+export function logOut() {
+  return callGateway<void>("POST", "/api/logout");
+}
+
+export function whoAmI() {
+  return callGateway<Me>("GET", "/api/me");
+}
+
+export function getPeople() {
+  return callGateway<PeopleLists>("GET", "/api/people");
+}
+
+// A username may contain "/" or "?", so it is never part of an address's path.
+export function getPerson(username: string) {
+  return callGateway<PersonPageDetails>("GET", `/api/people/person?${new URLSearchParams({ username })}`);
+}
+
+export function approvePerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/approve", { username });
+}
+
+export function rejectPerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/reject", { username });
+}
+
+export function unblockPerson(username: string) {
+  return callGateway<void>("POST", "/api/people/unblock", { username });
+}
+
+export function changeRole(username: string, role: Person["role"]) {
+  return callGateway<PersonDetails>("POST", "/api/people/role", { username, role });
+}
+
+export function setPassword(username: string, password: string) {
+  return callGateway<void>("POST", "/api/people/password", { username, password });
+}
+
+export function removePerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/remove", { username });
+}
+
+export function bringBackPerson(username: string) {
+  return callGateway<PersonDetails>("POST", "/api/people/bring-back", { username });
+}
+
+export function getAudit({ who, kind, from, to, before }: AuditFilters = {}) {
+  const query = new URLSearchParams();
+  if (who !== undefined) query.set("who", who);
+  if (kind) query.set("kind", kind);
+  if (from) query.set("from", from);
+  if (to) query.set("to", to);
+  if (before !== undefined) query.set("before", String(before));
+  return callGateway<AuditList>("GET", query.size ? `/api/audit?${query}` : "/api/audit");
+}
+
+export function getAuditFilters() {
+  return callGateway<AuditChoices>("GET", "/api/audit/filters");
+}
+
+type AppId = number | string; // a string when it comes from the page's address
+
+const appPath = (appId: AppId) => `/api/apps/${encodeURIComponent(appId)}`;
+
+export function getApps() {
+  return callGateway<AppList>("GET", "/api/apps");
+}
+
+export function getApp(appId: AppId) {
+  return callGateway<AppDetails>("GET", appPath(appId));
+}
+
+export function createApp(app: NewApp) {
+  return callGateway<AppName>("POST", "/api/apps", app);
+}
+
+export function renameApp(appId: AppId, name: string) {
+  return callGateway<AppName>("POST", `${appPath(appId)}/rename`, { name });
+}
+
+export function deleteApp(appId: AppId) {
+  return callGateway<void>("POST", `${appPath(appId)}/delete`);
+}
+
+export function addDeveloper(appId: AppId, name: string, email: string) {
+  return callGateway<{ developers: Developer[] }>("POST", `${appPath(appId)}/developers`, { name, email });
+}
+
+// `keyId` is the app's working key as the admin saw it, null for none: if it changed meanwhile, nobody is removed.
+export function removeDeveloper(appId: AppId, developerId: number, keyId: number | null) {
+  return callGateway<{ developers: Developer[]; new_key_made: boolean }>(
+    "POST",
+    `${appPath(appId)}/developers/${developerId}/remove`,
+    { key_id: keyId }
+  );
+}
+
+export function changeDeveloperEmail(developerId: number, email: string) {
+  return callGateway<Developer>("POST", `/api/developers/${developerId}/email`, { email });
+}
+
+export function createKey(appId: AppId) {
+  return callGateway<{ key: string }>("POST", `${appPath(appId)}/key/create`);
+}
+
+// Also for Copy: each call is saved as a look.
+export function showKey(appId: AppId) {
+  return callGateway<{ key: string }>("POST", `${appPath(appId)}/key/show`);
+}
+
+// `keyId` is the key the page shows. If a new one has replaced it, the gateway refuses.
+export function cancelKey(appId: AppId, keyId: number) {
+  return callGateway<void>("POST", `${appPath(appId)}/key/cancel`, { key_id: keyId });
+}
+
+// In the body, so that no part of a key ends up in an address.
+export function searchKeys(part: string) {
+  return callGateway<KeyMatches>("POST", "/api/keys/search", { part });
+}
+
+// One company's change: a field that's left out keeps its saved value. An alert level of null is no alert.
+export type BudgetChange = Partial<Budget> & Pick<Budget, "company">;
+
+export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
+  return callGateway<{ budgets: Budget[] }>("POST", `${appPath(appId)}/budgets`, { budgets });
+}
+
+export function getCompanies() {
+  return callGateway<{ companies: CompanyState[] }>("GET", "/api/companies");
+}
+
+export function markCompanyDown(name: Company) {
+  return callGateway<CompanyState>("POST", `/api/companies/${name}/down`);
+}
+
+export function markCompanyUp(name: Company) {
+  return callGateway<CompanyState>("POST", `/api/companies/${name}/up`);
+}
+
+export function setFakeMode(mode: FakeMode) {
+  return callGateway<{ mode: FakeMode }>("PUT", "/api/companies/northwind/mode", { mode });
+}
+
+export function getLiveMap() {
+  return callGateway<LiveMap>("GET", "/api/live-map");
+}
+
+// `before` is the last row's request ID, for "Load more".
+export function getRequests(before?: string) {
+  const query = before === undefined ? "" : `?${new URLSearchParams({ before })}`;
+  return callGateway<RequestList>("GET", `/api/requests${query}`);
+}
+
+export function getRequest(requestId: string) {
+  return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
+}
+
+export function getUsage() {
+  return callGateway<Usage>("GET", "/api/usage");
+}

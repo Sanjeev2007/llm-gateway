@@ -9,16 +9,19 @@ notes/log/06-bug-notes.md
 notes/work/todo.md
 notes/design/hld/
 notes/ui/old/
+notes/review/
 
 # python
 __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
+.ruff_cache/
 
 # javascript
 node_modules/
 dist/
+*.tsbuildinfo
 
 # local databases
 *.db

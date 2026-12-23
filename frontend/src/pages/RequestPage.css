@@ -1,0 +1,182 @@
+/* v5's request page: a strip of facts, then the prompt and reply beside the tokens and cost. */
+.request-page {
+  /* 4 x 2, with thin lines between: the lines are the gaps. */
+  & .facts {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1.2fr;
+    gap: 1px;
+    overflow: hidden;
+    background: var(--border);
+
+    & > div {
+      min-width: 0;
+      padding: 16px 20px;
+      background: var(--panel);
+    }
+
+    & :is(.l, .s) {
+      color: var(--faint);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    & .v {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-height: 26px;
+      margin-top: 4px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    /* The ID wraps beside its button, not above it. */
+    & .v:has(.rid) {
+      flex-wrap: nowrap;
+    }
+
+    & .v .pill {
+      margin: 0;
+    }
+
+    & .copy {
+      flex: none;
+      height: 28px;
+      padding: 0 6px;
+
+      & svg {
+        width: 14px;
+        height: 14px;
+      }
+    }
+
+    & > .reason {
+      display: flex;
+      grid-column: 1 / -1;
+      align-items: flex-start;
+      gap: 10px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+
+      & b {
+        color: var(--text);
+      }
+
+      & svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin-top: 3px;
+      }
+
+      &.warn {
+        background: var(--amber-2);
+
+        & svg {
+          color: var(--amber);
+        }
+      }
+
+      &.bad {
+        background: var(--red-2);
+
+        & svg {
+          color: var(--red);
+        }
+      }
+    }
+  }
+
+  & .columns {
+    display: grid;
+    /* The table's four columns need 360px. */
+    grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+
+  & .said {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 24px;
+  }
+
+  & .columns > *,
+  & .said > * {
+    min-width: 0;
+  }
+
+  & .card-b {
+    padding: 16px 20px 20px;
+  }
+
+  & .messages {
+    display: grid;
+    gap: 12px;
+  }
+
+  & .role {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--faint);
+    font-size: 13px;
+    text-transform: capitalize;
+  }
+
+  /* A long prompt or reply scrolls inside its box. */
+  & .codebox {
+    max-height: 320px;
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg2);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  & .tokens {
+    & :is(th, td) {
+      padding: 12px;
+    }
+
+    & td.part {
+      white-space: normal;
+      overflow-wrap: anywhere;
+
+      & :is(b, span) {
+        display: block;
+      }
+
+      & span {
+        font-size: 13px;
+      }
+    }
+
+    /* A company's name belongs to the lines under it. */
+    & tr.head td {
+      padding-bottom: 4px;
+      border-bottom: 0;
+    }
+
+    & tr.total td {
+      font-weight: 500;
+    }
+  }
+
+  @media (max-width: 1000px) {
+    & .facts {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    & :is(.columns, .said) {
+      grid-template-columns: 1fr;
+    }
+  }
+}

@@ -7,6 +7,7 @@
 Each entry: what changed, from what to what, and why (if known).
 
 ## 23 Dec 2026
+- **Small real versions of the Live map and Usage pages move to Phase 1.** Before, both were Phase 2 only: the map was a preview with made-up numbers, and Usage was blank. They're basic for anyone who opens the site.
 - **One final walkthrough instead of one per round.** All rounds are finished first, then I go through everything once, before it goes to `main`.
 - **One review of all of Phase 1, on `main`.** My mentor couldn't follow the stacked PRs, some open and some drafts. They're closed without merging. Tasks 44–66 are built in one go on the branch `phase-1`, and `main` gets everything at once after my QA test.
 - **My hand testing moves to one QA pass on the real screens (round 5).** Before, I tested each PR by hand as soon as it was ready. The walkthrough and quiz stay in each round.

@@ -1,6 +1,6 @@
 """Gateway keys: make one, lock it, unlock it.
 
-Keys are stored locked (encrypted), not hashed (decided 18 Dec), so an admin
+Keys are stored locked (encrypted), not hashed, so an admin
 can see a key any time. The secret lives in .env as GATEWAY_KEY_SECRET.
 """
 import os
@@ -8,7 +8,7 @@ import secrets
 
 from cryptography.fernet import Fernet, InvalidToken
 
-KEY_PREFIX = "gw_"  # decided 21 Dec (batch 3, 4a)
+KEY_PREFIX = "gw_"  # shows at a glance that it is a gateway key, not a company's key
 SECRET_ENV_NAME = "GATEWAY_KEY_SECRET"
 
 
@@ -32,6 +32,11 @@ def _fernet(secret: str | None = None) -> Fernet:
         return Fernet(value.encode())
     except (ValueError, TypeError) as exc:
         raise KeySecretError(f"{SECRET_ENV_NAME} is not a valid secret: {exc}") from exc
+
+
+def check_secret() -> None:
+    """Raise KeySecretError if the secret in .env is missing or not valid."""
+    _fernet()
 
 
 def lock_key(plain_key: str, secret: str | None = None) -> str:

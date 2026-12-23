@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doctor survey</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .page {
+      max-width: 640px;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 32px 20px 28px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .brand {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #475569;
+      margin: 0 0 2px;
+    }
+
+    .title {
+      font-size: 22px;
+      font-weight: 600;
+      color: #0f172a;
+      margin: 0;
+    }
+
+    .progress {
+      font-size: 13px;
+      font-weight: 500;
+      color: #475569;
+      background: #f1f5f9;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .chat {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 24px 0;
+    }
+
+    .bubble {
+      max-width: 82%;
+      padding: 11px 15px;
+      border-radius: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .bubble-question {
+      align-self: flex-start;
+      background: #f1f5f9;
+      color: #0f172a;
+      border-bottom-left-radius: 4px;
+    }
+
+    .bubble-answer {
+      align-self: flex-end;
+      background: #1d4ed8;
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .bubble-waiting {
+      color: #64748b;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+
+    .error-box {
+      border: 1px solid #fecaca;
+      background: #fef2f2;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .error-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .error-message {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+      color: #991b1b;
+    }
+
+    .error-detail {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: #7f1d1d;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all;
+    }
+
+    .end-box {
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .end-message {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 500;
+      color: #0f172a;
+    }
+
+    .answer-form {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      padding-top: 12px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .answer-input {
+      flex: 1;
+      resize: vertical;
+      min-height: 42px;
+      max-height: 140px;
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      font: inherit;
+    }
+
+    .answer-input:focus {
+      outline: 2px solid #2563eb;
+      outline-offset: -1px;
+      border-color: #2563eb;
+    }
+
+    .answer-input:disabled {
+      background: #f8fafc;
+      color: #94a3b8;
+    }
+
+    .btn {
+      height: 42px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: #1d4ed8;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #1e40af;
+    }
+
+    .btn-primary:disabled {
+      background: #93c5fd;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      height: 34px;
+      padding: 0 12px;
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #cbd5e1;
+    }
+
+    .btn-secondary:hover {
+      background: #f1f5f9;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="header">
+      <div>
+        <p class="brand">Veridian Insights</p>
+        <h1 class="title">Doctor survey</h1>
+      </div>
+      <div id="progress" class="progress">Question 1 of 5</div>
+    </header>
+
+    <section id="chat" class="chat" aria-live="polite"></section>
+
+    <div id="error-box" class="error-box" role="alert" hidden>
+      <div class="error-row">
+        <p id="error-message" class="error-message"></p>
+        <button id="try-again-btn" type="button" class="btn btn-secondary">Try again</button>
+      </div>
+      <p id="error-detail" class="error-detail" hidden></p>
+    </div>
+
+    <div id="end-box" class="end-box" hidden>
+      <p class="end-message">Thank you, that's all.</p>
+      <button id="start-again-btn" type="button" class="btn btn-secondary">Start again</button>
+    </div>
+
+    <form id="answer-form" class="answer-form">
+      <textarea
+        id="answer-input"
+        class="answer-input"
+        rows="1"
+        maxlength="2000"
+        placeholder="Type your answer"
+        aria-label="Type your answer"
+      ></textarea>
+      <button id="send-btn" type="submit" class="btn btn-primary">Send</button>
+    </form>
+  </main>
+
+  <script>
+    const FIRST_QUESTION = "Which condition do you treat most often?";
+    const TOTAL_QUESTIONS = 5;
+
+    const chatEl = document.getElementById("chat");
+    const progressEl = document.getElementById("progress");
+    const errorBoxEl = document.getElementById("error-box");
+    const errorMessageEl = document.getElementById("error-message");
+    const errorDetailEl = document.getElementById("error-detail");
+    const tryAgainBtn = document.getElementById("try-again-btn");
+    const endBoxEl = document.getElementById("end-box");
+    const startAgainBtn = document.getElementById("start-again-btn");
+    const answerFormEl = document.getElementById("answer-form");
+    const answerInputEl = document.getElementById("answer-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    let turns = [];
+    let currentQuestion = FIRST_QUESTION;
+    let isWaiting = false;
+    let hasError = false;
+
+    function addBubble(text, kind) {
+      const bubble = document.createElement("div");
+      bubble.className = "bubble " + kind;
+      bubble.textContent = text;
+      chatEl.appendChild(bubble);
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      return bubble;
+    }
+
+    function setControlsDisabled(disabled) {
+      answerInputEl.disabled = disabled;
+      sendBtn.disabled = disabled;
+    }
+
+    function showError(message, reason, requestId) {
+      hasError = true;
+      errorMessageEl.textContent = message || "AI is unavailable, try again";
+      const details = [];
+      if (reason) details.push(reason);
+      if (requestId) details.push(requestId);
+      if (details.length > 0) {
+        errorDetailEl.textContent = details.join(" · ");
+        errorDetailEl.hidden = false;
+      } else {
+        errorDetailEl.textContent = "";
+        errorDetailEl.hidden = true;
+      }
+      errorBoxEl.hidden = false;
+      tryAgainBtn.focus();
+    }
+
+    function hideError() {
+      hasError = false;
+      errorBoxEl.hidden = true;
+      errorDetailEl.textContent = "";
+      errorDetailEl.hidden = true;
+    }
+
+    async function askNextQuestion() {
+      if (isWaiting) return;
+      isWaiting = true;
+      hideError();
+      setControlsDisabled(true);
+      const waitingBubble = addBubble("…", "bubble-question bubble-waiting");
+
+      try {
+        const response = await fetch("/next-question", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ turns }),
+        });
+        const body = await response.json().catch(() => null);
+        waitingBubble.remove();
+        isWaiting = false;
+
+        if (response.ok && body && typeof body.question === "string") {
+          currentQuestion = body.question;
+          addBubble(currentQuestion, "bubble-question");
+          progressEl.textContent = "Question " + (turns.length + 1) + " of " + TOTAL_QUESTIONS;
+          setControlsDisabled(false);
+          answerInputEl.focus();
+          return;
+        }
+
+        const err = body && body.error ? body.error : null;
+        showError(
+          err && err.message,
+          err && err.reason,
+          err && err.request_id
+        );
+      } catch (_networkError) {
+        waitingBubble.remove();
+        isWaiting = false;
+        showError("AI is unavailable, try again", null, null);
+      }
+    }
+
+    function submitAnswer() {
+      if (isWaiting || hasError) return;
+      const answer = answerInputEl.value.trim();
+      if (!answer) {
+        answerInputEl.focus();
+        return;
+      }
+
+      addBubble(answer, "bubble-answer");
+      answerInputEl.value = "";
+
+      if (turns.length === TOTAL_QUESTIONS - 1) {
+        answerFormEl.hidden = true;
+        endBoxEl.hidden = false;
+        startAgainBtn.focus();
+        return;
+      }
+
+      turns.push({ question: currentQuestion, answer });
+      askNextQuestion();
+    }
+
+    function startSurvey() {
+      turns = [];
+      currentQuestion = FIRST_QUESTION;
+      isWaiting = false;
+      hideError();
+      endBoxEl.hidden = true;
+      answerFormEl.hidden = false;
+      setControlsDisabled(false);
+      chatEl.replaceChildren();
+      progressEl.textContent = "Question 1 of " + TOTAL_QUESTIONS;
+      addBubble(FIRST_QUESTION, "bubble-question");
+      answerInputEl.value = "";
+      answerInputEl.focus();
+    }
+
+    answerFormEl.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitAnswer();
+    });
+
+    answerInputEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        submitAnswer();
+      }
+    });
+
+    tryAgainBtn.addEventListener("click", () => {
+      askNextQuestion();
+    });
+
+    startAgainBtn.addEventListener("click", () => {
+      startSurvey();
+    });
+
+    startSurvey();
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 > **Phase 1.** Written 22 Dec 2026 by AI from my notes. Requirements, stories and "Done when" lines are copied word for word.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** not built. The look is the locked prototype, v5.
+> **Status:** built, reviewed and joined on the branch `phase-1` (23 Dec), not on `main` yet. The look is the locked prototype, v5.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 
 ## 1. Goal
@@ -145,7 +145,7 @@ Title **Apps**: "Apps that call the AI through the gateway. Each has one gateway
 | Column | Shows |
 |---|---|
 | App | The name, with the start of the key under it, like `gw_8f3k…`; "no key"; or "cancelled" |
-| Status | active, unused 3 months, or deleted |
+| Status | active, unused 3 months, or deleted. "unused 3 months" only if no request passed a budget check at any company (22 Dec) |
 | Developers | How many |
 | Requests (7 d) | A count |
 | Spent this month | Dollars |

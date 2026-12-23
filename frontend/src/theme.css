@@ -1,0 +1,135 @@
+/* The v5 design (notes/ui/ui-prototype-v5.html): colours, radii and fonts, then ui-sdk's tokens pointed at them.
+   index.html starts with class="dark"; without that class the light values apply.
+   The base styles of every screen are at the end. */
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/geist-mono";
+
+:root {
+  color-scheme: light;
+
+  --bg: #fafafa;
+  --bg2: #fafafa;
+  --panel: #ffffff;
+  --hover: #f2f2f2;
+  --border: #ebebeb;
+  --border2: #ebebeb;
+  --text: #171717;
+  --muted: #4d4d4d;
+  --faint: #6f6f6f;
+  --accent: #171717;
+  --accent-2: #e6e6e6;
+  --accent-ink: #ffffff;
+  --btn: hsl(133, 50%, 32%);
+  --btn-hover: hsl(133, 50%, 27%);
+  --btn-ink: #ffffff;
+  --ok: hsl(133, 50%, 32%);
+  --ok-2: hsl(131, 41%, 46%, 0.12);
+  --ok-line: hsl(131, 41%, 46%);
+  --red: #c62a2f;
+  --red-2: #fdecec;
+  --amber: #a35200;
+  --amber-2: #fdf3e6;
+  --c1: #3a72e8;
+  --c2: #2f8f4e;
+  --c3: #8a4fc4;
+  --c4: #b07614;
+  --rank-rest: #d4d4d4;
+  --chip: #efefef;
+  --chip-ink: #666666;
+  --row-hover: #f8f8f8;
+  --shadow: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+
+  --radius-card: 16px;
+  --radius-in: 12px;
+  --radius: 8px;
+  --radius-chip: 6px;
+  --mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+
+  --ui-font-sans: var(--sans);
+  --ui-font-mono: var(--mono);
+  --ui-font-size: 13px;
+  --ui-radius: var(--radius);
+  --ui-background: var(--panel);
+  --ui-foreground: var(--text);
+  --ui-muted: var(--hover);
+  --ui-muted-foreground: var(--muted);
+  --ui-border: var(--border2);
+  --ui-input: var(--border2);
+  --ui-ring: var(--muted);
+  --ui-ring-border: var(--muted);
+  --ui-primary: var(--btn);
+  --ui-primary-foreground: var(--btn-ink);
+  --ui-destructive: var(--red);
+  --ui-shadow: var(--shadow);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --bg2: #000000;
+  --panel: #0a0a0a;
+  --hover: #1a1a1a;
+  --border: #2e2e2e;
+  --border2: #2e2e2e;
+  --text: #ededed;
+  --muted: #a1a1a1;
+  --faint: #878787;
+  --accent: #ededed;
+  --accent-2: #292929;
+  --accent-ink: #0a0a0a;
+  --btn: hsl(131, 41%, 46%);
+  --btn-hover: hsl(131, 43%, 52%);
+  --btn-ink: #0a0a0a;
+  --ok: hsl(131, 43%, 57%);
+  --ok-2: hsl(131, 41%, 46%, 0.16);
+  --ok-line: hsl(131, 41%, 46%);
+  --red: #ff6369;
+  --red-2: #3b1719;
+  --amber: #ffa057;
+  --amber-2: #3a2513;
+  --c1: #5b8ffc;
+  --c2: #4cbb6f;
+  --c3: #a97ae0;
+  --c4: #d9a03f;
+  --rank-rest: #454545;
+  --chip: #202020;
+  --chip-ink: #a1a1a1;
+  --row-hover: #121212;
+  --shadow: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 14px/1.5 var(--sans);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  background: var(--bg);
+  color: var(--text);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+b {
+  font-weight: 500;
+}
+
+.faint {
+  color: var(--faint);
+}
+
+:is(a, button, [tabindex]):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
