@@ -97,6 +97,12 @@ async def rename_app(app_id: AppId, new: NewName, admin: Admin, request: Request
     return {"id": app.id, "name": app.name}
 
 
+@router.post("/apps/{app_id}/delete", status_code=204)
+async def delete_app(app_id: AppId, admin: Admin, request: Request) -> None:
+    state = request.app.state
+    await apps.delete_app(state.session_factory, app_id, admin.username, state.clock.now())
+
+
 @router.post("/apps/{app_id}/developers")
 async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request: Request) -> dict:
     state = request.app.state

@@ -10,7 +10,8 @@ from app.app_lookup import lock_app
 from app.app_names import check_name_allowed, check_old_names, name_taken
 from app.audit import add_audit_record
 from app.budgets import add_budgets
-from app.developers import add_developers
+from app.developers import add_developers, list_developers, take_developers_off
+from app.keys import cancel_working_key
 from app.models import App
 
 
@@ -65,3 +66,18 @@ async def rename_app(
                 raise name_taken()
             await check_old_names(session, app.id)
     return app
+
+
+async def delete_app(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin: str, now: datetime) -> None:
+    """Mark an app deleted, for good. It's kept, so that its old requests still show its name.
+
+    Its key is cancelled and its developers are taken off. Its budgets stop topping up because it's deleted.
+    """
+    async with session_factory() as session, session.begin():
+        app = await lock_app(session, app_id)
+        app.deleted = True
+        add_audit_record(session, who=admin, what="app deleted", when=now, app_id=app_id)
+        # No "developer removed" records: that the app was deleted already says it.
+        on_the_app = await list_developers(session, app_id)
+        await take_developers_off(session, app_id, [developer["id"] for developer in on_the_app])
+        await cancel_working_key(session, app_id, admin, now)
