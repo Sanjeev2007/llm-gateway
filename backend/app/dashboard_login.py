@@ -1,4 +1,4 @@
-"""Dashboard addresses for getting in: sign-up, login and who am I."""
+"""Dashboard addresses for getting in: sign-up, login, log out and who am I."""
 from typing import Annotated
 import unicodedata
 
@@ -7,12 +7,12 @@ from pydantic import AfterValidator, BaseModel, StringConstraints, TypeAdapter, 
 from pydantic_core import PydanticCustomError
 
 from app import logins, people
-from app.dashboard_errors import not_logged_in, wrong_details
+from app.dashboard_errors import wrong_details
 from app.models import Person
 
 router = APIRouter(prefix="/api")
 
-# The database decides when a login ends, so the cookie stays as long as browsers allow: 400 days.
+# The gateway decides when a login ends, so the cookie stays as long as browsers allow: 400 days.
 COOKIE_SECONDS = 400 * 24 * 60 * 60
 
 
@@ -55,6 +55,12 @@ def _set_login_cookie(request: Request, response: Response, login_id: str) -> No
     )
 
 
+def _read_login_cookie(request: Request) -> str | None:
+    login_id = request.cookies.get(_cookie_name(request))
+    # A made-up cookie can hold a zero byte. No login's id does, and the database can't even look for one.
+    return login_id and login_id.replace("\x00", "")
+
+
 def _describe(person: Person) -> dict[str, str]:
     return {"username": person.username, "role": person.role, "status": person.status}
 
@@ -81,11 +87,16 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
     return _describe(person)
 
 
+@router.post("/logout", status_code=204)
+async def log_out(request: Request, response: Response) -> None:
+    login_id = _read_login_cookie(request)
+    if login_id:
+        await logins.log_out(request.app.state.session_factory, login_id)
+    response.delete_cookie(_cookie_name(request))
+
+
 @router.get("/me")
 async def who_am_i(request: Request) -> dict[str, str]:
-    login_id = request.cookies.get(_cookie_name(request))
-    if login_id is None:
-        raise not_logged_in()
     state = request.app.state
-    person = await logins.find_logged_in_person(state.session_factory, login_id)
+    person = await logins.use_login(state.session_factory, _read_login_cookie(request), state.clock.now())
     return _describe(person) | {"company_name": state.settings.company_name}

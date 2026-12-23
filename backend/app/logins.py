@@ -1,13 +1,16 @@
 """Logins: who is logged in right now, one row per device."""
-from datetime import datetime
+from datetime import datetime, timedelta
 import secrets
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.dashboard_errors import logged_out, still_waiting, wrong_details
+from app.dashboard_errors import logged_out, not_logged_in, still_waiting, wrong_details
 from app.models import Login, Person
 from app.passwords import password_matches
+
+# Unused for longer than this, a login has ended. At exactly 24 hours it still works.
+UNUSED_TIME_ALLOWED = timedelta(days=1)
 
 
 def add_login(session: AsyncSession, username: str, now: datetime) -> str:
@@ -49,11 +52,28 @@ async def log_in(
     return person, login_id
 
 
-async def find_logged_in_person(session_factory: async_sessionmaker[AsyncSession], login_id: str) -> Person:
-    if "\x00" in login_id:  # the database can't even look for a zero byte
-        raise logged_out()
-    async with session_factory() as session:
-        person = await session.scalar(select(Person).join(Login).where(Login.id == login_id))
+async def use_login(session_factory: async_sessionmaker[AsyncSession], login_id: str | None, now: datetime) -> Person:
+    """Who is this login, and is it still good? Refused if not. If it is, it was last used now."""
+    if login_id is None:
+        raise not_logged_in()
+    async with session_factory() as session, session.begin():
+        # One statement checks and changes the row, so a login that is deleted meanwhile can't pass or come back.
+        person = await session.scalar(
+            update(Login)
+            .where(
+                Login.id == login_id,
+                Login.last_used_at >= now - UNUSED_TIME_ALLOWED,
+                Login.person == Person.username,
+            )
+            .values(last_used_at=now)
+            .returning(Person)
+        )
     if person is None:
         raise logged_out()
     return person
+
+
+async def log_out(session_factory: async_sessionmaker[AsyncSession], login_id: str) -> None:
+    """End this one login. The person's other devices stay logged in."""
+    async with session_factory() as session, session.begin():
+        await session.execute(delete(Login).where(Login.id == login_id))

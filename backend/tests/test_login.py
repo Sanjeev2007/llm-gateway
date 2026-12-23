@@ -1,5 +1,6 @@
-"""Task 29: the Logins table, logging in and "who am I"."""
+"""Tasks 29 and 30: logging in, "who am I", logging out and logins that end."""
 import asyncio
+from datetime import datetime, timedelta
 from http.cookies import SimpleCookie
 import json
 import time
@@ -189,3 +190,65 @@ async def test_cookie_is_hidden_from_the_page_and_outlives_a_closed_browser(clie
     assert not cookie["secure"]  # the dashboard runs on http://localhost
     assert int(cookie["max-age"]) > 24 * 60 * 60
     assert cookie.value not in answer.text
+
+
+# --- Task 30: log out, and logins that end ---
+
+
+def _set_clock(client, now):
+    client.app.state.clock.now = lambda: now
+
+
+async def test_log_out_ends_the_login_on_this_device_only(client):
+    async with _another_browser(client) as other:
+        await _log_in(client)
+        await _log_in(other)
+        old_cookie = {"Cookie": f"login_8000={client.cookies['login_8000']}"}
+        answer = await client.post("/api/logout")
+        assert (answer.status_code, answer.content) == (204, b"")
+        assert (await client.get("/api/me")).json()["error"]["type"] == "not_logged_in"  # the cookie is gone
+        again = await client.get("/api/me", headers=old_cookie)  # and the login itself has ended
+        assert (again.status_code, again.json()) == (401, LOGGED_OUT)
+        assert (await other.get("/api/me")).status_code == 200
+
+
+@pytest.mark.parametrize("headers", [{}, {"Cookie": "login_8000=gone"}, {"Cookie": r'login_8000="\000"'}])
+async def test_log_out_without_a_login_is_fine_too(client, engine, headers):
+    before = await _count_logins(engine)
+    assert (await client.post("/api/logout", headers=headers)).status_code == 204
+    assert await _count_logins(engine) == before
+
+
+@pytest.mark.parametrize("unused", [timedelta(hours=1), timedelta(hours=24)])
+async def test_login_unused_for_up_to_24_hours_still_works(client, unused):
+    start = datetime.now().astimezone()
+    _set_clock(client, start)
+    await _log_in(client)
+    _set_clock(client, start + unused)
+    assert (await client.get("/api/me")).status_code == 200
+
+
+async def test_login_unused_for_more_than_24_hours_has_ended(client):
+    start = datetime.now().astimezone()
+    _set_clock(client, start)
+    await _log_in(client)
+    _set_clock(client, start + timedelta(hours=24, microseconds=1))
+    for _ in range(2):  # being refused doesn't count as use
+        answer = await client.get("/api/me")
+        assert (answer.status_code, answer.json()) == (401, LOGGED_OUT)
+
+
+async def test_24_hours_count_from_the_last_use(client):
+    start = datetime.now().astimezone()
+    _set_clock(client, start)
+    await _log_in(client)
+    for hours, status in ((23, 200), (46, 200), (71, 401)):  # 23, 23 and 25 hours after the use before
+        _set_clock(client, start + timedelta(hours=hours))
+        assert (await client.get("/api/me")).status_code == status
+
+
+async def test_login_deleted_while_it_is_used_does_not_pass_or_come_back(client, engine):
+    await _log_in(client)
+    answer = await _answer_when_overtaken(engine, "DELETE FROM logins", client.get("/api/me"))
+    assert (answer.status_code, answer.json()) == (401, LOGGED_OUT)
+    assert await _count_logins(engine) == 0
