@@ -12,7 +12,7 @@
 | 1 (trial) | 18, 19, 20 | 16–17, then 102, then 21–24 | 3a (16–20) | `pr-3a-budget-core` | PR 2 |
 | | | | 3b (21–24) | `pr-3b-demo-prices-and-top-ups` | PR 3a |
 | | | | 10 | `pr-10-survey-chat` | PR 3b |
-| 2 | 29, 30, 31, after 28 | 28 and 25–27 side by side, then 32–34 | 4 | `pr-4-real-companies` | PR 10 |
+| 2 | 29, 30, 31, after 28 | 28, 25–27, 32–33 and 34, all side by side | 4 | `pr-4-real-companies` | PR 10 |
 | | | | 5 | `pr-5-login-and-roles` | PR 4 |
 | 3 | 35 | 36–43 | 6 | `pr-6-audit-and-people` | PR 5 |
 | 4 | 46, 47, 48 | 44, then 60–66, then 45 and 49–52 | 7 | `pr-7-apps-backend` | PR 6 |
@@ -293,14 +293,19 @@ flowchart LR
     S[Set-up commit] --> A[28<br/>subagent]
     A --> B[29 → 30 → 31<br/>with me]
     S --> C[25 → 26 → 27<br/>subagents]
-    B --> D[32 → 33 → 34<br/>subagents]
-    C --> D
+    S --> D[32 → 33<br/>subagents]
+    S --> E[34<br/>subagent]
+    B --> J[Join and check together]
+    C --> J
+    D --> J
+    E --> J
 ```
 
 - 29 needs the people from 28. 25–27 don't need 28 and touch other files, so they start at the same time.
 - Signing up also logs the person in. The logins table only comes in 29, so **29 adds that last step to sign-up**.
-- 32 needs the login addresses. 33 needs 32's login state. 34 needs 33's frame.
-- **Set-up commit:** the libraries for hashing (Argon2) and for calling the companies, on `pr-4-real-companies`. `pr-5-login-and-roles` starts from there, so both have them.
+- 32 is built against the login addresses in file 05, section 6, with stand-ins, so it doesn't wait for 28–31. 33 needs 32's login state. 34 only needs the colours and its test page, which the set-up commit makes.
+- 32 and 33 are only ticked after joining, checked against the real login.
+- **Set-up commit:** the libraries for hashing (Argon2) and for calling the companies, on `pr-4-real-companies`. `pr-5-login-and-roles` starts from there, so both have them. Also what the screens need: their libraries, `src/theme.css` with v5's colours and font, and an empty test page for 34, connected in `App.tsx`.
 
 | Task | Who | Model · effort | Files | Tables | Tests to write |
 |---|---|---|---|---|---|
@@ -312,19 +317,21 @@ flowchart LR
 | **30** Log out, logins that end | Key-task agent, I follow | Opus · medium | `logins.py`, `dashboard_login.py` | None | Same file: a logged-out login is refused. Over a day: refused. An hour: works, and "last used" moves |
 | **31** Role check | Key-task agent, I follow | Opus · high | New `role_check.py`; `dashboard_login.py`, `dashboard_companies.py` (the mode address) | None | `test_role_check.py`: goes through **every** dashboard address by itself: no login, waiting, and viewer on admin addresses are refused |
 | **32** Login screens | Subagent D | Sonnet · medium | New `src/api.ts`, `src/pages/Login.tsx`, `SignUp.tsx`, `Waiting.tsx`; `App.tsx`, `vite.config.ts`, `package.json` | None | Each message and link. Approved while waiting: the dashboard opens without reloading |
-| **33** Dashboard frame | Subagent E | Sonnet · high | New `src/Shell.tsx`, `src/theme.css`, one file per page in `src/pages/`; `App.tsx`. The task 4 page goes away | None | 7 pages for an admin, 6 for a viewer. The Audit address as a viewer. "You've been logged out". Landing on the preview, with its label |
+| **33** Dashboard frame | Subagent E | Sonnet · high | New `src/Shell.tsx`; `src/theme.css`, one file per page in `src/pages/`; `App.tsx`. The task 4 page goes away | None | 7 pages for an admin, 6 for a viewer. The Audit address as a viewer. "You've been logged out". Landing on the preview, with its label |
 | **34** Pop-ups, confirm box | Subagent F | Sonnet · medium | New `src/shared/PopUp.tsx`, `ConfirmBox.tsx`, and a test page | None | Three messages fade and don't pile up. The box acts only on Confirm |
 
-33 needs more effort than 32 and 34, so each of the three gets its own subagent, one after the other.
+33 needs more effort than 32 and 34, so each of the three gets its own subagent. 33 follows 32, and 34 runs next to them.
 
-**Side by side:** subagent A (28) then the key-task agent (29–31), next to subagents B then C (25–27).
+**Side by side:** subagent A (28) then the key-task agent (29–31), next to subagents B then C (25–27), D then E (32–33) and F (34).
 
 | Owner | Files |
 |---|---|
 | Subagent A, then the key-task agent | `main.py`, `models.py`, `people.py`, `passwords.py`, `logins.py`, `role_check.py`, `dashboard_*.py` |
 | Subagents B, C | `providers/`, `key_cleaning.py`, `gateway.py`, `errors.py`, `parts.py` |
+| Subagents D, E | `frontend/`, except F's files |
+| Subagent F | `src/shared/` and the test page |
 
-**Branches:** 25–27 go to `pr-4-real-companies`, 28–34 to `pr-5-login-and-roles`. PR 4 is merged into PR 5 before 32 starts.
+**Branches:** 25–27 go to `pr-4-real-companies`, 28–34 to `pr-5-login-and-roles`. PR 4 is merged into PR 5 when both are joined, and all tests run there.
 
 **I check:** the "By hand" table of file 05, with two browsers. There's no Approve button yet, so I approve the second person in the database: `update people set status = 'approved' where username = '…';`. File 04's table only when the keys are in (section 12).
 
