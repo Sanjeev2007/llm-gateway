@@ -316,6 +316,7 @@ describe("the New app form", () => {
     await save();
 
     describes("Name", "app name already taken");
+    expect(box("Name")).toHaveFocus();
     expect(box("Name")).toHaveValue(" Pilot ");
     expect(box("OpenAI monthly amount")).toHaveValue("20");
   });
