@@ -19,10 +19,11 @@ export const unreachable = () => Promise.reject(new TypeError("Failed to fetch")
 export const notLoggedIn = refused(401, "not_logged_in", "not logged in");
 export const loggedOut = refused(401, "logged_out", "You've been logged out");
 
-// Each address answers with its replies in turn, then repeats the last one.
+// Each address answers with its replies in turn, then repeats the last one. An address written with its
+// method, like "POST /api/apps", has replies of its own.
 export function gateway(replies: Record<string, Reply[]>) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
-    const queue = replies[String(path)];
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)];
     return (queue.length > 1 ? queue.shift()! : queue[0])();
   });
 }
