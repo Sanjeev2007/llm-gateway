@@ -1,17 +1,20 @@
 """An app's gateway key: what an admin does with it, and what the app's page shows of it."""
 from datetime import datetime
 import logging
+import re
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.app_lookup import lock_app
 from app.audit import add_audit_record
-from app.dashboard_errors import DashboardError, key_unreadable, not_found, out_of_date
+from app.dashboard_errors import DashboardError, bad_request, key_unreadable, not_found, out_of_date
 from app.key_lock import KEY_PREFIX, KeySecretError, lock_key, make_key, unlock_key
 from app.models import AuditRecord, Key
 
 log = logging.getLogger(__name__)
+
+SHORTEST_SEARCH = 3
 
 
 def _no_working_key() -> DashboardError:
@@ -66,6 +69,27 @@ async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: in
             raise key_unreadable()
         add_audit_record(session, who=admin, what="key looked at", when=now, app_id=app_id, key_id=key.id)
     return plain_key
+
+
+async def search_keys(
+    session_factory: async_sessionmaker[AsyncSession], part: str, admin: str, now: datetime
+) -> list[dict]:
+    """The app of every key that contains this part, cancelled keys and deleted apps too. Never the key itself.
+
+    Each match is saved as a look first: if the looks can't be saved, nothing is answered.
+    """
+    # Every key starts with "gw_", so neither that nor its end ("w_", "_") says which key is meant.
+    if len(re.sub(r"^(g?w)?_", "", part)) < SHORTEST_SEARCH:
+        raise bad_request(f"Type at least {SHORTEST_SEARCH} characters of the key, not counting {KEY_PREFIX}")
+    async with session_factory() as session, session.begin():
+        # The app isn't locked, because nothing about it changes. Saving a look still holds its row for a
+        # moment (foreign key), so the looks go in by app: always the same order.
+        keys = await session.scalars(select(Key).order_by(Key.app_id, Key.id))
+        matches = [key for key in keys if part in (_unlock(key) or "")]
+        for key in matches:
+            add_audit_record(session, who=admin, what="key looked at", when=now, app_id=key.app_id, key_id=key.id)
+        found = [{"app_id": key.app_id, "cancelled": key.cancelled} for key in matches]
+    return found
 
 
 async def cancel_working_key(session: AsyncSession, app_id: int, admin: str, now: datetime) -> bool:

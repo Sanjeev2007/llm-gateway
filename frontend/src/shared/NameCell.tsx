@@ -13,7 +13,7 @@ export function NameCell(props: { name: string; detail: ReactNode; mark?: ReactN
       </span>
       <div>
         <b className={unknown ? "faint" : undefined}>
-          {name}
+          <span>{name}</span>
           {mark && <> {mark}</>}
         </b>
         <span className="sub">{detail}</span>
