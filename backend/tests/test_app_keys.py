@@ -168,7 +168,7 @@ async def test_two_looks_are_two_records_and_the_page_shows_the_last(admin, app_
 async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
     start = app_key[:7] + "…"
     assert await _page(admin) == {
-        "id": 1, "name": "Survey chat", "deleted": False,
+        "id": 1, "name": "Survey chat", "deleted": False, "last_used": None,
         "key": {"id": 1, "start": start, "last_looked_at": None, "last_looked_by": None},
         "cancelled_keys": [],
     }

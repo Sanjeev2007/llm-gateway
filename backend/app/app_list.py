@@ -11,6 +11,9 @@ from app.models import App, AuditRecord, Budget, BudgetMonth, DeveloperApp, Key,
 from app.text import money_text
 from app.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months
 
+# "Used" means a request passed the budget check: a refused one doesn't count. An app's page goes by this too.
+LAST_USED = func.max(Request.sent_at).filter(Request.budget_month_id.is_not(None))
+
 
 def _status(app: App, used_or_added_at: datetime | None, today: date) -> str:
     if app.deleted:
@@ -49,8 +52,7 @@ async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[d
             select(
                 Key.app_id,
                 func.count().filter(Request.sent_at >= now - timedelta(days=7)),
-                # "Used" means a request passed the budget check: a refused one doesn't count.
-                func.max(Request.sent_at).filter(Request.budget_month_id.is_not(None)),
+                LAST_USED,
             )
             .join(Request, Request.key_id == Key.id)
             .group_by(Key.app_id)

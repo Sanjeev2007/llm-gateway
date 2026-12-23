@@ -109,8 +109,10 @@ export interface AppDetails extends AppName {
   last_used: string | null;
   price_list: PriceList;
   // The two "last looked" fields are left out for a viewer, and null when nobody has looked.
-  key: { id: number; start: string; last_looked_at?: string | null; last_looked_by?: string | null } | null;
-  cancelled_keys: { id: number; start: string; cancelled_by: string; cancelled_at: string }[]; // newest first
+  // `start` is null when the key can't be unlocked.
+  key: { id: number; start: string | null; last_looked_at?: string | null; last_looked_by?: string | null } | null;
+  // Newest first. Who and when are null for a key cancelled before there was an audit.
+  cancelled_keys: { id: number; start: string | null; cancelled_by: string | null; cancelled_at: string | null }[];
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
   limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
@@ -209,6 +211,7 @@ export type GatewayErrorType =
   | "not_found"
   | "out_of_date"
   | "last_admin"
+  | "key_unreadable"
   | "unreachable";
 
 export class GatewayError extends Error {
