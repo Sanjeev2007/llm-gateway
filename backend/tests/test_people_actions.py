@@ -26,8 +26,18 @@ async def mia(admin):
         yield browser
 
 
-async def _act(browser, action, username="Mia"):
-    return await browser.post(f"/api/people/{action}", json={"username": username})
+@pytest.fixture
+async def tom(admin, engine):
+    """Tom's browser. He's a second admin."""
+    async with another_browser(admin) as browser:
+        await sign_up(browser, "Tom", "tom@example.com")
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE people SET role = 'admin', status = 'approved' WHERE username = 'Tom'"))
+        yield browser
+
+
+async def _act(browser, action, username="Mia", **extra):
+    return await browser.post(f"/api/people/{action}", json={"username": username, **extra})
 
 
 async def _log_in(browser, username="Mia"):
@@ -72,18 +82,14 @@ async def test_a_viewer_cannot_approve(admin, mia, engine):
     assert await _status(engine, "Tom") == "waiting"
 
 
-async def test_of_two_admins_at_once_the_second_is_told(admin, mia, engine):
-    async with another_browser(admin) as tom:
-        await sign_up(tom, "Tom", "tom@example.com")
-        async with engine.begin() as conn:
-            await conn.execute(text("UPDATE people SET role = 'admin', status = 'approved' WHERE username = 'Tom'"))
-        # Mia's row is held until both requests wait for it, so they really overlap.
-        async with engine.connect() as gate, engine.connect() as watcher:
-            await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
-            requests = [asyncio.create_task(_act(browser, "approve")) for browser in (admin, tom)]
-            await wait_for_blocked(watcher, requests)
-            await gate.rollback()
-            answers = await asyncio.gather(*requests)
+async def test_of_two_admins_at_once_the_second_is_told(admin, tom, mia, engine):
+    # Mia's row is held until both requests wait for it, so they really overlap.
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
+        requests = [asyncio.create_task(_act(browser, "approve")) for browser in (admin, tom)]
+        await wait_for_blocked(watcher, requests)
+        await gate.rollback()
+        answers = await asyncio.gather(*requests)
     first, second = sorted(answers, key=lambda answer: answer.status_code)
     assert first.status_code == 200
     assert (second.status_code, second.json()) == (
@@ -197,3 +203,106 @@ async def test_a_viewer_cannot_unblock(admin, mia, engine):
     await _act(admin, "reject", "Tom")
     assert (await _act(mia, "unblock", "Tom")).status_code == 403
     assert await _status(engine, "Tom") == "rejected"
+
+
+# --- Task 39: change a role, and the last admin ---
+
+LAST_ADMIN = {"error": {"type": "last_admin", "message": "there must always be at least one admin"}}
+
+
+async def _roles(engine):
+    async with engine.connect() as conn:
+        return dict((await conn.execute(text("SELECT username, role FROM people"))).all())
+
+
+async def test_role_changes_both_ways_and_is_in_the_audit(admin, mia, engine):
+    await _act(admin, "approve")
+    now = datetime.now().astimezone()
+    admin.app.state.clock.now = lambda: now
+    for role in ("admin", "viewer"):
+        answer = await _act(admin, "role", role=role)
+        assert (answer.status_code, answer.json()) == (200, MIA | {"role": role, "status": "approved"})
+        assert (await _roles(engine))["Mia"] == role
+    assert (await _records(engine))[1:] == [
+        ("Raj", "role changed", "Mia", "viewer", "admin", now),
+        ("Raj", "role changed", "Mia", "admin", "viewer", now),
+    ]
+
+
+async def test_changed_role_counts_at_the_next_click(admin, mia):
+    await _act(admin, "approve")
+    async with another_browser(admin) as zoe:
+        await sign_up(zoe, "Zoe", "zoe@example.com")
+    await _act(admin, "role", role="admin")
+    assert (await _act(mia, "approve", "Zoe")).status_code == 200
+    await _act(admin, "role", role="viewer")
+    assert (await _act(mia, "role", "Zoe", role="admin")).status_code == 403
+
+
+async def test_the_only_admin_cannot_become_a_viewer(admin, mia, engine):
+    await _act(admin, "approve")
+    answer = await _act(admin, "role", "Raj", role="viewer")
+    assert (answer.status_code, answer.json()) == (409, LAST_ADMIN)
+    assert (await _roles(engine))["Raj"] == "admin"
+    assert len(await _records(engine)) == 1  # only Mia's approval
+
+
+@pytest.mark.parametrize("status", ["waiting", "removed"])
+async def test_an_admin_who_is_not_approved_does_not_count(admin, tom, engine, status):
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE people SET status = :status WHERE username = 'Tom'"), {"status": status})
+    answer = await _act(admin, "role", "Raj", role="viewer")
+    assert (answer.status_code, answer.json()) == (409, LAST_ADMIN)
+    assert (await _roles(engine))["Raj"] == "admin"
+
+
+async def test_of_two_admins_demoting_each_other_at_once_one_is_left(admin, tom, engine):
+    # Both rows are held until both requests wait, so neither can finish before the other has started.
+    async with engine.connect() as gate, engine.connect() as watcher:
+        await gate.execute(text("SELECT 1 FROM people FOR UPDATE"))
+        requests = [
+            asyncio.create_task(_act(admin, "role", "Tom", role="viewer")),
+            asyncio.create_task(_act(tom, "role", "Raj", role="viewer")),
+        ]
+        await wait_for_blocked(watcher, requests)
+        await gate.rollback()
+        async with asyncio.timeout(10):
+            answers = await asyncio.gather(*requests)
+    first, second = sorted(answers, key=lambda answer: answer.status_code)
+    assert first.status_code == 200
+    assert (second.status_code, second.json()) == (409, LAST_ADMIN)
+    assert sorted((await _roles(engine)).values()) == ["admin", "viewer"]
+    assert len(await _records(engine)) == 1
+
+
+async def test_the_role_someone_already_has_is_out_of_date(admin, tom, mia, engine):
+    await _act(admin, "approve")
+    for username, role, message in (("Mia", "viewer", "Mia is already a viewer"), ("Tom", "admin", "Tom is already an admin")):
+        answer = await _act(admin, "role", username, role=role)
+        assert (answer.status_code, answer.json()) == (409, {"error": {"type": "out_of_date", "message": message}})
+    assert len(await _records(engine)) == 1  # only Mia's approval
+
+
+async def test_role_of_someone_who_is_not_approved_cannot_change(admin, mia, engine):
+    answer = await _act(admin, "role", role="admin")
+    assert (answer.status_code, answer.json()) == (
+        409, {"error": {"type": "out_of_date", "message": "Mia isn't approved"}}
+    )
+    assert (await _roles(engine))["Mia"] == "viewer"
+
+
+async def test_role_of_a_username_nobody_has_is_not_found(admin):
+    answer = await _act(admin, "role", "Nobody", role="admin")
+    assert (answer.status_code, answer.json()["error"]["type"]) == (404, "not_found")
+
+
+async def test_a_role_that_does_not_exist_is_a_bad_request(admin, mia):
+    await _act(admin, "approve")
+    answer = await _act(admin, "role", role="owner")
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+
+
+async def test_a_viewer_cannot_change_a_role(admin, mia, engine):
+    await _act(admin, "approve")
+    assert (await _act(mia, "role", role="admin")).status_code == 403
+    assert (await _roles(engine))["Mia"] == "viewer"

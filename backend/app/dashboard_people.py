@@ -1,4 +1,6 @@
 """Dashboard addresses for the People and Person pages."""
+from typing import Literal
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
@@ -13,6 +15,10 @@ router = APIRouter(prefix="/people")
 # A username can hold "/" or be "..", so it comes in the body and is never part of an address.
 class WhichPerson(BaseModel):
     username: Username
+
+
+class NewRole(WhichPerson):
+    role: Literal["admin", "viewer"]
 
 
 def _describe(person: Person) -> dict[str, str]:
@@ -37,3 +43,12 @@ async def reject(which: WhichPerson, admin: Admin, request: Request) -> dict[str
 async def unblock(which: WhichPerson, admin: Admin, request: Request) -> None:
     state = request.app.state
     await people.unblock(state.session_factory, which.username, admin.username, state.clock.now())
+
+
+@router.post("/role")
+async def change_role(change: NewRole, admin: Admin, request: Request) -> dict[str, str]:
+    state = request.app.state
+    person = await people.change_role(
+        state.session_factory, change.username, change.role, admin.username, state.clock.now()
+    )
+    return _describe(person)

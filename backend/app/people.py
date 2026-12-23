@@ -1,12 +1,12 @@
 """People: everyone with a dashboard account."""
 from datetime import datetime
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.audit import add_audit_record
-from app.dashboard_errors import already_taken, blocked, not_found, out_of_date
+from app.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
 from app.logins import add_login, end_all_logins
 from app.models import Person
 from app.passwords import hash_password
@@ -65,6 +65,26 @@ async def _lock_person(session: AsyncSession, username: str) -> Person:
     return person
 
 
+async def _lock_person_and_admins(session: AsyncSession, username: str) -> tuple[Person, bool]:
+    """The person, and whether they're the only admin. Only approved admins count.
+
+    The admins are locked too, so the answer stays true until the caller's transaction ends.
+    """
+    locked = await session.scalars(
+        select(Person)
+        .where(or_(Person.username == username, and_(Person.role == "admin", Person.status == "approved")))
+        # One query, always in the same order, or two admins who demote each other could wait for each other forever.
+        .order_by(Person.username)
+        .with_for_update()
+    )
+    found = {person.username: person for person in locked}
+    if username not in found:
+        raise not_found()
+    person = found[username]
+    # Everyone else that was found is an admin.
+    return person, person.role == "admin" and len(found) == 1
+
+
 async def approve(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> Person:
     """A waiting person gets in, as the viewer they signed up as."""
     async with session_factory() as session, session.begin():
@@ -105,3 +125,23 @@ async def unblock(session_factory: async_sessionmaker[AsyncSession], username: s
         add_audit_record(
             session, who=admin, what="person unblocked", when=now, person=person.username, old_value="rejected",
         )
+
+
+async def change_role(
+    session_factory: async_sessionmaker[AsyncSession], username: str, role: str, admin: str, now: datetime
+) -> Person:
+    """An approved viewer becomes an admin, or an admin a viewer. It counts from their next click."""
+    async with session_factory() as session, session.begin():
+        person, is_only_admin = await _lock_person_and_admins(session, username)
+        if person.status != "approved":
+            raise out_of_date(f"{person.username} isn't approved")
+        if person.role == role:
+            raise out_of_date(f"{person.username} is already {'an admin' if role == 'admin' else 'a viewer'}")
+        if is_only_admin:
+            raise last_admin()
+        add_audit_record(
+            session, who=admin, what="role changed", when=now, person=person.username,
+            old_value=person.role, new_value=role,
+        )
+        person.role = role
+    return person
