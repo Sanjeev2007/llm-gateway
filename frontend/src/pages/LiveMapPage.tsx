@@ -58,7 +58,8 @@ const NODE_WIDTH = 212;
 const GATEWAY_WIDTH = 240;
 const SIDE_GAP = 28;
 const TOP = 40; // for the columns' titles
-const ROW_HEIGHT = 124;
+const APP_ROW_HEIGHT = 124;
+const COMPANY_ROW_HEIGHT = 146; // the fake company's card has one row more
 // The lines meet the gateway's card this far apart, or closer when there are so many that they'd leave it.
 const LINE_GAP = 18;
 const LINES_REACH = 100;
@@ -93,32 +94,33 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
 
   const gatewayLeft = (width - GATEWAY_WIDTH) / 2;
   const companiesLeft = width - SIDE_GAP - NODE_WIDTH;
-  const rowsHeight = Math.max(apps.length, companies.length) * ROW_HEIGHT;
+  const rowsHeight = Math.max(apps.length * APP_ROW_HEIGHT, companies.length * COMPANY_ROW_HEIGHT);
   const middle = TOP + rowsHeight / 2;
   // How far down the i-th of `count` things is, with all of them centred on the map's middle.
   const spread = (i: number, count: number, gap: number) => middle + (i - (count - 1) / 2) * gap;
-  const row = (i: number, count: number) => spread(i, count, ROW_HEIGHT);
+  const appRow = (i: number) => spread(i, apps.length, APP_ROW_HEIGHT);
+  const companyRow = (i: number) => spread(i, companies.length, COMPANY_ROW_HEIGHT);
   const lineEnd = (i: number, count: number) => spread(i, count, Math.min(LINE_GAP, LINES_REACH / count));
 
   const lines: Line[] = [
     ...apps.map((app, i): Line => ({
       id: `app ${app.id}`,
       look: app.requests ? "flowing" : "quiet",
-      from: [SIDE_GAP + NODE_WIDTH, row(i, apps.length)],
+      from: [SIDE_GAP + NODE_WIDTH, appRow(i)],
       to: [gatewayLeft, lineEnd(i, apps.length)],
       label: app.refused ? `${app.refused.toLocaleString("en-US")} refused` : undefined,
-      labelAt: [SIDE_GAP + NODE_WIDTH + APP_LABEL_MIDDLE, row(i, apps.length)],
+      labelAt: [SIDE_GAP + NODE_WIDTH + APP_LABEL_MIDDLE, appRow(i)],
     })),
     ...companies.map((company, i): Line => ({
       id: company.name,
       look: company.is_down ? "down" : company.requests ? "flowing" : "quiet",
       from: [gatewayLeft + GATEWAY_WIDTH, lineEnd(i, companies.length)],
-      to: [companiesLeft, row(i, companies.length)],
+      to: [companiesLeft, companyRow(i)],
       label: company.requests ? counted(company.requests, "request") : "no traffic",
       // Halfway, and a little above the line.
       labelAt: [
         (gatewayLeft + GATEWAY_WIDTH + companiesLeft) / 2,
-        (lineEnd(i, companies.length) + row(i, companies.length)) / 2 - 12,
+        (lineEnd(i, companies.length) + companyRow(i)) / 2 - 12,
       ],
     })),
   ];
@@ -145,7 +147,7 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
         <Node
           key={app.id}
           left={SIDE_GAP}
-          top={row(i, apps.length)}
+          top={appRow(i)}
           icon={<Initial of={app.name} />}
           name={
             <Link to={`/apps/${app.id}`} title={app.name}>
@@ -175,7 +177,7 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
         <Node
           key={company.name}
           left={companiesLeft}
-          top={row(i, companies.length)}
+          top={companyRow(i)}
           icon={<CompanyIcon {...company} />}
           name={company.label}
           detail={company.models.join(", ")}
@@ -186,11 +188,10 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
               <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "down" : "up"}</span>
             )
           }
-          rows={
-            company.mode
-              ? { Mode: MODE_WORDS[company.mode] }
-              : { "Failed, last hour": company.failed.toLocaleString("en-US") }
-          }
+          rows={{
+            ...(company.mode && { Mode: MODE_WORDS[company.mode] }),
+            "Failed, last hour": company.failed.toLocaleString("en-US"),
+          }}
         />
       ))}
 

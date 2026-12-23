@@ -69,11 +69,11 @@ describe("the Live map", () => {
     expect(rows("Gateway")).toEqual(["Running now1", "Requests, last hour1,284", "Refused, last hour2"]);
   });
 
-  it("shows each company's state, models and failed requests, and the fake one's mode", async () => {
+  it("shows each company's state, models and failed requests, and the fake one's mode above them", async () => {
     await openMap(
       traffic(
         [app(1, "Pilot")],
-        [openai({ is_down: true, failed: 2 }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts" })]
+        [openai({ is_down: true, failed: 2 }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts", requests: 5, failed: 5 })]
       )
     );
 
@@ -82,7 +82,7 @@ describe("the Live map", () => {
     expect(within(node("Anthropic")).getByText("up")).toHaveClass("ok");
     expect(within(node("Anthropic")).getByText("a, b")).toBeInTheDocument();
     expect(within(node("Northwind AI")).getByText("fake")).toBeInTheDocument();
-    expect(rows("Northwind AI")).toEqual(["ModeNever starts"]);
+    expect(rows("Northwind AI")).toEqual(["ModeNever starts", "Failed, last hour5"]);
   });
 
   it("labels an app's line only when some were refused, and a company's with its requests", async () => {
