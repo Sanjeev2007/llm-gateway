@@ -104,7 +104,6 @@ export interface AppRow extends AppName {
 export interface AppList {
   price_list: PriceList;
   apps: AppRow[]; // 50 at a time, by name, deleted ones last
-  total: number; // all that match the search, also the ones not loaded yet
   more: boolean;
 }
 

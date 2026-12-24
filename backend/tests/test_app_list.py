@@ -240,7 +240,7 @@ async def test_an_app_that_matches_in_several_ways_is_one_row(admin, engine):
 
     found = await _search(admin, "sam")
 
-    assert (found["total"], found["more"]) == (1, False)
+    assert found["more"] is False
     assert [(app["name"], app["developers"]) for app in found["apps"]] == [("Sam's app", 2)]
 
 
@@ -273,7 +273,7 @@ async def test_an_empty_search_is_no_search(admin, engine, search):
 async def test_a_search_that_finds_nothing(admin, engine):
     await _add_app(engine, "Pilot")
 
-    assert await _search(admin, "nothing") == {"price_list": "real", "apps": [], "total": 0, "more": False}
+    assert await _search(admin, "nothing") == {"price_list": "real", "apps": [], "more": False}
 
 
 @pytest.mark.parametrize(
@@ -323,12 +323,12 @@ async def _id_of(engine, name):
 
 
 async def _after(browser, after, search=""):
-    """The page behind this app: its names, the total, and whether there's more."""
+    """The page behind this app: its names, and whether there's more."""
     if search:
         page = await _search(browser, search, after=after)
     else:
         page = (await browser.get(f"/api/apps?after={after}")).json()
-    return [app["name"] for app in page["apps"]], page["total"], page["more"]
+    return [app["name"] for app in page["apps"]], page["more"]
 
 
 async def test_50_apps_at_a_time_with_deleted_ones_last(admin, engine):
@@ -338,10 +338,8 @@ async def test_50_apps_at_a_time_with_deleted_ones_last(admin, engine):
     first = await _list(admin)
 
     assert [app["name"] for app in first["apps"]] == _names(1, 50)
-    assert (first["total"], first["more"]) == (62, True)
-    assert await _after(admin, first["apps"][-1]["id"]) == (
-        _names(51, 60) + _names(1, 2, "Aaa gone"), 62, False
-    )
+    assert first["more"] is True
+    assert await _after(admin, first["apps"][-1]["id"]) == (_names(51, 60) + _names(1, 2, "Aaa gone"), False)
 
 
 @pytest.mark.parametrize("count", [50, 51])
@@ -358,8 +356,8 @@ async def test_a_search_looks_through_all_apps_and_loads_more_of_what_it_found(a
     first = await _search(admin, "ZULU")
 
     assert [app["name"] for app in first["apps"]] == _names(1, 50, "zulu")
-    assert (first["total"], first["more"]) == (55, True)
-    assert await _after(admin, first["apps"][-1]["id"], "zulu") == (_names(51, 55, "zulu"), 55, False)
+    assert first["more"] is True
+    assert await _after(admin, first["apps"][-1]["id"], "zulu") == (_names(51, 55, "zulu"), False)
 
 
 @pytest.mark.parametrize(
@@ -378,9 +376,7 @@ async def test_load_more_behind_an_app_that_changed_meanwhile(admin, engine, cha
     last = await _id_of(engine, "app 050")
     await run_sql(engine, f"UPDATE apps SET {change} WHERE id = :a", a=last)
 
-    names, _, more = await _after(admin, last)
-
-    assert (names, more) == (left, False)
+    assert await _after(admin, last) == (left, False)
 
 
 async def test_load_more_behind_an_app_that_no_longer_matches_the_search(admin, engine):
@@ -390,13 +386,13 @@ async def test_load_more_behind_an_app_that_no_longer_matches_the_search(admin, 
     last = await _id_of(engine, "app 050")
     await run_sql(engine, "DELETE FROM app_developers WHERE app_id = :a", a=last)
 
-    assert await _after(admin, last, "sam") == (_names(51, 60), 59, False)
+    assert await _after(admin, last, "sam") == (_names(51, 60), False)
 
 
 async def test_load_more_behind_an_app_that_is_not_there(admin, engine):
     await _add_many(engine, 3)
 
-    assert await _after(admin, 999) == ([], 3, False)
+    assert await _after(admin, 999) == ([], False)
 
 
 async def test_the_key_search_gives_the_rows_of_the_matched_apps_also_ones_not_loaded(admin, engine):

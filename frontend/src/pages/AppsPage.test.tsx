@@ -21,7 +21,7 @@ const APPS = [
   app(4, "Locked away", { key_start: null }),
   app(5, "Old pilot", { status: "deleted", key_start: null, key_state: "cancelled" }),
 ];
-const list = (apps: object[], changes = {}) => ({ price_list: "real", apps, total: apps.length, more: false, ...changes });
+const list = (apps: object[], changes = {}) => ({ price_list: "real", apps, more: false, ...changes });
 const LIST = list(APPS);
 const NAMES = "/api/apps/search";
 // "app 001" and on, with these ids.
@@ -32,7 +32,6 @@ const rows = () => screen.getAllByRole("row").slice(1);
 const texts = () => rows().map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
 const names = () => rows().map((row) => row.querySelector("b")?.textContent);
 const box = () => screen.getByRole("textbox", { name: "Search apps" });
-const count = () => screen.getByRole("heading", { level: 1 }).textContent!.trim();
 const noMatch = () => screen.queryByRole("cell", { name: "No apps match" });
 const bodies = (fetch: ReturnType<typeof gateway>, path: string) => callsTo(fetch, path).map(([, init]) => init?.body);
 
@@ -70,7 +69,6 @@ describe("the Apps page", () => {
     expect(rows()[4]).toHaveClass("faint");
     expect(screen.getByRole("link", { name: /Survey chat/ })).toHaveAttribute("href", "/apps/1");
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
-    expect(count()).toBe("Apps 5 apps");
   });
 
   it("says Demo prices when that list is in use", async () => {
@@ -96,14 +94,12 @@ describe("the Apps page", () => {
 
     expect(bodies(fetch, NAMES)).toEqual(['{"search":"ri"}']);
     expect(names()).toEqual(["Report writer", "Summariser"]);
-    expect(count()).toBe("Apps 2 apps");
     expect(window.location.href).not.toContain("ri");
 
     type("Search apps", "nothing like it");
     await pass(500);
     expect(noMatch()).toBeInTheDocument();
     expect(box()).toHaveValue("nothing like it");
-    expect(count()).toBe("Apps 0 apps");
 
     type("Search apps", "");
     await pass();
@@ -196,21 +192,19 @@ describe("the Apps page", () => {
 });
 
 describe("Load more on the Apps page", () => {
-  const first = list(many(1, 50), { total: 1060, more: true });
+  const first = list(many(1, 50), { more: true });
 
-  it("adds the next 50 behind the ones shown, and counts them", async () => {
+  it("adds the next 50 behind the ones shown", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       "/api/apps": [answer(first)],
-      "/api/apps?after=50": [answer(list(many(51, 60), { total: 1060 }))],
+      "/api/apps?after=50": [answer(list(many(51, 60)))],
     });
     await open("/apps");
-    expect(count()).toBe("Apps 50 of 1,060 apps");
 
     await press("Load more");
 
     expect(names()).toEqual(many(1, 60).map((row) => row.name));
-    expect(count()).toBe("Apps 60 of 1,060 apps");
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
     expect(callsTo(fetch, "/api/apps?after=50")).toHaveLength(1);
   });
@@ -219,7 +213,7 @@ describe("Load more on the Apps page", () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       "/api/apps": [answer(LIST)],
-      [NAMES]: [answer(first), answer(list(many(51, 52), { total: 52 }))],
+      [NAMES]: [answer(first), answer(list(many(51, 52)))],
     });
     await open("/apps");
     type("Search apps", "app");
@@ -235,7 +229,7 @@ describe("Load more on the Apps page", () => {
     gateway({
       "/api/me": [answer(ADMIN)],
       "/api/apps": [answer(first)],
-      "/api/apps?after=50": [answer(list([app(2, "app 050 b"), app(51, "app 051")], { total: 51 }))],
+      "/api/apps?after=50": [answer(list([app(2, "app 050 b"), app(51, "app 051")]))],
     });
     await open("/apps");
 
@@ -243,37 +237,6 @@ describe("Load more on the Apps page", () => {
 
     expect(names()).toHaveLength(51);
     expect(names().slice(-2)).toEqual(["app 050 b", "app 051"]);
-  });
-
-  it("goes on from the app before when the last one shown was deleted meanwhile", async () => {
-    const gone = app(90, "gone", { status: "deleted" });
-    const fetch = gateway({
-      "/api/me": [answer(ADMIN)],
-      "/api/apps": [answer(first)],
-      // Behind the deleted app 050, the gateway has only deleted ones.
-      "/api/apps?after=50": [answer(list([gone], { total: 53 }))],
-      "/api/apps?after=49": [answer(list([...many(51, 52), app(50, "app 050", { status: "deleted" }), gone], { total: 53 }))],
-    });
-    await open("/apps");
-
-    await press("Load more");
-
-    expect(names()).toEqual([...many(1, 49).map((row) => row.name), "app 051", "app 052", "app 050", "gone"]);
-    expect(callsTo(fetch, "/api/apps?after=49")).toHaveLength(1);
-  });
-
-  it("doesn't ask twice when the last app shown was deleted already", async () => {
-    const fetch = gateway({
-      "/api/me": [answer(ADMIN)],
-      "/api/apps": [answer(list(many(1, 50, { status: "deleted" }), { total: 51, more: true }))],
-      "/api/apps?after=50": [answer(list(many(51, 51, { status: "deleted" }), { total: 51 }))],
-    });
-    await open("/apps");
-
-    await press("Load more");
-
-    expect(names()).toHaveLength(51);
-    expect(callsTo(fetch, "/api/apps?after=49")).toEqual([]);
   });
 });
 
@@ -330,7 +293,6 @@ describe("the key search", () => {
     expect(bodies(fetch, NAMES)).toEqual(['{"search":"rite"}']);
     expect(appNames()).toEqual(["Survey chat", "Old pilot", "Report writer"]);
     expect(marks()).toEqual([["Key match", "Key match, cancelled"], ["Key match, cancelled"], []]);
-    expect(count()).toBe("Apps 3 apps");
     expect(window.location.href).not.toContain("rite");
   });
 
@@ -368,25 +330,23 @@ describe("the key search", () => {
     expect(appNames()).toEqual(["Locked away", "Survey chat"]);
   });
 
-  it("keeps the key's apps on top through Load more, and counts once all are loaded", async () => {
+  it("keeps the key's apps on top through Load more", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],
       "/api/apps": [answer(LIST)],
       [NAMES]: [
-        answer(list(many(101, 150), { total: 52, more: true })),
-        answer(list([...many(151, 151), APPS[0]], { total: 52 })),
+        answer(list(many(101, 150), { more: true })),
+        answer(list([...many(151, 151), APPS[0]])),
       ],
       [SEARCH]: [matches([1, false])],
     });
     await open("/apps");
     type("Search apps", "app");
     await enter();
-    expect(count()).toBe("Apps");
 
     await press("Load more");
 
     expect(appNames()).toEqual(["Survey chat", ...many(101, 151).map((row) => row.name)]);
-    expect(count()).toBe("Apps 52 apps");
   });
 
   it("drops the key matches when the text changes", async () => {

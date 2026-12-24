@@ -51,21 +51,18 @@ def _found_by(words: str) -> ColumnElement[bool]:
 async def list_apps(
     session_factory: async_sessionmaker[AsyncSession], now: datetime, today: date, search: str, after: int | None
 ) -> dict:
-    """50 apps, how many there are in all for this search, and whether there are more behind these.
-
-    `after` is the id of the last app shown.
-    """
-    matching = [_found_by(search)] if search else []
-    query = select(App).where(*matching).order_by(*ORDER).limit(PAGE_SIZE + 1)  # one more, to tell if there's more
+    """50 apps, and whether there are more behind these. `after` is the id of the last app shown."""
+    query = select(App).order_by(*ORDER).limit(PAGE_SIZE + 1)  # one more, to tell if there's more
+    if search:
+        query = query.where(_found_by(search))
     if after is not None:
         # Behind where that app is now, also if it was renamed or deleted and no longer matches.
         last = aliased(App)
         query = query.where(last.id == after, tuple_(*ORDER) > tuple_(last.is_deleted, func.lower(last.name)))
     async with session_factory() as session:
-        total = await session.scalar(select(func.count()).select_from(App).where(*matching))
         apps = (await session.scalars(query)).all()
     rows = await _rows(session_factory, apps[:PAGE_SIZE], now, today)
-    return {"apps": rows, "total": total, "more": len(apps) > PAGE_SIZE}
+    return {"apps": rows, "more": len(apps) > PAGE_SIZE}
 
 
 async def list_apps_by_id(
@@ -85,74 +82,68 @@ async def _rows(
     # An app that wasn't used since its top-up day still has last month as its newest.
     await bring_due_budgets_up_to_date(session_factory, today, app_ids)
     async with session_factory() as session:
-        return await _read_rows(session, apps, app_ids, now, today)
-
-
-async def _read_rows(
-    session: AsyncSession, apps: Sequence[App], app_ids: list[int], now: datetime, today: date
-) -> list[dict]:
-    developers = dict(
-        (
-            await session.execute(
-                select(AppDeveloper.app_id, func.count())
-                .where(AppDeveloper.app_id.in_(app_ids))
-                .group_by(AppDeveloper.app_id)
-            )
-        ).all()
-    )
-    # One key per app: the working one if there is one, because false sorts before true.
-    one_per_app = (
-        select(GatewayKey)
-        .ext(distinct_on(GatewayKey.app_id))
-        .where(GatewayKey.app_id.in_(app_ids))
-        .order_by(GatewayKey.app_id, GatewayKey.is_cancelled)
-    )
-    keys = {key.app_id: key for key in await session.scalars(one_per_app)}
-    # Both through all of an app's keys, cancelled ones too, and both through the index on a key's requests
-    # by time, so that a page doesn't read the whole request log.
-    in_last_week = dict(
-        (
-            await session.execute(
-                select(GatewayKey.app_id, func.count())
-                .join(Request, Request.gateway_key_id == GatewayKey.id)
-                .where(GatewayKey.app_id.in_(app_ids), Request.created_at >= now - timedelta(days=7))
-                .group_by(GatewayKey.app_id)
-            )
-        ).all()
-    )
-    # Each key's newest use: only as far back as that one is read, not all it ever sent.
-    newest_use = (
-        select(Request.created_at)
-        .where(Request.gateway_key_id == GatewayKey.id, PASSED_THE_BUDGET)
-        .order_by(Request.created_at.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
-    last_use = dict(
-        (
-            await session.execute(
-                select(GatewayKey.app_id, func.max(newest_use))
-                .where(GatewayKey.app_id.in_(app_ids))
-                .group_by(GatewayKey.app_id)
-            )
-        ).all()
-    )
-    newest_months = (
-        select(Budget.app_id, BudgetMonth.spent_amount)
-        .join(Budget, Budget.id == BudgetMonth.budget_id)
-        .where(Budget.app_id.in_(app_ids))
-        .ext(distinct_on(BudgetMonth.budget_id))
-        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
-        .subquery()
-    )
-    spent = dict(
-        (
-            await session.execute(
-                select(newest_months.c.app_id, func.sum(newest_months.c.spent_amount))
-                .group_by(newest_months.c.app_id)
-            )
-        ).all()
-    )
+        developers = dict(
+            (
+                await session.execute(
+                    select(AppDeveloper.app_id, func.count())
+                    .where(AppDeveloper.app_id.in_(app_ids))
+                    .group_by(AppDeveloper.app_id)
+                )
+            ).all()
+        )
+        # One key per app: the working one if there is one, because false sorts before true.
+        one_per_app = (
+            select(GatewayKey)
+            .ext(distinct_on(GatewayKey.app_id))
+            .where(GatewayKey.app_id.in_(app_ids))
+            .order_by(GatewayKey.app_id, GatewayKey.is_cancelled)
+        )
+        keys = {key.app_id: key for key in await session.scalars(one_per_app)}
+        # Both through all of an app's keys, cancelled ones too, and both through the index on a key's requests
+        # by time, so that a page doesn't read the whole request log.
+        in_last_week = dict(
+            (
+                await session.execute(
+                    select(GatewayKey.app_id, func.count())
+                    .join(Request, Request.gateway_key_id == GatewayKey.id)
+                    .where(GatewayKey.app_id.in_(app_ids), Request.created_at >= now - timedelta(days=7))
+                    .group_by(GatewayKey.app_id)
+                )
+            ).all()
+        )
+        # Each key's newest use: only as far back as that one is read, not all it ever sent.
+        newest_use = (
+            select(Request.created_at)
+            .where(Request.gateway_key_id == GatewayKey.id, PASSED_THE_BUDGET)
+            .order_by(Request.created_at.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        last_use = dict(
+            (
+                await session.execute(
+                    select(GatewayKey.app_id, func.max(newest_use))
+                    .where(GatewayKey.app_id.in_(app_ids))
+                    .group_by(GatewayKey.app_id)
+                )
+            ).all()
+        )
+        newest_months = (
+            select(Budget.app_id, BudgetMonth.spent_amount)
+            .join(Budget, Budget.id == BudgetMonth.budget_id)
+            .where(Budget.app_id.in_(app_ids))
+            .ext(distinct_on(BudgetMonth.budget_id))
+            .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
+            .subquery()
+        )
+        spent = dict(
+            (
+                await session.execute(
+                    select(newest_months.c.app_id, func.sum(newest_months.c.spent_amount))
+                    .group_by(newest_months.c.app_id)
+                )
+            ).all()
+        )
 
     rows = []
     for app in apps:

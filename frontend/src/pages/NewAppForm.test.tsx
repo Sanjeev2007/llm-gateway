@@ -16,7 +16,7 @@ import {
   type,
 } from "../test-gateway";
 
-const LIST = { price_list: "real", apps: [], total: 0, more: false };
+const LIST = { price_list: "real", apps: [] };
 const PROVIDERS = ["OpenAI", "Anthropic", "Northwind AI"];
 const SAVED = { "POST /api/apps": [answer({ id: 7, name: "Pilot" })] };
 

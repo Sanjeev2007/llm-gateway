@@ -85,7 +85,7 @@ describe("Dashboard frame", () => {
         more: false,
         requests: [{ request_id: "a", app: null, status: "done", reason: null, backup: false, sent_at: "2026-12-20T09:10:00Z" }],
       }],
-      ["Apps", "/api/apps", { price_list: "real", total: 1, more: false, apps: [{ ...app, status: "active", key_state: "none", requests_7d: 0, spent: "0", last_used: null }] }],
+      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", requests_7d: 0, spent: "0", last_used: null }] }],
       ["Providers", "/api/providers", { providers: [openai] }],
       ["People", "/api/people", {
         waiting: { people: [], total: 0, more: false },
@@ -109,8 +109,7 @@ describe("Dashboard frame", () => {
 
       await waiting[page].release(answer(data));
       expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
-      // These two count what they list next to the title.
-      expect(titles()).toEqual([{ Audit: "Audit 1 entry", Apps: "Apps 1 app" }[name] ?? name]);
+      expect(titles()).toEqual([name === "Audit" ? "Audit 1 entry" : name]);
       expect(whereAmI()).toHaveTextContent(name);
     }
     vi.useRealTimers();

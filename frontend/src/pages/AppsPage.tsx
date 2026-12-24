@@ -37,26 +37,11 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
   const byName = stale ? [] : (loaded?.apps ?? []);
   const apps = [...found.apps, ...byName.filter((app) => !found.apps.some((byKey) => byKey.id === app.id))];
 
-  // With a key's apps among them, how many there are in all is only known once every other app is loaded.
-  let count = "";
-  if (loaded && !(found.apps.length && (asking || loaded.more))) {
-    const total = found.apps.length ? apps.length : loaded.total;
-    const all = total === 1 ? "1 app" : `${total.toLocaleString("en-US")} apps`;
-    count = apps.length < total ? `${apps.length} of ${all}` : all;
-  }
-
   const more = () =>
     loadMore(
-      async (shown) => {
-        const last = shown.apps[shown.apps.length - 1];
-        const next = await getApps(search, last.id);
-        // Deleted apps come last. If the last app shown was deleted meanwhile, the gateway went on from there, past
-        // every app that isn't deleted: then the list goes on from the app before it.
-        const mayHaveSkipped = last.status !== "deleted" && (next.apps[0]?.status ?? "deleted") === "deleted";
-        return mayHaveSkipped ? getApps(search, shown.apps[shown.apps.length - 2].id) : next;
-      },
+      (shown) => getApps(search, shown.apps[shown.apps.length - 1].id),
       (shown, next) => {
-        // An app that was renamed meanwhile can come again. It moves down, so that none shows twice.
+        // An app that was renamed or deleted meanwhile can come again. It moves down, so that none shows twice.
         const again = new Set(next.apps.map((app) => app.id));
         return { ...next, apps: [...shown.apps.filter((app) => !again.has(app.id)), ...next.apps] };
       }
@@ -67,10 +52,7 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
 
   return (
     <>
-      <PageHead
-        title={<>Apps {!noApps && count && <span className="count">{count}</span>}</>}
-        description="Apps that call the AI through the gateway. Each has one gateway key."
-      >
+      <PageHead title="Apps" description="Apps that call the AI through the gateway. Each has one gateway key.">
         {isAdmin && <NewAppForm />}
       </PageHead>
       {noApps ? (
