@@ -6,8 +6,9 @@ from uuid import uuid4
 import pytest
 
 from app.core.db import create_session_factory
-from app.models import App, GatewayKey, Request, RequestAttempt
+from app.models import App, Request, RequestAttempt
 from tests.helpers import (
+    add_unusable_key,
     another_browser,
     make_settings,
     queries_of,
@@ -50,14 +51,10 @@ async def _save(engine, row):
         return row.id
 
 
-async def _add_key(engine, app_id, *, cancelled=False):
-    return await _save(engine, GatewayKey(encrypted_key="locked", app_id=app_id, is_cancelled=cancelled))
-
-
 async def _add_app(engine, name, *, deleted=False):
     """An app with one key. Gives both ids."""
     app_id = await _save(engine, App(name=name, is_deleted=deleted))
-    return app_id, await _add_key(engine, app_id, cancelled=deleted)
+    return app_id, await add_unusable_key(engine, app_id, cancelled=deleted)
 
 
 def _attempt(tokens_in, tokens_out, real, demo=None):
@@ -140,7 +137,7 @@ async def test_a_request_from_exactly_7_days_ago_counts_and_an_older_one_does_no
 
 async def test_a_cancelled_key_counts_for_its_app(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
-    old_key = await _add_key(engine, app_id, cancelled=True)
+    old_key = await add_unusable_key(engine, app_id, cancelled=True)
     await _add_request(engine, key, "done", _attempt(1, 2, "1"))
     await _add_request(engine, old_key, "done", _attempt(10, 20, "10"))
 

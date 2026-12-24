@@ -35,6 +35,16 @@ def _describe_key(key: GatewayKey | None) -> dict:
     return {"key_state": "working", "key_start": key_start(key)}
 
 
+# How many developers each app has.
+DEVELOPER_COUNTS = select(AppDeveloper.app_id, func.count().label("count")).group_by(AppDeveloper.app_id)
+# How many requests each app sent, through all of its keys, cancelled ones too.
+REQUEST_COUNTS = (
+    select(GatewayKey.app_id, func.count().label("requests"))
+    .join(Request, Request.gateway_key_id == GatewayKey.id)
+    .group_by(GatewayKey.app_id)
+)
+
+
 def _found_by(words: str) -> ColumnElement[bool]:
     """Any part of the app's name, or of the name or email of a developer who is on it now."""
     by_developer = (
@@ -107,12 +117,7 @@ async def _rows(
     # An app that wasn't used since its top-up day still has last month as its newest.
     await bring_due_budgets_up_to_date(session_factory, today, app_ids)
     async with session_factory() as session:
-        developers = await read_dict(
-            session,
-            select(AppDeveloper.app_id, func.count())
-            .where(AppDeveloper.app_id.in_(app_ids))
-            .group_by(AppDeveloper.app_id),
-        )
+        developers = await read_dict(session, DEVELOPER_COUNTS.where(AppDeveloper.app_id.in_(app_ids)))
         # One key per app: the working one if there is one, because false sorts before true.
         one_per_app = (
             select(GatewayKey)
@@ -125,10 +130,7 @@ async def _rows(
         # index on a key's requests by time, so that a page doesn't read the whole request log.
         in_last_week = await read_dict(
             session,
-            select(GatewayKey.app_id, func.count())
-            .join(Request, Request.gateway_key_id == GatewayKey.id)
-            .where(GatewayKey.app_id.in_(app_ids), Request.created_at >= now - timedelta(days=7))
-            .group_by(GatewayKey.app_id),
+            REQUEST_COUNTS.where(GatewayKey.app_id.in_(app_ids), Request.created_at >= now - timedelta(days=7)),
         )
         last_use = await last_uses(session, app_ids)
         months = newest_months().where(Budget.app_id.in_(app_ids)).subquery()

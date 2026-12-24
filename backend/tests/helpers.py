@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -214,6 +215,25 @@ async def sign_up_viewer(browser, engine):
     """Mia signs up on this browser, which logs her in, and is approved. She's a viewer."""
     await sign_up(browser, "Mia", "mia@example.com")
     await set_person(engine, "Mia", "status", "approved")
+
+
+class StoppedClock:
+    """A gateway clock that stands still at `time`, until a test moves it."""
+
+    def __init__(self, time: datetime) -> None:
+        self.time = time
+
+    def now(self) -> datetime:
+        return self.time
+
+    def today(self) -> date:
+        return self.time.date()
+
+
+async def add_unusable_key(engine, app_id, *, cancelled=False) -> int:
+    """A key that's only a row, for counting: it can't be opened or used. Gives its id."""
+    query = "INSERT INTO gateway_keys (encrypted_key, app_id, is_cancelled) VALUES ('locked', :a, :c) RETURNING id"
+    return await run_sql(engine, query, a=app_id, c=cancelled)
 
 
 async def queries_of(browser, ask) -> list[str]:

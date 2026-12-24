@@ -9,7 +9,7 @@ from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
 from app.models import App, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
-from app.services.request_queries import ATTEMPT_SUMS
+from app.services.request_queries import ATTEMPT_SUMS, counted
 
 router = APIRouter()
 
@@ -29,9 +29,9 @@ def _usage_by_app(since: datetime, price_list: str) -> Select:
             App.name,
             App.is_deleted,
             func.count().label("requests"),
-            func.count().filter(SavedRequest.status == "done").label("done"),
-            func.count().filter(SavedRequest.status == "refused").label("refused"),
-            func.count().filter(SavedRequest.status == "failed").label("failed"),
+            counted("done"),
+            counted("refused"),
+            counted("failed"),
             *(total.label(name) for name, total in totals.items()),
             func.max(SavedRequest.created_at).label("last_request"),
         )

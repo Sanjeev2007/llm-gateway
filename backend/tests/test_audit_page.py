@@ -9,7 +9,16 @@ from app.core.db import create_session_factory
 from app.core.errors import provider_label
 from app.models import ACTIONS, provider_id
 from app.services.audit import add_audit_record
-from tests.helpers import add_record, another_browser, run_sql, running_gateway, set_person, sign_up, user_id
+from tests.helpers import (
+    StoppedClock,
+    add_record,
+    another_browser,
+    run_sql,
+    running_gateway,
+    set_person,
+    sign_up,
+    user_id,
+)
 
 
 def local(day, hour=12, minute=0, second=0, microsecond=0):
@@ -20,18 +29,11 @@ def local(day, hour=12, minute=0, second=0, microsecond=0):
 NOW = local(23, 23, 59, 59, 999999)
 
 
-class StoppedClock:
-    time = NOW
-
-    def now(self) -> datetime:
-        return self.time
-
-
 @pytest.fixture
 async def client(engine):
     """Raj, the first account and so the admin, is logged in. His gateway's clock stands still, at NOW."""
     async with running_gateway() as running:
-        running.app.state.clock = StoppedClock()
+        running.app.state.clock = StoppedClock(NOW)
         await sign_up(running)
         yield running
 

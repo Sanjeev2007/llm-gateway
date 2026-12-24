@@ -1,10 +1,9 @@
 """Dashboard address for the Live map."""
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Request
 
-from app.core.db import LARGEST_INTEGER
+from app.core.db import PositiveInteger
 from app.core.timeframe import timeframe_or
 from app.services.live_map import describe_live_map
 from app.services.top_ups import bring_due_budgets_up_to_date
@@ -15,7 +14,7 @@ router = APIRouter()
 @router.get("/live-map")
 async def live_map(
     request: Request,
-    also: Annotated[int | None, Query(ge=1, le=LARGEST_INTEGER)] = None,  # an app to draw beside the busiest
+    also: PositiveInteger | None = None,  # an app to draw beside the busiest
     span: tuple[datetime, datetime] = timeframe_or("hour"),
 ) -> dict:
     state = request.app.state

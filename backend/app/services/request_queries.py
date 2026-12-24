@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta
 import json
 
-from sqlalchemy import ColumnElement, Select, case, cast, func, or_, select, text, true
+from sqlalchemy import ColumnElement, Label, Select, case, cast, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,11 @@ ATTEMPT_SUMS = (
     func.sum(RequestAttempt.real_cost).label("real_cost"),
     func.sum(RequestAttempt.demo_cost).label("demo_cost"),
 )
+
+
+def counted(status: str) -> Label:
+    """How many requests have this status, under its name. The Usage page and the Live map count with it."""
+    return func.count().filter(Request.status == status).label(status)
 
 
 # A request's reply time: from when it arrived until its reply. Empty while there's none.

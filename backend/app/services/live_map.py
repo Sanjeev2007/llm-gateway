@@ -8,11 +8,10 @@ from app import models
 from app.core.settings import Settings
 from app.core.text import money_text
 from app.services.ai_providers import describe_providers
-from app.services.app_list import newest_months
+from app.services.app_list import DEVELOPER_COUNTS, REQUEST_COUNTS, newest_months
 from app.services.providers.base import Provider
-from app.services.request_queries import TOOK, took_ms
+from app.services.request_queries import TOOK, counted, took_ms
 
-REFUSED = func.count().filter(models.Request.status == "refused")
 BUSIEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
 PARTS = 12  # the equal parts of a timeframe, for the small line on a tile
 
@@ -21,19 +20,8 @@ async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int
     """The 20 apps that sent the most, busiest first and then by name, and before them the app `also`, whether or
     not it's one of the 20. Deleted apps are never among them. "apps_not_shown" counts the others that aren't
     deleted. It's one query however many apps there are."""
-    developers = (
-        select(models.AppDeveloper.app_id, func.count().label("count"))
-        .group_by(models.AppDeveloper.app_id)
-        .subquery()
-    )
-    # Through all of an app's keys, cancelled ones too.
-    sent = (
-        select(models.GatewayKey.app_id, func.count().label("requests"), REFUSED.label("refused"))
-        .join(models.Request, models.Request.gateway_key_id == models.GatewayKey.id)
-        .where(models.Request.created_at.between(start, end))
-        .group_by(models.GatewayKey.app_id)
-        .subquery()
-    )
+    developers = DEVELOPER_COUNTS.subquery()
+    sent = REQUEST_COUNTS.add_columns(counted("refused")).where(models.Request.created_at.between(start, end)).subquery()
     requests = func.coalesce(sent.c.requests, 0)
     # Every app with its place, and how many there are: both are worked out before any is left out.
     ranked = (
@@ -73,9 +61,9 @@ def _measured(group: ColumnElement, since: datetime, until: datetime) -> Select:
         select(
             group.label("part"),
             func.count().label("requests"),
-            func.count().filter(done).label("done"),
-            func.count().filter(models.Request.status == "failed").label("failed"),
-            REFUSED.label("refused"),
+            counted("done"),
+            counted("failed"),
+            counted("refused"),
             # The reply time of the answered ones only.
             func.percentile_cont(0.95).within_group(TOOK).filter(done).label("p95"),
             func.percentile_cont(0.5).within_group(TOOK).filter(done).label("median"),
