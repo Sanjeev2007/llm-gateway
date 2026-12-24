@@ -49,6 +49,14 @@ npm run dev
 
 Open http://localhost:5173 and sign up. The first person to sign up is the admin.
 
+To try the pages with a lot of data, put `DUMMY_PASSWORD` in `.env` and add 1,000 dummy apps and 1,000 dummy people to the database named in `settings.yaml`, after your own sign-up:
+
+```sh
+cd backend
+uv run python -m scripts.dummy_data add      # approved dummies log in with DUMMY_PASSWORD
+uv run python -m scripts.dummy_data remove   # takes them out again
+```
+
 ## Layout
 
 | Path | What's in it |
