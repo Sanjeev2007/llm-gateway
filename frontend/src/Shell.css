@@ -132,17 +132,19 @@ aside nav a.active {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 52px;
-  padding: 8px 20px;
+  padding: 8px min(20px, 3vw);
   border-bottom: 1px solid var(--border);
 
   & nav,
   & #crumb-end {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     min-width: 0;
   }
 
@@ -160,29 +162,24 @@ aside nav a.active {
     color: var(--text);
   }
 
-  /* The page's title: the list's name, or the thing's. */
+  /* The page's title: the list's name, or the thing's. A long one wraps, so that all of it can be read. */
   & :is(h1, .here, #crumb-end > b) {
+    min-width: 0;
     margin: 0;
     font-size: 18px;
     font-weight: 500;
     letter-spacing: -0.015em;
-    white-space: nowrap;
-  }
-
-  &:has(h1) .here {
-    display: none;
+    overflow-wrap: anywhere;
   }
 
   & h1 {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-width: 0;
   }
 
-  & :is(h1 > span:first-child, #crumb-end > b) {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  & h1 > span:first-child {
+    min-width: 0;
   }
 
   & h1 .pill {
@@ -191,13 +188,24 @@ aside nav a.active {
   }
 }
 
-/* The title and what the page is. It takes the room that's left, so the buttons sit at the right end. */
+/* What the page is. It takes the room that's left, so the buttons sit at the right end, and goes to a line of
+   its own when that room gets small. */
 #page-title {
   display: flex;
-  flex: 1;
+  flex-wrap: wrap;
+  flex: 1 1 200px;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-width: 0;
+
+  &:empty {
+    flex-basis: 0;
+  }
+
+  /* The title that stands in while a thing's page loads. */
+  & h1 {
+    flex: none;
+  }
 
   & p {
     min-width: 0;
@@ -211,19 +219,16 @@ aside nav a.active {
 
 #page-side {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  margin-left: auto;
 
   /* Before the buttons, whichever was drawn first. */
   & .demo-tag {
     order: -1;
-  }
-}
-
-@media (max-width: 1100px) {
-  #page-title p {
-    display: none;
   }
 }
 
@@ -286,13 +291,20 @@ aside nav a.active {
   margin: 12px 0 0;
   border: 0;
   border-top: 1px solid var(--border);
-  border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
+  border-radius: 0;
 }
 
+/* Only the corners it shares with the card are round. */
 .card > :is(.tbl, .inner):first-child {
   margin-top: 0;
   border-top: 0;
-  border-radius: calc(var(--radius-card) - 1px);
+  border-top-left-radius: calc(var(--radius-card) - 1px);
+  border-top-right-radius: calc(var(--radius-card) - 1px);
+}
+
+.card > :is(.tbl, .inner):last-child {
+  border-bottom-right-radius: calc(var(--radius-card) - 1px);
+  border-bottom-left-radius: calc(var(--radius-card) - 1px);
 }
 
 /* What narrows a list, above its table. */

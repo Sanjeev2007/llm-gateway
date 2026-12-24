@@ -11,7 +11,6 @@ export function Crumb({ name }: { name: string }) {
   return createPortal(
     <>
       <span aria-hidden="true">/</span>
-      {/* A long name is cut, so the whole of it shows on hover. */}
       <b title={name}>{name}</b>
     </>,
     document.getElementById(CRUMB_END)!

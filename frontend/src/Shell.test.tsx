@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "./api";
 import Shell from "./Shell";
-import { whereAmI } from "./test-gateway";
+import { ADMIN, answer, follow, gateway, held, open as openApp, whereAmI } from "./test-gateway";
 
 const admin: Me = {
   username: "raj",
@@ -65,6 +65,50 @@ describe("Dashboard frame", () => {
     expect(title()).toHaveTextContent(heading);
     expect(whereAmI()).toHaveTextContent(section);
     expect(menu().getByRole("link", { current: "page" })).toHaveTextContent(section);
+  });
+
+  it("has one title on each list page: loading, loaded and after moving on", async () => {
+    vi.useFakeTimers();
+    const app = { id: 1, name: "Survey chat", developers: 1 };
+    const total = { requests: 1, done: 1, refused: 0, failed: 0, tokens_in: 1, tokens_out: 1, real_cost: "0.01", demo_cost: "0.00" };
+    const openai = { name: "openai", label: "OpenAI", is_down: false, models: ["gpt-6-luna"], mode: null };
+    const person = { username: "maria", email: "maria@example.com", role: "viewer", status: "approved" };
+    const loaded: [name: string, address: string, data: object][] = [
+      ["Live map", "/api/live-map", {
+        apps: [{ ...app, requests: 1, refused: 0 }],
+        gateway: { running: 0, requests: 1, refused: 0 },
+        providers: [{ ...openai, requests: 1, failed: 0 }],
+      }],
+      ["Usage", "/api/usage", { price_list: "real", total, apps: [{ ...total, app, last_request: "2026-12-20T09:10:00Z" }] }],
+      ["Requests", "/api/requests", {
+        price_list: "real",
+        more: false,
+        requests: [{ request_id: "a", app: null, status: "done", reason: null, backup: false, sent_at: "2026-12-20T09:10:00Z" }],
+      }],
+      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", requests_7d: 0, spent: "0", last_used: null }] }],
+      ["Providers", "/api/providers", { providers: [openai] }],
+      ["People", "/api/people", { waiting: [], people: [person, { ...person, username: "raj" }], blocked: [] }],
+      ["Audit", "/api/audit", { total: 1, records: [{ id: 1, when: "2026-12-20T09:10:00Z", who: "raj", kind: "App", what: "Added Survey chat", from: null, to: null }] }],
+    ];
+    const waiting = loaded.map(() => held());
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
+      ...Object.fromEntries(loaded.map(([, address], page) => [address, [waiting[page].reply]])),
+    });
+    const titles = () => screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent!.trim());
+    await openApp("/");
+
+    for (const [page, [name, , data]] of loaded.entries()) {
+      await follow(name);
+      expect(titles()).toEqual([name]);
+
+      await waiting[page].release(answer(data));
+      expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
+      expect(titles()).toEqual([name === "Audit" ? "Audit 1 entry" : name]);
+      expect(whereAmI()).toHaveTextContent(name);
+    }
+    vi.useRealTimers();
   });
 
   it("gives a viewer 6 pages, without Audit", () => {

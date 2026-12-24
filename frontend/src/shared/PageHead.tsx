@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "react-router";
 import { CRUMB_END } from "./Crumb";
 
 // The other two empty parts of the top line in Shell.tsx: the title with what the page is, and, at the right
@@ -25,12 +26,15 @@ interface PageHeadProps {
 
 // A page's title, description and buttons, drawn in the frame's top line.
 export default function PageHead({ title, description, children, inner, mark }: PageHeadProps) {
+  const [, , thing] = useLocation().pathname.split("/");
+  // "Where you are" ends in a list's title, or in one thing's name. The title that stands in on a thing's page
+  // while it loads goes beside it.
+  const namesWhere = inner || !thing;
   const afterList = useTopLine(CRUMB_END);
   const middle = useTopLine(PAGE_TITLE);
   const side = useTopLine(PAGE_SIDE);
   const heading = (
     <h1>
-      {/* A long name is cut, so the whole of it shows on hover. */}
       <span title={typeof title === "string" ? title : undefined}>{title}</span>
       {mark}
     </h1>
@@ -38,11 +42,11 @@ export default function PageHead({ title, description, children, inner, mark }: 
 
   return (
     <>
-      {inner &&
+      {namesWhere &&
         afterList &&
         createPortal(
           <>
-            <span aria-hidden="true">/</span>
+            {inner && <span aria-hidden="true">/</span>}
             {heading}
           </>,
           afterList
@@ -50,8 +54,9 @@ export default function PageHead({ title, description, children, inner, mark }: 
       {middle &&
         createPortal(
           <>
-            {!inner && heading}
-            {description && <p>{description}</p>}
+            {!namesWhere && heading}
+            {/* It's cut when there's no room, so the whole of it shows on hover. */}
+            {description && <p title={typeof description === "string" ? description : undefined}>{description}</p>}
           </>,
           middle
         )}

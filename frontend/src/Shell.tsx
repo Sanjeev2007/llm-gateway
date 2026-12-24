@@ -146,8 +146,9 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
         {/* One line: where you are, then what the page puts there (PageHead.tsx). */}
         <div className="topbar">
           <nav aria-label="Where you are">
-            {/* The list's name shows until there's a title, which says it too. */}
-            {inner ? <Link to={`/${section}`}>{list}</Link> : <span className="here">{list}</span>}
+            {inner && <Link to={`/${section}`}>{list}</Link>}
+            {/* A list's page says its name with its title. These two have no title. */}
+            {!inner && (tryAgain || !shown.some((page) => page.path === section)) && <span className="here">{list}</span>}
             <span id={CRUMB_END} />
           </nav>
           <div id={PAGE_TITLE} />
