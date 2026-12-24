@@ -101,7 +101,8 @@ interface ShellProps {
 
 // The dashboard around every page: the sidebar, the "where you are" line, and the page itself.
 export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
-  const [, section, inner] = useLocation().pathname.split("/"); // `inner`: one thing of a list is open
+  // In small letters, because the routes don't mind capitals either. `inner`: one thing of a list is open.
+  const [, section, inner] = useLocation().pathname.toLowerCase().split("/");
   const list = PAGES.find((page) => page.path === section)?.name;
   const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => !page.adminsOnly);
   const inMenu = shown.some((page) => page.path === section);
