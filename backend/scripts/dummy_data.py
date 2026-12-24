@@ -16,8 +16,9 @@ import random
 import re
 import sys
 
-from sqlalchemy import and_, delete, exists, insert, make_url, or_, select, text, update
-from sqlalchemy.exc import IntegrityError
+import asyncpg
+from sqlalchemy import and_, delete, exists, func, insert, make_url, or_, select, text, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.clock import Clock
@@ -51,13 +52,26 @@ SHORTEST_PASSWORD = 8  # as at sign-up
 
 APPS, PEOPLE, BUSY_APPS, REQUESTS = 1000, 1000, 100, 10_000
 
-# The marks. `remove` finds the dummies by these and nothing else. Each is a whole shape, so that something of the
+# The marks. `remove` finds the dummies by these and the audit. Each is a whole shape, so that something of the
 # user's own that merely looks similar is left alone. A real request code ends in 4 characters, a dummy's in 5 or more.
 DUMMY_USER = and_(
     DashboardUser.username.regexp_match(r"^[a-z]+\.[a-z]+-d[0-9]{4,}$"),
     DashboardUser.email == DashboardUser.username + "@example.com",
 )
-DUMMY_APP = App.name.regexp_match(r" \(dummy [0-9]{4,}\)$")
+APP_MARK = r" \(dummy [0-9]{4,}\)$"
+# A dummy app was never "added" in the audit, unlike every app made in the dashboard: so an app of the user's own is
+# left alone, whatever its name. A dummy that was renamed is found by its old name, which the audit has.
+DUMMY_APP = and_(
+    ~exists().where(AuditRecord.app_id == App.id, AuditRecord.action == "app_added"),
+    or_(
+        App.name.regexp_match(APP_MARK),
+        exists().where(
+            AuditRecord.app_id == App.id,
+            AuditRecord.action == "app_renamed",
+            AuditRecord.old_value.regexp_match(APP_MARK),
+        ),
+    ),
+)
 DUMMY_DEVELOPER = Developer.email.regexp_match(r"^[a-z]+\.[a-z]+-d[0-9]{4,}@example\.com$")
 DUMMY_REQUEST = Request.request_code.regexp_match(r"_d[0-9]{4,}$")
 
@@ -125,11 +139,16 @@ async def _insert(session: AsyncSession, model, rows: list[dict]) -> list[int]:
 
 
 async def _next_number(session: AsyncSession) -> int:
-    """The first number no dummy has. Only dummies that couldn't be removed can be there."""
+    """The first number no dummy has had. Only dummies that couldn't be removed can be there."""
     names = []
-    for column, mark in ((App.name, DUMMY_APP), (DashboardUser.username, DUMMY_USER), (Developer.email, DUMMY_DEVELOPER)):
+    for column, mark in (
+        (App.name, App.name.regexp_match(APP_MARK)),
+        (AuditRecord.old_value, AuditRecord.old_value.regexp_match(APP_MARK)),  # a renamed one's name stays taken
+        (DashboardUser.username, DUMMY_USER),
+        (Developer.email, DUMMY_DEVELOPER),
+    ):
         names += await session.scalars(select(column).where(mark))
-    return 1 + max((int(re.findall(r"\d{4,}", name)[-1]) for name in names), default=0)
+    return 1 + max((int(re.findall(r"[0-9]{4,}", name)[-1]) for name in names), default=0)
 
 
 async def _check_can_add(session: AsyncSession) -> None:
@@ -432,52 +451,116 @@ async def _lock_for_removal(session: AsyncSession) -> None:
     await session.execute(text("LOCK TABLE developers IN SHARE ROW EXCLUSIVE MODE"))
 
 
+async def _take_off_spending(session: AsyncSession) -> None:
+    """Take what the dummy requests cost off the months they were on, so that a month that stays has spent what the
+    attempts that are left cost. What later months carried over stays as it is."""
+    costs = (
+        select(
+            Request.budget_month_id,
+            # What was charged: the demo price where there is one (services/request_attempts.py).
+            func.sum(func.coalesce(RequestAttempt.demo_cost, RequestAttempt.real_cost, 0)).label("cost"),
+        )
+        .join(RequestAttempt, RequestAttempt.request_id == Request.id)
+        .where(DUMMY_REQUEST)
+        .group_by(Request.budget_month_id)
+        .subquery()
+    )
+    await session.execute(
+        update(BudgetMonth)
+        .where(BudgetMonth.id == costs.c.budget_month_id)
+        .values(spent_amount=BudgetMonth.spent_amount - costs.c.cost),
+        execution_options={"synchronize_session": False},
+    )
+
+
+async def _delete_rows(session: AsyncSession) -> dict[str, int]:
+    """Delete every dummy row that nothing needs. Gives how many went from each table."""
+    free_apps = select(App.id).where(FREE_APP)
+    budgets = select(Budget.id).where(Budget.app_id.in_(free_apps))
+    # What points at something comes before it.
+    steps = [
+        (Login, Login.dashboard_user_id.in_(select(DashboardUser.id).where(DUMMY_USER))),
+        (RequestAttempt, RequestAttempt.request_id.in_(select(Request.id).where(DUMMY_REQUEST))),
+        (Request, DUMMY_REQUEST),
+        (BudgetMonth, BudgetMonth.budget_id.in_(budgets)),
+        (Budget, Budget.app_id.in_(free_apps)),
+        (GatewayKey, GatewayKey.app_id.in_(free_apps)),
+        # Also of an app that stays: deleting an app takes its developers off.
+        (AppDeveloper, AppDeveloper.app_id.in_(select(App.id).where(DUMMY_APP))),
+        (App, FREE_APP),
+        (
+            Developer,
+            and_(
+                DUMMY_DEVELOPER,
+                ~exists().where(AuditRecord.developer_id == Developer.id),
+                ~exists().where(AppDeveloper.developer_id == Developer.id),
+            ),
+        ),
+        (DashboardUser, FREE_USER),
+    ]
+    removed = {}
+    for table, rows in steps:
+        result = await session.execute(delete(table).where(rows), execution_options={"synchronize_session": False})
+        removed[table.__tablename__] = result.rowcount
+    return removed
+
+
+async def _retire_the_rest(session: AsyncSession) -> None:
+    """Leave the dummies that couldn't be deleted as the dashboard would: apps deleted with their key cancelled,
+    people removed. No audit records."""
+    no_sync = {"synchronize_session": False}
+    await session.execute(
+        update(GatewayKey)
+        .where(GatewayKey.app_id.in_(select(App.id).where(DUMMY_APP)), ~GatewayKey.is_cancelled)
+        .values(is_cancelled=True),
+        execution_options=no_sync,
+    )
+    await session.execute(
+        update(App).where(DUMMY_APP, ~App.is_deleted).values(is_deleted=True), execution_options=no_sync
+    )
+    # Removed, and a viewer, as the dashboard removes people. Nobody can log in as them.
+    await session.execute(
+        update(DashboardUser).where(DUMMY_USER).values(status="removed", role="viewer"), execution_options=no_sync
+    )
+
+
+async def _describe_the_rest(session: AsyncSession) -> list[str]:
+    """One line for each dummy that's left: what it stays as, and why."""
+    apps = await session.execute(
+        select(App.name, exists().where(AuditRecord.app_id == App.id)).where(DUMMY_APP).order_by(App.name)
+    )
+    developers = await session.execute(
+        select(Developer.email, exists().where(AuditRecord.developer_id == Developer.id))
+        .where(DUMMY_DEVELOPER)
+        .order_by(Developer.email)
+    )
+    people = await session.scalars(select(DashboardUser.username).where(DUMMY_USER).order_by(DashboardUser.username))
+    lines = []
+    for name, in_audit in apps:
+        why = "the audit has an entry about it" if in_audit else "a request you really sent used its key"
+        lines.append(f"app {name}: stays as a deleted app, because {why}.")
+    for email, in_audit in developers:
+        why = "the audit has an entry about them" if in_audit else "an app of yours has them"
+        lines.append(f"developer {email}: stays as a developer, because {why}.")
+    lines += [f"person {name}: stays as a removed person, because the audit names them." for name in people]
+    return lines
+
+
 async def remove_dummies(engine: AsyncEngine) -> tuple[dict[str, int], list[str]]:
-    """Delete the dummies in one transaction. Gives how many rows went from each table, and who had to stay."""
+    """Delete the dummies in one transaction. Gives how many rows went from each table, and a line for each dummy
+    that had to stay."""
     async with create_session_factory(engine)() as session, session.begin():
         await _lock_for_removal(session)
         own_admin = exists().where(DashboardUser.role == "admin", DashboardUser.status == "approved", ~DUMMY_USER)
         if not await session.scalar(select(own_admin)):
-            raise DummyError("No approved admin of your own would be left, so nothing was removed.")
-
-        apps = select(App.id).where(FREE_APP)
-        keys = select(GatewayKey.id).where(GatewayKey.app_id.in_(apps))
-        requests = and_(DUMMY_REQUEST, or_(Request.gateway_key_id.is_(None), Request.gateway_key_id.in_(keys)))
-        budgets = select(Budget.id).where(Budget.app_id.in_(apps))
-        # What points at something comes before it.
-        steps = [
-            (Login, Login.dashboard_user_id.in_(select(DashboardUser.id).where(DUMMY_USER))),
-            (RequestAttempt, RequestAttempt.request_id.in_(select(Request.id).where(requests))),
-            (Request, requests),
-            (BudgetMonth, BudgetMonth.budget_id.in_(budgets)),
-            (Budget, Budget.app_id.in_(apps)),
-            (GatewayKey, GatewayKey.app_id.in_(apps)),
-            (AppDeveloper, AppDeveloper.app_id.in_(apps)),
-            (App, FREE_APP),
-            (
-                Developer,
-                and_(
-                    DUMMY_DEVELOPER,
-                    ~exists().where(AuditRecord.developer_id == Developer.id),
-                    ~exists().where(AppDeveloper.developer_id == Developer.id),
-                ),
-            ),
-            (DashboardUser, FREE_USER),
-        ]
-        removed = {}
-        for table, rows in steps:
-            result = await session.execute(delete(table).where(rows), execution_options={"synchronize_session": False})
-            removed[table.__tablename__] = result.rowcount
-
-        # Who is left couldn't go. Nobody can log in as them: removed, and a viewer, as the dashboard removes people.
-        await session.execute(update(DashboardUser).where(DUMMY_USER).values(status="removed", role="viewer"))
-        stayed = []
-        for label, column, mark in (
-            ("app", App.name, DUMMY_APP),
-            ("developer", Developer.email, DUMMY_DEVELOPER),
-            ("person", DashboardUser.username, DUMMY_USER),
-        ):
-            stayed += [f"{label} {name}" for name in await session.scalars(select(column).where(mark).order_by(column))]
+            raise DummyError(
+                "No approved admin of your own would be left, so nothing was removed. Log in as a dummy admin, "
+                "make a person of your own an admin again, then run remove."
+            )
+        await _take_off_spending(session)
+        removed = await _delete_rows(session)
+        await _retire_the_rest(session)
+        stayed = await _describe_the_rest(session)
     return removed, stayed
 
 
@@ -502,15 +585,15 @@ async def main() -> int:
             removed, stayed = await remove_dummies(engine)
             print("Removed rows: " + ", ".join(f"{table} {count}" for table, count in removed.items()))
             if stayed:
-                print("These stay, because an audit entry, an app of yours or a real request points at them.")
-                print("The people among them are set to removed, so nobody can log in as them:")
-                print("\n".join(f"  {name}" for name in stayed))
+                print("These stay, without their dummy requests:")
+                print("\n".join(f"  {line}" for line in stayed))
     except (DummyError, KeySecretError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    except IntegrityError as exc:
-        # Such as a name that's taken, or an audit entry saved this very moment. The transaction was undone.
-        print(f"Error: nothing was changed, the database refused it. Try again. {exc.orig}", file=sys.stderr)
+    except (OSError, SQLAlchemyError, asyncpg.PostgresError, asyncpg.InterfaceError) as exc:
+        # The database is down, the connection was lost, or it refused (a name that's taken, say).
+        reason = str(getattr(exc, "orig", exc)).partition("\n")[0]
+        print(f"Error: nothing was changed. {reason}", file=sys.stderr)
         return 1
     finally:
         await engine.dispose()

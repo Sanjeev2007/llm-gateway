@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 import pytest
+from sqlalchemy import make_url
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Base
@@ -135,22 +136,128 @@ async def test_dummies_work_on_the_pages_without_audit_entries(engine, own_data)
         assert (await send(client, key)).status_code == 200
 
 
-async def test_a_dummy_that_something_points_at_stays(engine, own_data):
+async def app_id_of(engine, part):
+    return (await query_rows(engine, f"SELECT id FROM apps WHERE name ~ '{part}'"))[0][0]
+
+
+async def log_in(client, username, password):
+    assert (await client.post("/api/login", json={"username": username, "password": password})).status_code == 200
+
+
+async def state_of(engine, app_id):
+    """Deleted, working keys, developers, requests, spent."""
+    return (
+        await query_rows(
+            engine,
+            "SELECT a.is_deleted,"
+            " (SELECT count(*) FROM gateway_keys WHERE app_id = a.id AND NOT is_cancelled),"
+            " (SELECT count(*) FROM app_developers WHERE app_id = a.id),"
+            " (SELECT count(*) FROM requests r JOIN gateway_keys k ON k.id = r.gateway_key_id WHERE k.app_id = a.id),"
+            " (SELECT sum(m.spent_amount) FROM budget_months m JOIN budgets b ON b.id = m.budget_id"
+            f" WHERE b.app_id = a.id) FROM apps a WHERE a.id = {app_id}",
+        )
+    )[0]
+
+
+async def months_add_up(engine):
+    """Every month has spent what its attempts cost."""
+    return not await query_rows(
+        engine,
+        "SELECT m.id FROM budget_months m LEFT JOIN requests r ON r.budget_month_id = m.id"
+        " LEFT JOIN request_attempts a ON a.request_id = r.id"
+        " GROUP BY m.id HAVING m.spent_amount <> coalesce(sum(coalesce(a.demo_cost, a.real_cost)), 0)",
+    )
+
+
+async def test_after_a_look_at_a_key_the_app_stays_deleted_and_empty(engine, own_data):
     await add(engine)
-    other_app = "Survey summaries (dummy 0002)"
+    app_id = await app_id_of(engine, "dummy 0001")
+    assert (await state_of(engine, app_id))[3] > 0
     async with running_gateway() as client:
-        # A dummy admin changes an app, and an admin looks at another app's key.
-        await client.post("/api/login", json={"username": DUMMY_ADMIN, "password": DUMMY_PASSWORD})
-        app_id = (await query_rows(engine, f"SELECT id FROM apps WHERE name = '{FIRST_DUMMY_APP}'"))[0][0]
-        assert (await client.post(f"/api/apps/{app_id}/key/show")).status_code == 200
-        # A real request with a third app's key.
-        await client.post("/api/login", json={"username": "Raj", "password": PASSWORD})
-        third = (await query_rows(engine, "SELECT id FROM apps WHERE name ~ 'dummy 0003'"))[0][0]
-        key = (await client.post(f"/api/apps/{third}/key/show")).json()["key"]
+        await log_in(client, "Raj", PASSWORD)
+        key = (await client.post(f"/api/apps/{app_id}/key/show")).json()["key"]
+    audit = await query_rows(engine, "SELECT * FROM audit_records")
+
+    _, stayed = await remove_dummies(engine)
+
+    assert stayed == [f"app {FIRST_DUMMY_APP}: stays as a deleted app, because the audit has an entry about it."]
+    assert await state_of(engine, app_id) == (True, 0, 0, 0, 0)
+    assert await months_add_up(engine)
+    assert await query_rows(engine, "SELECT * FROM audit_records") == audit
+    for table in ("requests", "request_attempts", "developers", "dashboard_users"):
+        assert len(await query_rows(engine, f"SELECT 1 FROM {table}")) == len(own_data[table]), table
+    async with running_gateway() as client:
+        assert (await send(client, key)).status_code == 401
+
+    # A second remove says the same and changes nothing.
+    before = await everything(engine)
+    assert (await remove_dummies(engine))[1] == stayed
+    assert await everything(engine) == before
+
+
+async def test_a_real_request_keeps_the_app_and_only_its_cost(engine, own_data):
+    await add(engine)
+    app_id = await app_id_of(engine, "dummy 0003")
+    async with running_gateway() as client:
+        await log_in(client, "Raj", PASSWORD)
+        key = (await client.post(f"/api/apps/{app_id}/key/show")).json()["key"]
+        # Without the look, the request is all that keeps the app.
         await run_sql(engine, "ALTER TABLE audit_records DISABLE TRIGGER USER")
-        await run_sql(engine, f"DELETE FROM audit_records WHERE app_id = {third}")
+        await run_sql(engine, "DELETE FROM audit_records")
         await run_sql(engine, "ALTER TABLE audit_records ENABLE TRIGGER USER")
         assert (await send(client, key)).status_code == 200
+    cost = (
+        await query_rows(
+            engine,
+            "SELECT a.real_cost FROM request_attempts a JOIN requests r ON r.id = a.request_id"
+            f" JOIN gateway_keys k ON k.id = r.gateway_key_id WHERE k.app_id = {app_id}"
+            " AND r.request_code !~ '_d[0-9]+$'",
+        )
+    )[0][0]
+
+    _, stayed = await remove_dummies(engine)
+
+    name = "Support replies (dummy 0003)"
+    assert stayed == [f"app {name}: stays as a deleted app, because a request you really sent used its key."]
+    assert await state_of(engine, app_id) == (True, 0, 0, 1, cost)
+    assert await months_add_up(engine)
+
+
+async def test_a_renamed_dummy_is_found_and_an_own_app_with_the_mark_is_left_alone(engine, own_data):
+    await add(engine)
+    dummy_id = await app_id_of(engine, "dummy 0001")
+    async with running_gateway() as client:
+        await log_in(client, "Raj", PASSWORD)
+        new_app = {
+            "name": "Payroll bot",
+            "developers": [{"name": "Own", "email": "own.dev-d0001@veridian.com"}],
+            "budgets": [{"provider": p, "monthly_amount": "5", "alert_amount": None} for p in ("openai", "anthropic", "northwind")],
+        }
+        own_id = (await client.post("/api/apps", json=new_app)).json()["id"]
+        key = (await client.post(f"/api/apps/{own_id}/key/create")).json()["key"]
+        assert (await send(client, key)).status_code == 200
+        for app_id, name in ((own_id, "Payroll (dummy 9999)"), (dummy_id, "My favourite")):
+            assert (await client.post(f"/api/apps/{app_id}/rename", json={"name": name})).status_code == 200
+    own_app = await state_of(engine, own_id)
+
+    _, stayed = await remove_dummies(engine)
+
+    assert stayed == ["app My favourite: stays as a deleted app, because the audit has an entry about it."]
+    assert await state_of(engine, dummy_id) == (True, 0, 0, 0, 0)
+    assert await state_of(engine, own_id) == own_app
+    assert own_app[:4] == (False, 1, 1, 1)
+
+    # What stayed doesn't stop the next add, and its old name's number isn't used again.
+    await add(engine)
+    assert not await query_rows(engine, "SELECT 1 FROM apps WHERE name ~ 'dummy 0001'")
+
+
+async def test_people_and_developers_that_something_points_at_stay(engine, own_data):
+    await add(engine)
+    app_id = await app_id_of(engine, "dummy 0002")
+    async with running_gateway() as client:
+        await log_in(client, DUMMY_ADMIN, DUMMY_PASSWORD)
+        assert (await client.post(f"/api/apps/{app_id}/key/show")).status_code == 200
     # An app of the user's has a dummy developer.
     await run_sql(
         engine,
@@ -160,21 +267,29 @@ async def test_a_dummy_that_something_points_at_stays(engine, own_data):
 
     _, stayed = await remove_dummies(engine)
 
-    third_app = (await query_rows(engine, f"SELECT name FROM apps WHERE id = {third}"))[0][0]
-    assert f"app {FIRST_DUMMY_APP}" in stayed and f"app {third_app}" in stayed and f"app {other_app}" not in stayed
-    assert [line for line in stayed if line.startswith("person")] == [f"person {DUMMY_ADMIN}"]
-    assert len([line for line in stayed if line.startswith("developer")]) == 3
+    assert [line for line in stayed if not line.startswith("app")] == [
+        "developer lukas.weber-d0004@example.com: stays as a developer, because an app of yours has them.",
+        f"person {DUMMY_ADMIN}: stays as a removed person, because the audit names them.",
+    ]
     assert await query_rows(engine, f"SELECT role, status FROM dashboard_users WHERE username = '{DUMMY_ADMIN}'") == [
         ("viewer", "removed")
     ]
-    assert await query_rows(
+    assert not await query_rows(
         engine, "SELECT 1 FROM logins l JOIN dashboard_users u ON u.id = l.dashboard_user_id WHERE u.username ~ '-d'"
-    ) == []
-    assert len(await query_rows(engine, "SELECT 1 FROM apps")) == len(own_data["apps"]) + 2
+    )
 
-    # What stayed doesn't stop the next add, which takes other numbers.
-    await add(engine)
-    assert len(await query_rows(engine, "SELECT 1 FROM apps")) == len(own_data["apps"]) + 2 + FEW["apps"]
+
+@pytest.mark.parametrize(
+    ("command", "database", "complaint"),
+    [("add", "llm_gateway_test_no_such_database", "does not exist"), ("remove", None, "Connect call failed")],
+)
+async def test_a_database_that_cant_be_reached_gives_one_line(tmp_path, command, database, complaint):
+    url = make_url(TEST_DATABASE_URL)
+    url = url.set(database=database) if database else url.set(host="127.0.0.1", port=1)
+    run, _, errors = await run_script(tmp_path, command, url.render_as_string(hide_password=False), DUMMY_PASSWORD)
+    assert run == 1
+    assert errors.startswith("Error: nothing was changed.") and complaint in errors
+    assert errors.count("\n") == 1
 
 
 @pytest.mark.parametrize("password", [None, "", "short"])
@@ -196,7 +311,7 @@ async def test_without_an_own_admin_nothing_is_added_or_removed(engine, own_data
     await add(engine)
     added = await everything(engine)
     await set_person(engine, "Raj", "role", "viewer")
-    with pytest.raises(DummyError, match="nothing was removed"):
+    with pytest.raises(DummyError, match="nothing was removed. Log in as a dummy admin"):
         await remove_dummies(engine)
     assert (await everything(engine))["apps"] == added["apps"]
     await set_person(engine, "Raj", "role", "admin")
@@ -216,17 +331,22 @@ async def test_a_failure_halfway_leaves_nothing(engine, own_data):
     assert await everything(engine) == before
 
 
-async def test_the_command_names_the_database_and_no_password(engine, tmp_path, own_data):
+async def run_script(tmp_path, command, database_url, password):
     env = os.environ | {
-        "SETTINGS_FILE": str(write_settings_file(tmp_path, database_url=TEST_DATABASE_URL)),
-        "DUMMY_PASSWORD": "",
+        "SETTINGS_FILE": str(write_settings_file(tmp_path, database_url=database_url)),
+        "DUMMY_PASSWORD": password,
     }
     run = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "scripts.dummy_data", "add",
+        sys.executable, "-m", "scripts.dummy_data", command,
         cwd=Path(__file__).parents[1], env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
-    printed, complaint = await run.communicate()
-    assert run.returncode == 1
-    assert printed.decode().startswith(f"Database: {TEST_DATABASE_URL.split('@')[0]}")
-    assert "Set DUMMY_PASSWORD" in complaint.decode()
+    printed, errors = await run.communicate()
+    return run.returncode, printed.decode(), errors.decode()
+
+
+async def test_the_command_names_the_database_and_no_password(engine, tmp_path, own_data):
+    code, printed, errors = await run_script(tmp_path, "add", TEST_DATABASE_URL, "")
+    assert code == 1
+    assert printed.startswith(f"Database: {TEST_DATABASE_URL.split('@')[0]}")
+    assert "Set DUMMY_PASSWORD" in errors
     assert await everything(engine) == own_data

@@ -54,7 +54,7 @@ To try the pages with a lot of data, put `DUMMY_PASSWORD` in `.env` and add 1,00
 ```sh
 cd backend
 uv run python -m scripts.dummy_data add      # approved dummies log in with DUMMY_PASSWORD
-uv run python -m scripts.dummy_data remove   # takes them out again
+uv run python -m scripts.dummy_data remove   # takes them out again; what the audit names stays, as deleted or removed
 ```
 
 ## Layout
