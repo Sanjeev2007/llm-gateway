@@ -83,6 +83,13 @@ async def test_every_address_that_changes_something_refuses_a_viewer(client, eng
     assert await _not_refused(client, changes, not_allowed()) == set()
 
 
+async def test_every_people_address_refuses_a_viewer(client, engine):
+    await _log_in_mia_as_viewer(client, engine)
+    addresses = {(method, path) for method, path in _checked_addresses(client.app) if path.startswith("/api/people")}
+    assert addresses >= {("GET", "/api/people"), ("GET", "/api/people/person")}  # so the walk does find addresses
+    assert await _not_refused(client, addresses, not_allowed()) == set()
+
+
 async def test_an_address_added_without_the_check_is_caught(client):
     @client.app.get("/api/forgotten/{name}")
     async def forgotten(name: str):

@@ -50,10 +50,8 @@ async def list_people(session_factory: async_sessionmaker[AsyncSession]) -> dict
         return {name: [row._asdict() for row in await session.execute(query)] for name, query in queries.items()}
 
 
-async def look_up(
-    session_factory: async_sessionmaker[AsyncSession], username: str, with_changes: bool
-) -> tuple[Row, list[AuditRecord] | None]:
-    """One person, and the newest audit records about them. Without `with_changes` the audit isn't read."""
+async def look_up(session_factory: async_sessionmaker[AsyncSession], username: str) -> tuple[Row, list[AuditRecord]]:
+    """One person, and the newest audit records about them."""
     async with session_factory() as session:
         query = select(
             DashboardUser.username, DashboardUser.email, DashboardUser.role, DashboardUser.status
@@ -61,8 +59,6 @@ async def look_up(
         person = (await session.execute(query)).one_or_none()
         if person is None:
             raise not_found()
-        if not with_changes:
-            return person, None
         changes = await session.scalars(
             select(AuditRecord)
             # Capitals don't count: unblocking used to delete the sign-up, so an old "Mia" may be today's "mia".

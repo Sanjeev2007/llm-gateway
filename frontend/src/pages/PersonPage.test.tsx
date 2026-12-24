@@ -27,7 +27,13 @@ import {
 
 const RAJ = "/api/people/person?username=raj";
 const PAGE = "/people/person?username=raj";
-const person = (status: string, role = "viewer") => ({ username: "raj", email: "raj@example.com", role, status });
+const person = (status: string, role = "viewer") => ({
+  username: "raj",
+  email: "raj@example.com",
+  role,
+  status,
+  recent_changes: [],
+});
 const CHANGE = {
   id: 7,
   when: "2026-12-20T09:10:00Z",
@@ -80,33 +86,6 @@ describe("the Person page", () => {
     const [, role, reset] = screen.getAllByRole("row");
     expect(role).toHaveTextContent(`${formatWhen(CHANGE.when)}asharaj's role (viewer → admin)`);
     expect(reset).toHaveTextContent(/Set a new password for raj$/);
-  });
-
-  it.each(["waiting", "approved", "removed", "rejected"])(
-    "gives a viewer no buttons and no recent changes for someone %s",
-    async (status) => {
-      gateway({ "/api/me": [answer(VIEWER)], [RAJ]: [answer(person(status))] });
-
-      await open(PAGE);
-
-      expect(screen.getByText("Role")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Approve|Reject|Remove|Make|Reset/ })).not.toBeInTheDocument();
-      expect(screen.queryByText(/Recent changes/)).not.toBeInTheDocument();
-    }
-  );
-
-  it("drops the recent changes when the admin stops being one, also when the page can't be loaded again", async () => {
-    gateway({
-      "/api/me": [answer(ADMIN), answer(VIEWER)],
-      [RAJ]: [answer({ ...person("approved", "admin"), recent_changes: [CHANGE] }), unreachable],
-      "/api/people/role": [answer(person("approved"))],
-    });
-    await open(PAGE);
-    expect(heading("Recent changes about raj")).toBeInTheDocument();
-
-    await press("Make Viewer");
-
-    expect(heading("Recent changes about raj")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -204,18 +183,22 @@ describe("the Person page", () => {
   it.each([
     ["after making themselves a viewer", answer(person("approved")), "raj is now a Viewer"],
     ["after being refused as no longer an admin", refused(403, "not_allowed", "only admins can"), "only admins can"],
-  ])("takes the buttons from an admin %s", async (_, reply, message) => {
+  ])("takes the page from an admin %s", async (_, reply, message) => {
+    const me = held();
     gateway({
-      "/api/me": [answer(ADMIN), answer(VIEWER)],
-      [RAJ]: [answer(person("approved", "admin")), answer(person("approved"))],
+      "/api/me": [answer(ADMIN), me.reply],
+      [RAJ]: [answer(person("approved", "admin")), refused(403, "not_allowed", "only admins can")],
       "/api/people/role": [reply],
     });
     await open(PAGE);
 
     await press("Make Viewer");
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+    await me.release(answer(VIEWER));
 
+    expect(heading("Only admins can see people")).toBeInTheDocument();
     expect(popUps()).toHaveTextContent(message);
-    expect(buttons()).toEqual([]);
+    expect(popUps()).not.toHaveTextContent("couldn't be loaded");
   });
 
   it("doesn't come back when the answer arrives after the page was left", async () => {
@@ -247,7 +230,7 @@ describe("the Person page", () => {
   });
 
   it("says when there are no recent changes", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer({ ...person("waiting"), recent_changes: [] })] });
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("waiting"))] });
 
     await open(PAGE);
 
@@ -285,7 +268,7 @@ describe("the Person page", () => {
 
   it("keeps a username with / and ? whole, from the list to the action", async () => {
     const username = "a/b?c d";
-    const odd = { username, email: "odd@example.com", role: "viewer", status: "approved" };
+    const odd = { username, email: "odd@example.com", role: "viewer", status: "approved", recent_changes: [] };
     const path = `/api/people/person?${new URLSearchParams({ username })}`;
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],

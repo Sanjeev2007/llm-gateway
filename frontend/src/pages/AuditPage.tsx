@@ -1,8 +1,7 @@
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { useCallback, useState } from "react";
-import { Link } from "react-router";
-import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord, type Me } from "../api";
+import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
 import PageHead from "../shared/PageHead";
@@ -15,22 +14,7 @@ import "./AuditPage.css";
 
 const DESCRIPTION = "Who did what and when. Kept forever.";
 
-export default function AuditPage({ role }: { role: Me["role"] }) {
-  // A viewer has no menu item for this page but can still type its address.
-  if (role !== "admin") {
-    return (
-      <div className="state-box">
-        <h1>Only admins can see the audit</h1>
-        <Link className="btn" to="/">
-          Go to Live map
-        </Link>
-      </div>
-    );
-  }
-  return <Audit />;
-}
-
-function Audit() {
+export default function AuditPage() {
   const [filters, setFilters] = useState<AuditFilters>({});
   const load = useCallback(() => getAudit(filters), [filters]);
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);

@@ -164,19 +164,24 @@ describe("Dashboard frame", () => {
     vi.useRealTimers();
   });
 
-  it("gives a viewer 6 pages, without Audit", () => {
+  it("gives a viewer 5 pages, without People and Audit", () => {
     open(viewer);
 
     expect(menu().getAllByRole("link").map((link) => link.textContent)).toEqual(
-      ALL_PAGES.filter((name) => name !== "Audit")
+      ALL_PAGES.filter((name) => name !== "People" && name !== "Audit")
     );
   });
 
-  it("doesn't show the audit to a viewer who types its address", () => {
-    open(viewer, "/audit");
+  it.each([
+    ["/people", "People", "Only admins can see people"],
+    ["/people/person?username=raj", "People", "Only admins can see people"],
+    ["/audit", "Audit", "Only admins can see the audit"],
+  ])("tells a viewer who types %s that it's for admins", (address, name, text) => {
+    open(viewer, address);
 
-    expect(title()).toHaveTextContent("Only admins can see the audit");
-    expect(screen.queryByText("Who did what and when. Kept forever.")).not.toBeInTheDocument();
+    expect(title()).toHaveTextContent(text);
+    expect(whereAmI()).toHaveTextContent(name);
+    expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Go to Live map" }));
     expect(title()).toHaveTextContent("Live map");
   });

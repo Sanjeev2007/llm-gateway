@@ -11,7 +11,6 @@ import {
   removePerson,
   setPassword,
   unblockPerson,
-  type Me,
   type PersonPageDetails,
 } from "../api";
 import { useGatewayAction } from "../shared/AuthCard";
@@ -22,6 +21,7 @@ import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
+import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
 import { popUp } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
@@ -33,7 +33,7 @@ import { useOnScreen } from "../shared/useOnScreen";
 import "./PersonPage.css";
 
 // Opened as /people/person?username=raj
-export default function PersonPage({ role }: { role: Me["role"] }) {
+export default function PersonPage() {
   const [query] = useSearchParams();
   const username = query.get("username") ?? "";
   const load = useCallback(() => getPerson(username), [username]);
@@ -48,21 +48,23 @@ export default function PersonPage({ role }: { role: Me["role"] }) {
     );
   }
   if (page.state === "failed") {
+    if (page.error.type === "not_allowed") {
+      return <OnlyAdmins what="people" />; // an admin until just now
+    }
     if (page.error.type !== "not_found") {
       return <Unreachable onTryAgain={reload} />;
     }
     return <NotFound what="Person" to="/people" list="People" />;
   }
-  return <Person person={page.data} isAdmin={role === "admin"} reload={reload} />;
+  return <Person person={page.data} reload={reload} />;
 }
 
 interface PersonProps {
   person: PersonPageDetails;
-  isAdmin: boolean;
   reload: (done?: string) => Promise<void>;
 }
 
-function Person({ person, isAdmin, reload }: PersonProps) {
+function Person({ person, reload }: PersonProps) {
   const { username, email, status } = person;
   const navigate = useNavigate();
   const [query] = useSearchParams();
@@ -149,59 +151,56 @@ function Person({ person, isAdmin, reload }: PersonProps) {
               </dd>
             </div>
           </dl>
-          {isAdmin && (
-            <div className="form-foot person-actions">
-              {status === "waiting" && (
-                <>
-                  <Button className="first" data-variant="destructive" onClick={reject}>
-                    Reject and block
-                  </Button>
-                  <Button data-variant="solid" onClick={() => act(() => approvePerson(username), "Approved as Viewer")}>
-                    Approve as Viewer
-                  </Button>
-                </>
-              )}
-              {status === "approved" && (
-                <>
-                  <Button data-variant="destructive" onClick={remove}>
-                    Remove
-                  </Button>
-                  <Button className="first" onClick={() => setResetting(true)}>
-                    Reset password
-                  </Button>
-                  <Button
-                    data-variant="solid"
-                    onClick={() =>
-                      act(
-                        () => changeRole(username, newRole),
-                        `${username} is now ${newRole === "admin" ? "an Admin" : "a Viewer"}`
-                      )
-                    }
-                  >
-                    {newRole === "admin" ? "Make Admin" : "Make Viewer"}
-                  </Button>
-                </>
-              )}
-              {status === "removed" && (
+          <div className="form-foot person-actions">
+            {status === "waiting" && (
+              <>
+                <Button className="first" data-variant="destructive" onClick={reject}>
+                  Reject and block
+                </Button>
+                <Button data-variant="solid" onClick={() => act(() => approvePerson(username), "Approved as Viewer")}>
+                  Approve as Viewer
+                </Button>
+              </>
+            )}
+            {status === "approved" && (
+              <>
+                <Button data-variant="destructive" onClick={remove}>
+                  Remove
+                </Button>
+                <Button className="first" onClick={() => setResetting(true)}>
+                  Reset password
+                </Button>
                 <Button
                   data-variant="solid"
-                  onClick={() => act(() => bringBackPerson(username), "Approved again, as a Viewer")}
+                  onClick={() =>
+                    act(
+                      () => changeRole(username, newRole),
+                      `${username} is now ${newRole === "admin" ? "an Admin" : "a Viewer"}`
+                    )
+                  }
                 >
-                  Approve again (as Viewer)
+                  {newRole === "admin" ? "Make Admin" : "Make Viewer"}
                 </Button>
-              )}
-              {status === "rejected" && (
-                <>
-                  <span className="first">Blocked people can't sign up again with this username or email.</span>
-                  <Button onClick={unblock}>Remove from blocked list</Button>
-                </>
-              )}
-            </div>
-          )}
+              </>
+            )}
+            {status === "removed" && (
+              <Button
+                data-variant="solid"
+                onClick={() => act(() => bringBackPerson(username), "Approved again, as a Viewer")}
+              >
+                Approve again (as Viewer)
+              </Button>
+            )}
+            {status === "rejected" && (
+              <>
+                <span className="first">Blocked people can't sign up again with this username or email.</span>
+                <Button onClick={unblock}>Remove from blocked list</Button>
+              </>
+            )}
+          </div>
         </div>
 
-        {/* The role too: it may have changed while the page, loaded as an admin, couldn't be loaded again. */}
-        {isAdmin && person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
+        <RecentChanges username={username} changes={person.recent_changes} />
       </div>
 
       {/* Outside the buttons above, so a refusal stays readable while the page behind it loads again. */}
@@ -225,7 +224,7 @@ function RecentChanges({
   changes,
 }: {
   username: string;
-  changes: NonNullable<PersonPageDetails["recent_changes"]>;
+  changes: PersonPageDetails["recent_changes"];
 }) {
   return (
     <div className="card">

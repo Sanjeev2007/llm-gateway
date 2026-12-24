@@ -1,5 +1,5 @@
 """Dashboard addresses for the People and Person pages."""
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy import Row
 
 from app.models import DashboardUser
@@ -7,31 +7,25 @@ from app.schemas.login import Username
 from app.schemas.people import NewPassword, NewRole, WhichPerson
 from app.services import people
 from app.services.audit import describe_record
-from app.services.role_check import Admin, LoggedIn
+from app.services.role_check import Admin, admin_only
 
-router = APIRouter(prefix="/people")
+# On the whole router, so that an address added here is for admins only by itself.
+router = APIRouter(prefix="/people", dependencies=[Depends(admin_only)])
 
 
 def _describe(person: DashboardUser | Row) -> dict[str, str]:
     return {"username": person.username, "email": person.email, "role": person.role, "status": person.status}
 
 
-# Viewers get the same three lists as admins.
 @router.get("")
 async def list_people(request: Request) -> dict:
     return await people.list_people(request.app.state.session_factory)
 
 
 @router.get("/person")
-async def person_page(username: Username, asker: LoggedIn, request: Request) -> dict:
-    # Only an admin reads the audit, so for a viewer it isn't even looked at.
-    person, changes = await people.look_up(
-        request.app.state.session_factory, username, with_changes=asker.role == "admin"
-    )
-    page = _describe(person)
-    if changes is None:
-        return page
-    return page | {"recent_changes": [describe_record(record) for record in changes]}
+async def person_page(username: Username, request: Request) -> dict:
+    person, changes = await people.look_up(request.app.state.session_factory, username)
+    return _describe(person) | {"recent_changes": [describe_record(record) for record in changes]}
 
 
 @router.post("/approve")

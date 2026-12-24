@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { getPeople, type Me, type PeopleLists } from "../api";
+import { getPeople, type PeopleLists } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NameCell } from "../shared/NameCell";
+import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
@@ -11,18 +12,18 @@ import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import "./PeoplePage.css";
 
-export default function PeoplePage({ role }: { role: Me["role"] }) {
+export default function PeoplePage() {
   const [page, reload] = useLoad(getPeople);
+
+  if (page.state === "failed" && page.error.type === "not_allowed") {
+    return <OnlyAdmins what="people" />; // an admin until just now
+  }
 
   return (
     <>
       <PageHead
         title="People"
-        description={
-          role === "admin"
-            ? "Who can open the dashboard. Click a person to approve, change their role or remove them."
-            : "Who can open the dashboard."
-        }
+        description="Who can open the dashboard. Click a person to approve, change their role or remove them."
       />
       {page.state === "loading" && <LoadingCards count={3} />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}

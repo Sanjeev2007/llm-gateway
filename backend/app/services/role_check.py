@@ -5,6 +5,10 @@ main.py puts `check_role` on the whole dashboard, so an address has it without a
 An address that needs to know who is asking takes a `LoggedIn` or an `Admin`:
 
     async def rename_app(change: NewName, admin: Admin): ...
+
+A router that is for admins only, looking included, has `admin_only` on all of it:
+
+    router = APIRouter(prefix="/people", dependencies=[Depends(admin_only)])
 """
 from typing import Annotated
 
@@ -31,13 +35,13 @@ async def _approved(person: LoggedIn) -> DashboardUser:
     return person
 
 
-async def _admin(person: Annotated[DashboardUser, Depends(_approved)]) -> DashboardUser:
+async def admin_only(person: Annotated[DashboardUser, Depends(_approved)]) -> DashboardUser:
     if person.role != "admin":
         raise not_allowed()
     return person
 
 
-Admin = Annotated[DashboardUser, Depends(_admin)]
+Admin = Annotated[DashboardUser, Depends(admin_only)]
 
 
 async def check_role(request: Request, person: Annotated[DashboardUser, Depends(_approved)]) -> None:
@@ -49,4 +53,4 @@ async def check_role(request: Request, person: Annotated[DashboardUser, Depends(
         # curl and scripts don't send it. They have no browser that adds someone's cookie, so they may pass.
         if request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
             raise not_from_the_dashboard()
-        await _admin(person)
+        await admin_only(person)
