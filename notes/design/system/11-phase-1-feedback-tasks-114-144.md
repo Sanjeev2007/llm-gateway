@@ -2,7 +2,7 @@
 
 > **Before Phase 2.** Written 24 Dec 2026 by AI from [phase-1-feedback](../../work/phase-1-feedback.md), my picks and the code on `main`.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** not started. Built only when I say so. All questions are answered, also the AI's 9 small choices (24 Dec). The few it added since are in section 9. In which order and which files: [implementation-plan-phase-1-feedback](../../work/implementation-plan-phase-1-feedback.md).
+> **Status:** 114–116 are built, on `phase-1-review` (24 Dec). The rest is built only when I say so. All questions are answered, also the AI's 9 small choices (24 Dec). The few it added since are in section 9. In which order and which files: [implementation-plan-phase-1-feedback](../../work/implementation-plan-phase-1-feedback.md).
 > The "Build" and "Done when" lines are in [tasks](../../work/tasks.md) and aren't repeated here.
 
 ## 1. Goal
@@ -227,7 +227,7 @@ Only what changes. All of it is under `/api`. The first commit of round 8 fixes 
 
 Timeframe values: `hour`, `day`, `3-days`, `week`, `month`, `custom`.
 
-What apps call (`/v1/chat/completions`) doesn't change, and neither do the request IDs they get.
+What apps call (`/v1/chat/completions`) doesn't change, and neither do the request IDs they get. Only the words of two errors do: "both providers are down" (type `providers_down`), and "another provider" in the over-budget hint (115).
 
 ## 7. UI
 
