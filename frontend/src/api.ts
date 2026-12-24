@@ -41,11 +41,9 @@ export type PersonPageDetails = PersonDetails & {
   recent_changes: Omit<AuditRecord, "kind">[];
 };
 
-export interface AuditFilters {
+export interface AuditFilters extends Partial<Timeframe> {
   who?: string; // not given: anyone. Empty: the gateway.
   kind?: string;
-  from?: string; // a date like 2026-12-23
-  to?: string;
   before?: number; // the last record's id, for "Load more"
 }
 
@@ -362,10 +360,11 @@ export function bringBackPerson(username: string) {
   return callGateway<PersonDetails>("POST", "/api/people/bring-back", { username });
 }
 
-export function getAudit({ who, kind, from, to, before }: AuditFilters = {}) {
+export function getAudit({ who, kind, timeframe, from, to, before }: AuditFilters = {}) {
   const query = new URLSearchParams();
   if (who !== undefined) query.set("who", who);
   if (kind) query.set("kind", kind);
+  if (timeframe) query.set("timeframe", timeframe);
   if (from) query.set("from", from);
   if (to) query.set("to", to);
   if (before !== undefined) query.set("before", String(before));

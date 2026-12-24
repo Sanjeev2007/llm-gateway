@@ -37,8 +37,14 @@ async def add(engine, action, done_by_id=1, when=MADE_AT, **filled):
         add_audit_record(session, done_by_id=done_by_id, action=action, when=when, **filled)
 
 
+async def audit(client):
+    """The records, over a timeframe that always holds the dates used here."""
+    params = {"timeframe": "custom", "from": "2026-12-01", "to": "2026-12-31"}
+    return (await client.get("/api/audit", params=params)).json()
+
+
 async def newest(client):
-    return (await client.get("/api/audit")).json()["records"][0]
+    return (await audit(client))["records"][0]
 
 
 SENTENCES = [
@@ -72,7 +78,7 @@ async def test_each_action_has_its_kind_and_sentence(client, engine, action, fil
 async def test_a_key_look_says_when_the_key_was_made(client, engine):
     await add(engine, "key_created", **ABOUT_KEY)
     await add(engine, "key_looked_at", when=datetime(2026, 12, 23, 9, 0).astimezone(), **ABOUT_KEY)
-    body = (await client.get("/api/audit")).json()
+    body = await audit(client)
     assert body["total"] == 2
     assert [record["what"] for record in body["records"]] == [
         "Survey chat's key looked at (made 3 Dec 2026, 14:05)",

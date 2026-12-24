@@ -40,7 +40,7 @@ def describe_record(row: Row) -> dict:
     """A row of audit_rows() as the dashboard reads it: `what` is the sentence, not what's stored."""
     made = ""
     if row.key_made_at:
-        local = row.key_made_at.astimezone()  # the gateway's own time zone, like the audit's date filter
+        local = row.key_made_at.astimezone()  # the gateway's own time zone, like the dates of a custom timeframe
         made = f"{local.day} {local:%b %Y, %H:%M}"
     return {
         "id": row.id,

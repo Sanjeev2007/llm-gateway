@@ -1,4 +1,4 @@
-// Task 43: the Audit page, inside the whole app with a stand-in gateway.
+// Tasks 43 and 133: the Audit page, inside the whole app with a stand-in gateway.
 import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,8 @@ function record(id: number, more: object = {}) {
   };
 }
 
+const WEEK = "/api/audit?timeframe=week";
+
 /** A list answer of the records with these ids. */
 const list = (ids: number[], total = ids.length) => answer({ records: ids.map((id) => record(id)), total });
 
@@ -40,7 +42,7 @@ function audit(replies: Record<string, Reply[]>) {
   return gateway({
     "/api/me": [answer(ADMIN)],
     "/api/audit/filters": [answer(CHOICES)],
-    "/api/audit": [list([2, 1])],
+    [WEEK]: [list([2, 1])],
     ...replies,
   });
 }
@@ -74,7 +76,7 @@ afterEach(() => {
 
 describe("Audit page", () => {
   it("shows the five columns, and the gateway where nobody did it", async () => {
-    audit({ "/api/audit": [answer({ records: [record(2), record(1, { who: null, from: null, to: null })], total: 2 })] });
+    audit({ [WEEK]: [answer({ records: [record(2), record(1, { who: null, from: null, to: null })], total: 2 })] });
     await open("/audit");
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       "When", "Who", "Kind", "What", "Change",
@@ -88,24 +90,34 @@ describe("Audit page", () => {
 
   it("shows a change that has only a new value, or only an old one", async () => {
     const records = [record(2, { from: null, to: "$30.00" }), record(1, { from: "$50.00", to: null })];
-    audit({ "/api/audit": [answer({ records, total: 2 })] });
+    audit({ [WEEK]: [answer({ records, total: 2 })] });
     await open("/audit");
     const changes = screen.getAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[4]?.textContent);
     expect(changes).toEqual(["— → $30.00", "$50.00 → —"]);
   });
 
-  it("sends each filter, and goes back to anyone", async () => {
+  it("opens on the last week, in the place of the From and To boxes", async () => {
+    audit({});
+    await open("/audit");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 week");
+    expect(screen.queryByRole("textbox", { name: "From date" })).not.toBeInTheDocument();
+    expect(listed()).toEqual(["Removed person2", "Removed person1"]);
+  });
+
+  it("sends each filter with the timeframe, and goes back to anyone", async () => {
+    const custom = "timeframe=custom&from=2026-12-14&to=2026-12-20";
     const fetch = audit({
-      "/api/audit?who=tom": [list([2])],
-      "/api/audit?who=tom&kind=Person": [list([2])],
-      "/api/audit?who=tom&kind=Person&from=2026-12-14": [list([2])],
-      "/api/audit?who=tom&kind=Person&from=2026-12-14&to=2026-12-20": [list([])],
-      "/api/audit?kind=Person&from=2026-12-14&to=2026-12-20": [list([1])],
-      "/api/audit?who=&kind=Person&from=2026-12-14&to=2026-12-20": [list([3])],
+      "/api/audit?who=tom&timeframe=week": [list([2])],
+      "/api/audit?who=tom&kind=Person&timeframe=week": [list([2])],
+      [`/api/audit?who=tom&kind=Person&${custom}`]: [list([])],
+      [`/api/audit?kind=Person&${custom}`]: [list([1])],
+      [`/api/audit?who=&kind=Person&${custom}`]: [list([3])],
+      "/api/audit?who=&kind=Person&timeframe=hour": [list([4])],
     });
     await open("/audit");
     await pick("Who", "tom");
     await pick("Kind of change", "Person");
+    await pick("Timeframe", "Custom");
     await typeDate("From date", "14/12/2026");
     await typeDate("To date", "20/12/2026");
     expect(screen.getByText("Nothing matches these filters")).toBeInTheDocument();
@@ -114,7 +126,83 @@ describe("Audit page", () => {
     expect(listed()).toEqual(["Removed person1"]);
     await pick("Who", "The gateway");
     expect(listed()).toEqual(["Removed person3"]);
-    expect(callsTo(fetch, "/api/audit?who=&kind=Person&from=2026-12-14&to=2026-12-20")).toHaveLength(1);
+    expect(callsTo(fetch, `/api/audit?who=&kind=Person&${custom}`)).toHaveLength(1);
+    await pick("Timeframe", "Last hour");
+    expect(listed()).toEqual(["Removed person4"]);
+  });
+
+  it("starts from the top after another timeframe, and ignores late answers to the old one", async () => {
+    const older = held();
+    const day = held();
+    audit({
+      [WEEK]: [list([5, 4], 5)],
+      "/api/audit?timeframe=week&before=4": [older.reply],
+      "/api/audit?timeframe=day": [day.reply],
+      "/api/audit?timeframe=month": [list([9, 8], 3)],
+      "/api/audit?timeframe=month&before=8": [list([7], 3)],
+    });
+    await open("/audit");
+    await press("Load more");
+    await pick("Timeframe", "1 day");
+    await pick("Timeframe", "1 month");
+    await older.release(list([3, 2], 5));
+    await day.release(list([6]));
+    expect(listed()).toEqual(["Removed person9", "Removed person8"]);
+    await press("Load more");
+    expect(listed()).toEqual([9, 8, 7].map((id) => `Removed person${id}`));
+  });
+
+  it("keeps the timeframe of the page's address", async () => {
+    audit({ "/api/audit?timeframe=month": [list([7])] });
+    await open("/audit?timeframe=month");
+    expect(listed()).toEqual(["Removed person7"]);
+  });
+
+  it.each(["/audit?from=2026-12-14&to=2026-12-20", "/audit?timeframe=custom&from=nonsense"])(
+    "opens %s on the last week",
+    async (address) => {
+      audit({});
+      await open(address);
+      expect(listed()).toEqual(["Removed person2", "Removed person1"]);
+    }
+  );
+
+  it("says when the timeframe has no entries but the audit does, and keeps the filters", async () => {
+    audit({ [WEEK]: [list([])], "/api/audit?timeframe=month": [list([1])] });
+    await open("/audit");
+    expect(screen.getByText("Nothing changed in this timeframe")).toBeInTheDocument();
+    expect(screen.getByText("0 entries")).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    await pick("Timeframe", "1 month");
+    expect(listed()).toEqual(["Removed person1"]);
+  });
+
+  it("keeps the words of the list shown while another filter is asked", async () => {
+    const toms = held();
+    audit({ [WEEK]: [list([])], "/api/audit?who=tom&timeframe=week": [toms.reply] });
+    await open("/audit");
+    await pick("Who", "tom");
+    expect(screen.getByText("Nothing changed in this timeframe")).toBeInTheDocument();
+    await toms.release(list([]));
+    expect(screen.getByText("Nothing matches these filters")).toBeInTheDocument();
+  });
+
+  it("waits for the choices before saying why the list is empty", async () => {
+    const choices = held();
+    audit({ [WEEK]: [list([])], "/api/audit/filters": [choices.reply] });
+    await open("/audit");
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(screen.queryByText("Nothing changed in this timeframe")).not.toBeInTheDocument();
+    await choices.release(answer({ who: [], kinds: ["Person"], gateway: false }));
+    expect(screen.getByText(EMPTY)).toBeInTheDocument();
+  });
+
+  it("takes Load more away when the older records have left the timeframe meanwhile", async () => {
+    audit({ [WEEK]: [list([3, 2], 3)], "/api/audit?timeframe=week&before=2": [list([], 2)] });
+    await open("/audit");
+    await press("Load more");
+    expect(screen.getByText("2 entries")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
   it("offers the gateway only when it has a record", async () => {
@@ -127,9 +215,9 @@ describe("Audit page", () => {
 
   it("adds the older records with Load more, until there are no more", async () => {
     audit({
-      "/api/audit": [list([5, 4], 5)],
-      "/api/audit?before=4": [list([3, 2], 5)],
-      "/api/audit?before=2": [list([1], 5)],
+      [WEEK]: [list([5, 4], 5)],
+      "/api/audit?timeframe=week&before=4": [list([3, 2], 5)],
+      "/api/audit?timeframe=week&before=2": [list([1], 5)],
     });
     await open("/audit");
     expect(screen.getByText("2 of 5 entries")).toBeInTheDocument();
@@ -142,7 +230,7 @@ describe("Audit page", () => {
   });
 
   it("takes Load more away at the end, also when a record arrived meanwhile", async () => {
-    audit({ "/api/audit": [list([3, 2], 3)], "/api/audit?before=2": [list([1], 4)] });
+    audit({ [WEEK]: [list([3, 2], 3)], "/api/audit?timeframe=week&before=2": [list([1], 4)] });
     await open("/audit");
     await press("Load more");
     expect(screen.getByText("3 entries")).toBeInTheDocument();
@@ -153,10 +241,10 @@ describe("Audit page", () => {
     const older = held();
     const toms = held();
     audit({
-      "/api/audit": [list([5, 4], 5)],
-      "/api/audit?before=4": [older.reply],
-      "/api/audit?who=tom": [toms.reply],
-      "/api/audit?who=asha": [list([9])],
+      [WEEK]: [list([5, 4], 5)],
+      "/api/audit?timeframe=week&before=4": [older.reply],
+      "/api/audit?who=tom&timeframe=week": [toms.reply],
+      "/api/audit?who=asha&timeframe=week": [list([9])],
     });
     await open("/audit");
     await press("Load more");
@@ -175,10 +263,10 @@ describe("Audit page", () => {
     const again = held();
     const older = held();
     audit({
-      "/api/audit": [list([5, 4], 5), again.reply],
+      [WEEK]: [list([5, 4], 5), again.reply],
       "/api/audit/filters": [unreachable, answer(CHOICES)],
-      "/api/audit?before=4": [older.reply],
-      "/api/audit?before=6": [list([5, 4], 7)],
+      "/api/audit?timeframe=week&before=4": [older.reply],
+      "/api/audit?timeframe=week&before=6": [list([5, 4], 7)],
     });
     await open("/audit");
     await press(one);
@@ -193,10 +281,10 @@ describe("Audit page", () => {
   it("keeps the new filter's older records when an old filter's answer comes late", async () => {
     const older = held();
     audit({
-      "/api/audit": [list([5, 4], 5)],
-      "/api/audit?before=4": [older.reply],
-      "/api/audit?who=tom": [list([9], 2)],
-      "/api/audit?who=tom&before=9": [list([8], 2)],
+      [WEEK]: [list([5, 4], 5)],
+      "/api/audit?timeframe=week&before=4": [older.reply],
+      "/api/audit?who=tom&timeframe=week": [list([9], 2)],
+      "/api/audit?who=tom&timeframe=week&before=9": [list([8], 2)],
     });
     await open("/audit");
     await press("Load more");
@@ -209,7 +297,7 @@ describe("Audit page", () => {
   it("adds the older records once when Load more is pressed twice", async () => {
     const one = held();
     const two = held();
-    audit({ "/api/audit": [list([5, 4], 5)], "/api/audit?before=4": [one.reply, two.reply] });
+    audit({ [WEEK]: [list([5, 4], 5)], "/api/audit?timeframe=week&before=4": [one.reply, two.reply] });
     await open("/audit");
     await press("Load more");
     await press("Load more");
@@ -219,7 +307,7 @@ describe("Audit page", () => {
   });
 
   it("says in a pop-up when Load more can't reach the gateway, and keeps the list", async () => {
-    audit({ "/api/audit": [list([5], 2)], "/api/audit?before=5": [unreachable] });
+    audit({ [WEEK]: [list([5], 2)], "/api/audit?timeframe=week&before=5": [unreachable] });
     await open("/audit");
     await press("Load more");
     expect(document.querySelector('[data-slot="toast"]')).toHaveTextContent("Can't reach the gateway");
@@ -227,7 +315,7 @@ describe("Audit page", () => {
   });
 
   it("says when nothing has changed yet", async () => {
-    audit({ "/api/audit": [list([])] });
+    audit({ [WEEK]: [list([])], "/api/audit/filters": [answer({ who: [], kinds: ["Person"], gateway: false })] });
     await open("/audit");
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent)).toEqual(["Audit"]);
@@ -236,7 +324,7 @@ describe("Audit page", () => {
 
   it("shows the loading look until the records come", async () => {
     const records = held();
-    audit({ "/api/audit": [records.reply] });
+    audit({ [WEEK]: [records.reply] });
     await open("/audit");
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
     await records.release(list([1]));
@@ -245,7 +333,7 @@ describe("Audit page", () => {
   });
 
   it("can try again when the gateway can't be reached", async () => {
-    audit({ "/api/audit": [unreachable, list([1])], "/api/audit/filters": [unreachable, answer(CHOICES)] });
+    audit({ [WEEK]: [unreachable, list([1])], "/api/audit/filters": [unreachable, answer(CHOICES)] });
     await open("/audit");
     expect(heading("Can't reach the gateway")).toBeInTheDocument();
     await press("Try again");
@@ -267,7 +355,7 @@ describe("Audit page", () => {
   });
 
   it("shows the gateway's message for another refusal", async () => {
-    audit({ "/api/audit": [refused(403, "not_allowed", "Only admins can do this")] });
+    audit({ [WEEK]: [refused(403, "not_allowed", "Only admins can do this")] });
     await open("/audit");
     expect(screen.getByText("Only admins can do this")).toBeInTheDocument();
   });

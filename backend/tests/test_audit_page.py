@@ -1,4 +1,4 @@
-"""Task 43: the two addresses the Audit page reads. Admins only, filtered, 50 at a time."""
+"""Tasks 43 and 133: the two addresses the Audit page reads. Admins only, filtered, 50 at a time."""
 from datetime import datetime, timedelta
 
 import pytest
@@ -15,10 +15,21 @@ def local(day, hour=12, minute=0, second=0, microsecond=0):
     return datetime(2026, 12, day, hour, minute, second, microsecond).astimezone()
 
 
+NOW = local(23, 23, 59, 59, 999999)
+
+
+class StoppedClock:
+    time = NOW
+
+    def now(self) -> datetime:
+        return self.time
+
+
 @pytest.fixture
 async def client(engine):
-    """Raj, the first account and so the admin, is logged in."""
+    """Raj, the first account and so the admin, is logged in. His gateway's clock stands still, at NOW."""
     async with running_gateway() as running:
+        running.app.state.clock = StoppedClock()
         await sign_up(running)
         yield running
 
@@ -95,15 +106,36 @@ async def test_kind_keeps_the_actions_of_that_kind(client, engine):
     assert [record["what"] for record in outages] == ["OpenAI found down"]
 
 
+def custom(first_day, last_day):
+    return {"timeframe": "custom", "from": first_day, "to": last_day}
+
+
 @pytest.mark.parametrize(
-    "filters, listed",
+    "asked, listed",
     [
-        ({"from": "2026-12-21"}, ["after", "last", "first"]),
-        ({"to": "2026-12-21"}, ["last", "first", "before"]),
-        ({"from": "2026-12-21", "to": "2026-12-21"}, ["last", "first"]),
+        ({}, ["30 minutes", "2 hours", "2 days", "5 days"]),  # without a timeframe: the last week
+        ({"timeframe": "hour"}, ["30 minutes"]),
+        ({"timeframe": "day"}, ["30 minutes", "2 hours"]),
+        ({"timeframe": "3-days"}, ["30 minutes", "2 hours", "2 days"]),
+        ({"timeframe": "week"}, ["30 minutes", "2 hours", "2 days", "5 days"]),
+        ({"timeframe": "month"}, ["30 minutes", "2 hours", "2 days", "5 days", "20 days"]),
+        (custom("2026-11-01", "2026-11-30"), ["40 days"]),
     ],
 )
-async def test_both_days_count_fully_on_the_gateways_clock(client, engine, filters, listed):
+async def test_each_timeframe_lists_only_what_happened_in_it(client, engine, asked, listed):
+    ages = {
+        "40 days": timedelta(days=40), "20 days": timedelta(days=20), "5 days": timedelta(days=5),
+        "2 days": timedelta(days=2), "2 hours": timedelta(hours=2), "30 minutes": timedelta(minutes=30),
+    }
+    await add(engine, *[removed("Raj", name, NOW - age) for name, age in ages.items()])
+    assert await people_listed(client, **asked) == listed
+
+
+@pytest.mark.parametrize(
+    "first_day, last_day, listed",
+    [("2026-12-21", "2026-12-21", ["last", "first"]), ("2026-12-20", "2026-12-22", ["after", "last", "first", "before"])],
+)
+async def test_both_days_count_fully_on_the_gateways_clock(client, engine, first_day, last_day, listed):
     await add(
         engine,
         removed("Raj", "before", local(20, 23, 59, 59, 999999)),
@@ -111,18 +143,29 @@ async def test_both_days_count_fully_on_the_gateways_clock(client, engine, filte
         removed("Raj", "last", local(21, 23, 59, 59, 999999)),
         removed("Raj", "after", local(22, 0)),
     )
-    assert await people_listed(client, **filters) == listed
+    assert await people_listed(client, **custom(first_day, last_day)) == listed
 
 
-async def test_filters_narrow_together(client, engine):
+async def test_filters_narrow_together_with_the_timeframe(client, engine):
     await add(
         engine,
         removed("Raj", "a", local(20)),
         removed("Raj", "b", local(21)),
         removed("tom", "c", local(21)),
     )
-    filters = {"who": "Raj", "kind": "Person", "from": "2026-12-21", "to": "2026-12-21"}
+    filters = {"who": "Raj", "kind": "Person"} | custom("2026-12-21", "2026-12-21")
     assert await people_listed(client, **filters) == ["b"]
+
+
+async def test_load_more_neither_shifts_nor_repeats_when_the_timeframe_has_moved_on(client, engine):
+    week_ago = NOW - timedelta(days=7)
+    await add(engine, *[removed("Raj", str(n), week_ago + timedelta(minutes=n)) for n in range(60)])
+    first = (await client.get("/api/audit")).json()
+    client.app.state.clock.time = NOW + timedelta(minutes=5)  # the 5 oldest are now over a week old
+    await add(engine, removed("Raj", "new", NOW + timedelta(minutes=4)))
+    second = (await client.get("/api/audit", params={"before": first["records"][-1]["id"]})).json()
+    listed = [record["what"].removeprefix("Removed ") for record in first["records"] + second["records"]]
+    assert listed == [str(n) for n in reversed(range(5, 60))]
 
 
 async def test_50_come_first_and_the_rest_follow_while_new_records_arrive(client, engine):
@@ -158,7 +201,8 @@ async def test_filter_choices_are_the_names_in_the_audit_and_the_kinds(client, e
 @pytest.mark.parametrize(
     "filters",
     [{"from": "20 Dec"}, {"to": "2026-13-01"}, {"kind": "Nonsense"}, {"before": "x"}, {"before": 2**31},
-     {"before": 0}, {"before": -3000000000}, {"from": "0001-01-01"}, {"to": "9999-12-31"}],
+     {"before": 0}, {"before": -3000000000}, {"from": "0001-01-01"}, {"to": "9999-12-31"}, {"timeframe": "year"},
+     {"timeframe": "custom"}, {"timeframe": "custom", "from": "2026-12-21"}, custom("2026-12-21", "2026-12-20")],
 )
 async def test_a_wrong_filter_is_refused(client, filters):
     answer = await client.get("/api/audit", params=filters)
