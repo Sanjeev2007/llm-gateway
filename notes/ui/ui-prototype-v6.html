@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LLM Gateway — UI prototype v6 (tightened v5)</title>
 <!-- v6 = v5 with less empty space (24 Dec): same colours, fonts, badges and content. Changed: one header line, one-line table rows, one box around a table,
-     a compact Live map, two-column App, Person and Request pages, pages centred at 1280px like the real app. A trial, v5 is still the final design. -->
+     a compact Live map, two-column App, Person and Request pages, colour only for problems in lists, each warning said once,
+     Save only after a change, one Change column in the Audit, pages centred at 1280px like the real app. A trial, v5 is still the final design. -->
 <!-- v5 = v4 with a new look (ui-references/05-threats-table.webp): Inter, 8px buttons, square-ish badges, tables boxed inside cards, two-line rows.
      Plus what the design files already decided and v4 did not draw: full request details, Load more, the whole New app form, "Are you sure?" boxes, Login, Sign-up, Waiting, the viewer's view, and more (decisions log, 22 Dec).
      Locked as the final design on 22 Dec, replacing v4 -->
@@ -553,6 +554,19 @@ table.li td,table.li th{padding:7px 16px}
 .facts>div{padding:10px 16px} .facts .v{margin-top:0}
 .small-charts .chart text,.small-charts .chart text.dl{font-size:8.5px}
 .brows{grid-template-columns:1fr 1fr;gap:14px 32px} .brows>.legend{grid-column:1/-1}
+/* 1. in lists, what's fine is plain text: colour is kept for problems */
+#view td>.pill.ok{background:none;color:var(--faint);padding:0;font-weight:400}
+/* 2. the Live map says it under "Needs attention" already */
+body.on-map .alertbar{display:none}
+/* 3. app page: Save shows once something changed, Remove is quiet until pointed at */
+.form-foot .savebtn,.dev-row .savebtn,.save-foot{display:none}
+.card.changed .form-foot .savebtn,.dev-row.changed .savebtn{display:inline-flex}
+.card.changed .save-foot{display:flex}
+.card:not(.changed) .frow:has(+.save-foot){border-bottom:0}
+.two-col .dev-row:not(.changed) .input{width:242px}
+.dev-row .btn.danger:not(:hover):not(:focus-visible){color:var(--muted);border-color:var(--border2)}
+.section-title .note{font-size:13px;font-weight:400;letter-spacing:0;color:var(--muted);margin-left:8px}
+.chg .muted{margin-right:2px}
 @media (max-width:1100px){.two-col,.req-main,.brows{grid-template-columns:minmax(0,1fr)} #topDesc{display:none}}
 </style>
 </head>
@@ -738,6 +752,7 @@ function oneHeader(){
 function render(){
   const h=(location.hash||'#/map').slice(2).split('/').map(decodeURIComponent);let page=h[0]||'map';
   if(gate(page))return;
+  document.body.classList.toggle('on-map',page==='map'||page==='waiting'||!NAV.some(n=>n[0]===page)&&!['app','request','person'].includes(page));
   if(page==='waiting'){page='map';history.replaceState(null,'','#/map')}
   const viewer=isViewer(),me=person(ME.name);
   $('#who').innerHTML=`<div class="avatar">${me[0].slice(0,2).toUpperCase()}</div><div><div>${me[0]}</div><div class="faint" style="font-size:12px">${me[2]}</div></div>`;
@@ -789,6 +804,11 @@ function makeRowsKeyboard(){document.querySelectorAll('tr.click').forEach(t=>{t.
 document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t.matches&&t.matches('tr.click')){e.preventDefault();t.click()}});
 new MutationObserver(makeRowsKeyboard).observe(document.getElementById('view'),{childList:true,subtree:true});
 document.documentElement.dataset.green=greenOpt; syncOpts();
+// v6: Save shows only while a box in its row or card differs from what was saved
+const saveScope=el=>el.closest('.dev-add')?null:el.closest('.dev-row')||el.closest('.card');
+const boxesOf=sc=>[...sc.querySelectorAll('input.input:not([readonly])')];
+$('#view').addEventListener('input',e=>{const sc=saveScope(e.target);if(sc&&sc.querySelector('.savebtn'))sc.classList.toggle('changed',boxesOf(sc).some(i=>i.value!==i.defaultValue))});
+$('#view').addEventListener('click',e=>{const b=e.target.closest('.savebtn');if(!b)return;const sc=saveScope(b);if(boxesOf(sc).some(i=>!i.value.trim()))return;boxesOf(sc).forEach(i=>i.defaultValue=i.value);sc.classList.remove('changed')});
 window.addEventListener('hashchange',render);
 window.addEventListener('resize',()=>{if(document.getElementById('map'))drawMap()});
 
@@ -1182,7 +1202,7 @@ function pApp([id,sec]){
   <div class="two-col"><div>
   <div class="section-title">Details</div>
   <div class="card section"><div class="frow"><label>App name</label><div><input class="input" value="${a.name}" ${dis}><div class="help">Renaming keeps old request IDs as they were.</div></div></div>
-   <div class="form-foot"${del?' hidden':''}><button class="btn danger" onclick="delApp('${a.id}')">Delete app</button><span style="flex:1"></span><button class="btn primary" ${dis} onclick="toast('Saved · logged in the audit')">Save</button></div></div>
+   <div class="form-foot"${del?' hidden':''}><button class="btn danger" onclick="delApp('${a.id}')">Delete app</button><span style="flex:1"></span><button class="btn primary savebtn" ${dis} onclick="toast('Saved · logged in the audit')">Save</button></div></div>
 
   <div class="section-title">Gateway key</div>
   <div class="card section"><div class="frow"><label>Key</label><div>
@@ -1195,12 +1215,12 @@ function pApp([id,sec]){
 
   <div class="section-title">Developers</div>
   <div class="card section"><div class="tbl"><table><thead><tr><th>Name</th><th style="width:1%">Email</th></tr></thead><tbody>
-    ${a.devs.map((d,i)=>`<tr><td style="vertical-align:middle">${nameCell(d[0][0],d[0],'')}</td><td class="act"><div class="dev-row"><input class="input" id="dev${i}" value="${d[1]}" aria-label="${d[0]}'s email"><button class="btn" onclick="saveDev('${a.id}',${i})">Save</button><button class="btn danger" onclick="dropDev('${a.id}',${i})">Remove</button></div></td></tr>`).join('')||`<tr><td colspan="2" class="muted">No developers.</td></tr>`}
+    ${a.devs.map((d,i)=>`<tr><td style="vertical-align:middle">${nameCell(d[0][0],d[0],'')}</td><td class="act"><div class="dev-row"><input class="input" id="dev${i}" value="${d[1]}" aria-label="${d[0]}'s email"><button class="btn savebtn" onclick="saveDev('${a.id}',${i})">Save</button><button class="btn danger" onclick="dropDev('${a.id}',${i})">Remove</button></div></td></tr>`).join('')||`<tr><td colspan="2" class="muted">No developers.</td></tr>`}
    </tbody></table></div>
    ${del?'':`<div class="form-foot dev-add"><input class="input" id="dn" placeholder="Name" aria-label="Developer name"><input class="input" id="de" placeholder="Email" aria-label="Developer email"><button class="btn" onclick="addDev('${a.id}')">${icon(I.plus,13)}Add developer</button></div>`}</div>
 
   </div><div>
-  <div class="section-title" id="budgets">Budgets <span class="demo-tag" style="margin-left:8px;text-transform:none;letter-spacing:0">● Demo prices</span></div>
+  <div class="section-title" id="budgets">Budgets <span class="note">Unspent money carries into next month.</span></div>
   <div class="card section">${BUDGETS[a.id].map(b=>{const[co,month,left,res,alert]=b;const low=left<alert;const spent=Math.max(0,month-left-res);const tot=Math.max(month,left+res+spent)||1,fake=co==='Northwind AI';
     const past=a.fresh?[]:del?[['October 2026',month,spent]]:[['November 2026',month,fake?0:month*1.236],['October 2026',month,fake?0:month*.764]];
     return `<div class="frow stack"><label>${co}${fake?' <span class="pill" style="margin-left:4px">fake</span>':''}${low?' <span class="pill warn" style="margin-left:4px"><i></i>low</span>':''}</label><div>
@@ -1208,9 +1228,9 @@ function pApp([id,sec]){
         <div><div class="help" style="margin:0 0 4px">Monthly amount</div><input class="input" value="${month.toFixed(2)}" ${dis}></div>
         <div><div class="help" style="margin:0 0 4px">Alert when left drops to</div><input class="input" value="${alert.toFixed(2)}" ${dis}></div></div>
       <div class="bar" style="margin-top:10px"><i style="width:${left/tot*100}%;background:${low?'var(--amber)':'var(--ok-line)'}"></i><i style="width:${res/tot*100}%;background:var(--c1);opacity:.6"></i></div>
-      <div class="help"><b style="color:var(--text)">${money(left)} left</b> · ${money(res)} reserved by requests still waiting · unspent money carries into next month</div>
+      <div class="help"><b style="color:var(--text)">${money(left)} left</b> · ${money(res)} reserved by requests still waiting</div>
       ${past.length?`<div class="help">Past months: ${past.map(p=>`${p[0].slice(0,3)} spent ${money(p[2])} of ${money(p[1])}`).join(' · ')}</div>`:''}</div></div>`}).join('')}
-   <div class="form-foot"${del?' hidden':''}><button class="btn primary" onclick="toast('Budgets saved · logged in the audit')">Save</button></div></div>
+   <div class="form-foot save-foot"${del?' hidden':''}><button class="btn primary savebtn" onclick="toast('Budgets saved · logged in the audit')">Save</button></div></div>
 
   <div class="section-title">Limits</div>
   <div class="card section">
@@ -1219,7 +1239,7 @@ function pApp([id,sec]){
      <div><div class="help">Tokens per minute</div><input class="input" value="${a.tpm}" aria-label="Tokens per minute" ${dis}></div>
      <div><div class="help">Most running at once</div><input class="input" value="${a.run}" aria-label="Most running at once" ${dis}></div></div>
      <div class="help">Applies straight away. Requests over a limit are refused.</div></div>
-   <div class="form-foot"${del?' hidden':''}><button class="btn primary" onclick="toast('Limits saved')">Save</button></div></div></div></div>`;
+   <div class="form-foot save-foot"${del?' hidden':''}><button class="btn primary savebtn" onclick="toast('Limits saved')">Save</button></div></div></div></div>`;
   if(sec==='budgets')setTimeout(()=>$('#budgets').scrollIntoView({behavior:'smooth'}),50);
 }
 
@@ -1287,10 +1307,10 @@ function pAudit(){
    <select class="input" id="fw"><option value="">Anyone</option><option>sanjeev</option><option>maria.l</option><option value="—">The gateway</option></select>
    <select class="input" id="fk"><option value="">Any kind of change</option>${[...new Set(AUDIT.map(a=>a[2]))].map(k=>`<option>${k}</option>`).join('')}</select>
    <input class="input" type="date" id="fa" aria-label="From date" value="2026-12-14"><span class="muted">to</span><input class="input" type="date" id="fz" aria-label="To date" value="2026-12-20"></div>
-  <div class="tbl"><table><thead><tr><th>When</th><th>Who</th><th>Kind</th><th>What</th><th>Old value</th><th>New value</th></tr></thead><tbody id="fb"></tbody></table></div><div class="more" id="fm2"><button class="btn">Load more</button></div></div>`;
+  <div class="tbl"><table><thead><tr><th>When</th><th>Who</th><th>Kind</th><th>What</th><th>Change</th></tr></thead><tbody id="fb"></tbody></table></div><div class="more" id="fm2"><button class="btn">Load more</button></div></div>`;
   let shown=PAGE;
   const draw=()=>{const w=$('#fw').value,k=$('#fk').value;const from=$('#fa').value,to=$('#fz').value,rows=AUDIT.filter(a=>(!w||a[1]===w)&&(!k||a[2]===k)&&(!from||auditDay(a)>=from)&&(!to||auditDay(a)<=to));$('#fc').textContent=rows.length>shown?`${shown} of ${rows.length} entries`:rows.length+(rows.length===1?' entry':' entries');$('#fm2').hidden=shown>=rows.length;
-    $('#fb').innerHTML=rows.slice(0,shown).map(a=>`<tr><td class="muted">${a[0]}</td><td>${a[1]==='—'?'<span class="faint">gateway</span>':a[1]}</td><td><span class="pill">${a[2]}</span></td><td>${a[3]}</td><td class="muted">${a[4]||'—'}</td><td>${a[5]||'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">Nothing matches these filters</td></tr>'};
+    $('#fb').innerHTML=rows.slice(0,shown).map(a=>`<tr><td class="muted">${a[0]}</td><td>${a[1]==='—'?'<span class="faint">gateway</span>':a[1]}</td><td><span class="pill">${a[2]}</span></td><td>${a[3]}</td><td class="chg">${a[4]||a[5]?`<span class="muted">${a[4]||'—'} →</span> ${a[5]||'—'}`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">Nothing matches these filters</td></tr>'};
   ['fw','fk','fa','fz'].forEach(id=>$('#'+id).oninput=()=>{shown=PAGE;draw()});$('#fm2 button').onclick=()=>{shown+=PAGE;draw()};draw();
 }
 

@@ -40,12 +40,18 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today, so they probably need paging.
 
 ## D. Pages
-- [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked as a trial: tighten v5, same look, pages stay centred at 1280 px. Shown in [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]].
+- [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked as a trial: tighten v5, same look, pages stay centred at 1280 px. Shown in [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]. Also in v6, as a trial:
+  - In lists, "done", "active" and "approved" are plain text. Colour is only for what needs a look.
+  - The orange warning bar is hidden on the Live map, because "Needs attention" says the same.
+  - On the app page, Save shows only after a change, and Remove is grey until pointed at.
+  - Repeated text on the app page is said once.
+  - The Audit has one "Change" column (`$50.00 → $30.00`) instead of old and new value.
 - [ ] **D2. Live map with 1,000 apps.** Picked: the 20 busiest, a "+980 more" line, and a search for the others.
 - [ ] **D3. Live map timeframe.** 1 day, 3 days, 1 week, 1 month, and a custom one. Assumed: today's "last hour" stays as a choice too.
 - [ ] **D4. Audit timeframe.** The same choices, sharing the same code. The From and To dates it has today become "custom".
 - [ ] **D5. Viewers don't see People.** Off their menu. Assumed: the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
 - [ ] **D6. Show what's invalid right away,** not only on Save. Assumed: when I leave a field, and the message goes as soon as it's right. First the New app form, then wherever it applies: login and sign-up, a person's new password, app details, developers, budgets.
+- [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6.
 
 ## E. Code
 - [ ] **E1. Better folder structure.** Picked, for the backend: by type, `routers/`, `services/`, `models/`, `schemas/`, `core/`. Today 48 files sit in one folder, `backend/app/`. Only moves: no change in behaviour, and all tests still pass.
@@ -56,7 +62,7 @@ Change the existing database in place with new migrations, and keep the data. No
 2. A1 to A7 together, because they change the same tables
 3. B1
 4. C1, so the searches and pages are built against real amounts
-5. B2 to B5 and D2 to D6
+5. B2 to B5 and D2 to D7
 6. D1, then E2 and C2 as the last check
 
 ## Open
