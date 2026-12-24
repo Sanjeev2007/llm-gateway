@@ -1,0 +1,162 @@
+// The timeframe of a page: a list of choices, and for "Custom" a From and a To. The choice is kept in the
+// page's address (?timeframe=…&from=…&to=…), so a reload keeps it.
+import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
+import "./TimeframePicker.css";
+
+const CHOICES = [
+  { value: "hour", label: "Last hour" },
+  { value: "day", label: "1 day" },
+  { value: "3-days", label: "3 days" },
+  { value: "week", label: "1 week" },
+  { value: "month", label: "1 month" },
+  { value: "custom", label: "Custom" },
+] as const;
+
+export type Choice = (typeof CHOICES)[number]["value"];
+
+/** What a page sends to the gateway. `from` and `to`, dates like 2026-12-23, are only there for "custom". */
+export interface Timeframe {
+  timeframe: Choice;
+  from?: string;
+  to?: string;
+}
+
+interface Days {
+  from?: string;
+  to?: string;
+}
+
+// A real date, within the days the gateway takes: 2000 and later.
+function isDay(text: string | undefined): text is string {
+  if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text) || text < "2000-01-01" || text > "9999-12-30") {
+    return false;
+  }
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
+// Why two dates can't be a timeframe, although each is one. "en-CA" writes the browser's today like 2026-12-23.
+function whyNot(from: string, to: string): string | undefined {
+  if (to < from) {
+    return "To can't be before From";
+  }
+  if (from > new Date().toLocaleDateString("en-CA")) {
+    return "From can't be after today";
+  }
+}
+
+/** The timeframe in the page's address, and how to change it. `fallback` is the page's default. */
+export function useTimeframe(fallback: Exclude<Choice, "custom">): [Timeframe, (next: Timeframe) => void] {
+  const [address, setAddress] = useSearchParams();
+  const asked = address.get("timeframe");
+  const from = address.get("from") ?? undefined;
+  const to = address.get("to") ?? undefined;
+
+  const timeframe = useMemo((): Timeframe => {
+    if (asked === "custom") {
+      return isDay(from) && isDay(to) && !whyNot(from, to) ? { timeframe: asked, from, to } : { timeframe: fallback };
+    }
+    return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
+  }, [asked, from, to, fallback]);
+
+  function pick(next: Timeframe) {
+    const changed = new URLSearchParams(address); // the page's other parameters stay
+    changed.set("timeframe", next.timeframe);
+    for (const end of ["from", "to"] as const) {
+      const day = next[end];
+      if (day) {
+        changed.set(end, day);
+      } else {
+        changed.delete(end);
+      }
+    }
+    // Replaced, so that Back leaves the page instead of stepping through the choices.
+    setAddress(changed, { replace: true });
+  }
+
+  return [timeframe, pick];
+}
+
+export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (next: Timeframe) => void }) {
+  // A custom timeframe that isn't complete or right yet. The page keeps the last one meanwhile.
+  // It's forgotten as soon as the timeframe in the address is another one.
+  const [draft, setDraft] = useState<Days & { over: Timeframe }>();
+  const typing = draft?.over === value ? draft : undefined;
+  const choice = typing ? "custom" : value.timeframe;
+  const days: Days = typing ?? value;
+  const problem = days.from && days.to ? whyNot(days.from, days.to) : undefined;
+
+  function pickChoice(picked: Choice) {
+    if (picked === "custom") {
+      setDraft({ over: value, from: value.from, to: value.to });
+    } else {
+      setDraft(undefined);
+      onPick({ timeframe: picked });
+    }
+  }
+
+  function pickDay(end: keyof Days, day: string | undefined) {
+    const next = { from: days.from, to: days.to, [end]: day };
+    setDraft({ over: value, ...next });
+    if (isDay(next.from) && isDay(next.to) && !whyNot(next.from, next.to)) {
+      onPick({ timeframe: "custom", ...next });
+    }
+  }
+
+  return (
+    <div className="timeframe">
+      <Select<Choice> items={[...CHOICES]} value={choice} onValueChange={(picked) => picked && pickChoice(picked)}>
+        <SelectTrigger aria-label="Timeframe">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {CHOICES.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {choice === "custom" && (
+        <>
+          <Day label="From date" value={days.from} onPick={(day) => pickDay("from", day)} />
+          <span className="faint">to</span>
+          <Day label="To date" value={days.to} onPick={(day) => pickDay("to", day)} />
+          {problem && <span role="alert">{problem}</span>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Day({
+  label,
+  value,
+  onPick,
+}: {
+  label: string;
+  value: string | undefined;
+  onPick: (day: string | undefined) => void;
+}) {
+  return (
+    <DatePicker
+      locale="en-GB"
+      value={value ?? null}
+      onValueChange={(day) => onPick((day as string | null) || undefined)}
+    >
+      <div data-slot="row">
+        <DatePickerInput aria-label={label} placeholder="dd/mm/yyyy" />
+        <DatePickerTrigger data-variant="ghost">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M8 2v4M16 2v4M3 10h18" />
+            <rect width="18" height="18" x="3" y="4" rx="2" />
+          </svg>
+        </DatePickerTrigger>
+      </div>
+      <DatePickerContent />
+    </DatePicker>
+  );
+}

@@ -1,0 +1,36 @@
+/* The timeframe list and its two date boxes, in a row. */
+.timeframe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  & [data-slot="select-trigger"] {
+    min-width: 160px;
+    min-height: 32px;
+  }
+
+  & [data-slot="row"] {
+    display: flex;
+    align-items: center;
+  }
+
+  /* v6's width for a date box. */
+  & [data-slot="date-picker"] {
+    width: 150px;
+  }
+
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  & [role="alert"] {
+    color: var(--red);
+  }
+
+  /* ui-sdk draws an arrow on the calendar's two buttons, and their text is an arrow too. */
+  & :is([data-slot="calendar-previous"], [data-slot="calendar-next"]) {
+    font-size: 0;
+  }
+}
