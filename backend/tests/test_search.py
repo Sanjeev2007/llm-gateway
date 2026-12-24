@@ -1,6 +1,7 @@
 """Round 8's shared search: the `search` of an address, and columns that contain or start with it."""
 from fastapi import FastAPI
 import httpx
+from pydantic import BaseModel
 import pytest
 from sqlalchemy import Text, column, select, values
 
@@ -64,7 +65,12 @@ async def test_a_column_starts_with_the_words(words, expected):
     assert await found(starts_with, words) == expected
 
 
-async def ask(query: str) -> tuple[int, dict]:
+class Body(BaseModel):
+    search: Search = ""
+
+
+async def ask(query: str = "", body: object = None) -> tuple[int, dict]:
+    """What an address makes of `search`: in the address, or with a body in that."""
     app = FastAPI()
     add_error_answers(app)
 
@@ -72,8 +78,12 @@ async def ask(query: str) -> tuple[int, dict]:
     async def searched(search: Search = "") -> dict:
         return {"search": search}
 
+    @app.post("/list")
+    async def searched_by_body(sent: Body) -> dict:
+        return {"search": sent.search}
+
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        answer = await client.get(f"/list{query}")
+        answer = await (client.get(f"/list{query}") if body is None else client.post("/list", json=body))
     return answer.status_code, answer.json()
 
 
@@ -101,8 +111,27 @@ async def test_broken_characters_in_the_address_dont_crash():
     assert answer["search"].startswith("a")
 
 
-async def test_a_search_of_more_than_254_characters_is_refused():
-    status, answer = await ask(f"?search={'x' * 255}")
+@pytest.mark.parametrize("sent", [{"query": f"?search={'x' * 255}"}, {"body": {"search": "x" * 255}}])
+async def test_a_search_of_more_than_254_characters_is_refused(sent):
+    message = "search must be at most 254 characters"
+    assert await ask(**sent) == (400, {"error": {"type": "bad_request", "message": message}})
+
+
+@pytest.mark.parametrize(
+    "body, search",
+    [
+        ({}, ""),
+        ({"search": " \x00Survey chat\t"}, "Survey chat"),
+        ({"search": f" {'x' * 254} "}, "x" * 254),
+    ],
+)
+async def test_a_body_takes_the_search_the_same_way(body, search):
+    assert await ask(body=body) == (200, {"search": search})
+
+
+@pytest.mark.parametrize("value", [5, None, ["a"], {"a": "b"}, True])
+async def test_a_search_in_a_body_that_isnt_text_is_refused(value):
+    status, answer = await ask(body={"search": value})
     assert status == 400
     assert answer["error"]["type"] == "bad_request"
     assert answer["error"]["message"].startswith("search: ")

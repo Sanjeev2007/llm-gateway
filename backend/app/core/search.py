@@ -1,23 +1,23 @@
-"""The search of a list: what an address takes as `search`, and how a column is compared with it.
+"""The search of a list: what's taken as `search`, and how a column is compared with it.
 
-An address takes it as `search: Search = ""`, and empty means no search: `if search:`.
+An address takes it as `search: Search = ""`, and so does a field of a body. Empty means no search: `if search:`.
 """
 from typing import Annotated
 
-from fastapi import Query
-from pydantic import BeforeValidator
+from pydantic import BeforeValidator, Field
 from sqlalchemy import ColumnElement
 
 from app.core.text import clean_text
 
 
-def _words(typed: str) -> str:
+def _words(typed: object) -> object:
     # Without zero bytes, which the database can't look for, and without the spaces around it.
-    return clean_text(typed).strip()
+    # What isn't text, which only a body can send, is left for the type check to refuse.
+    return clean_text(typed).strip() if isinstance(typed, str) else typed
 
 
-# Its length is checked after that.
-Search = Annotated[str, BeforeValidator(_words), Query(max_length=254)]
+# Cleaned first, then checked. The limit is written first, so that it counts as the text's own (string_too_long).
+Search = Annotated[str, Field(max_length=254), BeforeValidator(_words)]
 
 
 # For both: capitals don't count, and autoescape makes %, _ and \\ plain characters.

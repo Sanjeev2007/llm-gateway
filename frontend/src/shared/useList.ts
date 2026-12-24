@@ -7,7 +7,8 @@ import { useAnswer, type Loaded } from "./useLoad";
  * (a new search or filter) keeps what's shown until its answer comes, so only the first opening is "loading".
  *
  * `list` is the first page with what `loadMore` has added. `asking` is true while it still answers an older
- * search than the one asked last. `firstPage` is another number for each first page: give it to <LoadMore>.
+ * search than the one asked last. After a failed search the next one is "loading", not the old failure.
+ * `firstPage` is for <LoadMore>: another number for each first page, and null while `asking`.
  * `reload` asks for the first page again.
  */
 export function useList<Data>(load: () => Promise<Data>) {
@@ -41,7 +42,8 @@ export function useList<Data>(load: () => Promise<Data>) {
     }
   }
 
-  const list: Loaded<Data> = answer?.result ?? { state: "loading" };
   const asking = answer !== undefined && answer.load !== load;
-  return { list, asking, firstPage: answer?.number ?? 0, reload, loadMore };
+  const list: Loaded<Data> =
+    !answer || (asking && answer.result.state === "failed") ? { state: "loading" } : answer.result;
+  return { list, asking, firstPage: asking ? null : (answer?.number ?? 0), reload, loadMore };
 }
