@@ -172,11 +172,16 @@ async def test_no_searched_part_of_a_key_in_the_database_the_server_log_or_a_ref
         await sign_up(client)
         found = await client.post("/api/keys/search", json={"part": part})
         refused = await client.post("/api/keys/search", json={"part": [part]})
+        # The same text typed in the box, before Enter.
+        typed = await client.post("/api/apps/search", json={"search": part})
+        refused_typed = await client.post("/api/apps/search", json={"search": [part]})
 
-    assert found.json() == {"matches": [{"app_id": 1, "cancelled": False}]}
-    assert refused.status_code == 400
+    assert found.json()["matches"] == [{"app_id": 1, "cancelled": False}]
+    assert typed.json()["apps"] == []
+    assert (refused.status_code, refused_typed.status_code) == (400, 400)
     printed = capsys.readouterr()
     saved = await everything_saved(engine)
     assert "key_looked_at" in saved
-    for text in (found.text, refused.text, saved, full_server_log.text, printed.out, printed.err):
+    answers = (found.text, refused.text, typed.text, refused_typed.text)
+    for text in (*answers, saved, full_server_log.text, printed.out, printed.err):
         assert part not in text

@@ -22,6 +22,9 @@ from app.core.login_cookie import read_login_cookie
 from app.models import DashboardUser
 from app.services import logins
 
+# A POST that only looks, so everyone approved may: it's a POST to keep what's typed out of the address.
+LOOKS_BY_POST = ("/api/apps/search",)
+
 
 async def _logged_in(request: Request) -> DashboardUser:
     state = request.app.state
@@ -57,7 +60,7 @@ async def admin_only_without_using(request: Request) -> None:
 
 
 async def check_role(request: Request, person: Annotated[DashboardUser, Depends(_approved)]) -> None:
-    """Everyone approved can look (GET). Only an admin can change something (every other method)."""
+    """Everyone approved can look (GET, and LOOKS_BY_POST). Only an admin can change something (every other)."""
     if request.method != "GET":
         # A page on another localhost port brings the login cookie too, because SameSite ignores ports.
         # The browser says here which page sent the request, and no page can change that. Origin and Host
@@ -65,4 +68,5 @@ async def check_role(request: Request, person: Annotated[DashboardUser, Depends(
         # curl and scripts don't send it. They have no browser that adds someone's cookie, so they may pass.
         if request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
             raise not_from_the_dashboard()
-        await admin_only(person)
+        if request.url.path not in LOOKS_BY_POST:
+            await admin_only(person)
