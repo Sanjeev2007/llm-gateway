@@ -179,7 +179,7 @@ async def describe_working_key(session: AsyncSession, app_id: int, with_last_loo
 async def list_cancelled_keys(session: AsyncSession, app_id: int) -> list[dict]:
     """The app's cancelled keys, newest first, with who cancelled them and when.
 
-    Both are None for a key without a "key cancelled" record, cancelled before there was an audit.
+    Both are None for a key without a key_cancelled record, cancelled before there was an audit.
     """
     rows = await session.execute(
         select(GatewayKey, DashboardUser.username, AuditRecord.created_at)

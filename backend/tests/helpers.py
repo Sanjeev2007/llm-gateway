@@ -235,13 +235,13 @@ async def save_provider(session, name: str) -> int:
 async def add_budget(engine, provider: str) -> None:
     """Give the one seeded app a budget at this provider too, with $50 for this month."""
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO ai_providers (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
+        provider_id = await save_provider(conn, provider)
         budget_id = await conn.scalar(
             text(
                 "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount)"
-                " SELECT id, (SELECT id FROM ai_providers WHERE name = :c), 50 FROM apps RETURNING id"
+                " SELECT id, :provider_id, 50 FROM apps RETURNING id"
             ),
-            {"c": provider},
+            {"provider_id": provider_id},
         )
         await conn.execute(
             text("INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (:b, CURRENT_DATE, 50)"),

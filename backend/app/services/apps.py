@@ -79,6 +79,6 @@ async def delete_app(
         app = await lock_app(session, app_id)
         app.is_deleted = True
         add_audit_record(session, done_by_id=admin_id, action="app_deleted", when=now, app_id=app_id)
-        # No "developer removed" records: that the app was deleted already says it.
+        # No developer_removed records: that the app was deleted already says it.
         await take_developers_off(session, app_id, None)
         await cancel_working_key(session, app_id, admin_id, now)
