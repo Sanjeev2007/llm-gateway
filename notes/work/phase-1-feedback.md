@@ -34,7 +34,7 @@ Change the existing database in place with new migrations, and keep the data. No
   - Old entries then show **today's** name, not the name at the time.
   - People are never really deleted. Today "unblock" deletes the row, so that has to change (see Open).
   - The database refuses changes to audit records, so the migration has to lift that rule while it converts them, then put it back.
-- [ ] **A7. One table format:** the same column order and naming in every table, and no names where an ID will do.
+- [ ] **A7. One table format,** with clear names for every table and column. Picked: the rules and all 12 tables, with old and new names, are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 
 ## B. Search and speed
 - [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/key_check.py`). Explored, picked: a fingerprint column, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
@@ -62,6 +62,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
   - Login can only show what's wrong with the boxes themselves, such as an empty one. Whether the password is right shows after pressing the button.
 - [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6.
+- [ ] **D8. "Providers" instead of "companies", everywhere:** the pages, the menu, the code and the database. Prototype v6 still says Companies; this pick wins.
 
 ## E. Code
 - [ ] **E1. Better folder structure.** Picked, for the backend: by type, `routers/`, `services/`, `models/`, `schemas/`, `core/`. Today 48 files sit in one folder, `backend/app/`. Only moves: no change in behaviour, and all tests still pass.
@@ -72,11 +73,11 @@ Change the existing database in place with new migrations, and keep the data. No
 2. A1 to A7 together, because they change the same tables
 3. B1
 4. C1, so the searches and pages are built against real amounts
-5. B2 to B5 and D2 to D7
+5. B2 to B5 and D2 to D8
 6. D1, then E2 and C2 as the last check
 
 ## Open
-Nothing. All points above are decided (24 Dec).
+- [ ] B1: the name of the fingerprint column in `gateway_keys`
 
 ## Answered: how does the waiting page open right after approval?
 It asks. While the page is open, `frontend/src/App.tsx` asks the gateway "who am I?" every 3 seconds (`CHECK_APPROVAL_EVERY_MS`). Once the answer says "approved", the dashboard opens, so it takes up to about 3 seconds. The gateway doesn't push anything to the page.
