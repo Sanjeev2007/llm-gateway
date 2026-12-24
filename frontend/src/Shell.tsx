@@ -129,7 +129,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
                   <span className="count" aria-hidden="true">
                     {waiting}
                   </span>
-                  <span className="for-screen-readers">, {waiting} waiting for approval</span>
+                  <span data-slot="visually-hidden">, {waiting} waiting for approval</span>
                 </>
               )}
             </NavLink>
