@@ -95,8 +95,8 @@ describe("Addresses of the People and Audit pages", () => {
     ["filters not chosen", () => getAudit({ kind: "", from: "", to: "" }), "/api/audit"],
     [
       "every filter",
-      () => getAudit({ who: "raj", kind: "Person", from: "2026-12-14", to: "2026-12-23", before: 51 }),
-      "/api/audit?who=raj&kind=Person&from=2026-12-14&to=2026-12-23&before=51",
+      () => getAudit({ who: "raj", kind: "Person", timeframe: "custom", from: "2026-12-14", to: "2026-12-23", before: 51 }),
+      "/api/audit?who=raj&kind=Person&timeframe=custom&from=2026-12-14&to=2026-12-23&before=51",
     ],
     ["the filters' choices", () => getAuditFilters(), "/api/audit/filters"],
   ])("reads %s", async (_, call, address) => {
