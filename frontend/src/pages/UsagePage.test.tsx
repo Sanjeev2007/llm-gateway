@@ -110,6 +110,7 @@ describe("Usage page", () => {
     await openUsage(usage([]));
 
     expect(heading("No usage yet")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent)).toEqual(["Usage"]);
     expect(screen.getByText("No app has sent a request in the last 7 days.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText("Tokens")).not.toBeInTheDocument();

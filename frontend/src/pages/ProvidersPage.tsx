@@ -75,7 +75,7 @@ function RealProviders({ providers, isAdmin, act }: { providers: ProviderState[]
       <div className="card-h">
         <h2>Providers</h2>
       </div>
-      <ul>
+      <ul className="inner">
         {providers.map((provider) => (
           <li key={provider.name}>
             <ProviderIcon {...provider} />
@@ -123,7 +123,7 @@ function FakeProvider({ provider, isAdmin, act }: { provider: ProviderState; isA
         <h2>Fake provider</h2>
         <span className="pill">Fake</span>
       </div>
-      <div className="fake-row">
+      <div className="frow fake-row">
         <b>{provider.label}</b>
         <div>
           {isAdmin ? (
@@ -142,13 +142,13 @@ function FakeProvider({ provider, isAdmin, act }: { provider: ProviderState; isA
           ) : (
             <span>{MODE_WORDS[saved]}</span>
           )}
-          <small>
+          <p className="help">
             Model <code>{provider.models.join(", ")}</code>. For testing. Goes back to normal after a restart.
-          </small>
+          </p>
         </div>
       </div>
       {isAdmin && (
-        <div className="fake-foot">
+        <div className="form-foot">
           <Button data-variant="solid" disabled={mode === saved} onClick={save}>
             Save
           </Button>

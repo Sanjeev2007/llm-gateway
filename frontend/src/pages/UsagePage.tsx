@@ -22,8 +22,8 @@ export default function UsagePage() {
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
       {page.state === "loaded" &&
         (page.data.apps.length === 0 ? (
-          <div className="state-box">
-            <h1>No usage yet</h1>
+          <div className="state-box usage-empty">
+            <h2>No usage yet</h2>
             <p>No app has sent a request in the last 7 days.</p>
           </div>
         ) : (

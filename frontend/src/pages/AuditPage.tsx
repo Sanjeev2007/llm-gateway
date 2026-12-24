@@ -71,8 +71,8 @@ function Audit() {
     return (
       <>
         <PageHead title="Audit" description={DESCRIPTION} />
-        <div className="state-box">
-          <h1>Nothing has changed yet</h1>
+        <div className="state-box audit-empty">
+          <h2>Nothing has changed yet</h2>
           <p>Every change to apps, budgets, keys or people will be recorded here.</p>
         </div>
       </>
@@ -96,7 +96,7 @@ function Audit() {
         description={DESCRIPTION}
       />
       <div className="card section audit">
-        <div className="audit-filters">
+        <div className="filters">
           <Pick
             label="Who"
             anything="Anyone"
@@ -187,7 +187,7 @@ function Records({ records }: { records: AuditRecord[] }) {
     <TableBox>
       <thead>
         <tr>
-          {["When", "Who", "Kind", "What", "Old value", "New value"].map((column) => (
+          {["When", "Who", "Kind", "What", "Change"].map((column) => (
             <th key={column}>{column}</th>
           ))}
         </tr>
@@ -201,13 +201,18 @@ function Records({ records }: { records: AuditRecord[] }) {
               <span className="pill">{record.kind}</span>
             </td>
             <td>{record.what}</td>
-            <td className="muted">{record.from ?? "—"}</td>
-            <td>{record.to ?? "—"}</td>
+            <td>
+              {(record.from !== null || record.to !== null) && (
+                <>
+                  <span className="faint">{record.from ?? "—"} →</span> {record.to ?? "—"}
+                </>
+              )}
+            </td>
           </tr>
         ))}
         {records.length === 0 && (
           <tr>
-            <td colSpan={6} className="muted none">
+            <td colSpan={5} className="muted none">
               Nothing matches these filters
             </td>
           </tr>

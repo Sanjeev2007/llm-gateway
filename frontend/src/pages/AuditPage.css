@@ -1,33 +1,39 @@
-/* v5's audit page: the filters above the table, in the same card. */
-.audit-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 20px 20px 0;
-
+/* The filters above the table, in the same card. */
+.audit > .filters {
+  /* Alone in the card while the list loads. */
   &:last-child {
-    padding-bottom: 20px;
+    padding-bottom: 12px;
   }
 
   & [data-slot="select-trigger"] {
-    min-width: 160px;
+    min-width: min(160px, 100%);
+    max-width: 100%;
     min-height: 32px;
+    overflow: hidden;
   }
 
   & [data-slot="row"] {
     display: flex;
     align-items: center;
+    max-width: 100%;
   }
 
   & input {
     width: 130px;
+    min-width: 0;
   }
 
   & svg {
     width: 16px;
     height: 16px;
   }
+}
+
+/* Under the page's title, so not an h1: it looks like the other boxes with nothing to show. */
+.audit-empty h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 /* Long texts wrap instead of pushing the table sideways. */
