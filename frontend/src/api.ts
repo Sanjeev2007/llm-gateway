@@ -51,6 +51,7 @@ export interface AuditFilters extends Partial<Timeframe> {
 export interface AuditList {
   records: AuditRecord[];
   total: number;
+  more: boolean; // older ones follow these
 }
 
 export interface AuditChoices {

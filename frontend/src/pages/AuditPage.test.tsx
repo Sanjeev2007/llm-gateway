@@ -36,7 +36,8 @@ function record(id: number, more: object = {}) {
 const WEEK = "/api/audit?timeframe=week";
 
 /** A list answer of the records with these ids. */
-const list = (ids: number[], total = ids.length) => answer({ records: ids.map((id) => record(id)), total });
+const list = (ids: number[], total = ids.length, more = false) =>
+  answer({ records: ids.map((id) => record(id)), total, more });
 
 function audit(replies: Record<string, Reply[]>) {
   return gateway({
@@ -81,7 +82,7 @@ afterEach(() => {
 
 describe("Audit page", () => {
   it("shows the five columns, and the gateway where nobody did it", async () => {
-    audit({ [WEEK]: [answer({ records: [record(2), record(1, { who: null, from: null, to: null })], total: 2 })] });
+    audit({ [WEEK]: [answer({ records: [record(2), record(1, { who: null, from: null, to: null })], total: 2, more: false })] });
     await open("/audit");
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       "When", "Who", "Kind", "What", "Change",
@@ -95,7 +96,7 @@ describe("Audit page", () => {
 
   it("shows a change that has only a new value, or only an old one", async () => {
     const records = [record(2, { from: null, to: "$30.00" }), record(1, { from: "$50.00", to: null })];
-    audit({ [WEEK]: [answer({ records, total: 2 })] });
+    audit({ [WEEK]: [answer({ records, total: 2, more: false })] });
     await open("/audit");
     const changes = screen.getAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[4]?.textContent);
     expect(changes).toEqual(["— → $30.00", "$50.00 → —"]);
@@ -249,6 +250,14 @@ describe("Audit page", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
+  it("counts what's there as soon as the last page comes, when some have left the timeframe meanwhile", async () => {
+    audit({ [WEEK]: [list([5, 4], 5)], "/api/audit?timeframe=week&before=4": [list([3], 5)] });
+    await open("/audit");
+    await press("Load more");
+    expect(screen.getByText("3 entries")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
   it("offers the gateway only when it has a record", async () => {
     audit({ "/api/audit/filters": [answer({ ...CHOICES, gateway: false })] });
     await open("/audit");
@@ -260,7 +269,7 @@ describe("Audit page", () => {
   it("adds the older records with Load more, until there are no more", async () => {
     audit({
       [WEEK]: [list([5, 4], 5)],
-      "/api/audit?timeframe=week&before=4": [list([3, 2], 5)],
+      "/api/audit?timeframe=week&before=4": [list([3, 2], 5, true)],
       "/api/audit?timeframe=week&before=2": [list([1], 5)],
     });
     await open("/audit");
@@ -310,7 +319,7 @@ describe("Audit page", () => {
       [WEEK]: [list([5, 4], 5), again.reply],
       "/api/audit/filters": [unreachable, answer(CHOICES)],
       "/api/audit?timeframe=week&before=4": [older.reply],
-      "/api/audit?timeframe=week&before=6": [list([5, 4], 7)],
+      "/api/audit?timeframe=week&before=6": [list([5, 4], 7, true)],
     });
     await open("/audit");
     await press(one);

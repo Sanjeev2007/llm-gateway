@@ -174,16 +174,17 @@ async def test_50_come_first_and_the_rest_follow_while_new_records_arrive(client
     await add(engine, *[removed("Raj", str(n), start + timedelta(minutes=n)) for n in range(130)])
     await add(engine, removed("tom", "not Raj's", start))
 
-    async def page(**more):
-        body = (await client.get("/api/audit", params={"who": "Raj"} | more)).json()
-        return body["records"], body["total"]
+    async def page(**params):
+        body = (await client.get("/api/audit", params={"who": "Raj"} | params)).json()
+        return body["records"], body["total"], body["more"]
 
-    first, total = await page()
-    assert (len(first), total) == (50, 130)
+    first, total, more = await page()
+    assert (len(first), total, more) == (50, 130, True)
     await add(engine, removed("Raj", "new", local(21)))
-    second, total = await page(before=first[-1]["id"])
-    assert total == 131  # everything that matches, not only what comes after `before`
-    third, _ = await page(before=second[-1]["id"])
+    second, total, more = await page(before=first[-1]["id"])
+    assert (total, more) == (131, True)  # everything that matches, not only what comes after `before`
+    third, _, more = await page(before=second[-1]["id"])
+    assert not more
     listed = [record["what"].removeprefix("Removed ") for record in first + second + third]
     assert listed == [str(n) for n in reversed(range(130))]
 
@@ -297,6 +298,13 @@ async def test_a_search_of_over_254_characters_is_refused(client):
     assert (await client.get("/api/audit", params={"search": "x" * 254})).status_code == 200
     answer = await client.get("/api/audit", params={"search": "x" * 255})
     assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+
+
+@pytest.mark.parametrize("entries, more", [(50, False), (51, True)])
+async def test_more_is_said_only_when_something_follows(client, engine, entries, more):
+    await add(engine, *[removed("Raj", str(n), local(20)) for n in range(entries)])
+    body = (await client.get("/api/audit")).json()
+    assert (len(body["records"]), body["more"]) == (50, more)
 
 
 async def test_filter_choices_are_the_names_in_the_audit_and_the_kinds(client, engine):

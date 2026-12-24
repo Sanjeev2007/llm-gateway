@@ -53,8 +53,9 @@ export default function AuditPage() {
       (shown) => getAudit({ ...filters, ...timeframe, before: shown.records[shown.records.length - 1].id }),
       (shown, next) => {
         const records = [...shown.records, ...next.records];
-        // The first page's total stays. But when none come, the oldest have left the timeframe since it was counted.
-        return { ...shown, records, total: next.records.length ? shown.total : records.length };
+        // The first page's total stays. But at the end the list is all there is, which is fewer than counted when
+        // the oldest have left the timeframe meanwhile.
+        return { ...shown, records, total: next.more ? shown.total : records.length };
       }
     );
 

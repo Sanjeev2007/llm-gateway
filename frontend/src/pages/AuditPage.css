@@ -5,9 +5,14 @@
     padding-bottom: 12px;
   }
 
+  /* At the top, so a message under a date box doesn't move the other filters down. */
+  & > * {
+    align-self: flex-start;
+  }
+
   /* Narrower where there's less room, so that the other filters stay beside it. */
   & > .search {
-    flex: 1 1 240px;
+    flex: 1 1 200px;
     max-width: 380px;
   }
 
@@ -20,7 +25,7 @@
 
   /* With its two date boxes, the timeframe moves down as a whole, instead of the dates coming apart. */
   & > .timeframe:has([data-slot="field"]) {
-    flex: 1 1 500px;
+    flex: 1 1 520px; /* also with a message under each box, which is a little wider than the box */
   }
 }
 

@@ -47,7 +47,8 @@ async def list_records(
         matches.append(contains(rows.selected_columns.what, search))
     found = rows.where(*matches)
 
-    page = found.order_by(AuditRecord.id.desc()).limit(PAGE_SIZE)
+    # One more than a page, to say if there are more.
+    page = found.order_by(AuditRecord.id.desc()).limit(PAGE_SIZE + 1)
     if before is not None:
         page = page.where(AuditRecord.id < before)
     async with request.app.state.session_factory() as session:
@@ -55,8 +56,9 @@ async def list_records(
         shown = (await session.execute(page)).all()
 
     return {
-        "records": [describe_record(row) | {"kind": ACTIONS[row.action][0]} for row in shown],
+        "records": [describe_record(row) | {"kind": ACTIONS[row.action][0]} for row in shown[:PAGE_SIZE]],
         "total": total,
+        "more": len(shown) > PAGE_SIZE,
     }
 
 
