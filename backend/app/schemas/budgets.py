@@ -6,9 +6,9 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, BeforeValidator
 from pydantic_core import PydanticCustomError
 
-from app.core.errors import COMPANY_LABELS
+from app.core.errors import PROVIDER_LABELS
 
-COMPANIES = tuple(COMPANY_LABELS)
+PROVIDERS = tuple(PROVIDER_LABELS)
 MAX_AMOUNT = 1_000_000
 
 
@@ -24,27 +24,27 @@ def _read_amount(value: object) -> Decimal:
 Amount = Annotated[Decimal, BeforeValidator(_read_amount)]
 
 
-class CompanyBudget(BaseModel):
-    company: Literal[COMPANIES]
+class ProviderBudget(BaseModel):
+    provider: Literal[PROVIDERS]
     monthly_amount: Amount
     alert_amount: Amount | None
 
 
 class BudgetChange(BaseModel):
-    """One company's budget as the admin changed it: a field that's left out keeps its saved value."""
+    """One provider's budget as the admin changed it: a field that's left out keeps its saved value."""
 
-    company: Literal[COMPANIES]
+    provider: Literal[PROVIDERS]
     monthly_amount: Amount = None
     alert_amount: Amount | None = None  # sent as null: no alert
 
 
-def _check_companies(changed: list[BudgetChange]) -> list[BudgetChange]:
+def _check_providers(changed: list[BudgetChange]) -> list[BudgetChange]:
     if not changed:
-        raise PydanticCustomError("no_company", "at least one company is needed")
-    if len({budget.company for budget in changed}) < len(changed):
-        raise PydanticCustomError("same_company", "the same company is there twice")
+        raise PydanticCustomError("no_provider", "at least one provider is needed")
+    if len({budget.provider for budget in changed}) < len(changed):
+        raise PydanticCustomError("same_provider", "the same provider is there twice")
     return changed
 
 
 class ChangedBudgets(BaseModel):
-    budgets: Annotated[list[BudgetChange], AfterValidator(_check_companies)]
+    budgets: Annotated[list[BudgetChange], AfterValidator(_check_providers)]

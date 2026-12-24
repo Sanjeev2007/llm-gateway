@@ -135,7 +135,7 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
         "developers": [],
         "budgets": [
             {
-                "company": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00",
+                "provider": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00",
                 "left": "50.00", "reserved": "0.00",
                 "months": [{"starts_on": str(date.today()), "added": "50.00", "spent": "0.00", "ended": False}],
             }

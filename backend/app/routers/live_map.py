@@ -1,4 +1,4 @@
-"""Dashboard address for the Live map: the apps, the gateway and the companies over the last hour."""
+"""Dashboard address for the Live map: the apps, the gateway and the providers over the last hour."""
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Request
@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.routers.companies import describe_companies
+from app.routers.providers import describe_providers
 
 router = APIRouter()
 
@@ -55,13 +55,13 @@ async def _gateway(session: AsyncSession, since: datetime) -> dict:
 
 
 async def _tries(session: AsyncSession, since: datetime) -> dict[str, dict]:
-    """How often each company was called, and how often that failed. One that wasn't called isn't in it."""
+    """How often each provider was called, and how often that failed. One that wasn't called isn't in it."""
     tries = await session.execute(
         select(models.Part.company, func.count(), func.count().filter(models.Part.failed))
         .where(models.Part.started_at >= since)
         .group_by(models.Part.company)
     )
-    return {company: {"requests": requests, "failed": failed} for company, requests, failed in tries}
+    return {provider: {"requests": requests, "failed": failed} for provider, requests, failed in tries}
 
 
 @router.get("/live-map")
@@ -72,8 +72,8 @@ async def live_map(request: Request) -> dict:
         return {
             "apps": await _apps(session, since),
             "gateway": await _gateway(session, since),
-            "companies": [
-                company | tries.get(company["name"], {"requests": 0, "failed": 0})
-                for company in await describe_companies(request, session)
+            "providers": [
+                provider | tries.get(provider["name"], {"requests": 0, "failed": 0})
+                for provider in await describe_providers(request, session)
             ],
         }

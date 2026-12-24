@@ -1,7 +1,7 @@
-"""The companies' real keys: which ones there are, and taking them out of text that came from a company (US-03)."""
+"""The providers' real keys: which ones there are, and taking them out of text that came from a provider (US-03)."""
 import os
 
-# Where each company's key is in .env. A key that isn't listed here can't be read, so none is forgotten below.
+# Where each provider's key is in .env. A key that isn't listed here can't be read, so none is forgotten below.
 REAL_KEY_NAMES = {"OpenAI": "OPENAI_API_KEY", "Anthropic": "ANTHROPIC_API_KEY"}
 
 

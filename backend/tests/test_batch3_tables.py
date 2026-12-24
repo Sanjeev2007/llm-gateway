@@ -1,4 +1,4 @@
-"""Batch 3, task 8: Companies, Apps, Keys tables and their rules."""
+"""Batch 3, task 8: the tables of providers, apps and keys, and their rules."""
 import asyncio
 
 import pytest
@@ -62,14 +62,14 @@ async def _start_once():
         pass
 
 
-async def test_companies_are_filled_from_settings_on_startup(engine):
+async def test_providers_are_filled_from_settings_on_startup(engine):
     await _start_once()
     async with engine.connect() as conn:
         rows = (await conn.execute(text("SELECT name, is_down FROM companies ORDER BY name"))).all()
     assert [tuple(r) for r in rows] == [("anthropic", False), ("northwind", False), ("openai", False)]
 
 
-async def test_restart_does_not_duplicate_companies_or_reset_outage_switch(engine):
+async def test_restart_does_not_duplicate_providers_or_reset_outage_switch(engine):
     await _start_once()
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE companies SET is_down = true WHERE name = 'openai'"))
@@ -97,8 +97,8 @@ async def _start_database_door(port: int = 0) -> asyncio.Server:
     return await asyncio.start_server(connect, "127.0.0.1", port)
 
 
-async def test_companies_are_filled_once_the_database_is_back(engine, monkeypatch):
-    monkeypatch.setattr("app.services.companies.RETRY_SECONDS", 0.05)
+async def test_providers_are_filled_once_the_database_is_back(engine, monkeypatch):
+    monkeypatch.setattr("app.services.ai_providers.RETRY_SECONDS", 0.05)
     door = await _start_database_door()
     port = door.sockets[0].getsockname()[1]
     door.close()

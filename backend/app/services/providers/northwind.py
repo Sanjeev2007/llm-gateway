@@ -1,4 +1,4 @@
-"""Northwind AI: the fake company. It misbehaves on command (US-08a)."""
+"""Northwind AI: the fake provider. It misbehaves on command (US-08a)."""
 import asyncio
 from collections.abc import AsyncIterator
 
@@ -6,12 +6,12 @@ from app.services.providers.base import Provider, ProviderChunk, ProviderError
 
 DEFAULT_MODE = "normal"
 
-# Modes that refuse straight away, and what the company would say.
+# Modes that refuse straight away, and what the provider would say.
 _REFUSALS = {
     "error": "500 server error",
     "too_many_requests": "429 too many requests",
     "out_of_money": "402 out of money: this account has no credit left",
-    "written_wrong": "400 written wrong: the company can't read this request",
+    "written_wrong": "400 written wrong: the provider can't read this request",
 }
 MODES = (DEFAULT_MODE, "slow", "never_starts", "stops_halfway", *_REFUSALS)
 
@@ -31,7 +31,7 @@ def _estimate_tokens(text: str) -> int:
 
 
 async def _silence() -> None:
-    """The company says nothing more, for ever."""
+    """The provider says nothing more, for ever."""
     await asyncio.Event().wait()
 
 

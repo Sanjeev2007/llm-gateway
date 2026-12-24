@@ -1,4 +1,4 @@
-"""The request log: each request, and each try at a company."""
+"""The request log: each request, and each try at a provider."""
 from datetime import datetime
 from decimal import Decimal
 
@@ -39,7 +39,7 @@ class Request(Base):
 
 
 class Part(Base):
-    """One try at a company. A retry, or a try at the backup, is a part of its own, with its own cost."""
+    """One try at a provider. A retry, or a try at the backup, is a part of its own, with its own cost."""
 
     __tablename__ = "parts"
 

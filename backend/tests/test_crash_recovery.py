@@ -106,7 +106,7 @@ async def _start_database_door(port: int = 0) -> asyncio.Server:
 
 
 async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(engine, app_key, monkeypatch):
-    monkeypatch.setattr("app.services.companies.RETRY_SECONDS", 0.05)
+    monkeypatch.setattr("app.services.ai_providers.RETRY_SECONDS", 0.05)
     monkeypatch.setattr("app.services.crash_recovery.RETRY_SECONDS", 0.05)
 
     # One crashed request from before this gateway starts.

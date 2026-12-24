@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.dashboard_errors import bad_request
-from app.core.errors import COMPANY_LABELS
+from app.core.errors import PROVIDER_LABELS
 from app.core.text import money_text
 from app.models import Budget, BudgetMonth
 from app.services.app_lookup import lock_app
@@ -20,13 +20,13 @@ KEEP = object()  # in a change of budgets: the saved alert level stays (None the
 async def add_budgets(
     session: AsyncSession, app_id: int, amounts: dict[str, tuple[Decimal, Decimal | None]], today: date
 ) -> None:
-    """Give an app a budget at each of these companies, with a first month starting today.
+    """Give an app a budget at each of these providers, with a first month starting today.
 
-    `amounts` has the monthly amount and the alert level (None is no alert) by company.
+    `amounts` has the monthly amount and the alert level (None is no alert) by provider.
     """
     budgets = [
-        Budget(app_id=app_id, company=company, monthly_amount=monthly_amount, alert_amount=alert_amount)
-        for company, (monthly_amount, alert_amount) in amounts.items()
+        Budget(app_id=app_id, company=provider, monthly_amount=monthly_amount, alert_amount=alert_amount)
+        for provider, (monthly_amount, alert_amount) in amounts.items()
     ]
     session.add_all(budgets)
     await session.flush()  # gives the budgets their ids
@@ -64,9 +64,9 @@ async def set_budgets(
     admin: str,
     now: datetime,
 ) -> dict[str, tuple[Decimal, Decimal | None]]:
-    """Change an app's budgets at these companies, all of them or none. Gives what's saved for them now.
+    """Change an app's budgets at these providers, all of them or none. Gives what's saved for them now.
 
-    `changes` is (monthly amount, alert level) by company, as in add_budgets, but a monthly amount of None, or an
+    `changes` is (monthly amount, alert level) by provider, as in add_budgets, but a monthly amount of None, or an
     alert level of KEEP, leaves the saved one as it is. So an old page can't undo another admin's change.
     """
     today = now.date()
@@ -96,16 +96,16 @@ async def set_budgets(
             if monthly_amount is not None and monthly_amount != budget.monthly_amount:
                 await _change_monthly_amount(session, budget, monthly_amount, today)
         missing = {}
-        for company, (monthly_amount, alert_amount) in changes.items():
-            if company not in old_amounts:
+        for provider, (monthly_amount, alert_amount) in changes.items():
+            if provider not in old_amounts:
                 if monthly_amount is None:
                     raise bad_request("monthly_amount needed")
-                missing[company] = (monthly_amount, None if alert_amount is KEEP else alert_amount)
+                missing[provider] = (monthly_amount, None if alert_amount is KEEP else alert_amount)
         await add_budgets(session, app_id, missing, today)
         saved = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets} | missing
 
         _record_changes(session, app_id, changes, old_amounts, saved, admin, now)
-    return {company: saved[company] for company in changes}
+    return {provider: saved[provider] for provider in changes}
 
 
 def _record_changes(
@@ -119,9 +119,9 @@ def _record_changes(
 ) -> None:
     """One audit record for each monthly amount and alert level that changed, in the order of `changes`."""
     actions = ("monthly amount changed", "alert level changed")
-    for company in changes:
-        old = old_amounts.get(company, (None, None))
-        for what, old_value, new_value in zip(actions, old, saved[company]):
+    for provider in changes:
+        old = old_amounts.get(provider, (None, None))
+        for what, old_value, new_value in zip(actions, old, saved[provider]):
             if new_value != old_value:
                 add_audit_record(
                     session,
@@ -129,7 +129,7 @@ def _record_changes(
                     what=what,
                     when=now,
                     app_id=app_id,
-                    company=company,
+                    company=provider,
                     old_value=_dollars(old_value),
                     new_value=_dollars(new_value),
                 )
@@ -159,14 +159,14 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
         months_of.setdefault(budget, []).append(month)
 
     shown = []
-    companies = list(COMPANY_LABELS)
-    for budget, months in sorted(months_of.items(), key=lambda item: companies.index(item[0].company)):
+    providers = list(PROVIDER_LABELS)
+    for budget, months in sorted(months_of.items(), key=lambda item: providers.index(item[0].company)):
         current, *older = months
         held = sum(month.reserved for month in older)
         over = deleted or next_top_up_date(months[::-1]) <= today
         shown.append(
             {
-                "company": budget.company,
+                "provider": budget.company,
                 "monthly_amount": money_text(budget.monthly_amount),
                 "alert_amount": money_text(budget.alert_amount),
                 "left": money_text(month_left(current) + held),

@@ -8,12 +8,13 @@ from app.services.providers.northwind import NorthwindProvider
 from app.services.providers.openai import OpenAIProvider
 
 
-def _real_key(company: str) -> str:
-    """The company's key from .env. A missing one is named now, and only fails that company's requests."""
-    name = REAL_KEY_NAMES[company]
+def _real_key(provider_name: str) -> str:
+    """The provider's key from .env. A missing one is named now, and only fails that provider's requests."""
+    name = REAL_KEY_NAMES[provider_name]
     key = os.environ.get(name, "").strip()
     if not key:
-        print(f"Warning: {name} is missing in .env: requests to {company} will fail.", file=sys.stderr, flush=True)
+        warning = f"Warning: {name} is missing in .env: requests to {provider_name} will fail."
+        print(warning, file=sys.stderr, flush=True)
     return key
 
 

@@ -1,4 +1,4 @@
-"""Task 25: OpenAI behind the same shape as the fake company. A stand-in plays OpenAI."""
+"""Task 25: OpenAI behind the same shape as the fake provider. A stand-in plays OpenAI."""
 from decimal import Decimal
 import json
 
@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.services.providers.base import ProviderError
 from app.services.providers.openai import OpenAIProvider
 from tests.helpers import (
-    StandInCompany,
+    StandInProvider,
     add_budget,
     budget_money,
     event_stream,
@@ -36,7 +36,7 @@ def stream(*events: dict, done: bool = True) -> httpx.Response:
 @pytest.fixture
 def openai(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", PRETEND_KEY)
-    return StandInCompany(monkeypatch, stream(piece("Hello"), piece(" there"), piece("", "stop"), USAGE))
+    return StandInProvider(monkeypatch, stream(piece("Hello"), piece(" there"), piece("", "stop"), USAGE))
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ async def test_what_openai_is_sent_has_thinking_off_and_no_extras(openai_app_key
         "stream": True,
         "stream_options": {"include_usage": True},
     }
-    assert set(sent.extensions["timeout"].values()) == {None}  # a silent company is waited for
+    assert set(sent.extensions["timeout"].values()) == {None}  # a silent provider is waited for
     assert sent.headers["authorization"] == f"Bearer {PRETEND_KEY}"
     assert PRETEND_KEY not in response.text
 

@@ -38,11 +38,11 @@ async def _renames(engine):
 
 
 def _new_app(name):
-    companies = ["openai", "anthropic", "northwind"]
+    providers = ["openai", "anthropic", "northwind"]
     return {
         "name": name,
         "developers": [{"name": "Sam", "email": "sam@example.com"}],
-        "budgets": [{"company": company, "monthly_amount": "1", "alert_amount": None} for company in companies],
+        "budgets": [{"provider": provider, "monthly_amount": "1", "alert_amount": None} for provider in providers],
     }
 
 

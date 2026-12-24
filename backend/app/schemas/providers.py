@@ -1,4 +1,4 @@
-"""What the Companies page sends."""
+"""What the Providers page sends."""
 from typing import Literal
 
 from pydantic import BaseModel

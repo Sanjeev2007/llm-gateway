@@ -14,7 +14,7 @@ from app.core.clock import Clock
 from app.core.dashboard_errors import DashboardError
 from app.core.db import create_engine_for_url, create_session_factory
 from app.core.key_lock import KeySecretError, lock_key, make_key
-from app.core.settings import FAKE_COMPANY, SettingsError, load_settings
+from app.core.settings import FAKE_PROVIDER, SettingsError, load_settings
 from app.models import Company, Key
 from app.services.app_budgets import add_budgets
 from app.services.apps import save_app
@@ -32,10 +32,10 @@ async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
     session_factory = create_session_factory(engine)
     async with session_factory() as session, session.begin():
         # The gateway may not have started yet when the seed runs.
-        await session.execute(insert(Company).values(name=FAKE_COMPANY).on_conflict_do_nothing())
+        await session.execute(insert(Company).values(name=FAKE_PROVIDER).on_conflict_do_nothing())
         app = await save_app(session, app_name)
         session.add(Key(key=locked, app_id=app.id))
-        amounts = {FAKE_COMPANY: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
+        amounts = {FAKE_PROVIDER: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
         await add_budgets(session, app.id, amounts, Clock().today())
     return plain_key
 

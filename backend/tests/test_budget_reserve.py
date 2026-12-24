@@ -162,7 +162,7 @@ async def test_zero_monthly_and_nothing_left_gets_no_budget_error(engine, app_ke
     assert response.json()["error"]["message"] == "no budget for Northwind AI"
 
 
-async def test_over_budget_does_not_affect_other_apps_or_other_companies(engine, app_key, key_secret):
+async def test_over_budget_does_not_affect_other_apps_or_other_providers(engine, app_key, key_secret):
     other_app_key = await seed(engine, "Other app")
 
     # Empty Survey chat's Northwind budget, and give Survey chat an OpenAI budget instead.
@@ -189,12 +189,12 @@ async def test_over_budget_does_not_affect_other_apps_or_other_companies(engine,
     async with running_gateway(providers={"northwind": FakeProvider(), "openai": openai_fake}) as client:
         blocked = await send(client, app_key, "Hi", model="northwind-1")
         other_app_ok = await send(client, other_app_key, "Hi", model="northwind-1")
-        other_company_ok = await send(client, app_key, "Hi", model="gpt-6-luna")
+        other_provider_ok = await send(client, app_key, "Hi", model="gpt-6-luna")
 
     assert blocked.status_code == 402
     assert blocked.json()["error"]["message"] == "over budget for Northwind AI"
     assert other_app_ok.status_code == 200
-    assert other_company_ok.status_code == 200
+    assert other_provider_ok.status_code == 200
 
 
 async def test_over_budget_for_openai_suggests_anthropic_only(engine, app_key):
@@ -216,4 +216,4 @@ async def test_over_budget_for_openai_suggests_anthropic_only(engine, app_key):
     assert response.status_code == 402
     error = response.json()["error"]
     assert error["message"] == "over budget for OpenAI"
-    assert error["hint"] == "You can choose another company: Anthropic."
+    assert error["hint"] == "You can choose another provider: Anthropic."

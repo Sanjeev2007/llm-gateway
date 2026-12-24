@@ -172,7 +172,7 @@ async def test_body_that_is_not_json_is_a_bad_request_and_is_not_repeated(client
 
 async def test_other_dashboard_addresses_give_the_same_error_shape(client):
     await sign_up(client)
-    answer = await client.put("/api/companies/northwind/mode", json={"mode": "unknown"})
+    answer = await client.put("/api/providers/northwind/mode", json={"mode": "unknown"})
     assert answer.status_code == 400
     assert answer.json()["error"].keys() == {"type", "message"}
     assert answer.json()["error"]["type"] == "bad_request"

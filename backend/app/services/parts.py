@@ -1,4 +1,4 @@
-"""Parts: one row per try at a company, with its tokens, prices and cost (US-05)."""
+"""Parts: one row per try at a provider, with its tokens, prices and cost (US-05)."""
 from datetime import datetime
 from decimal import Decimal
 
@@ -11,11 +11,11 @@ from app.services.providers.base import ProviderError, ProviderResult
 
 
 async def start_part(session: AsyncSession, request_id: str, model: ModelConfig, started_at: datetime) -> int:
-    """Save the try before the company is called. The prices are copied here, so a
+    """Save the try before the provider is called. The prices are copied here, so a
     later price change in the settings file never changes an old request."""
     part = Part(
         request_id=request_id,
-        company=model.company,
+        company=model.provider,
         started_at=started_at,
         model=model.name,
         input_price=model.real_price.input_per_1m,

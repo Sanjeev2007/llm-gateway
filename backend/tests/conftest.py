@@ -54,9 +54,9 @@ def test_database_tables():
 
 
 @pytest.fixture(autouse=True)
-def no_real_companies(monkeypatch):
-    """No test reaches a real company, even with real keys in .env: every real HTTP call is refused.
-    A test that needs a company puts a stand-in in the same place."""
+def no_real_providers(monkeypatch):
+    """No test reaches a real provider, even with real keys in .env: every real HTTP call is refused.
+    A test that needs a provider puts a stand-in in the same place."""
 
     async def refuse(transport, request):
         raise AssertionError(f"a test tried to reach {request.url.host}")
@@ -91,5 +91,6 @@ async def app_key(engine, key_secret):
 def audit_fails(monkeypatch):
     """The database refuses the audit record of anything done to a key: it has no "what"."""
     monkeypatch.setattr(
-        "app.services.keys.add_audit_record", lambda session, **filled: add_audit_record(session, **filled | {"what": None})
+        "app.services.keys.add_audit_record",
+        lambda session, **filled: add_audit_record(session, **filled | {"what": None}),
     )

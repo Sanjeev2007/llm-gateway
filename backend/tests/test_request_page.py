@@ -55,7 +55,7 @@ async def test_a_finished_request_shows_what_was_asked_answered_and_charged(demo
     assert page["reply"] == "Northwind AI (northwind-1) received: How are you?"
     assert page["took_ms"] >= 0
     [only] = page["parts"]
-    assert (only["company"], only["model"], only["failed"], only["running"]) == ("northwind", "northwind-1", False, False)
+    assert (only["provider"], only["model"], only["failed"], only["running"]) == ("northwind", "northwind-1", False, False)
 
 
 async def test_input_and_output_add_up_to_the_requests_cost(demo_client, app_key):
@@ -101,17 +101,17 @@ async def test_two_parts_are_both_shown_and_add_up(client, engine):
     )
     page = await opened(client, "a")
 
-    assert [entry["company"] for entry in page["parts"]] == ["openai", "anthropic"]
+    assert [entry["provider"] for entry in page["parts"]] == ["openai", "anthropic"]
     assert [entry["total"]["tokens"] for entry in page["parts"]] == [120, 240]
     for name in ("real", "demo"):
         assert sum(money(entry["total"][name]) for entry in page["parts"]) == money(page[f"{name}_cost"])
 
 
-async def switch(engine, company, what, when):
+async def switch(engine, provider, what, when):
     async with create_session_factory(engine)() as session, session.begin():
-        await session.merge(Company(name=company))
+        await session.merge(Company(name=provider))
         await session.flush()
-        add_audit_record(session, who="Raj", what=what, company=company, when=when)
+        add_audit_record(session, who="Raj", what=what, company=provider, when=when)
 
 
 @pytest.mark.parametrize(
@@ -132,15 +132,15 @@ async def switch(engine, company, what, when):
     ],
 )
 async def test_a_backup_says_why_by_the_audit_of_when_it_was_sent(client, engine, records, reason):
-    for company, what, seconds in records:
-        await switch(engine, company, what, SENT_AT + timedelta(seconds=seconds))
+    for provider, what, seconds in records:
+        await switch(engine, provider, what, SENT_AT + timedelta(seconds=seconds))
     tried = part("anthropic", started_at=SENT_AT + timedelta(seconds=2))
     await add_request(engine, "a", tried, prompt=prompt_for("gpt-6-luna"))
 
     page = await opened(client, "a")
 
     assert (page["backup"], page["backup_reason"]) == (True, reason)
-    assert [(entry["company"], entry["model"]) for entry in page["parts"]] == [("anthropic", "claude-haiku-5-5")]
+    assert [(entry["provider"], entry["model"]) for entry in page["parts"]] == [("anthropic", "claude-haiku-5-5")]
 
 
 async def test_no_reason_for_a_backup_without_one(client, engine):
@@ -164,7 +164,7 @@ async def test_a_failed_request_shows_its_reason_and_the_try(client, app_key):
 
     assert (page["status"], page["reason"], page["reply"]) == ("failed", "provider failed", None)
     [only] = page["parts"]
-    assert (only["company"], only["model"], only["failed"], only["running"]) == ("northwind", None, True, False)
+    assert (only["provider"], only["model"], only["failed"], only["running"]) == ("northwind", None, True, False)
     assert only["error"] == "500 server error"
     assert only["total"] == {"tokens": 0, "real": "0.00", "demo": None}
 

@@ -12,7 +12,7 @@ DEFAULT_SETTINGS_PATH = REPO_ROOT / "settings.yaml"
 REAL_PRICE_LIST = "real"
 DEMO_PRICE_LIST = "demo"
 VALID_PRICE_LISTS = (REAL_PRICE_LIST, DEMO_PRICE_LIST)
-FAKE_COMPANY = "northwind"
+FAKE_PROVIDER = "northwind"
 
 
 class SettingsError(Exception):
@@ -32,7 +32,7 @@ class ModelPrice:
 @dataclass(frozen=True)
 class ModelConfig:
     name: str
-    company: str
+    provider: str
     backup_model: str
     real_price: ModelPrice
     demo_price: ModelPrice
@@ -100,10 +100,10 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
         if not isinstance(entry, dict):
             raise SettingsError(f"Settings file {settings_path}: model '{name}' must be a mapping.")
 
-        company = str(entry.get("company", "")).strip()
+        provider = str(entry.get("provider", "")).strip()
         backup_model = str(entry.get("backup_model", "")).strip()
-        if not company:
-            raise SettingsError(f"Settings file {settings_path}: model '{name}' is missing 'company'.")
+        if not provider:
+            raise SettingsError(f"Settings file {settings_path}: model '{name}' is missing 'provider'.")
         if not backup_model:
             raise SettingsError(f"Settings file {settings_path}: model '{name}' is missing 'backup_model'.")
 
@@ -116,7 +116,7 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
 
         models[name] = ModelConfig(
             name=name,
-            company=company,
+            provider=provider,
             backup_model=backup_model,
             real_price=real_price,
             demo_price=demo_price,
@@ -132,12 +132,12 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
             raise SettingsError(
                 f"Settings file {settings_path}: model '{name}' cannot be its own backup_model."
             )
-        # While a company is marked down, its backup answers: at the same company it would be down too.
-        backup_company = models[cfg.backup_model].company
-        if cfg.company != FAKE_COMPANY and backup_company in (cfg.company, FAKE_COMPANY):
+        # While a provider is marked down, its backup answers: at the same provider it would be down too.
+        backup_provider = models[cfg.backup_model].provider
+        if cfg.provider != FAKE_PROVIDER and backup_provider in (cfg.provider, FAKE_PROVIDER):
             raise SettingsError(
                 f"Settings file {settings_path}: model '{name}' has backup_model '{cfg.backup_model}' "
-                f"at {backup_company}, but it must be at the other real company."
+                f"at {backup_provider}, but it must be at the other real provider."
             )
 
     return models

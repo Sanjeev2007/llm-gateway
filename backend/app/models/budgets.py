@@ -9,7 +9,7 @@ from app.models.base import Base
 
 
 class Budget(Base):
-    """One monthly budget per app per company."""
+    """One monthly budget per app per provider."""
 
     __tablename__ = "budgets"
 

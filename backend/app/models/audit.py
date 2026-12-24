@@ -13,7 +13,7 @@ class AuditRecord(Base):
     __tablename__ = "audit_records"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # Empty when a request found a company down: no person did that.
+    # Empty when a request found a provider down: no person did that.
     who: Mapped[str | None] = mapped_column(Text)
     what: Mapped[str] = mapped_column(Text, nullable=False)
     app_id: Mapped[int | None] = mapped_column(ForeignKey("apps.id"))

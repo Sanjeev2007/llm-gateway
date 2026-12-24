@@ -49,9 +49,9 @@ async def _add_request(engine, key_id=None, status="done", *, ago=MINUTE):
     return await run_sql(engine, query, k=key_id, st=status, s=NOW - ago)
 
 
-async def _add_try(engine, request_id, company, *, failed=False, ago=MINUTE):
+async def _add_try(engine, request_id, provider, *, failed=False, ago=MINUTE):
     query = "INSERT INTO parts (request_id, company, started_at, failed) VALUES (:r, :c, :s, :f)"
-    await run_sql(engine, query, r=request_id, c=company, s=NOW - ago, f=failed)
+    await run_sql(engine, query, r=request_id, c=provider, s=NOW - ago, f=failed)
 
 
 async def _map(browser):
@@ -63,7 +63,7 @@ async def _map(browser):
 async def _counts(browser):
     """The requests at each place that has any, by its name."""
     shown = await _map(browser)
-    places = [*shown["apps"], {"name": "gateway", **shown["gateway"]}, *shown["companies"]]
+    places = [*shown["apps"], {"name": "gateway", **shown["gateway"]}, *shown["providers"]]
     return {place["name"]: place["requests"] for place in places if place["requests"]}
 
 
@@ -93,7 +93,7 @@ async def test_only_the_last_hour_counts(admin, engine, minutes, counted):
 
     assert (shown["apps"][0]["requests"], shown["apps"][0]["refused"]) == (counted, counted)
     assert shown["gateway"] == {"running": 0, "requests": counted, "refused": counted}
-    assert (shown["companies"][0]["requests"], shown["companies"][0]["failed"]) == (counted, counted)
+    assert (shown["providers"][0]["requests"], shown["providers"][0]["failed"]) == (counted, counted)
 
 
 async def test_requests_of_a_cancelled_key_count_for_the_app(admin, engine):
@@ -128,31 +128,32 @@ async def test_running_counts_every_request_still_waiting_for_its_answer(admin, 
     assert (await _map(admin))["gateway"]["running"] == 2
 
 
-async def test_each_company_counts_its_own_tries_and_the_failed_ones(admin, engine):
+async def test_each_provider_counts_its_own_tries_and_the_failed_ones(admin, engine):
     request_id = await _add_request(engine)
     await _add_try(engine, request_id, "openai", failed=True)
     await _add_try(engine, request_id, "openai", failed=True)
     await _add_try(engine, request_id, "anthropic")
 
-    tries = {company["name"]: (company["requests"], company["failed"]) for company in (await _map(admin))["companies"]}
+    shown = (await _map(admin))["providers"]
+    tries = {provider["name"]: (provider["requests"], provider["failed"]) for provider in shown}
 
     assert tries == {"openai": (2, 2), "anthropic": (1, 0), "northwind": (0, 0)}
 
 
-async def test_the_companies_are_described_as_on_the_companies_page(admin):
-    await admin.post("/api/companies/openai/down")
-    await admin.put("/api/companies/northwind/mode", json={"mode": "slow"})
+async def test_the_providers_are_described_as_on_the_providers_page(admin):
+    await admin.post("/api/providers/openai/down")
+    await admin.put("/api/providers/northwind/mode", json={"mode": "slow"})
 
-    companies = (await _map(admin))["companies"]
+    providers = (await _map(admin))["providers"]
 
-    assert [(company["name"], company["is_down"], company["mode"]) for company in companies] == [
+    assert [(provider["name"], provider["is_down"], provider["mode"]) for provider in providers] == [
         ("openai", True, None),
         ("anthropic", False, None),
         ("northwind", False, "slow"),
     ]
-    for company in companies:
-        assert (company.pop("requests"), company.pop("failed")) == (0, 0)
-    assert companies == (await admin.get("/api/companies")).json()["companies"]
+    for provider in providers:
+        assert (provider.pop("requests"), provider.pop("failed")) == (0, 0)
+    assert providers == (await admin.get("/api/providers")).json()["providers"]
 
 
 async def test_a_request_the_backup_answered_counts_at_the_backup(engine, app_key):
@@ -161,7 +162,7 @@ async def test_a_request_the_backup_answered_counts_at_the_backup(engine, app_ke
         await sign_up(gateway)
         # The fake provider plays Anthropic: no test reaches the real one.
         gateway.app.state.providers["anthropic"] = gateway.app.state.providers["northwind"]
-        await gateway.post("/api/companies/openai/down")
+        await gateway.post("/api/providers/openai/down")
 
         assert (await send(gateway, app_key, model="gpt-6-luna")).status_code == 200
 
@@ -173,7 +174,7 @@ async def test_no_apps(admin):
 
     assert shown["apps"] == []
     assert shown["gateway"] == {"running": 0, "requests": 0, "refused": 0}
-    assert len(shown["companies"]) == 3
+    assert len(shown["providers"]) == 3
 
 
 async def test_a_viewer_sees_the_same_map(admin, engine):

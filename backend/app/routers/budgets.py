@@ -17,7 +17,7 @@ async def set_budgets(app_id: AppId, changed: ChangedBudgets, admin: Admin, requ
         state.session_factory,
         app_id,
         {
-            change.company: (
+            change.provider: (
                 change.monthly_amount,
                 change.alert_amount if "alert_amount" in change.model_fields_set else app_budgets.KEEP,
             )
@@ -28,7 +28,11 @@ async def set_budgets(app_id: AppId, changed: ChangedBudgets, admin: Admin, requ
     )
     return {
         "budgets": [
-            {"company": company, "monthly_amount": money_text(monthly_amount), "alert_amount": money_text(alert_amount)}
-            for company, (monthly_amount, alert_amount) in saved.items()
+            {
+                "provider": provider,
+                "monthly_amount": money_text(monthly_amount),
+                "alert_amount": money_text(alert_amount),
+            }
+            for provider, (monthly_amount, alert_amount) in saved.items()
         ]
     }

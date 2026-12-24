@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 import json
 
 from app.services.providers.base import ProviderChunk, ProviderError
-from app.services.providers.http_company import HttpProvider, check_accepted, event_data, stopped_midway
+from app.services.providers.http_provider import HttpProvider, check_accepted, event_data, stopped_midway
 
 API_VERSION = "2026-10-21"
 # Why a reply ended, in OpenAI's words. A reason that isn't listed is passed on as it is.

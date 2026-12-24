@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 from sqlalchemy import Row, select, tuple_
 
 from app.core.dashboard_errors import bad_request, not_found
-from app.core.errors import company_label
+from app.core.errors import provider_label
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
 from app.models import Key, Part
@@ -34,14 +34,14 @@ def _could_exist(request_id: str) -> bool:
     return "\x00" not in request_id
 
 
-def _asked_company(row: Row, settings: Settings) -> str | None:
-    """The company of the model the app asked for. None when that can't be told."""
+def _asked_provider(row: Row, settings: Settings) -> str | None:
+    """The provider of the model the app asked for. None when that can't be told."""
     asked = row.asked_model
     if row.unread_prompt is not None:
         body = _sent_body(row.unread_prompt)
         asked = body.get("model") if isinstance(body, dict) else None
     model = settings.models.get(asked.strip()) if isinstance(asked, str) else None
-    return model.company if model else None
+    return model.provider if model else None
 
 
 def _summary(row: Row, settings: Settings) -> dict:
@@ -52,8 +52,8 @@ def _summary(row: Row, settings: Settings) -> dict:
         "app": None if row.app_id is None else {"name": row.app_name, "deleted": row.app_deleted},
         "status": row.status,
         "reason": row.reason,
-        # The company that answered isn't the one the app asked for.
-        "backup": _asked_company(row, settings) not in (None, row.company),
+        # The provider that answered isn't the one the app asked for.
+        "backup": _asked_provider(row, settings) not in (None, row.provider),
         "real_cost": money_text(row.real_cost),
         "demo_cost": money_text(row.demo_cost),
         "took_ms": None if took is None else round(took / timedelta(milliseconds=1)),
@@ -122,7 +122,7 @@ def _part(part: Part, settings: Settings) -> dict:
     demo_in, demo_out = _split(model and model.demo_price, part, part.demo_cost)
     tokens = None if part.tokens_in is None else part.tokens_in + part.tokens_out
     return {
-        "company": part.company,
+        "provider": part.company,
         "model": part.model,
         "failed": part.failed,
         "error": part.error,
@@ -149,10 +149,10 @@ async def open_request(request_id: str, request: Request) -> dict:
         summary = _summary(row, settings)
         backup_reason = None
         if summary["backup"]:
-            asked = _asked_company(row, settings)
+            asked = _asked_provider(row, settings)
             # As it was when the first try began: the gateway looks at the switch after the request has arrived.
             if await was_marked_down(session, asked, parts[0].started_at):
-                backup_reason = f"{company_label(asked)} was marked down"
+                backup_reason = f"{provider_label(asked)} was marked down"
 
     key = row.Key  # None for a made-up key
     messages = _messages(row.prompt)

@@ -13,9 +13,9 @@ TODAY = date(2026, 12, 23)
 SAM = {"name": "Sam", "email": "sam@example.com"}
 LEA = {"name": "Lea", "email": "lea@example.com"}
 BUDGETS = [
-    {"company": "openai", "monthly_amount": "50.00", "alert_amount": "10.50"},
-    {"company": "anthropic", "monthly_amount": "20", "alert_amount": None},
-    {"company": "northwind", "monthly_amount": "0", "alert_amount": None},
+    {"provider": "openai", "monthly_amount": "50.00", "alert_amount": "10.50"},
+    {"provider": "anthropic", "monthly_amount": "20", "alert_amount": None},
+    {"provider": "northwind", "monthly_amount": "0", "alert_amount": None},
 ]
 TABLES = ["apps", "developers", "developer_app", "budgets", "budget_months", "audit_records"]
 TAKEN = {"error": {"type": "already_taken", "message": "app name already taken"}}
@@ -140,7 +140,7 @@ def _budgets_with(**changes):
 
 
 AMOUNT_RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00"
-EVERY_COMPANY = "budgets: each company needs a monthly amount, once: OpenAI, Anthropic, Northwind AI"
+EVERY_PROVIDER = "budgets: each provider needs a monthly amount, once: OpenAI, Anthropic, Northwind AI"
 
 
 @pytest.mark.parametrize(
@@ -153,9 +153,9 @@ EVERY_COMPANY = "budgets: each company needs a monthly amount, once: OpenAI, Ant
         ({"developers": [SAM | {"email": ""}]}, "email needed"),
         ({"developers": [SAM, LEA | {"email": "lea@example"}]}, "email: must look like name@company.com"),
         ({"developers": [SAM, LEA | {"email": " SAM@example.com"}]}, "developers: the same email is there twice"),
-        ({"budgets": BUDGETS[:2]}, EVERY_COMPANY),
-        ({"budgets": [*BUDGETS, BUDGETS[0]]}, EVERY_COMPANY),
-        ({"budgets": _budgets_with(company="acme")}, "company: Input should be 'openai', 'anthropic' or 'northwind'"),
+        ({"budgets": BUDGETS[:2]}, EVERY_PROVIDER),
+        ({"budgets": [*BUDGETS, BUDGETS[0]]}, EVERY_PROVIDER),
+        ({"budgets": _budgets_with(provider="acme")}, "provider: Input should be 'openai', 'anthropic' or 'northwind'"),
         *(
             ({"budgets": _budgets_with(monthly_amount=amount)}, f"monthly_amount: {AMOUNT_RULE}")
             for amount in [None, "", "-1", "1.005", "1000000.01", "9" * 400, "1e3", "NaN", 50]
@@ -185,7 +185,7 @@ async def test_a_missing_field_is_named(admin, field):
 
 
 async def test_a_missing_monthly_amount_is_named(admin):
-    budgets = [{"company": "openai", "alert_amount": None}, *BUDGETS[1:]]
+    budgets = [{"provider": "openai", "alert_amount": None}, *BUDGETS[1:]]
     answer = await _add(admin, budgets=budgets)
     assert (answer.status_code, answer.json()["error"]["message"]) == (400, "monthly_amount needed")
 
@@ -211,7 +211,7 @@ async def test_a_name_another_app_used_before_stays_taken(admin, engine):
 
 
 async def test_of_two_admins_adding_one_name_at_once_one_gets_it(admin, engine):
-    # Both wait for a company's row, or for the other one's app name.
+    # Both wait for a provider's row, or for the other one's app name.
     answers = await _add_at_once(
         admin, _form(), _form("PILOT", developers=[LEA]), hold="SELECT 1 FROM companies FOR UPDATE"
     )

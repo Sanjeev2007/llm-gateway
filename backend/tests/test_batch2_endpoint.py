@@ -23,20 +23,20 @@ def test_unknown_price_list_refuses_to_start(tmp_path: Path):
 
 def test_unknown_backup_model_refuses_to_start(tmp_path: Path):
     price = {"input_per_1m": "0.10", "output_per_1m": "0.40"}
-    northwind = {"company": "northwind", "backup_model": "does-not-exist", "prices": {"real": price, "demo": price}}
+    northwind = {"provider": "northwind", "backup_model": "does-not-exist", "prices": {"real": price, "demo": price}}
     with pytest.raises(SettingsError, match="does-not-exist"):
         load_settings(write_settings_file(tmp_path, models={"northwind-1": northwind}))
 
 
-@pytest.mark.parametrize("backup_company", ["openai", "northwind"])
-def test_a_real_companys_backup_must_be_at_the_other_real_company(tmp_path: Path, backup_company):
+@pytest.mark.parametrize("backup_provider", ["openai", "northwind"])
+def test_a_real_providers_backup_must_be_at_the_other_real_provider(tmp_path: Path, backup_provider):
     price = {"input_per_1m": "0.10", "output_per_1m": "0.40"}
 
-    def model(company, backup):
-        return {"company": company, "backup_model": backup, "prices": {"real": price, "demo": price}}
+    def model(provider, backup):
+        return {"provider": provider, "backup_model": backup, "prices": {"real": price, "demo": price}}
 
-    models = {"gpt-6-luna": model("openai", "backup-1"), "backup-1": model(backup_company, "gpt-6-luna")}
-    with pytest.raises(SettingsError, match=f"at {backup_company}, but it must be at the other real company"):
+    models = {"gpt-6-luna": model("openai", "backup-1"), "backup-1": model(backup_provider, "gpt-6-luna")}
+    with pytest.raises(SettingsError, match=f"at {backup_provider}, but it must be at the other real provider"):
         load_settings(write_settings_file(tmp_path, models=models))
 
 
@@ -46,8 +46,8 @@ async def test_gateway_prints_loaded_models_on_startup(capsys):
 
     captured = capsys.readouterr()
     assert "Loaded models (price list: real):" in captured.out
-    assert "northwind-1 (company: northwind, backup: gpt-6-luna)" in captured.out
-    assert "gpt-6-luna (company: openai, backup: claude-haiku-5-5)" in captured.out
+    assert "northwind-1 (provider: northwind, backup: gpt-6-luna)" in captured.out
+    assert "gpt-6-luna (provider: openai, backup: claude-haiku-5-5)" in captured.out
 
 
 async def test_northwind_streams_in_pieces_and_returns_token_counts():
