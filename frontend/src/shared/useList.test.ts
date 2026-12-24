@@ -56,6 +56,7 @@ describe("A list that loads a page at a time", () => {
 
   it("keeps what's shown while a new search is asked, and then starts at its first page", async () => {
     const { result, rerender } = await opened();
+    const before = result.current.firstPage;
     const more = byHand();
     loadMore(result, more);
     await more.calls[0].answer(["b"]);
@@ -64,11 +65,12 @@ describe("A list that loads a page at a time", () => {
     rerender(search.load);
     expect(shown(result)).toEqual(["a", "b"]);
     expect(result.current.asking).toBe(true);
-    const before = result.current.firstPage;
+    expect(result.current.firstPage).toBeNull(); // <LoadMore> can't be pressed
     await search.calls[0].answer(["x"]);
 
     expect(shown(result)).toEqual(["x"]);
     expect(result.current.asking).toBe(false);
+    expect(result.current.firstPage).not.toBeNull();
     expect(result.current.firstPage).not.toBe(before);
   });
 
@@ -94,6 +96,20 @@ describe("A list that loads a page at a time", () => {
     expect(shown(result)).toBe("failed");
     act(() => void result.current.reload());
     await search.calls[1].answer(["x"]);
+
+    expect(shown(result)).toEqual(["x"]);
+  });
+
+  it("is loading, not still failed, while the search after a failed one is asked", async () => {
+    const { result, rerender } = await opened();
+    const failed = byHand();
+    rerender(failed.load);
+    await failed.calls[0].refuse();
+    const next = byHand();
+
+    rerender(next.load);
+    expect(shown(result)).toBe("loading");
+    await next.calls[0].answer(["x"]);
 
     expect(shown(result)).toEqual(["x"]);
   });
