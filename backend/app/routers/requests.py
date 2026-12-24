@@ -1,5 +1,4 @@
 """Dashboard addresses for the Requests pages."""
-from datetime import timedelta
 from decimal import Decimal
 import json
 
@@ -15,7 +14,7 @@ from app.models import AiProvider, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
 from app.schemas.chat_format import text_of
 from app.services.keys import key_start
-from app.services.request_queries import matches_search, request_rows, was_marked_down
+from app.services.request_queries import matches_search, request_rows, took_ms, was_marked_down
 
 router = APIRouter(prefix="/requests")
 
@@ -47,7 +46,6 @@ def _asked_provider(row: Row, settings: Settings) -> str | None:
 
 def _summary(row: Row, settings: Settings) -> dict:
     """What the list and a request's page both show."""
-    took = row.replied_at and row.replied_at - row.created_at
     return {
         "request_id": row.request_code,
         "app": None if row.app_id is None else {"name": row.app_name, "deleted": row.app_deleted},
@@ -57,7 +55,7 @@ def _summary(row: Row, settings: Settings) -> dict:
         "backup": _asked_provider(row, settings) not in (None, row.provider),
         "real_cost": money_text(row.real_cost),
         "demo_cost": money_text(row.demo_cost),
-        "took_ms": None if took is None else round(took / timedelta(milliseconds=1)),
+        "took_ms": took_ms(row.took),
         "sent_at": row.created_at,
     }
 

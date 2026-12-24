@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
@@ -46,6 +46,16 @@ def _found_by(words: str) -> ColumnElement[bool]:
         .where(or_(contains(Developer.name, words), contains(Developer.email, words)))
     )
     return or_(contains(App.name, words), App.id.in_(by_developer))
+
+
+def newest_months() -> Select:
+    """Each budget's newest month, whose spending is "Spent this month" on the Apps page and on the Live map."""
+    return (
+        select(Budget.app_id, Budget.monthly_amount, BudgetMonth.spent_amount)
+        .join(Budget, Budget.id == BudgetMonth.budget_id)
+        .ext(distinct_on(BudgetMonth.budget_id))
+        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
+    )
 
 
 async def list_apps(
@@ -128,19 +138,11 @@ async def _rows(
                 )
             ).all()
         )
-        newest_months = (
-            select(Budget.app_id, BudgetMonth.spent_amount)
-            .join(Budget, Budget.id == BudgetMonth.budget_id)
-            .where(Budget.app_id.in_(app_ids))
-            .ext(distinct_on(BudgetMonth.budget_id))
-            .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
-            .subquery()
-        )
+        months = newest_months().where(Budget.app_id.in_(app_ids)).subquery()
         spent = dict(
             (
                 await session.execute(
-                    select(newest_months.c.app_id, func.sum(newest_months.c.spent_amount))
-                    .group_by(newest_months.c.app_id)
+                    select(months.c.app_id, func.sum(months.c.spent_amount)).group_by(months.c.app_id)
                 )
             ).all()
         )

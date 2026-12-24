@@ -75,6 +75,7 @@ describe("Dashboard frame", () => {
     const person = { username: "maria", email: "maria@example.com", role: "viewer", status: "approved" };
     const loaded: [name: string, address: string, data: object][] = [
       ["Live map", "/api/live-map?timeframe=hour", {
+        tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "1.00", budget: "5.00" } },
         apps: [{ ...app, requests: 1, refused: 0 }],
         gateway: { running: 0, requests: 1, refused: 0 },
         providers: [{ ...openai, requests: 1, failed: 0 }],
