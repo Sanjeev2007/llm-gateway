@@ -1,6 +1,6 @@
 # Phase 1 feedback: what to add, fix and change
 
-> From the Phase 1 review, 24 Dec 2026. **Nothing here is started. Build only when I say so.**
+> From the Phase 1 review, 24 Dec 2026. **Everything here for the AI is built (25 Dec, tasks 114–144), on `phase-1-review`.** Still open: my own points, and my test.
 > **Phase 2 starts only when everything here is done** (my rule, 24 Dec).
 > "Picked" = I chose it on 24 Dec. If a gap turns up, the AI asks me and doesn't assume (my rule, 24 Dec).
 
@@ -10,7 +10,8 @@
   - [ ] I look through them
 - [x] 3a. The design file: [[notes/design/system/11-phase-1-feedback-tasks-114-144|11-phase-1-feedback]] (24 Dec)
 - [x] 3b. The implementation plan: [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]] (24 Dec)
-- [ ] 4. Only then we build
+- [x] 4. Only then we build (24 and 25 Dec)
+- [ ] 5. I go through the code flow by flow, and test by hand
 
 ## General, from now on: I can explain every flow
 I should know exactly how something works and how it gets onto the page. In the review I couldn't answer how the waiting page opens right after an admin approves someone.
@@ -51,7 +52,7 @@ Change the existing database in place with new migrations, and keep the data. No
 
 ## C. Test data
 - [x] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them. Each app has a developer, a key and budgets, some have requests, and the people are a mix of roles and statuses (24 Dec). Realistic names with a mark, one test password to log in as them, and all requests on Northwind AI (24 Dec).
-- [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today. Picked: "Load more", 50 at a time, as on Requests and Audit.
+- [x] **C2. Check every page with that data.** The Apps and People pages load everything at once today. Picked: "Load more", 50 at a time, as on Requests and Audit.
 
 ## D. Pages
 - [x] (Built 24 Dec, on `phase-1-review`) **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked: tighten v5, same look, pages stay centred at 1280 px. **[[notes/ui/ui-prototype-v6.html|ui-prototype-v6]] is the final design (24 Dec).** To do: make the real app look like it. Also in v6:

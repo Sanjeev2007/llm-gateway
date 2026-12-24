@@ -5,7 +5,7 @@
 > Each answer is also logged in [[notes/log/02-decisions-log|02-decisions-log]].
 > Features covered so far: 4 (gateway key per app), plus the key search and developers that came out of it; 5 (cost); 6 (budgets); 7 (request log); 8 (fake provider, outage switch); 9 (sign up and login); 10 (roles); 11 (audit); 12 (early timeout); 13 (retries); 14 (backup); 15 (limits); 16 (trace); 17 (usage page: nothing stored, totals are added up from the request log, Q88); 18 (search: ID and status are on the request, app is read through the key); 19 (cap on running requests); 20 (budget alerts); 1, 2, 3 (nothing in the database, see below).
 > Costs and prices keep all their decimals (decided 17 Dec), so $0.0002 is never saved as $0.
-> **Changed 24 Dec, not built yet:** every table gets new names, a number `id`, `created_at` and `modified_at`. The new tables are in [[notes/design/07-schema-table-format|07-schema-table-format]], built in tasks 118–123. This file has the tables as they are until then, and why each column exists. Rules that changed are marked.
+> **Changed 24 Dec, built 25 Dec:** every table got new names, a number `id`, `created_at` and `modified_at`. The new tables are in [[notes/design/07-schema-table-format|07-schema-table-format]], built in tasks 118–123: that file is how the tables are now. This one has the old names, and why each column exists. Rules that changed are marked.
 
 ## Keys
 One row per gateway key, working or cancelled.

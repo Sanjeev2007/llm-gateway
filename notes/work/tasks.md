@@ -636,7 +636,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 # Phase 1 feedback: before Phase 2 starts
 
-> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **Nothing here is started. Build only when I say so.**
+> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **All of 114–144 is built (25 Dec), on `phase-1-review`.** Next: my own test, then one PR to `main`.
 > A code like "A3" is the point in that file. Tables, columns, unique rules and indexes are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 > **How** it works is in the design file, `notes/design/system/11-phase-1-feedback-tasks-114-144.md`.
 > The order below was left to the AI (24 Dec). What can run side by side is under "Rounds" at the top.

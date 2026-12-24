@@ -1,7 +1,7 @@
 # One format for every table
 
 > **Final (24 Dec 2026).** I checked it with sample data in a throwaway database, `table_format_preview`. That database is only for viewing.
-> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Not built yet, and the real database isn't changed until I say so:** [[notes/design/07-schema|07-schema]] describes the tables as they are today.
+> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Built, and `llm_gateway_phase1` has it, since 25 Dec** (tasks 117–124). [[notes/design/07-schema|07-schema]] has the old names, and why each column exists.
 
 **The main rule: every name is clear.** Seeing a table or column name is enough to know what it means.
 
@@ -54,7 +54,7 @@ The same rules as today (kept 24 Dec). The throwaway database doesn't enforce al
 | `budget_months` | One per budget and start day |
 
 ## Indexes
-Picked 24 Dec. Not built yet. Timed on made-up data: 100,000 requests, 100,000 audit entries, 1,000 apps and 1,000 people.
+Picked 24 Dec, built 25 Dec. Timed on made-up data: 100,000 requests, 100,000 audit entries, 1,000 apps and 1,000 people.
 
 | Index on | Used by | Without | With |
 |---|---|---|---|

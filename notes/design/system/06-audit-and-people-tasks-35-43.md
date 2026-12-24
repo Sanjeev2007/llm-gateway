@@ -5,7 +5,7 @@
 > **Status:** built on the branch `pr-6-audit-and-people` (draft PR 6), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 >
-> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> **Changed 24 Dec, built 25 Dec** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it was before. Where it differs, these points win:
 > - Unblocking puts someone back to "waiting", with the account they had. Nothing is deleted (117)
 > - The audit stores IDs and shows today's names (123)
 > - Viewers don't get People (135)

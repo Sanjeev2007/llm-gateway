@@ -5,7 +5,7 @@
 > **Status:** built, reviewed and joined on the branch `phase-1` (23 Dec), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 >
-> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> **Changed 24 Dec, built 25 Dec** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it was before. Where it differs, these points win:
 > - A developer on no app stays in the database (117)
 > - The audit stores the developer's ID and shows today's name and email (123)
 > - A key is saved with a fingerprint (120)
