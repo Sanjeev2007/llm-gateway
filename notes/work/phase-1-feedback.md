@@ -2,7 +2,7 @@
 
 > From the Phase 1 review, 24 Dec 2026. **Nothing here is started. Build only when I say so.**
 > **Phase 2 starts only when everything here is done** (my rule, 24 Dec).
-> "Picked" = I chose it on 24 Dec. "Assumed" = the AI filled a gap and I haven't confirmed it.
+> "Picked" = I chose it on 24 Dec. If a gap turns up, the AI asks me and doesn't assume (my rule, 24 Dec).
 
 ## General, from now on: I can explain every flow
 I should know exactly how something works and how it gets onto the page. In the review I couldn't answer how the waiting page opens right after an admin approves someone.
@@ -19,7 +19,8 @@ Change the existing database in place with new migrations, and keep the data. No
   - Requests and logins get one too. The request's text ID (shown to apps) and the login's random secret (in the cookie) move to columns of their own.
   - `developer_app` has no `id` today, only its two foreign keys. It gets one, and a developer still can't be on the same app twice.
 - [ ] **A2. Foreign keys point at `id`** and store only the ID, no names. Today `parts`, `budgets` and `audit_records` store the company's name, and `logins` stores the username.
-- [ ] **A3. `created_at` and `modified_at`** where needed. Assumed: both on tables whose rows change, only `created_at` on the audit. Times that already mean this (`signed_up_at`, `sent_at`) aren't stored twice.
+- [ ] **A3. `created_at` and `modified_at`.** Picked: both on every table, the audit too. Dates that already mean "created" are renamed to `created_at`, so nothing is stored twice: `signed_up_at` (people), `sent_at` (requests), `logged_in_at` (logins), `started_at` (parts) and `when` (audit).
+  - On the audit, `modified_at` always equals `created_at`, because its rows never change.
 - [ ] **A4. Boolean names start with `is_` or `has_`.** Picked: all of them. `apps.deleted`, `keys.cancelled`, `parts.failed` and `budget_months.alert_sent` change. `companies.is_down` is already right.
 - [ ] **A5. Enums wherever possible:** request status, person role, person status, audit action. Today they're text, and the audit action has no check in the database.
 - [ ] **A6. Better audit structure.** Picked: IDs only. Who, person, developer, app, company and key as IDs, the action as an enum, then old value, new value and time.
@@ -31,14 +32,14 @@ Change the existing database in place with new migrations, and keep the data. No
 
 ## B. Search and speed
 - [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/key_check.py`). Explored, picked: a fingerprint column, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
-- [ ] **B2. Search requests by input and output messages.** Assumed: finds any text inside them, in all requests and not only the loaded page.
-- [ ] **B3. Search the audit by "What".** Assumed: a text box next to the filters. The sentence is put together from the action and the names, not stored, so the search has to look in those.
-- [ ] **B4. Search people.** Assumed: by username and email.
-- [ ] **B5. Search apps by developer details,** on the Apps page. Assumed: name and email, in the search box that's already there.
+- [ ] **B2. Search requests by input and output messages.** Picked: any text inside them, in all requests, in the box that searches by request ID today.
+- [ ] **B3. Search the audit by "What".** Picked: a text box that searches what the "What" column shows. That sentence is put together from the action and the names, not stored, so the search has to look in those.
+- [ ] **B4. Search people.** Picked: by username, email, role and status, so typing "admin" or "waiting" works too.
+- [ ] **B5. Search apps by developer details,** on the Apps page. Picked: the developer's name and email, in the search box that's already there.
 
 ## C. Test data
 - [ ] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them.
-- [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today, so they probably need paging.
+- [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today. Picked: "Load more", 50 at a time, as on Requests and Audit.
 
 ## D. Pages
 - [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked: tighten v5, same look, pages stay centred at 1280 px. **[[notes/ui/ui-prototype-v6.html|ui-prototype-v6]] is the final design (24 Dec).** To do: make the real app look like it. Also in v6:
@@ -48,10 +49,12 @@ Change the existing database in place with new migrations, and keep the data. No
   - Repeated text on the app page is said once.
   - The Audit has one "Change" column (`$50.00 → $30.00`) instead of old and new value.
 - [ ] **D2. Live map with 1,000 apps.** Picked: the 20 busiest, a "+980 more" line, and a search for the others.
-- [ ] **D3. Live map timeframe.** 1 day, 3 days, 1 week, 1 month, and a custom one. Assumed: today's "last hour" stays as a choice too.
-- [ ] **D4. Audit timeframe.** The same choices, sharing the same code. The From and To dates it has today become "custom".
-- [ ] **D5. Viewers don't see People.** Off their menu. Assumed: the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
-- [ ] **D6. Show what's invalid right away,** not only on Save. Assumed: when I leave a field, and the message goes as soon as it's right. First the New app form, then wherever it applies: login and sign-up, a person's new password, app details, developers, budgets.
+- [ ] **D3. Live map timeframe.** Picked: last hour, 1 day, 3 days, 1 week, 1 month, and a custom one. The page opens on the last hour.
+  - It changes the map and the tiles. "Spent this month" stays monthly, and "Needs attention" and the limits stay live.
+- [ ] **D4. Audit timeframe.** The same choices, sharing the same code. Picked: it opens on 1 week. The From and To dates it has today become "custom".
+- [ ] **D5. Viewers don't see People.** Picked: off their menu, and the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
+- [ ] **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
+  - Login can only show what's wrong with the boxes themselves, such as an empty one. Whether the password is right shows after pressing the button.
 - [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6.
 
 ## E. Code
@@ -67,7 +70,7 @@ Change the existing database in place with new migrations, and keep the data. No
 6. D1, then E2 and C2 as the last check
 
 ## Open
-- [ ] The "Assumed" points above: confirm or change
+Nothing. All points above are decided (24 Dec).
 
 ## Answered: how does the waiting page open right after approval?
 It asks. While the page is open, `frontend/src/App.tsx` asks the gateway "who am I?" every 3 seconds (`CHECK_APPROVAL_EVERY_MS`). Once the answer says "approved", the dashboard opens, so it takes up to about 3 seconds. The gateway doesn't push anything to the page.

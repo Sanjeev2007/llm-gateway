@@ -48,7 +48,7 @@ Measured on the real screens at 1440x900 and 1920x1080, on a copy of the demo da
 
 **With 1,000 apps and people** (from the code, not tested): the Live map, Apps and People break, because they load everything at once, and Usage gets very long. Requests and Audit are fine.
 
-**Advice for the other D points** (AI's recommendation from the sources, not decided)
+**Advice for the other D points** (AI's recommendation from the sources; what I picked is in phase-1-feedback)
 - Long lists: "Load more", 50 at a time, as Requests and Audit already do. Search on the server, over all rows.
 - Timeframe: one shared picker, kept in the page's address, so a reload keeps it.
 - Live map: the 20 busiest, "+980 more", and a search result gets added to the map.
