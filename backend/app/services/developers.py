@@ -93,21 +93,16 @@ async def add_developer(
         return await list_developers(session, app_id)
 
 
-async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int] | None) -> list[Developer]:
-    """Unlink these developers, or everyone (None), from an app. The caller's transaction already holds its row.
+async def take_developers_off(session: AsyncSession, app_id: int, developer_id: int | None) -> bool:
+    """Unlink this developer, or everyone (None), from an app. The caller's transaction already holds its row.
 
-    Gives the ones who were on it. Someone now on no app stays a developer, so the same email finds them again.
+    Gives whether anyone was on it. Someone now on no app stays a developer, so the same email finds them again.
     """
     await _lock_developers(session)
-    on_the_app = select(Developer).join(AppDeveloper).where(AppDeveloper.app_id == app_id)
-    if developer_ids is not None:
-        on_the_app = on_the_app.where(Developer.id.in_(developer_ids))
-    taken_off = list(await session.scalars(on_the_app))
-    ids = [developer.id for developer in taken_off]
-    await session.execute(
-        delete(AppDeveloper).where(AppDeveloper.app_id == app_id, AppDeveloper.developer_id.in_(ids))
-    )
-    return taken_off
+    links = delete(AppDeveloper).where(AppDeveloper.app_id == app_id)
+    if developer_id is not None:
+        links = links.where(AppDeveloper.developer_id == developer_id)
+    return (await session.execute(links)).rowcount > 0
 
 
 async def remove_developer(
@@ -125,8 +120,7 @@ async def remove_developer(
     """
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
-        taken_off = await take_developers_off(session, app_id, [developer_id])
-        if not taken_off:
+        if not await take_developers_off(session, app_id, developer_id):
             raise not_found("This developer isn't on this app")
         await check_working_key(session, app_id, seen_key_id)
         add_audit_record(

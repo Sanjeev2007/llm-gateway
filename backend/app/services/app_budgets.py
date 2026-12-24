@@ -30,12 +30,10 @@ async def add_budgets(
 
     `amounts` has the monthly amount and the alert level (None is no alert) by provider.
     """
-    ids = await session.execute(select(AiProvider.name, AiProvider.id).where(AiProvider.name.in_(amounts)))
-    provider_ids = dict(ids.all())
     budgets = [
         Budget(
             app_id=app_id,
-            ai_provider_id=provider_ids[provider],
+            ai_provider_id=provider_id(provider),
             monthly_amount=monthly_amount,
             alert_below_amount=alert_amount,
             created_at=now,
@@ -122,8 +120,7 @@ async def set_budgets(
                 if monthly_amount is None:
                     raise bad_request("monthly_amount needed")
                 missing[provider] = (monthly_amount, None if alert_amount is KEEP else alert_amount)
-        if missing:
-            await add_budgets(session, app_id, missing, now)
+        await add_budgets(session, app_id, missing, now)
         saved = _amounts_of(budgets) | missing
 
         _record_changes(session, app_id, changes, old_amounts, saved, admin_id, now)
@@ -181,13 +178,15 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
         .where(Budget.app_id == app_id)
         .order_by(BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
     )
-    months_of: dict[tuple[str, Budget], list[BudgetMonth]] = {}
+    budgets: dict[str, Budget] = {}
+    months_of: dict[str, list[BudgetMonth]] = {}
     for provider, budget, month in rows:
-        months_of.setdefault((provider, budget), []).append(month)
+        budgets[provider] = budget
+        months_of.setdefault(provider, []).append(month)
 
     shown = []
-    providers = list(PROVIDER_LABELS)
-    for (provider, budget), months in sorted(months_of.items(), key=lambda item: providers.index(item[0][0])):
+    for provider in sorted(budgets, key=list(PROVIDER_LABELS).index):
+        budget, months = budgets[provider], months_of[provider]
         current, *older = months
         held = sum(month.reserved_amount for month in older)
         over = deleted or next_top_up_date(months[::-1]) <= today
