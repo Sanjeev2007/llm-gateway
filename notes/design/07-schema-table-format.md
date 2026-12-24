@@ -1,6 +1,7 @@
 # One format for every table
 
-> Picked by me on 24 Dec 2026, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Not built yet:** [[notes/design/07-schema|07-schema]] describes the tables as they are today.
+> **Final (24 Dec 2026).** I checked it with sample data in a throwaway database, `table_format_preview`. That database is only for viewing.
+> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Not built yet, and the real database isn't changed until I say so:** [[notes/design/07-schema|07-schema]] describes the tables as they are today.
 
 **The main rule: every name is clear.** Seeing a table or column name is enough to know what it means.
 
