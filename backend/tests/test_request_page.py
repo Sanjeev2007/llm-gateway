@@ -1,4 +1,4 @@
-"""Task 66: one request's page: what was asked, what came back and what each part cost."""
+"""Task 66: one request's page: what was asked, what came back and what each attempt cost."""
 from datetime import timedelta
 from decimal import Decimal
 import json
@@ -9,7 +9,7 @@ from sqlalchemy import text
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
 from tests.helpers import make_settings, post_chat, running_gateway, save_provider, send, sign_up
-from tests.test_requests_page import SENT_AT, add_request, listed, part, prompt_for
+from tests.test_requests_page import SENT_AT, add_request, attempt, listed, prompt_for
 
 
 @pytest.fixture
@@ -78,24 +78,30 @@ async def test_with_real_prices_there_is_no_demo_cost(client, app_key):
 
 
 async def test_demo_prices_changed_since_give_no_split_and_keep_the_saved_total(client, engine):
-    await add_request(engine, "a", part("northwind", demo_cost=Decimal("0.123")))
+    await add_request(engine, "a", attempt("northwind", demo_cost=Decimal("0.123")))
     [only] = (await opened(client, "a"))["parts"]
     assert (only["input"]["demo"], only["output"]["demo"], only["total"]["demo"]) == (None, None, "0.123")
     assert (only["input"]["tokens"], only["input"]["real"]) == (100, "0.00001")
 
 
 async def test_a_model_since_removed_from_the_settings_gives_no_demo_split(client, engine):
-    await add_request(engine, "a", part("northwind", model="northwind-0", demo_cost=Decimal("0.009")))
+    await add_request(engine, "a", attempt("northwind", model_name="northwind-0", demo_cost=Decimal("0.009")))
     [only] = (await opened(client, "a"))["parts"]
     assert (only["input"]["demo"], only["total"]["demo"], only["input"]["real"]) == (None, "0.009", "0.00001")
 
 
-async def test_two_parts_are_both_shown_and_add_up(client, engine):
+async def test_two_attempts_are_both_shown_and_add_up(client, engine):
     await add_request(
         engine,
         "a",
-        part("openai", failed=True, error="500 server error", demo_cost=Decimal("0.01")),
-        part("anthropic", tokens_in=200, tokens_out=40, real_cost=Decimal("0.000036"), demo_cost=Decimal("0.02")),
+        attempt("openai", is_failed=True, error_message="500 server error", demo_cost=Decimal("0.01")),
+        attempt(
+            "anthropic",
+            input_tokens=200,
+            output_tokens=40,
+            real_cost=Decimal("0.000036"),
+            demo_cost=Decimal("0.02"),
+        ),
         prompt=prompt_for("gpt-6-luna"),
     )
     page = await opened(client, "a")
@@ -132,7 +138,7 @@ async def switch(engine, provider, what, when):
 async def test_a_backup_says_why_by_the_audit_of_when_it_was_sent(client, engine, records, reason):
     for provider, what, seconds in records:
         await switch(engine, provider, what, SENT_AT + timedelta(seconds=seconds))
-    tried = part("anthropic", started_at=SENT_AT + timedelta(seconds=2))
+    tried = attempt("anthropic", created_at=SENT_AT + timedelta(seconds=2))
     await add_request(engine, "a", tried, prompt=prompt_for("gpt-6-luna"))
 
     page = await opened(client, "a")
@@ -143,12 +149,12 @@ async def test_a_backup_says_why_by_the_audit_of_when_it_was_sent(client, engine
 
 async def test_no_reason_for_a_backup_without_one(client, engine):
     await switch(engine, "openai", "company marked down", SENT_AT - timedelta(seconds=1))
-    await add_request(engine, "a", part("openai"), prompt=prompt_for("gpt-6-luna"))
+    await add_request(engine, "a", attempt("openai"), prompt=prompt_for("gpt-6-luna"))
     page = await opened(client, "a")
     assert (page["backup"], page["backup_reason"]) == (False, None)
 
 
-async def test_a_refused_request_shows_its_reason_and_no_part(client, app_key):
+async def test_a_refused_request_shows_its_reason_and_no_attempt(client, app_key):
     page = await sent_and_opened(client, app_key, model="gpt-6-luna")
     assert (page["status"], page["reason"]) == ("refused", "no budget for OpenAI")
     assert page["messages"] == [{"role": "user", "content": "Hi"}]
@@ -168,7 +174,7 @@ async def test_a_failed_request_shows_its_reason_and_the_try(client, app_key):
 
 
 async def test_a_running_request_has_no_tokens_or_cost_yet(client, engine):
-    unfinished = part("northwind", ended_at=None, tokens_in=None, tokens_out=None, real_cost=None)
+    unfinished = attempt("northwind", ended_at=None, input_tokens=None, output_tokens=None, real_cost=None)
     await add_request(engine, "a", unfinished, status="started")
 
     page = await opened(client, "a")

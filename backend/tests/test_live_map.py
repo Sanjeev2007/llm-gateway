@@ -47,15 +47,18 @@ async def _add_key(engine, app_id, *, cancelled=False):
 
 async def _add_request(engine, key_id=None, status="done", *, ago=MINUTE):
     query = (
-        "INSERT INTO requests (request_id, key_id, status, prompt, sent_at)"
-        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :s) RETURNING request_id"
+        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, created_at)"
+        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :s) RETURNING id"
     )
     return await run_sql(engine, query, k=key_id, st=status, s=NOW - ago)
 
 
 async def _add_try(engine, request_id, provider, *, failed=False, ago=MINUTE):
-    query = "INSERT INTO parts (request_id, company, started_at, failed) VALUES (:r, :c, :s, :f)"
-    await run_sql(engine, query, r=request_id, c=provider, s=NOW - ago, f=failed)
+    query = (
+        "INSERT INTO request_attempts (request_id, ai_provider_id, created_at, is_failed)"
+        " SELECT :r, id, :s, :f FROM ai_providers WHERE name = :p"
+    )
+    await run_sql(engine, query, r=request_id, p=provider, s=NOW - ago, f=failed)
 
 
 async def _map(browser):

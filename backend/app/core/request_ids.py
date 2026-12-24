@@ -14,7 +14,7 @@ def app_slug(app_name: str) -> str:
     return re.sub(r"[\W_]+", "-", app_name.lower()).strip("-")
 
 
-def make_request_id(app_name: str | None, sent_at: datetime) -> str:
+def make_request_code(app_name: str | None, sent_at: datetime) -> str:
     """app_name is None for a made-up key."""
     prefix = INVALID_APP if app_name is None else app_slug(app_name)
     random_part = "".join(secrets.choice(_RANDOM_CHARS) for _ in range(4))

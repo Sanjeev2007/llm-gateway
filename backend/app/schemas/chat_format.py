@@ -76,9 +76,9 @@ def text_of(content: object) -> str:
     return "\n".join(texts) if all(isinstance(text, str) for text in texts) else ""
 
 
-def format_reply(request_id: str, sent_at: datetime, result: ProviderResult) -> dict:
+def format_reply(request_code: str, sent_at: datetime, result: ProviderResult) -> dict:
     return {
-        "id": request_id,
+        "id": request_code,
         "object": "chat.completion",
         "created": int(sent_at.timestamp()),
         "model": result.model,

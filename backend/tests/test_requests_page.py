@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
-from app.models import Part, Request
+from app.models import Request, RequestAttempt
 from app.services.request_queries import request_rows
 from tests.helpers import make_settings, running_gateway, save_provider, send, sign_up
 
@@ -26,31 +26,32 @@ def prompt_for(model):
     return json.dumps({"model": model, "messages": [{"role": "user", "content": "Hi"}]})
 
 
-def part(provider, **fields):
+def attempt(provider, **fields):
     """A finished try at this provider."""
     values = {
-        "model": {"openai": "gpt-6-luna", "anthropic": "claude-haiku-5-5", "northwind": "northwind-1"}[provider],
-        "tokens_in": 100,
-        "tokens_out": 20,
-        "input_price": Decimal("0.10"),
-        "output_price": Decimal("0.40"),
+        "model_name": {"openai": "gpt-6-luna", "anthropic": "claude-haiku-5-5", "northwind": "northwind-1"}[provider],
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "input_price_per_million": Decimal("0.10"),
+        "output_price_per_million": Decimal("0.40"),
         "real_cost": Decimal("0.000018"),
-        "started_at": SENT_AT,
+        "created_at": SENT_AT,
         "ended_at": SENT_AT + timedelta(seconds=1),
     }
-    return {"company": provider} | values | fields
+    return {"provider": provider} | values | fields
 
 
-async def add_request(engine, request_id, *parts, **fields):
-    """A saved request and its parts, put straight into the database."""
-    values = {"status": "done", "prompt": prompt_for("northwind-1"), "sent_at": SENT_AT} | fields
+async def add_request(engine, request_code, *attempts, **fields):
+    """A saved request and its attempts, put straight into the database."""
+    values = {"status": "done", "prompt": prompt_for("northwind-1"), "created_at": SENT_AT} | fields
     async with create_session_factory(engine)() as session, session.begin():
-        for fields_of_part in parts:
-            await save_provider(session, fields_of_part["company"])
-        session.add(Request(request_id=request_id, **values))
+        request = Request(request_code=request_code, **values)
+        session.add(request)
         await session.flush()
-        for fields_of_part in parts:
-            session.add(Part(request_id=request_id, **fields_of_part))
+        for attempt_fields in attempts:
+            fields = dict(attempt_fields)
+            provider_id = await save_provider(session, fields.pop("provider"))
+            session.add(RequestAttempt(request_id=request.id, ai_provider_id=provider_id, **fields))
             await session.flush()  # in this order, so their ids are too
 
 
@@ -60,17 +61,17 @@ async def listed(client, **query):
     return answer.json()
 
 
-# Each request and its app, with its parts added up: what the list must show.
+# Each request and its app, with its attempts added up: what the list must show.
 IN_DATABASE = """
-    SELECT r.request_id, r.status, r.reason, r.sent_at, r.received_at, a.name, a.is_deleted,
-           sum(p.tokens_in) AS tokens_in, sum(p.tokens_out) AS tokens_out,
-           sum(p.real_cost) AS real_cost, sum(p.demo_cost) AS demo_cost
+    SELECT r.request_code, r.status, r.status_reason, r.created_at, r.replied_at, a.name, a.is_deleted,
+           sum(t.input_tokens) AS tokens_in, sum(t.output_tokens) AS tokens_out,
+           sum(t.real_cost) AS real_cost, sum(t.demo_cost) AS demo_cost
     FROM requests r
-    LEFT JOIN gateway_keys k ON k.id = r.key_id
+    LEFT JOIN gateway_keys k ON k.id = r.gateway_key_id
     LEFT JOIN apps a ON a.id = k.app_id
-    LEFT JOIN parts p ON p.request_id = r.request_id
-    GROUP BY r.request_id, a.id
-    ORDER BY r.sent_at DESC, r.request_id DESC
+    LEFT JOIN request_attempts t ON t.request_id = r.id
+    GROUP BY r.id, a.id
+    ORDER BY r.created_at DESC, r.request_code DESC
 """
 
 
@@ -97,17 +98,17 @@ async def test_ten_mixed_requests_give_ten_rows_that_match_the_database(client, 
     assert body["more"] is False
     assert len(body["requests"]) == len(saved) == 10
     for row, record in zip(body["requests"], saved):
-        assert row["request_id"] == record.request_id
-        assert (row["status"], row["reason"]) == (record.status, record.reason)
+        assert row["request_id"] == record.request_code
+        assert (row["status"], row["reason"]) == (record.status, record.status_reason)
         assert row["app"] == (None if record.name is None else {"name": record.name, "deleted": record.is_deleted})
         assert (row["tokens_in"], row["tokens_out"]) == (record.tokens_in, record.tokens_out)
         assert row["demo_cost"] is record.demo_cost is None
         assert row["real_cost"] is None if record.real_cost is None else Decimal(row["real_cost"]) == record.real_cost
-        assert datetime.fromisoformat(row["sent_at"]) == record.sent_at
-        if record.received_at is None:
+        assert datetime.fromisoformat(row["sent_at"]) == record.created_at
+        if record.replied_at is None:
             assert row["took_ms"] is None
         else:
-            assert row["took_ms"] == round((record.received_at - record.sent_at).total_seconds() * 1000)
+            assert row["took_ms"] == round((record.replied_at - record.created_at).total_seconds() * 1000)
         assert row["backup"] is False
     statuses = [row["status"] for row in body["requests"]]
     assert (statuses.count("done"), statuses.count("refused"), statuses.count("failed")) == (5, 3, 2)
@@ -132,17 +133,23 @@ async def test_a_renamed_and_deleted_apps_old_request_shows_its_name_now_and_tha
 
 
 async def test_costs_are_sent_as_text_with_every_decimal(client, engine):
-    await add_request(engine, "a", part("northwind", real_cost=Decimal("0.0000001"), demo_cost=Decimal(50)))
+    await add_request(engine, "a", attempt("northwind", real_cost=Decimal("0.0000001"), demo_cost=Decimal(50)))
     [row] = (await listed(client))["requests"]
     assert (row["real_cost"], row["demo_cost"]) == ("0.0000001", "50.00")
 
 
-async def test_a_request_with_two_parts_adds_them_up(client, engine):
+async def test_a_request_with_two_attempts_adds_them_up(client, engine):
     await add_request(
         engine,
         "a",
-        part("openai", failed=True, demo_cost=Decimal("0.009")),
-        part("anthropic", tokens_in=200, tokens_out=40, real_cost=Decimal("0.000036"), demo_cost=Decimal("0.018")),
+        attempt("openai", is_failed=True, demo_cost=Decimal("0.009")),
+        attempt(
+            "anthropic",
+            input_tokens=200,
+            output_tokens=40,
+            real_cost=Decimal("0.000036"),
+            demo_cost=Decimal("0.018"),
+        ),
         prompt=prompt_for("gpt-6-luna"),
     )
     [row] = (await listed(client))["requests"]
@@ -163,13 +170,13 @@ async def test_a_request_with_two_parts_adds_them_up(client, engine):
     ],
 )
 async def test_backup_is_marked_when_another_provider_answered(client, engine, asked, providers, backup):
-    await add_request(engine, "a", *(part(provider) for provider in providers), prompt=prompt_for(asked))
+    await add_request(engine, "a", *(attempt(provider) for provider in providers), prompt=prompt_for(asked))
     [row] = (await listed(client))["requests"]
     assert row["backup"] is backup
 
 
 async def test_a_failed_try_at_the_backup_has_no_model_and_is_still_marked(client, engine):
-    failed = part("anthropic", model=None, failed=True, error="500 server error")
+    failed = attempt("anthropic", model_name=None, is_failed=True, error_message="500 server error")
     await add_request(engine, "a", failed, status="failed", prompt=prompt_for("gpt-6-luna"))
     [row] = (await listed(client))["requests"]
     assert row["backup"] is True
@@ -197,7 +204,7 @@ async def test_no_prompt_of_a_refused_request_can_break_the_list(client, engine,
 
 @pytest.mark.parametrize("prompt", ONLY_PYTHON_READS.values(), ids=ONLY_PYTHON_READS)
 async def test_backup_is_marked_for_a_prompt_only_the_gateway_can_read(client, engine, prompt):
-    await add_request(engine, "a", part("anthropic"), prompt=prompt)
+    await add_request(engine, "a", attempt("anthropic"), prompt=prompt)
     [row] = (await listed(client))["requests"]
     assert row["backup"] is True
     assert (await client.get("/api/requests/a")).json()["backup"] is True
@@ -209,17 +216,17 @@ async def test_backup_is_marked_for_a_prompt_only_the_gateway_can_read(client, e
     ids=["not-json", "a-list", "a-number", "no-model"],
 )
 async def test_no_mark_when_the_model_cannot_be_told(client, engine, prompt):
-    await add_request(engine, "a", part("anthropic"), prompt=prompt)
+    await add_request(engine, "a", attempt("anthropic"), prompt=prompt)
     [row] = (await listed(client))["requests"]
     assert row["backup"] is False
 
 
 async def test_the_list_reads_a_prompt_only_when_postgresql_cannot(engine):
-    await add_request(engine, "readable", part("anthropic"))
-    await add_request(engine, "unreadable", part("anthropic"), prompt=ONLY_PYTHON_READS["nan"])
+    await add_request(engine, "readable", attempt("anthropic"))
+    await add_request(engine, "unreadable", attempt("anthropic"), prompt=ONLY_PYTHON_READS["nan"])
     await add_request(engine, "refused", prompt="not json", status="refused")
     async with engine.connect() as conn:
-        read = {row.request_id: row.unread_prompt for row in await conn.execute(request_rows())}
+        read = {row.request_code: row.unread_prompt for row in await conn.execute(request_rows())}
     assert read == {"readable": None, "unreadable": ONLY_PYTHON_READS["nan"], "refused": None}
 
 
@@ -234,11 +241,11 @@ async def test_with_the_demo_list_the_answer_says_so_and_gives_both_costs(engine
 
 
 async def test_load_more_skips_and_repeats_nothing_when_requests_arrive_or_share_a_time(client, engine):
-    # Three at each moment, so pages end inside a group of equal times.
-    for number in range(120):
-        await add_request(engine, f"r{number:03}", sent_at=SENT_AT + timedelta(seconds=number // 3))
+    # Three at each moment, so pages end inside a group of equal times. The last ones are saved first.
+    for number in reversed(range(120)):
+        await add_request(engine, f"r{number:03}", created_at=SENT_AT + timedelta(seconds=number // 3))
     pages = [await listed(client)]
-    await add_request(engine, "arrived", sent_at=SENT_AT + timedelta(hours=1))
+    await add_request(engine, "arrived", created_at=SENT_AT + timedelta(hours=1))
     while pages[-1]["more"]:
         pages.append(await listed(client, before=pages[-1]["requests"][-1]["request_id"]))
 
@@ -276,10 +283,10 @@ async def test_the_list_takes_as_many_queries_for_many_rows_as_for_one(client, e
         event.remove(sync_engine, "before_cursor_execute", count)
         return len(queries)
 
-    await add_request(engine, "a", part("northwind"))
+    await add_request(engine, "a", attempt("northwind"))
     for_one = await queries_to_list()
     for number in range(20):
-        await add_request(engine, f"b{number}", part("northwind"))
+        await add_request(engine, f"b{number}", attempt("northwind"))
     assert await queries_to_list() == for_one
 
 

@@ -24,8 +24,8 @@ async def _apps(session: AsyncSession, since: datetime) -> list[dict]:
     # Through all of an app's keys, cancelled ones too.
     sent = (
         select(models.GatewayKey.app_id, func.count().label("requests"), REFUSED.label("refused"))
-        .join(models.Request, models.Request.key_id == models.GatewayKey.id)
-        .where(models.Request.sent_at >= since)
+        .join(models.Request, models.Request.gateway_key_id == models.GatewayKey.id)
+        .where(models.Request.created_at >= since)
         .group_by(models.GatewayKey.app_id)
         .subquery()
     )
@@ -48,7 +48,7 @@ async def _apps(session: AsyncSession, since: datetime) -> list[dict]:
 async def _gateway(session: AsyncSession, since: datetime) -> dict:
     """Everything that arrived, so also the requests of made-up keys and of deleted apps."""
     requests, refused = (
-        await session.execute(select(func.count(), REFUSED).where(models.Request.sent_at >= since))
+        await session.execute(select(func.count(), REFUSED).where(models.Request.created_at >= since))
     ).one()
     running = await session.scalar(select(func.count()).where(models.Request.status == "started"))
     return {"running": running, "requests": requests, "refused": refused}
@@ -57,9 +57,10 @@ async def _gateway(session: AsyncSession, since: datetime) -> dict:
 async def _tries(session: AsyncSession, since: datetime) -> dict[str, dict]:
     """How often each provider was called, and how often that failed. One that wasn't called isn't in it."""
     tries = await session.execute(
-        select(models.Part.company, func.count(), func.count().filter(models.Part.failed))
-        .where(models.Part.started_at >= since)
-        .group_by(models.Part.company)
+        select(models.AiProvider.name, func.count(), func.count().filter(models.RequestAttempt.is_failed))
+        .join(models.RequestAttempt, models.RequestAttempt.ai_provider_id == models.AiProvider.id)
+        .where(models.RequestAttempt.created_at >= since)
+        .group_by(models.AiProvider.name)
     )
     return {provider: {"requests": requests, "failed": failed} for provider, requests, failed in tries}
 

@@ -49,15 +49,15 @@ def _new_app(name):
 async def test_old_requests_show_the_new_name_and_keep_their_ids(admin, engine, app_key):
     await send(admin, app_key)
     query = (
-        "SELECT r.request_id, a.name FROM requests r"
-        " JOIN gateway_keys k ON k.id = key_id JOIN apps a ON a.id = app_id"
+        "SELECT r.request_code, a.name FROM requests r"
+        " JOIN gateway_keys k ON k.id = gateway_key_id JOIN apps a ON a.id = app_id"
     )
-    [(request_id, _)] = await query_rows(engine, query)
-    assert request_id.startswith("survey-chat_")
+    [(request_code, _)] = await query_rows(engine, query)
+    assert request_code.startswith("survey-chat_")
 
     answer = await _rename(admin, "Rocket")
     assert (answer.status_code, answer.json()) == (200, {"id": 1, "name": "Rocket"})
-    assert await query_rows(engine, query) == [(request_id, "Rocket")]
+    assert await query_rows(engine, query) == [(request_code, "Rocket")]
     assert await _renames(engine) == [("Raj", 1, "Survey chat", "Rocket")]
 
 

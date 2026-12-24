@@ -6,7 +6,7 @@ from app.models.budgets import Budget, BudgetMonth
 from app.models.keys import GatewayKey
 from app.models.people import DashboardUser, Login
 from app.models.providers import AiProvider
-from app.models.requests import Part, Request
+from app.models.requests import Request, RequestAttempt
 
 __all__ = [
     "AiProvider",
@@ -20,7 +20,7 @@ __all__ = [
     "Developer",
     "GatewayKey",
     "Login",
-    "Part",
     "Request",
+    "RequestAttempt",
     "simple_name_sql",
 ]

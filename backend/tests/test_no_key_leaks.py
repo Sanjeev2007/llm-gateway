@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.core.key_cleaning import without_real_keys
 from app.core.key_lock import fingerprint_of
 from app.models import Base
-from tests.helpers import StandInProvider, add_budget, event_stream, only_part, running_gateway, send, sign_up
+from tests.helpers import StandInProvider, add_budget, event_stream, only_attempt, running_gateway, send, sign_up
 from tests.test_anthropic import START, STOP, ending, words
 from tests.test_openai import USAGE, piece, stream
 
@@ -114,7 +114,7 @@ async def test_no_real_key_in_the_traceback_if_saving_the_failure_fails_too(
     async def database_down(*args, **kwargs):
         raise RuntimeError("the database is down")
 
-    monkeypatch.setattr("app.services.gateway.fail_part", database_down)
+    monkeypatch.setattr("app.services.gateway.fail_attempt", database_down)
     stand_in.reply = reply
     async with running_gateway() as client:
         with pytest.raises(RuntimeError) as crash:
@@ -132,7 +132,7 @@ async def test_an_empty_key_leaves_the_providers_words_as_they_are(engine, full_
     async with running_gateway() as client:
         await send(client, full_app_key, model="claude-haiku-5-5")
 
-    assert (await only_part(engine)).error == "429: Too many requests."
+    assert (await only_attempt(engine)).error_message == "429: Too many requests."
 
 
 def test_a_key_typed_with_a_space_around_it_is_found_without_it(monkeypatch):

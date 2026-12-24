@@ -1,4 +1,4 @@
-"""Task 21: Demo price list charges demo cost and records both costs on the part (US-05)."""
+"""Task 21: Demo price list charges demo cost and records both costs on the attempt (US-05)."""
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,6 +10,8 @@ from app.services.budgets import max_request_cost
 from app.services.providers.base import ProviderChunk, ProviderError
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
+
+PRICES_AND_COSTS = "input_price_per_million, output_price_per_million, real_cost, demo_cost"
 
 
 def _answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
@@ -23,17 +25,17 @@ async def test_demo_price_list_saves_both_costs_and_charges_demo_cost(engine, ap
 
     assert response.status_code == 200
     async with engine.connect() as conn:
-        part = (
-            await conn.execute(text("SELECT input_price, output_price, real_cost, demo_cost FROM parts"))
+        attempt = (
+            await conn.execute(text(f"SELECT {PRICES_AND_COSTS} FROM request_attempts"))
         ).one()
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
 
     # 1000 x $0.10/1M + 200 x $0.40/1M = $0.00018 real; demo is 500x = $0.09.
-    assert part.real_cost == Decimal("0.00018")
-    assert part.demo_cost == part.real_cost * 500
-    assert (part.input_price, part.output_price) == (Decimal("0.10"), Decimal("0.40"))
-    assert spent == part.demo_cost
+    assert attempt.real_cost == Decimal("0.00018")
+    assert attempt.demo_cost == attempt.real_cost * 500
+    assert (attempt.input_price_per_million, attempt.output_price_per_million) == (Decimal("0.10"), Decimal("0.40"))
+    assert spent == attempt.demo_cost
     assert reserved == 0
 
     model = settings.models["northwind-1"]
@@ -49,7 +51,7 @@ async def test_real_price_list_leaves_demo_cost_empty_and_charges_real_cost(engi
 
     assert response.status_code == 200
     async with engine.connect() as conn:
-        real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM parts"))).one()
+        real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM request_attempts"))).one()
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
 
@@ -92,18 +94,19 @@ async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on
 
     assert (demo_res.status_code, real_res.status_code) == (502, 502)
     async with engine.connect() as conn:
-        demo_part, real_part = (
+        demo_try, real_try = (
             await conn.execute(
-                text("SELECT model, input_price, output_price, real_cost, demo_cost FROM parts ORDER BY id")
+                text(f"SELECT model_name, {PRICES_AND_COSTS} FROM request_attempts ORDER BY id")
             )
         ).all()
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
 
-    assert (demo_part.model, demo_part.input_price, demo_part.output_price) == (None, None, None)
-    assert demo_part.real_cost == Decimal(0)
-    assert demo_part.demo_cost == Decimal(0) and demo_part.demo_cost is not None
-    assert real_part.real_cost == Decimal(0)
-    assert real_part.demo_cost is None
+    assert demo_try.model_name is None
+    assert (demo_try.input_price_per_million, demo_try.output_price_per_million) == (None, None)
+    assert demo_try.real_cost == Decimal(0)
+    assert demo_try.demo_cost == Decimal(0) and demo_try.demo_cost is not None
+    assert real_try.real_cost == Decimal(0)
+    assert real_try.demo_cost is None
     assert (spent, reserved) == (0, 0)
 
 
@@ -114,7 +117,7 @@ async def test_failed_try_after_writing_words_leaves_both_costs_unknown_on_demo(
 
     assert response.status_code == 502
     async with engine.connect() as conn:
-        real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM parts"))).one()
+        real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM request_attempts"))).one()
 
     assert real_cost is None
     assert demo_cost is None

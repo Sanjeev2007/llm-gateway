@@ -81,9 +81,9 @@ def _stops_on(cycle_start: date, last_sent: datetime | None) -> date:
 async def _last_used_before(session: AsyncSession, month_ids: list[int], before: date) -> datetime | None:
     """When a request last passed the budget check for this budget, before the day `before`."""
     return await session.scalar(
-        select(func.max(Request.sent_at)).where(
+        select(func.max(Request.created_at)).where(
             Request.budget_month_id.in_(month_ids),
-            Request.sent_at < day_start(before),
+            Request.created_at < day_start(before),
         )
     )
 
@@ -245,11 +245,11 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
 
     # _last_used_before, for all of them at once.
     before_its_date = [
-        and_(BudgetMonth.budget_id == budget_id, Request.sent_at < day_start(next_due))
+        and_(BudgetMonth.budget_id == budget_id, Request.created_at < day_start(next_due))
         for budget_id, (next_due, _) in missed.items()
     ]
     rows = await session.execute(
-        select(BudgetMonth.budget_id, func.max(Request.sent_at))
+        select(BudgetMonth.budget_id, func.max(Request.created_at))
         .join(Request, Request.budget_month_id == BudgetMonth.id)
         .where(or_(*before_its_date))
         .group_by(BudgetMonth.budget_id)

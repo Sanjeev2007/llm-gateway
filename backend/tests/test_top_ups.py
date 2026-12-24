@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 
 from app.core.clock import Clock
 from app.core.db import create_session_factory
-from app.core.request_ids import make_request_id
+from app.core.request_ids import make_request_code
 from app.core.settings import DEMO_PRICE_LIST, SettingsError, load_settings
 from app.models import Budget
 from app.services.budgets import max_request_cost, month_left
@@ -77,7 +77,7 @@ def test_clock_uses_test_today_when_set():
     assert now.date() == date(2027, 1, 15)
     assert now.tzinfo is not None
     # Local-aware test_today must stamp the same date on request IDs regardless of laptop timezone.
-    assert make_request_id("Survey chat", now).startswith("survey-chat_20270115_")
+    assert make_request_code("Survey chat", now).startswith("survey-chat_20270115_")
 
 
 # --- Task 22: Monthly top-up with carry-over ---

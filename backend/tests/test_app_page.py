@@ -36,7 +36,7 @@ async def _add_request(engine, key_id, sent_at, *, month_id):
     """A request. With a budget month it passed the budget check, without one it was refused."""
     await run_sql(
         engine,
-        "INSERT INTO requests (request_id, key_id, status, prompt, budget_month_id, sent_at)"
+        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, budget_month_id, created_at)"
         " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
         k=key_id,
         st="done" if month_id else "refused",

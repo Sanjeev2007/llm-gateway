@@ -7,7 +7,7 @@ from sqlalchemy import Select, func, select, true
 
 from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
-from app.models import App, GatewayKey, Part
+from app.models import App, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
 
 router = APIRouter()
@@ -18,18 +18,18 @@ COSTS = ("real_cost", "demo_cost")
 
 def _usage_by_app(since: datetime, price_list: str) -> Select:
     """One row per app with a request since then, and one without an app, the last, for all made-up keys."""
-    # Each request's parts are added up first: joined as they are, a request with two parts would count twice.
-    parts = (
+    # Each request's attempts are added up first: joined as they are, a request with two attempts would count twice.
+    attempts = (
         select(
-            func.sum(Part.tokens_in).label("tokens_in"),
-            func.sum(Part.tokens_out).label("tokens_out"),
-            func.sum(Part.real_cost).label("real_cost"),
-            func.sum(Part.demo_cost).label("demo_cost"),
+            func.sum(RequestAttempt.input_tokens).label("tokens_in"),
+            func.sum(RequestAttempt.output_tokens).label("tokens_out"),
+            func.sum(RequestAttempt.real_cost).label("real_cost"),
+            func.sum(RequestAttempt.demo_cost).label("demo_cost"),
         )
-        .where(Part.request_id == SavedRequest.request_id)
+        .where(RequestAttempt.request_id == SavedRequest.id)
         .lateral()
     )
-    totals = {column.name: func.coalesce(func.sum(column), 0) for column in parts.c}
+    totals = {column.name: func.coalesce(func.sum(column), 0) for column in attempts.c}
     cost = totals["demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"]
     return (
         select(
@@ -41,13 +41,13 @@ def _usage_by_app(since: datetime, price_list: str) -> Select:
             func.count().filter(SavedRequest.status == "refused").label("refused"),
             func.count().filter(SavedRequest.status == "failed").label("failed"),
             *(total.label(name) for name, total in totals.items()),
-            func.max(SavedRequest.sent_at).label("last_request"),
+            func.max(SavedRequest.created_at).label("last_request"),
         )
         .select_from(SavedRequest)
-        .outerjoin(GatewayKey, GatewayKey.id == SavedRequest.key_id)
+        .outerjoin(GatewayKey, GatewayKey.id == SavedRequest.gateway_key_id)
         .outerjoin(App, App.id == GatewayKey.app_id)
-        .join(parts, true())  # always one row, of empty values when there's no part
-        .where(SavedRequest.sent_at >= since)
+        .join(attempts, true())  # always one row, of empty values when there's no attempt
+        .where(SavedRequest.created_at >= since)
         .group_by(App.id)
         .order_by(App.id.is_(None), cost.desc(), func.lower(App.name))
     )
