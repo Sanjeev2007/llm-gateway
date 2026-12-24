@@ -24,8 +24,6 @@ class DashboardUser(HasDates, Base):
     )
 
     __table_args__ = (
-        # The audit names people by exactly this text.
-        UniqueConstraint("username", name="one_user_per_exact_username"),
         # Capitals don't count: "Raj" and "raj" are one person.
         Index("one_user_per_username", text("lower(username)"), unique=True),
         Index("one_user_per_email", text("lower(email)"), unique=True),

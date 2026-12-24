@@ -32,7 +32,6 @@ def upgrade() -> None:
             sa.Enum("waiting", "approved", "rejected", "removed", name="dashboard_user_status"),
             nullable=False,
         ),
-        sa.UniqueConstraint("username", name="one_user_per_exact_username"),
     )
     op.create_index("one_user_per_username", "dashboard_users", [sa.text("lower(username)")], unique=True)
     op.create_index("one_user_per_email", "dashboard_users", [sa.text("lower(email)")], unique=True)
