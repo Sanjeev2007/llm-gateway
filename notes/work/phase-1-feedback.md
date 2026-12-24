@@ -3,6 +3,12 @@
 > From the Phase 1 review, 24 Dec 2026. **Nothing here is started. Build only when I say so.**
 > "Picked" = I chose it on 24 Dec. "Assumed" = the AI filled a gap and I haven't confirmed it.
 
+## General, from now on: I can explain every flow
+I should know exactly how something works and how it gets onto the page. In the review I couldn't answer how the waiting page opens right after an admin approves someone.
+
+- For any operation, I can explain the complete flow: the UI, the backend and the database, down to which file and which function.
+- For that I need to look at the code myself and have a minimal understanding of it. Reading a summary isn't enough.
+
 ## A. Database
 Change the existing database in place with new migrations, and keep the data. No new database.
 
