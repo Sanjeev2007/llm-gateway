@@ -60,7 +60,7 @@ async def _records(engine):
 
 async def _status(engine, username="Mia"):
     async with engine.connect() as conn:
-        return await conn.scalar(text("SELECT status FROM people WHERE username = :name"), {"name": username})
+        return await conn.scalar(text("SELECT status FROM dashboard_users WHERE username = :name"), {"name": username})
 
 
 # --- Task 36: approve ---
@@ -84,7 +84,7 @@ async def test_audit_says_who_approved_whom_and_when(admin, mia, engine):
 async def test_of_two_admins_at_once_the_second_is_told(admin, tom, mia, engine):
     # Mia's row is held until both requests wait for it, so they really overlap.
     async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
+        await gate.execute(text("SELECT 1 FROM dashboard_users WHERE username = 'Mia' FOR UPDATE"))
         requests = [asyncio.create_task(_act(browser, "approve")) for browser in (admin, tom)]
         await wait_for_blocked(watcher, requests)
         await gate.rollback()
@@ -215,7 +215,7 @@ LAST_ADMIN = {"error": {"type": "last_admin", "message": "there must always be a
 
 async def _roles(engine):
     async with engine.connect() as conn:
-        return dict((await conn.execute(text("SELECT username, role FROM people"))).all())
+        return dict((await conn.execute(text("SELECT username, role FROM dashboard_users"))).all())
 
 
 async def test_role_changes_both_ways_and_is_in_the_audit(admin, mia, engine):
@@ -269,7 +269,7 @@ async def test_an_admin_who_is_not_approved_does_not_count(admin, tom, engine, s
 async def test_of_two_admins_demoting_or_removing_each_other_at_once_one_is_left(admin, tom, engine, action, extra):
     # Both rows are held until both requests wait, so neither can finish before the other has started.
     async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM people FOR UPDATE"))
+        await gate.execute(text("SELECT 1 FROM dashboard_users FOR UPDATE"))
         requests = [
             asyncio.create_task(_act(admin, action, "Tom", **extra)),
             asyncio.create_task(_act(tom, action, "Raj", **extra)),
@@ -344,7 +344,7 @@ async def test_login_does_not_survive_a_new_password_or_a_removal_at_the_same_ti
 ):
     await _act(admin, "approve")
     async with another_browser(admin) as second, engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
+        await gate.execute(text("SELECT 1 FROM dashboard_users WHERE username = 'Mia' FOR UPDATE"))
         login, change = _log_in(second), _act(admin, action, **extra)
         # Whoever waits first for Mia's row also gets it first.
         requests = []
@@ -357,7 +357,10 @@ async def test_login_does_not_survive_a_new_password_or_a_removal_at_the_same_ti
         assert sorted(answer.status_code for answer in answers) == sorted([login_status, change_status])
         assert (await second.get("/api/me")).status_code == 401
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM logins WHERE person = 'Mia'")) == 0
+        mias_logins = (
+            "SELECT count(*) FROM logins JOIN dashboard_users u ON u.id = dashboard_user_id WHERE username = 'Mia'"
+        )
+        assert await conn.scalar(text(mias_logins)) == 0
 
 
 async def test_audit_says_the_password_was_changed_but_not_to_what(admin, mia, engine):
@@ -498,7 +501,8 @@ async def test_a_viewer_cannot_act_on_a_person(admin, mia, engine, action, statu
 
     async def toms_row():
         async with engine.connect() as conn:
-            return (await conn.execute(text("SELECT role, status, password FROM people WHERE username = 'Tom'"))).one()
+            query = "SELECT role, status, password_hash FROM dashboard_users WHERE username = 'Tom'"
+            return (await conn.execute(text(query))).one()
 
     before = await toms_row()
     answer = await _act(mia, action, "Tom", **extra)

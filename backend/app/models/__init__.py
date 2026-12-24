@@ -4,7 +4,7 @@ from app.models.audit import AuditRecord
 from app.models.base import Base
 from app.models.budgets import Budget, BudgetMonth
 from app.models.keys import Key
-from app.models.people import Login, Person
+from app.models.people import DashboardUser, Login
 from app.models.providers import AiProvider
 from app.models.requests import Part, Request
 
@@ -16,11 +16,11 @@ __all__ = [
     "Base",
     "Budget",
     "BudgetMonth",
+    "DashboardUser",
     "Developer",
     "Key",
     "Login",
     "Part",
-    "Person",
     "Request",
     "simple_name_sql",
 ]

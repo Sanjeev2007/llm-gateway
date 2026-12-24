@@ -8,7 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.core.dashboard_errors import wrong_details
 from app.core.login_cookie import clear_login_cookie, read_login_cookie, set_login_cookie
-from app.models import Person
+from app.models import DashboardUser
 from app.schemas.login import LogIn, SignUp, Username
 from app.services import logins, people
 from app.services.role_check import LoggedIn
@@ -16,17 +16,17 @@ from app.services.role_check import LoggedIn
 router = APIRouter(prefix="/api")
 
 
-def _describe(person: Person) -> dict[str, str]:
+def _describe(person: DashboardUser) -> dict[str, str]:
     return {"username": person.username, "role": person.role, "status": person.status}
 
 
 @router.post("/sign-up")
 async def sign_up(details: SignUp, request: Request, response: Response) -> dict[str, str]:
     state = request.app.state
-    person, login_id = await people.sign_up(
+    person, cookie_secret = await people.sign_up(
         state.session_factory, details.username, details.password, details.email, state.clock.now()
     )
-    set_login_cookie(request, response, login_id)
+    set_login_cookie(request, response, cookie_secret)
     return _describe(person)
 
 
@@ -37,19 +37,19 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
     except ValidationError:  # nobody can have signed up with this username
         raise wrong_details() from None
     state = request.app.state
-    person, login_id = await logins.log_in(state.session_factory, username, details.password, state.clock.now())
-    set_login_cookie(request, response, login_id)
+    person, cookie_secret = await logins.log_in(state.session_factory, username, details.password, state.clock.now())
+    set_login_cookie(request, response, cookie_secret)
     return _describe(person)
 
 
 @router.post("/logout", status_code=204)
 async def log_out(request: Request, response: Response) -> None:
-    login_id = read_login_cookie(request)
+    cookie_secret = read_login_cookie(request)
     # A website elsewhere can send this too. Its request comes without the cookie, but the browser would
     # still obey an answer that clears it. So it's only cleared when it came along.
     # (A page on another localhost port does bring the cookie: SameSite ignores ports.)
-    if login_id is not None:
-        await logins.log_out(request.app.state.session_factory, login_id)
+    if cookie_secret is not None:
+        await logins.log_out(request.app.state.session_factory, cookie_secret)
         clear_login_cookie(request, response)
 
 

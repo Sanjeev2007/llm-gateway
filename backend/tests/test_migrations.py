@@ -8,10 +8,11 @@ from datetime import UTC, datetime, timedelta
 
 from alembic import command
 import pytest
-from sqlalchemy import text
+from sqlalchemy import Enum, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.core.db import create_engine_for_url
+from app.models import Base
 from tests.conftest import TEST_DATABASE_URL, alembic_config, build_tables
 from tests.old_database import LAST_OLD_MIGRATION, fill_old_database
 
@@ -39,6 +40,18 @@ def _migrate(revision):
     command.upgrade(alembic_config(DATABASE_URL), revision)
 
 
+def _check_that_a_view_on_an_old_table_stops_it(table, revision):
+    """The old tables go last, so by then everything else is done, and all of it has to be undone."""
+    _run(lambda conn: conn.execute(text(f"CREATE VIEW made_by_hand AS SELECT * FROM {table}")))
+    try:
+        before = _run(_whole_database)
+        with pytest.raises(DBAPIError, match="other objects depend on them"):
+            _migrate(revision)
+        assert _run(_whole_database) == before
+    finally:
+        _run(lambda conn: conn.execute(text("DROP VIEW made_by_hand")))
+
+
 async def _query(conn, query) -> list[tuple]:
     return [tuple(row) for row in await conn.execute(text(query))]
 
@@ -59,6 +72,7 @@ async def _whole_database(conn) -> list:
             "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1",
             "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1",
             "SELECT proname::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1",
+            "SELECT typname::text FROM pg_type WHERE typtype = 'e' ORDER BY 1",
             "SELECT sequencename::text, last_value FROM pg_sequences ORDER BY 1",
         )
     ]
@@ -91,6 +105,21 @@ def test_a_database_without_test_in_its_name_is_never_emptied():
 
 def test_the_models_are_what_the_migrations_build():
     command.check(alembic_config(TEST_DATABASE_URL))  # raises if a table, column, link or index differs
+
+
+async def test_the_enums_have_the_models_values_in_the_same_order(engine):
+    in_the_models = {
+        column.type.name: column.type.enums
+        for table in Base.metadata.tables.values()
+        for column in table.columns
+        if isinstance(column.type, Enum)
+    }
+    async with engine.connect() as conn:
+        in_the_database = await _query(
+            conn, "SELECT enumtypid::regtype::text, array_agg(enumlabel::text ORDER BY enumsortorder)"
+            " FROM pg_enum GROUP BY 1"
+        )
+    assert in_the_models and dict(in_the_database) == in_the_models
 
 
 async def test_the_database_sets_modified_at_in_every_table_that_has_it(engine):
@@ -153,14 +182,7 @@ def test_118_a_row_that_is_lost_while_copying_stops_it_and_changes_nothing(old_d
 
 
 def test_118_something_that_still_hangs_on_an_old_table_stops_it_and_changes_nothing(old_database):
-    _run(lambda conn: conn.execute(text("CREATE VIEW made_by_hand AS SELECT name FROM companies")))
-    try:
-        before = _run(_whole_database)
-        with pytest.raises(DBAPIError, match="other objects depend on them"):
-            _migrate(STEP_118)
-        assert _run(_whole_database) == before
-    finally:
-        _run(lambda conn: conn.execute(text("DROP VIEW made_by_hand")))
+    _check_that_a_view_on_an_old_table_stops_it("companies", STEP_118)
 
 
 @pytest.fixture(scope="module")
@@ -333,3 +355,69 @@ async def test_118_an_old_record_about_someone_who_is_gone_is_nobodys(after_118,
         (2, 3), (3, 7), (6, 3), (7, 3), (8, 4), (9, 3), (11, 7), (14, 7), (15, 7),
         (101, nobody), (102, lea), (103, lea), (104, lea), (105, nobody),
     ]
+
+
+# --- Task 119: dashboard_users, logins ---
+
+STEP_119 = "0014_dashboard_users_logins"
+
+
+def test_119_something_that_still_hangs_on_an_old_table_stops_it_and_changes_nothing(after_118):
+    _check_that_a_view_on_an_old_table_stops_it("people", STEP_119)
+
+
+@pytest.fixture(scope="module")
+def after_119(after_118):
+    _migrate(STEP_119)
+
+
+async def test_119_everyone_has_their_values_in_the_order_they_signed_up(after_119, conn):
+    users = await conn.execute(text("SELECT * FROM dashboard_users ORDER BY id"))
+    assert list(users.keys()) == [
+        "id", "username", "email", "password_hash", "role", "status", "created_at", "modified_at",
+    ]
+    assert [tuple(user) for user in users] == [
+        (1, "Raj", "raj@example.com", "hash of Raj", "admin", "approved", _december(1, 9), _december(1, 9)),
+        (2, "Eve", "eve@example.com", "hash of Eve", "viewer", "rejected", _december(2, 8), _december(2, 8)),
+        (3, "mia", "Mia@Example.com", "hash of mia", "viewer", "approved", _december(2, 9), _december(2, 9)),
+        (4, 'a/b?c "d"', "odd@example.com", "hash of odd", "viewer", "waiting", _december(3, 9), _december(3, 9)),
+        (5, "Tom", "tom@example.com", "hash of Tom", "viewer", "removed", _december(4, 9), _december(4, 9)),
+    ]
+
+
+async def test_119_every_login_is_still_the_same_persons_with_the_same_secret(after_119, conn):
+    logins = await conn.execute(text("SELECT * FROM logins ORDER BY id"))
+    assert list(logins.keys()) == [
+        "id", "dashboard_user_id", "cookie_secret", "last_used_at", "created_at", "modified_at",
+    ]
+    assert [tuple(login) for login in logins] == [
+        (1, 1, "cookie-2", _december(20, 11), _december(19, 9), _december(19, 9)),
+        (2, 1, "cookie-1", _december(20, 10), _december(20, 9), _december(20, 9)),
+        (3, 3, "cookie-3", _december(20, 9, 30), _december(20, 9, 30), _december(20, 9, 30)),
+    ]
+
+
+# Before the refusals below: a refused row uses up an id too.
+async def test_119_a_new_row_gets_the_next_id(after_119, conn):
+    new_user = "INSERT INTO dashboard_users (username, email, password_hash, role, status)"
+    new_login = "INSERT INTO logins (dashboard_user_id, cookie_secret, last_used_at)"
+    zoe = "('Zoe', 'z@example.com', 'hash', 'viewer', 'waiting')"
+    assert await _query(conn, f"{new_user} VALUES {zoe} RETURNING id") == [(6,)]
+    assert await _query(conn, f"{new_login} VALUES (6, 'cookie-4', now()) RETURNING id") == [(4,)]
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("UPDATE dashboard_users SET username = 'RAJ' WHERE id = 2", "one_user_per_username"),
+        ("UPDATE dashboard_users SET email = 'mia@example.com' WHERE id = 2", "one_user_per_email"),
+        ("UPDATE dashboard_users SET role = 'owner'", "invalid input value for enum dashboard_user_role"),
+        ("UPDATE dashboard_users SET status = 'blocked'", "invalid input value for enum dashboard_user_status"),
+        ("UPDATE logins SET cookie_secret = 'cookie-1' WHERE id = 1", "one_login_per_cookie_secret"),
+        ("UPDATE logins SET dashboard_user_id = 9", "logins_dashboard_user_id_fkey"),
+        ("DELETE FROM dashboard_users WHERE id = 1", "logins_dashboard_user_id_fkey"),
+    ],
+)
+async def test_119_each_rule_still_refuses(after_119, conn, change, rule):
+    with pytest.raises(DBAPIError, match=rule):
+        await conn.execute(text(change))

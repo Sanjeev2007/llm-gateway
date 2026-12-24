@@ -114,7 +114,7 @@ async def test_neither_address_reads_or_sends_a_password_hash(admin, engine):
     await _join(admin, "Eve")
     await _act(admin, "reject", "Eve")
     async with engine.connect() as conn:
-        hashes = (await conn.scalars(text("SELECT password FROM people"))).all()
+        hashes = (await conn.scalars(text("SELECT password_hash FROM dashboard_users"))).all()
     queries = []
     event.listen(
         admin.app.state.engine.sync_engine, "before_cursor_execute", lambda *args: queries.append(args[2])
@@ -127,7 +127,7 @@ async def test_neither_address_reads_or_sends_a_password_hash(admin, engine):
         assert not any(password_hash in answer.text for password_hash in hashes)
     # The role check's UPDATE hands back whoever is asking, whole. No SELECT of these two addresses reads the hash.
     selects = [query for query in queries if query.startswith("SELECT")]
-    assert selects and not any("people.password" in query for query in selects)
+    assert selects and not any("password_hash" in query for query in selects)
 
 
 async def test_an_admin_sees_the_changes_about_that_person_newest_first(admin):
