@@ -1,15 +1,15 @@
-import { Button } from "@ui-sdk/react/button";
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord, type Me } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
+import { LoadMore } from "../shared/LoadMore";
 import PageHead from "../shared/PageHead";
-import { popUpRefusal } from "../shared/PopUp";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
 import { formatWhen } from "../shared/formatWhen";
+import { useList } from "../shared/useList";
 import { useLoad } from "../shared/useLoad";
 import "./AuditPage.css";
 
@@ -33,19 +33,15 @@ export default function AuditPage({ role }: { role: Me["role"] }) {
 function Audit() {
   const [filters, setFilters] = useState<AuditFilters>({});
   const load = useCallback(() => getAudit(filters), [filters]);
-  const [first, reload] = useLoad(load);
+  const { list: first, asking, firstPage, reload, loadMore } = useList(load);
   const [choices, reloadChoices] = useLoad(getAuditFilters);
-  // What "Load more" has added, kept for each first page: older records only follow on from the page they were
-  // asked from, and a late answer for another page changes nothing that is shown.
-  const [more, setMore] = useState(new Map<unknown, AuditRecord[]>());
 
   function narrow(change: AuditFilters) {
     setFilters({ ...filters, ...change });
   }
 
   const page = first.state === "loaded" ? first.data : undefined;
-  const added = more.get(page) ?? [];
-  const records = page ? [...page.records, ...added] : [];
+  const records = page?.records ?? [];
   // The first page's total. A later answer also counts records that arrived meanwhile, which "Load more" never reaches.
   const total = page?.total ?? 0;
   const filtered = Object.values(filters).some((value) => value !== undefined);
@@ -58,16 +54,15 @@ function Audit() {
     return reload();
   }
 
-  async function loadMore() {
-    try {
-      const next = await getAudit({ ...filters, before: records[records.length - 1].id });
-      setMore((all) => new Map(all).set(page, [...added, ...next.records]));
-    } catch (refusal) {
-      popUpRefusal(refusal);
-    }
-  }
+  const more = () =>
+    loadMore(
+      (shown) => getAudit({ ...filters, before: shown.records[shown.records.length - 1].id }),
+      // The first page's total stays.
+      (shown, next) => ({ ...shown, records: [...shown.records, ...next.records] })
+    );
 
-  if (first.state === "loaded" && total === 0 && !filtered) {
+  // While a new filter is asked, what's shown is still the old one's.
+  if (first.state === "loaded" && total === 0 && !filtered && !asking) {
     return (
       <>
         <PageHead title="Audit" description={DESCRIPTION} />
@@ -116,11 +111,7 @@ function Audit() {
           <Day label="To date" onPick={(day) => narrow({ to: day })} />
         </div>
         {first.state === "loaded" && <Records records={records} />}
-        {records.length < total && (
-          <div className="more">
-            <Button onClick={loadMore}>Load more</Button>
-          </div>
-        )}
+        {records.length < total && <LoadMore firstPage={firstPage} onPress={more} />}
       </div>
       {first.state === "loading" && <LoadingCards />}
       {failure &&
