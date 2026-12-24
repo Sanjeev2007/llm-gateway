@@ -1,9 +1,9 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { useCallback, useState } from "react";
 import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
 import PageHead from "../shared/PageHead";
+import { PickList } from "../shared/PickList";
 import { SearchBox } from "../shared/SearchBox";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
@@ -135,22 +135,12 @@ function Pick({
 }) {
   const items = [{ value: "any", label: anything }, ...choices.map(([it, name]) => ({ value: `=${it}`, label: name }))];
   return (
-    <Select<string>
+    <PickList
+      label={label}
       items={items}
       value={value === undefined ? "any" : `=${value}`}
-      onValueChange={(picked) => picked && onPick(picked === "any" ? undefined : picked.slice(1))}
-    >
-      <SelectTrigger aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onPick={(picked) => onPick(picked === "any" ? undefined : picked.slice(1))}
+    />
   );
 }
 

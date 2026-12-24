@@ -1,8 +1,10 @@
 // The Live map's four tiles (v6): three follow the timeframe and compare with the period before, and one is money.
 import type { ReactNode } from "react";
 import type { LiveMapTiles, Trend } from "../api";
+import { formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { formatTook } from "../shared/requestLooks";
+import "../shared/tiles.css";
 
 // The colour of a change and of the small line: for the better, for the worse, or "" for no change to speak of.
 type Tone = "good" | "bad" | "";
@@ -66,7 +68,7 @@ export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }
             compare(
               rate.before === null ? null : Math.round((rate.value / rate.before - 1) * 100),
               true,
-              (percent) => `${percent.toLocaleString("en-US")}%`,
+              (percent) => `${formatCount(percent)}%`,
               before
             ))}
         />
@@ -83,7 +85,7 @@ export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }
             ))}
           note={
             answered &&
-            `refused ${answered.refused.toLocaleString("en-US")} · failed ${answered.failed.toLocaleString("en-US")}`
+            `refused ${formatCount(answered.refused)} · failed ${formatCount(answered.failed)}`
           }
         />
         <Tile
@@ -122,7 +124,7 @@ function Tile({ label, value, trend, tone = "", under, note }: TileProps) {
     <div className="card tile">
       <div className="tile-label">{label}</div>
       <div className="tile-main">
-        <b>{value ?? "–"}</b>
+        <b className="figure">{value ?? "–"}</b>
         {trend && value !== null && <SmallLine values={trend} tone={tone} />}
       </div>
       <div className="tile-under">{under}</div>

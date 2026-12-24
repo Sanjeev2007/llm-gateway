@@ -87,9 +87,12 @@
     }
   }
 
-  /* The prompt gets more room. The cost table's four columns need 360px. */
-  & .two-col {
-    grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+  /* The prompt gets more room. The cost table's four columns need 360px. Where the shared two columns become
+     one, this leaves them to it. */
+  @media (width > 1100px) {
+    & .two-col {
+      grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+    }
   }
 
   /* A long conversation scrolls inside its card. */
@@ -148,12 +151,6 @@
 
     & tr.total td {
       font-weight: 500;
-    }
-  }
-
-  @media (max-width: 1100px) {
-    & .two-col {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
 

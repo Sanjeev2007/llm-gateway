@@ -25,6 +25,14 @@ export function emailProblem(typed: string) {
   if (!EMAIL_SHAPE.test(typed.trim())) return "must look like name@company.com";
 }
 
+// An amount of dollars.
+export function amountProblem(typed: string) {
+  if (!typed) return "amount needed";
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(typed) || Number(typed) > 1_000_000) {
+    return "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00";
+  }
+}
+
 // Spaces are part of a password.
 export function newPasswordProblem(password: string) {
   if (!password) return "password needed";

@@ -6,21 +6,20 @@
   box-shadow: var(--shadow), 0 0 0 100vmax rgb(0 0 0 / 0.45);
 }
 
-.dialog-buttons {
+/* The line of buttons at the end of a dialog and of the "Are you sure?" box. */
+.dialog-buttons,
+[data-slot="alert-dialog-content"] > div {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.dialog-buttons {
   margin-top: 16px;
 }
 
 /* The "Are you sure?" box, with Confirm solid. */
 [data-slot="alert-dialog-content"] {
-  & > div {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
   [data-slot="alert-dialog-close"]:last-child {
     border-color: var(--btn);
     background: var(--btn);

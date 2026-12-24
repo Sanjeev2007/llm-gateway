@@ -1,22 +1,18 @@
 import { Button } from "@ui-sdk/react/button";
-import { useState } from "react";
 import { deleteApp, renameApp } from "../../api";
 import { appNameProblem } from "../../shared/boxChecks";
 import { CheckedBox } from "../../shared/CheckedBox";
 import { areYouSure } from "../../shared/ConfirmBox";
+import { useDraft } from "../../shared/useDraft";
 import type { PartProps } from "../AppPage";
 
 // The app's name, and deleting it.
 export default function Details({ app, canChange, act, onDeleted }: PartProps & { onDeleted: () => void }) {
-  // Nothing typed yet, or what was typed is saved: the box shows the app's name.
-  const [typed, setTyped] = useState<string>();
-  const name = typed ?? app.name;
+  const [name, setTyped, forget] = useDraft(app.name);
 
   async function save() {
-    const sent = typed;
     if (await act(() => renameApp(app.id, name), "Saved · logged in the audit")) {
-      // Something else may have been typed while this was being saved.
-      setTyped((now) => (now === sent ? undefined : now));
+      forget(name);
     }
   }
 

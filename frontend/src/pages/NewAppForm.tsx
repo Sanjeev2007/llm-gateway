@@ -5,11 +5,11 @@ import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
 import { createApp, GatewayError, type NewApp, type Provider } from "../api";
 import Icon, { PLUS_SHAPE } from "../Icon";
-import { AMOUNT_RULE, isAmount } from "../shared/amounts";
-import { appNameProblem, emailProblem, textProblem } from "../shared/boxChecks";
+import { amountProblem, appNameProblem, emailProblem, textProblem } from "../shared/boxChecks";
 import { CheckedBox } from "../shared/CheckedBox";
 import { areYouSure } from "../shared/ConfirmBox";
 import { ErrorMessage } from "../shared/ErrorMessage";
+import { formatCount } from "../shared/formatCount";
 import { popUp } from "../shared/PopUp";
 import { PROVIDERS, PROVIDER_LABELS } from "../shared/providers";
 import { useOnScreen } from "../shared/useOnScreen";
@@ -78,15 +78,14 @@ function findProblems(typed: Typed) {
   });
 
   for (const { provider, monthly_amount, alert_amount } of budgets) {
-    if (!monthly_amount) problems[`${provider}-monthly`] = "amount needed";
-    else if (!isAmount(monthly_amount)) problems[`${provider}-monthly`] = AMOUNT_RULE;
-    if (alert_amount !== null && !isAmount(alert_amount)) problems[`${provider}-alert`] = AMOUNT_RULE;
+    check(`${provider}-monthly`, amountProblem(monthly_amount));
+    if (alert_amount !== null) check(`${provider}-alert`, amountProblem(alert_amount));
   }
 
   for (const [limit] of LIMITS) {
     const text = typed.limits[limit].trim();
     if (!/^[1-9]\d*$/.test(text)) problems[limit] = "must be a whole number, 1 or more";
-    else if (Number(text) > MAX_LIMIT) problems[limit] = `must be at most ${MAX_LIMIT.toLocaleString("en-US")}`;
+    else if (Number(text) > MAX_LIMIT) problems[limit] = `must be at most ${formatCount(MAX_LIMIT)}`;
   }
   return problems;
 }

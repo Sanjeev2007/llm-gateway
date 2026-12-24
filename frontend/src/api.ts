@@ -11,10 +11,10 @@ export interface Person {
 
 export type Me = Person & { company_name: string };
 
-export type PersonDetails = Person & { email: string };
+type PersonDetails = Person & { email: string };
 
 // 50 rows of one list at a time.
-export interface PeoplePart<Row> {
+interface PeoplePart<Row> {
   people: Row[];
   total: number; // all that match the search, also the ones not loaded yet
   more: boolean;
@@ -48,13 +48,13 @@ export interface AuditFilters extends Partial<Timeframe> {
   before?: number; // the last record's id, for "Load more"
 }
 
-export interface AuditList {
+interface AuditList {
   records: AuditRecord[];
   total: number;
   more: boolean; // older ones follow these
 }
 
-export interface AuditChoices {
+interface AuditChoices {
   who: string[];
   kinds: string[];
   gateway: boolean;
@@ -101,7 +101,7 @@ export interface AppRow extends AppName {
   last_used: string | null; // null: never
 }
 
-export interface AppList {
+interface AppList {
   price_list: PriceList;
   apps: AppRow[]; // 50 at a time, by name, deleted ones last
   more: boolean;
@@ -191,7 +191,7 @@ export interface RequestRow {
   sent_at: string;
 }
 
-export interface RequestList {
+interface RequestList {
   price_list: PriceList;
   more: boolean;
   requests: RequestRow[]; // 50 at a time, newest first
@@ -250,7 +250,7 @@ export interface Usage {
   apps: AppUsage[]; // highest cost first, made-up keys last
 }
 
-export type GatewayErrorType =
+type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
   | "not_logged_in"

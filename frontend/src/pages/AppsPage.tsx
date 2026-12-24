@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
+import { formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -180,7 +181,7 @@ function Row({ app, matches }: { app: AppRow } & Pick<KeyMatches, "matches">) {
         <span className={`pill ${status.tone}`}>{status.word}</span>
       </td>
       <td className="num">{app.developers}</td>
-      <td className="num">{app.requests_7d.toLocaleString("en-US")}</td>
+      <td className="num">{formatCount(app.requests_7d)}</td>
       <td className="num">{formatMoney(app.spent)}</td>
       <td className="muted">
         <TimeAgo iso={app.last_used} />

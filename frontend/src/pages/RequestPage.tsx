@@ -4,6 +4,7 @@ import { useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
+import { formatCount } from "../shared/formatCount";
 import { formatCost } from "../shared/formatMoney";
 import { formatAgo, formatFullTime } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -262,7 +263,7 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
         lines.map(([label, amounts]) => (
           <tr key={label} className={label === "Total" ? "total" : undefined}>
             <td>{label}</td>
-            <td className="num">{amounts.tokens?.toLocaleString("en-US")}</td>
+            <td className="num">{amounts.tokens !== null && formatCount(amounts.tokens)}</td>
             {demo && <td className="num">{formatCost(amounts.demo)}</td>}
             <td className="num muted">{formatCost(amounts.real)}</td>
           </tr>

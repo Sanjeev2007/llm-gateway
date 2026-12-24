@@ -7,6 +7,7 @@ import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
+import { ROLE_WORDS } from "../shared/roles";
 import { SearchBox } from "../shared/SearchBox";
 import { StatusPill } from "../shared/StatusPill";
 import { NoneRow, TableBox } from "../shared/TableBox";
@@ -104,7 +105,7 @@ function Lists({ waiting, people, blocked, search, firstPage, more }: ListsProps
             <td>
               <StatusPill status={person.status} />
             </td>
-            <td className="muted">{person.role === "admin" ? "Admin" : "Viewer"}</td>
+            <td className="muted">{ROLE_WORDS[person.role]}</td>
           </Row>
         ))}
       </List>

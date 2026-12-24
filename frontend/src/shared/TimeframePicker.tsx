@@ -2,9 +2,9 @@
 // page's address (?timeframe=…&from=…&to=…), so a reload keeps it.
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
 import { Field, FieldError } from "@ui-sdk/react/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { PickList } from "./PickList";
+import { useAddress } from "./useAddress";
 import "./TimeframePicker.css";
 
 const CHOICES = [
@@ -16,7 +16,7 @@ const CHOICES = [
   { value: "custom", label: "Custom" },
 ] as const;
 
-export type Choice = (typeof CHOICES)[number]["value"];
+type Choice = (typeof CHOICES)[number]["value"];
 
 /** What a page sends to the gateway. `from` and `to`, dates like 2026-12-23, are only there for "custom". */
 export interface Timeframe {
@@ -51,7 +51,7 @@ function whyNot(from: string, to: string): string | undefined {
 
 /** The timeframe in the page's address, and how to change it. `fallback` is the page's default. */
 export function useTimeframe(fallback: Exclude<Choice, "custom">): [Timeframe, (next: Timeframe) => void] {
-  const [address, setAddress] = useSearchParams();
+  const [address, changeAddress] = useAddress();
   const asked = address.get("timeframe");
   const from = address.get("from") ?? undefined;
   const to = address.get("to") ?? undefined;
@@ -63,19 +63,8 @@ export function useTimeframe(fallback: Exclude<Choice, "custom">): [Timeframe, (
     return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
   }, [asked, from, to, fallback]);
 
-  function pick(next: Timeframe) {
-    const changed = new URLSearchParams(address); // the page's other parameters stay
-    changed.set("timeframe", next.timeframe);
-    for (const end of ["from", "to"] as const) {
-      const day = next[end];
-      if (day) {
-        changed.set(end, day);
-      } else {
-        changed.delete(end);
-      }
-    }
-    // Replaced, so that Back leaves the page instead of stepping through the choices.
-    setAddress(changed, { replace: true });
+  function pick({ timeframe, from, to }: Timeframe) {
+    changeAddress({ timeframe, from, to }); // the page's other parameters stay
   }
 
   return [timeframe, pick];
@@ -130,18 +119,7 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
 
   return (
     <div className="timeframe">
-      <Select<Choice> items={[...CHOICES]} value={choice} onValueChange={(picked) => picked && pickChoice(picked)}>
-        <SelectTrigger aria-label="Timeframe">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {CHOICES.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <PickList label="Timeframe" items={[...CHOICES]} value={choice} onPick={pickChoice} />
       {choice === "custom" && (
         <>
           <Day
