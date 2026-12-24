@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.dashboard_errors import bad_request
 from app.core.errors import PROVIDER_LABELS
 from app.core.text import money_text
-from app.models import AiProvider, Budget, BudgetMonth
+from app.models import AiProvider, Budget, BudgetMonth, provider_id
 from app.services.app_lookup import lock_app
 from app.services.audit import add_audit_record
 from app.services.budgets import has_no_budget
@@ -82,7 +82,7 @@ async def set_budgets(
     session_factory: async_sessionmaker[AsyncSession],
     app_id: int,
     changes: dict[str, tuple],
-    admin: str,
+    admin_id: int,
     now: datetime,
 ) -> dict[str, tuple[Decimal, Decimal | None]]:
     """Change an app's budgets at these providers, all of them or none. Gives what's saved for them now.
@@ -126,7 +126,7 @@ async def set_budgets(
             await add_budgets(session, app_id, missing, now)
         saved = _amounts_of(budgets) | missing
 
-        _record_changes(session, app_id, changes, old_amounts, saved, admin, now)
+        _record_changes(session, app_id, changes, old_amounts, saved, admin_id, now)
     return {provider: saved[provider] for provider in changes}
 
 
@@ -140,22 +140,22 @@ def _record_changes(
     changes: dict[str, tuple],
     old_amounts: dict[str, tuple[Decimal, Decimal | None]],
     saved: dict[str, tuple[Decimal, Decimal | None]],
-    admin: str,
+    admin_id: int,
     now: datetime,
 ) -> None:
     """One audit record for each monthly amount and alert level that changed, in the order of `changes`."""
-    actions = ("monthly amount changed", "alert level changed")
+    actions = ("monthly_amount_changed", "alert_level_changed")
     for provider in changes:
         old = old_amounts.get(provider, (None, None))
-        for what, old_value, new_value in zip(actions, old, saved[provider]):
+        for action, old_value, new_value in zip(actions, old, saved[provider]):
             if new_value != old_value:
                 add_audit_record(
                     session,
-                    who=admin,
-                    what=what,
+                    done_by_id=admin_id,
+                    action=action,
                     when=now,
                     app_id=app_id,
-                    company=provider,
+                    ai_provider_id=provider_id(provider),
                     old_value=_dollars(old_value),
                     new_value=_dollars(new_value),
                 )

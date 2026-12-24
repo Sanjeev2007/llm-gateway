@@ -14,6 +14,7 @@ from app.services.outages import set_provider_down
 from app.services.providers.base import ProviderChunk, ProviderError
 from tests import test_anthropic, test_openai
 from tests.helpers import (
+    AUDIT,
     FakeProvider,
     StandInProvider,
     add_budget,
@@ -50,9 +51,9 @@ def providers():
 
 
 async def _mark(client, provider_name: str, down: bool = True) -> None:
-    """Use the switch as an admin does."""
+    """Use the switch as an admin does. Nobody has signed up here, so there's no id to give."""
     state = client.app.state
-    await set_provider_down(state.session_factory, provider_name, down, "Raj", state.clock)
+    await set_provider_down(state.session_factory, provider_name, down, None, state.clock)
 
 
 async def _spend_all(engine, provider_name: str) -> None:
@@ -218,7 +219,7 @@ async def test_a_crash_gives_back_the_money_held_at_the_backup(engine, key, prov
 
 async def _found_down(engine) -> list[str]:
     """The provider of each "found down" record."""
-    query = "SELECT company FROM audit_records WHERE what = 'company found down' ORDER BY id"
+    query = f"SELECT provider FROM {AUDIT} WHERE action = 'provider_found_down' ORDER BY id"
     async with engine.connect() as conn:
         return list(await conn.scalars(text(query)))
 
@@ -244,7 +245,7 @@ async def test_each_outage_gets_two_records_without_a_who(engine, key, providers
             await send(client, key, model=OPENAI_MODEL)
         assert await _found_down(engine) == ["openai"] * 4
 
-    query = """SELECT DISTINCT who, "from", "to" FROM audit_records WHERE what = 'company found down'"""
+    query = "SELECT DISTINCT done_by_id, old_value, new_value FROM audit_records WHERE action = 'provider_found_down'"
     async with engine.connect() as conn:
         assert (await conn.execute(text(query))).all() == [(None, None, None)]
 
@@ -301,7 +302,9 @@ async def test_a_found_down_record_that_had_to_wait_has_the_time_it_was_saved(en
         its_turn = datetime.now(UTC)
         await holder.commit()
         await request
-        found_at = await watcher.scalar(text("SELECT \"when\" FROM audit_records WHERE what = 'company found down'"))
+        found_at = await watcher.scalar(
+            text("SELECT created_at FROM audit_records WHERE action = 'provider_found_down'")
+        )
     assert found_at >= its_turn
 
 

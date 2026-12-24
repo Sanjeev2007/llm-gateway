@@ -177,6 +177,6 @@ async def test_no_searched_part_of_a_key_in_the_database_the_server_log_or_a_ref
     assert refused.status_code == 400
     printed = capsys.readouterr()
     saved = await everything_saved(engine)
-    assert "key looked at" in saved
+    assert "key_looked_at" in saved
     for text in (found.text, refused.text, saved, full_server_log.text, printed.out, printed.err):
         assert part not in text

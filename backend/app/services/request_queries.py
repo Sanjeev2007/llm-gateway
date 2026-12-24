@@ -5,7 +5,7 @@ from sqlalchemy import Select, case, cast, func, select, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt
+from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
 
 
 def request_rows() -> Select:
@@ -57,14 +57,14 @@ def request_rows() -> Select:
 async def was_marked_down(session: AsyncSession, provider: str, when: datetime) -> bool:
     """Whether the outage switch had this provider down then, going by the audit."""
     newest = await session.scalar(
-        select(AuditRecord.what)
+        select(AuditRecord.action)
         .where(
-            AuditRecord.what.in_(("company marked down", "company marked up")),
-            AuditRecord.company == provider,
-            AuditRecord.when <= when,
+            AuditRecord.action.in_(("provider_marked_down", "provider_marked_up")),
+            AuditRecord.ai_provider_id == provider_id(provider),
+            AuditRecord.created_at <= when,
         )
         # The last one saved. Two switches at the same moment can have their times the wrong way round, never their ids.
         .order_by(AuditRecord.id.desc())
         .limit(1)
     )
-    return newest == "company marked down"
+    return newest == "provider_marked_down"

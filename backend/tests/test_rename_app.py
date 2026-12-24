@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import query_rows, refusal_of, running_gateway, send, sign_up, viewer_of, wait_for_blocked
+from tests.helpers import AUDIT, query_rows, refusal_of, running_gateway, send, sign_up, viewer_of, wait_for_blocked
 
 TAKEN = {"error": {"type": "already_taken", "message": "app name already taken"}}
 
@@ -33,7 +33,7 @@ async def _names(engine):
 async def _renames(engine):
     return await query_rows(
         engine,
-        'SELECT who, app_id, "from", "to" FROM audit_records WHERE what = \'app renamed\' ORDER BY id',
+        f"SELECT done_by, app_id, old_value, new_value FROM {AUDIT} WHERE action = 'app_renamed' ORDER BY id",
     )
 
 

@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.key_lock import lock_key
-from tests.helpers import refusal_of, running_gateway, save_key, sign_up, viewer_of
+from tests.helpers import AUDIT, refusal_of, running_gateway, save_key, sign_up, viewer_of
 
 OLD_KEY = "gw_oldAAAAsharedBBBB"
 KEY = "gw_newCCCCsharedDDDD"
@@ -39,7 +39,7 @@ async def _matches(browser, part):
 
 async def _looks(engine):
     async with engine.connect() as conn:
-        rows = await conn.execute(text("SELECT who, what, app_id, key_id FROM audit_records ORDER BY id"))
+        rows = await conn.execute(text(f"SELECT done_by, action, app_id, gateway_key_id FROM {AUDIT} ORDER BY id"))
         return [tuple(row) for row in rows]
 
 
@@ -48,12 +48,12 @@ async def test_any_part_of_a_key_finds_its_app_and_is_one_look(admin, engine, pa
     answer = await _search(admin, part)
 
     assert (answer.status_code, answer.json()) == (200, {"matches": [{"app_id": 1, "cancelled": False}]})
-    assert await _looks(engine) == [("Raj", "key looked at", 1, 2)]
+    assert await _looks(engine) == [("Raj", "key_looked_at", 1, 2)]
 
 
 async def test_every_key_that_matches_is_found_and_is_a_look_of_its_own(admin, engine):
     assert await _matches(admin, "shared") == [(1, True), (1, False)]
-    assert await _looks(engine) == [("Raj", "key looked at", 1, 1), ("Raj", "key looked at", 1, 2)]
+    assert await _looks(engine) == [("Raj", "key_looked_at", 1, 1), ("Raj", "key_looked_at", 1, 2)]
 
 
 async def test_the_key_of_a_deleted_app_is_found(admin):

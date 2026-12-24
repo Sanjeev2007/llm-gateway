@@ -23,7 +23,7 @@ async def set_budgets(app_id: AppId, changed: ChangedBudgets, admin: Admin, requ
             )
             for change in changed.budgets
         },
-        admin.username,
+        admin.id,
         state.clock.now(),
     )
     return {

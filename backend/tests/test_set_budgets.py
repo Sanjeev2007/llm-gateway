@@ -12,6 +12,7 @@ from app.services.crash_recovery import recover_crashed_requests
 from app.services.providers.base import ProviderChunk
 from app.services.top_ups import bring_all_budgets_up_to_date
 from tests.helpers import (
+    AUDIT,
     FakeProvider,
     at_once,
     make_settings,
@@ -89,7 +90,9 @@ async def _months(engine, provider="northwind"):
 
 
 async def _records(engine):
-    return await query_rows(engine, 'SELECT who, what, app_id, company, "from", "to" FROM audit_records ORDER BY id')
+    return await query_rows(
+        engine, f"SELECT done_by, action, app_id, provider, old_value, new_value FROM {AUDIT} ORDER BY id"
+    )
 
 
 # --- Saving and the audit ---
@@ -102,9 +105,9 @@ async def test_providers_without_a_budget_get_their_own_starting_today(admin, en
     assert await _months(engine, "openai") == [(TODAY, 50, 50)]
     assert await _months(engine, "anthropic") == [(TODAY, 20, 20)]
     assert await _records(engine) == [
-        ("Raj", "monthly amount changed", 1, "openai", None, "$50.00"),
-        ("Raj", "alert level changed", 1, "openai", None, "$10.50"),
-        ("Raj", "monthly amount changed", 1, "anthropic", None, "$20.00"),
+        ("Raj", "monthly_amount_changed", 1, "openai", None, "$50.00"),
+        ("Raj", "alert_level_changed", 1, "openai", None, "$10.50"),
+        ("Raj", "monthly_amount_changed", 1, "anthropic", None, "$20.00"),
     ]
 
 
@@ -115,9 +118,9 @@ async def test_each_value_that_changed_is_in_the_audit_and_no_other(admin, engin
         admin, _budget("openai", "20", "10"), _budget("anthropic", "20.00", None), _budget("northwind", "50", "5")
     )
     assert (await _records(engine))[before:] == [
-        ("Raj", "monthly amount changed", 1, "openai", "$50.00", "$20.00"),
-        ("Raj", "alert level changed", 1, "anthropic", "$10.00", None),
-        ("Raj", "alert level changed", 1, "northwind", "$10.00", "$5.00"),
+        ("Raj", "monthly_amount_changed", 1, "openai", "$50.00", "$20.00"),
+        ("Raj", "alert_level_changed", 1, "anthropic", "$10.00", None),
+        ("Raj", "alert_level_changed", 1, "northwind", "$10.00", "$5.00"),
     ]
     assert await _saved(engine) == [
         ("anthropic", 20, None), ("northwind", 50, 5), ("openai", 20, 10),
@@ -470,7 +473,7 @@ async def test_a_field_that_is_left_out_keeps_its_saved_value(admin, engine):
 
     assert answer.json() == {"budgets": [_budget(monthly_amount="60.00", alert_amount="20.00")]}
     assert await _saved(engine) == [("northwind", 60, 20)]
-    assert [row[1] for row in (await _records(engine))[records:]] == ["monthly amount changed"]
+    assert [row[1] for row in (await _records(engine))[records:]] == ["monthly_amount_changed"]
 
 
 async def test_an_alert_level_sent_as_null_takes_the_alert_away(admin, engine):

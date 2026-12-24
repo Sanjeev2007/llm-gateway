@@ -100,7 +100,8 @@ PARTS = """
             false, NULL, 'claude-haiku-5-5', 2147483647, 0, 1.000, 5.0, 2147.483647000, 1.000000000000000000001)
 """
 
-# "App added" is missing for 9. An email in a record is as it was then, and its capitals can differ from today's.
+# Every action there was. "App added" is missing for 9. An email in a record is as it was then, and its capitals can
+# differ from today's. So can a username's: whoever was unblocked had to sign up again, and "Mia" did it as "mia".
 AUDIT_RECORDS = """
     INSERT INTO audit_records
         (id, who, what, app_id, company, key_id, person, developer_name, developer_email, "from", "to", "when")
@@ -136,7 +137,28 @@ AUDIT_RECORDS = """
         (19, 'Raj', 'person rejected', NULL, NULL, NULL, 'Eve', NULL, NULL, 'waiting', 'rejected',
             '2026-12-14 10:00+00'),
         (20, 'Raj', 'monthly amount changed', 2, 'openai', NULL, NULL, NULL, NULL, '$20.00', '$50.00',
-            '2026-12-14 11:00+00')
+            '2026-12-14 11:00+00'),
+        (21, 'Raj', 'person rejected', NULL, NULL, NULL, 'Mia', NULL, NULL, 'waiting', 'rejected',
+            '2026-12-15 10:00+00'),
+        (22, 'Raj', 'person unblocked', NULL, NULL, NULL, 'Mia', NULL, NULL, 'rejected', NULL,
+            '2026-12-15 10:01+00'),
+        (23, 'Raj', 'person approved', NULL, NULL, NULL, 'mia', NULL, NULL, 'waiting', 'approved',
+            '2026-12-15 10:02+00'),
+        (24, 'Raj', 'role changed', NULL, NULL, NULL, 'Tom', NULL, NULL, 'viewer', 'admin', '2026-12-15 10:03+00'),
+        (25, 'Tom', 'password changed', NULL, NULL, NULL, 'mia', NULL, NULL, NULL, NULL, '2026-12-15 10:04+00'),
+        (26, 'Raj', 'person removed', NULL, NULL, NULL, 'Tom', NULL, NULL, 'approved', 'removed',
+            '2026-12-15 10:05+00'),
+        (27, 'Raj', 'person brought back', NULL, NULL, NULL, 'Tom', NULL, NULL, 'removed', 'approved',
+            '2026-12-15 10:06+00'),
+        (28, 'Raj', 'app renamed', 9, NULL, NULL, NULL, NULL, NULL, 'Café', 'Café & Söhne''s {bot}',
+            '2026-12-15 10:07+00'),
+        (29, 'Raj', 'key looked at', 2, NULL, 4, NULL, NULL, NULL, NULL, NULL, '2026-12-15 10:08+00'),
+        (30, 'Raj', 'alert level changed', 9, 'anthropic', NULL, NULL, NULL, NULL, NULL, '$0.00',
+            '2026-12-15 10:09+00'),
+        (31, 'Raj', 'company marked up', NULL, 'anthropic', NULL, NULL, NULL, NULL, 'down', 'up',
+            '2026-12-15 10:10+00'),
+        (32, 'Raj', 'fake mode changed', NULL, 'northwind', NULL, NULL, NULL, NULL, 'Normal', 'Never starts',
+            '2026-12-15 10:11+00')
 """
 
 

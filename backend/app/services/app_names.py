@@ -31,11 +31,11 @@ async def check_old_names(session: AsyncSession, app_id: int) -> None:
     Call it after the name is saved, in the same transaction. Saving waits for anyone who is just renaming
     away from the name, so their audit record is there to be found.
     """
-    same_name = text(f"""{simple_name_sql('audit_records."from"')} = {simple_name_sql("apps.name")}""")
+    same_name = text(f"{simple_name_sql('audit_records.old_value')} = {simple_name_sql('apps.name')}")
     had_it_before = (
         select(AuditRecord.id)
         .join(App, App.id == app_id)
-        .where(AuditRecord.what == "app renamed", AuditRecord.app_id != app_id, same_name)
+        .where(AuditRecord.action == "app_renamed", AuditRecord.app_id != app_id, same_name)
         .limit(1)
     )
     if await session.scalar(had_it_before) is not None:

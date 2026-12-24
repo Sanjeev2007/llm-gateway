@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.dashboard_errors import DashboardError, bad_request, key_unreadable, not_found, out_of_date
 from app.core.key_lock import KEY_PREFIX, KeySecretError, lock_key, make_key, unlock_key
-from app.models import AuditRecord, GatewayKey
+from app.models import AuditRecord, DashboardUser, GatewayKey
 from app.services.app_lookup import lock_app
 from app.services.audit import add_audit_record
 
@@ -27,7 +27,7 @@ async def _working_key(session: AsyncSession, app_id: int) -> GatewayKey | None:
     )
 
 
-async def add_key(session: AsyncSession, app_id: int, admin: str, now: datetime) -> str:
+async def add_key(session: AsyncSession, app_id: int, admin_id: int, now: datetime) -> str:
     """Make a key in the caller's transaction, which has locked the app and seen that it has no working key.
 
     Gives the full key. It's stored encrypted, and the audit only gets its id.
@@ -36,17 +36,19 @@ async def add_key(session: AsyncSession, app_id: int, admin: str, now: datetime)
     key = GatewayKey(**lock_key(plain_key), app_id=app_id, created_at=now)
     session.add(key)
     await session.flush()  # gives the key its id
-    add_audit_record(session, who=admin, what="key created", when=now, app_id=app_id, key_id=key.id)
+    add_audit_record(session, done_by_id=admin_id, action="key_created", when=now, app_id=app_id, gateway_key_id=key.id)
     return plain_key
 
 
-async def create_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin: str, now: datetime) -> str:
+async def create_key(
+    session_factory: async_sessionmaker[AsyncSession], app_id: int, admin_id: int, now: datetime
+) -> str:
     """An app without a working key gets one. Gives the full key."""
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
         if await _working_key(session, app_id) is not None:
             raise out_of_date("cancel the old key first")
-        plain_key = await add_key(session, app_id, admin, now)
+        plain_key = await add_key(session, app_id, admin_id, now)
     return plain_key
 
 
@@ -59,7 +61,7 @@ def _unlock(key: GatewayKey) -> str | None:
         return None
 
 
-async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin: str, now: datetime) -> str:
+async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin_id: int, now: datetime) -> str:
     """The app's working key in full. The look is saved first: a key whose look can't be saved isn't shown."""
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
@@ -69,12 +71,14 @@ async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: in
         plain_key = _unlock(key)
         if plain_key is None:
             raise key_unreadable()
-        add_audit_record(session, who=admin, what="key looked at", when=now, app_id=app_id, key_id=key.id)
+        add_audit_record(
+            session, done_by_id=admin_id, action="key_looked_at", when=now, app_id=app_id, gateway_key_id=key.id,
+        )
     return plain_key
 
 
 async def search_keys(
-    session_factory: async_sessionmaker[AsyncSession], part: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], part: str, admin_id: int, now: datetime
 ) -> list[dict]:
     """The app of every key that contains this part, cancelled keys and deleted apps too. Never the key itself.
 
@@ -89,12 +93,15 @@ async def search_keys(
         keys = await session.scalars(select(GatewayKey).order_by(GatewayKey.app_id, GatewayKey.id))
         matches = [key for key in keys if part in (_unlock(key) or "")]
         for key in matches:
-            add_audit_record(session, who=admin, what="key looked at", when=now, app_id=key.app_id, key_id=key.id)
+            add_audit_record(
+                session, done_by_id=admin_id, action="key_looked_at", when=now,
+                app_id=key.app_id, gateway_key_id=key.id,
+            )
         found = [{"app_id": key.app_id, "cancelled": key.is_cancelled} for key in matches]
     return found
 
 
-async def cancel_working_key(session: AsyncSession, app_id: int, admin: str, now: datetime) -> bool:
+async def cancel_working_key(session: AsyncSession, app_id: int, admin_id: int, now: datetime) -> bool:
     """Cancel the app's key in the caller's transaction, which has locked the app. False if it had no working key."""
     # Sent to the database at once, so that the caller can add a new key next: there can't be two working ones.
     key_id = await session.scalar(
@@ -105,7 +112,9 @@ async def cancel_working_key(session: AsyncSession, app_id: int, admin: str, now
     )
     if key_id is None:
         return False
-    add_audit_record(session, who=admin, what="key cancelled", when=now, app_id=app_id, key_id=key_id)
+    add_audit_record(
+        session, done_by_id=admin_id, action="key_cancelled", when=now, app_id=app_id, gateway_key_id=key_id,
+    )
     return True
 
 
@@ -120,7 +129,7 @@ async def check_working_key(session: AsyncSession, app_id: int, seen_key_id: int
 
 
 async def cancel_key(
-    session_factory: async_sessionmaker[AsyncSession], app_id: int, key_id: int, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], app_id: int, key_id: int, admin_id: int, now: datetime
 ) -> None:
     """The app's key stops working from the next request on. Nothing new is made.
 
@@ -133,7 +142,7 @@ async def cancel_key(
             raise _no_working_key()
         if key.id != key_id:
             raise out_of_date("This key was replaced by a new one")
-        await cancel_working_key(session, app_id, admin, now)
+        await cancel_working_key(session, app_id, admin_id, now)
 
 
 def key_start(key: GatewayKey) -> str | None:
@@ -152,9 +161,14 @@ async def describe_working_key(session: AsyncSession, app_id: int, with_last_loo
     shown = {"id": key.id, "start": key_start(key)}
     if with_last_look:
         looks = await session.execute(
-            select(AuditRecord.when, AuditRecord.who)
+            select(AuditRecord.created_at, DashboardUser.username)
+            .join(DashboardUser, DashboardUser.id == AuditRecord.done_by_id)
             # The app is given too, because the audit has an index on it and none on the key.
-            .where(AuditRecord.app_id == app_id, AuditRecord.key_id == key.id, AuditRecord.what == "key looked at")
+            .where(
+                AuditRecord.app_id == app_id,
+                AuditRecord.gateway_key_id == key.id,
+                AuditRecord.action == "key_looked_at",
+            )
             .order_by(AuditRecord.id.desc())
             .limit(1)
         )
@@ -168,13 +182,14 @@ async def list_cancelled_keys(session: AsyncSession, app_id: int) -> list[dict]:
     Both are None for a key without a "key cancelled" record, cancelled before there was an audit.
     """
     rows = await session.execute(
-        select(GatewayKey, AuditRecord.who, AuditRecord.when)
+        select(GatewayKey, DashboardUser.username, AuditRecord.created_at)
         .outerjoin(
             AuditRecord,
             (AuditRecord.app_id == GatewayKey.app_id)
-            & (AuditRecord.key_id == GatewayKey.id)
-            & (AuditRecord.what == "key cancelled"),
+            & (AuditRecord.gateway_key_id == GatewayKey.id)
+            & (AuditRecord.action == "key_cancelled"),
         )
+        .outerjoin(DashboardUser, DashboardUser.id == AuditRecord.done_by_id)
         .where(GatewayKey.app_id == app_id, GatewayKey.is_cancelled)
         .order_by(GatewayKey.id.desc())
     )

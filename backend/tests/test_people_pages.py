@@ -6,7 +6,7 @@ from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
-from tests.helpers import PASSWORD, another_browser, query_rows, run_sql, running_gateway, sign_up
+from tests.helpers import PASSWORD, another_browser, query_rows, run_sql, running_gateway, sign_up, user_id
 
 # A moment on the gateway's clock. Each step of a test moves it on by a minute.
 START = datetime(2026, 12, 20, 9, 0).astimezone()
@@ -76,7 +76,7 @@ async def _add(engine, status, names, *, role="viewer", at=START):
 async def _block_all(engine, names):
     async with create_session_factory(engine)() as session, session.begin():
         for name in names:
-            add_audit_record(session, who="Raj", what="person rejected", person=name, when=START)
+            add_audit_record(session, done_by_id=1, action="person_rejected", done_to_id=user_id(name), when=START)
             await session.flush()
 
 
@@ -192,24 +192,11 @@ async def test_an_admin_sees_the_changes_about_that_person_newest_first(admin):
     assert _time(password["when"]) > _time(approval["when"])
 
 
-async def test_changes_under_the_same_name_in_other_capitals_are_listed_too(admin, engine):
-    # As old entries have it, from when an unblocked "Mia" had to sign up again and could do so as "mia".
-    async with create_session_factory(engine)() as session, session.begin():
-        for what in ("person rejected", "person unblocked"):
-            add_audit_record(session, who="Raj", what=what, person="Mia", when=START)
-            await session.flush()
-    await _join(admin, "mia")
-
-    changes = (await _page(admin, "mia")).json()["recent_changes"]
-
-    assert [change["what"] for change in changes] == ["Removed Mia from the blocked list", "Blocked Mia"]
-
-
 async def test_only_the_newest_50_changes_are_listed(admin, engine):
     async with create_session_factory(engine)() as session, session.begin():
         for minute in range(51):
             add_audit_record(
-                session, who="Raj", what="password changed", person="Raj", when=START + timedelta(minutes=minute)
+                session, done_by_id=1, action="password_changed", done_to_id=1, when=START + timedelta(minutes=minute)
             )
             await session.flush()
 

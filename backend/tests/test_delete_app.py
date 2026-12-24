@@ -13,6 +13,7 @@ from app.services import apps
 from app.services.providers.base import Provider, ProviderChunk
 from app.services.top_ups import bring_budget_up_to_date
 from tests.helpers import (
+    AUDIT,
     at_once,
     budget_money,
     make_settings,
@@ -45,7 +46,9 @@ async def _delete(browser, app_id=1):
 
 async def _records(engine):
     """What happened after the fixture added Sam."""
-    return await query_rows(engine, "SELECT who, what, app_id, key_id FROM audit_records WHERE id > 1 ORDER BY id")
+    return await query_rows(
+        engine, f"SELECT done_by, action, app_id, gateway_key_id FROM {AUDIT} WHERE id > 1 ORDER BY id"
+    )
 
 
 async def _state(engine):
@@ -86,17 +89,17 @@ async def test_the_app_is_marked_deleted_without_a_key_or_developers(admin, engi
         [("Sam",)],  # still a developer, on no app
         [],
         [("northwind", 50, 10)],
-        [("Raj", "app deleted", 1, None), ("Raj", "key cancelled", 1, 1)],
+        [("Raj", "app_deleted", 1, None), ("Raj", "key_cancelled", 1, 1)],
     ]
     # Who was on it is still in the audit.
-    assert await query_rows(engine, "SELECT developer_name, developer_email FROM audit_records WHERE id = 1") == [
+    assert await query_rows(engine, f"SELECT developer, email FROM {AUDIT} WHERE id = 1") == [
         ("Sam", "sam@example.com")
     ]
 
 
 async def test_an_app_without_a_working_key_has_no_key_record(admin, engine):
     await _delete(admin, app_id=2)
-    assert await _records(engine) == [("Raj", "app deleted", 2, None)]
+    assert await _records(engine) == [("Raj", "app_deleted", 2, None)]
 
 
 async def test_a_developer_who_is_also_on_another_app_stays_there(admin, engine):

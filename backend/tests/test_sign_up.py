@@ -1,4 +1,4 @@
-"""Task 28: the People table and sign-up."""
+"""Task 28: signing up."""
 import asyncio
 from collections import Counter
 

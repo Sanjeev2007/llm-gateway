@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.text import money_text
-from app.models import App, AppDeveloper, AuditRecord, Budget, BudgetMonth, GatewayKey, Request
+from app.models import App, AppDeveloper, Budget, BudgetMonth, GatewayKey, Request
 from app.services.keys import key_start
 from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months
 
@@ -15,12 +15,9 @@ from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months
 LAST_USED = func.max(Request.created_at).filter(Request.budget_month_id.is_not(None))
 
 
-def _status(app: App, used_or_added_at: datetime | None, today: date) -> str:
+def _status(app: App, used_or_added_at: datetime, today: date) -> str:
     if app.is_deleted:
         return "deleted"
-    # None: never used, and added before the audit recorded it, so there is no day to count from.
-    if used_or_added_at is None:
-        return "active"
     stops_on = add_months(used_or_added_at.astimezone().date(), UNUSED_MONTHS_BEFORE_STOP)
     return "unused" if stops_on <= today else "active"
 
@@ -60,13 +57,6 @@ async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[d
             .group_by(GatewayKey.app_id)
         )
     }
-    added_at = dict(
-        (
-            await session.execute(
-                select(AuditRecord.app_id, AuditRecord.when).where(AuditRecord.what == "app added")
-            )
-        ).all()
-    )
     newest_months = (
         select(BudgetMonth.budget_id, BudgetMonth.spent_amount)
         .ext(distinct_on(BudgetMonth.budget_id))
@@ -90,7 +80,7 @@ async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[d
             {
                 "id": app.id,
                 "name": app.name,
-                "status": _status(app, last_used or added_at.get(app.id), today),
+                "status": _status(app, last_used or app.created_at, today),
                 **_describe_key(keys.get(app.id)),
                 "developers": developers.get(app.id, 0),
                 "requests_7d": requests_7d,

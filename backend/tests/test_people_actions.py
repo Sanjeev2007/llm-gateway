@@ -6,8 +6,11 @@ import pytest
 from sqlalchemy import text
 
 from tests.helpers import (
+    AUDIT,
     PASSWORD,
     another_browser,
+    at_once,
+    audit_saves_slowly,
     refusal_of,
     running_gateway,
     set_person,
@@ -53,7 +56,7 @@ async def _log_in(browser, username="Mia", password=PASSWORD):
 
 
 async def _records(engine):
-    query = 'SELECT who, what, person, "from", "to", "when" FROM audit_records ORDER BY id'
+    query = f"SELECT done_by, action, done_to, old_value, new_value, created_at FROM {AUDIT} ORDER BY id"
     async with engine.connect() as conn:
         return [tuple(row) for row in await conn.execute(text(query))]
 
@@ -78,7 +81,7 @@ async def test_audit_says_who_approved_whom_and_when(admin, mia, engine):
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
     await _act(admin, "approve")
-    assert await _records(engine) == [("Raj", "person approved", "Mia", "waiting", "approved", now)]
+    assert await _records(engine) == [("Raj", "person_approved", "Mia", "waiting", "approved", now)]
 
 
 async def test_of_two_admins_at_once_the_second_is_told(admin, tom, mia, engine):
@@ -152,7 +155,7 @@ async def test_audit_records_the_rejection(admin, mia, engine):
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
     await _act(admin, "reject")
-    assert await _records(engine) == [("Raj", "person rejected", "Mia", "waiting", "rejected", now)]
+    assert await _records(engine) == [("Raj", "person_rejected", "Mia", "waiting", "rejected", now)]
 
 
 async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine):
@@ -194,8 +197,8 @@ async def test_audit_records_the_unblock_and_keeps_the_rejection(admin, mia, eng
     await _act(admin, "reject")
     await _act(admin, "unblock")
     assert await _records(engine) == [
-        ("Raj", "person rejected", "Mia", "waiting", "rejected", now),
-        ("Raj", "person unblocked", "Mia", "rejected", "waiting", now),
+        ("Raj", "person_rejected", "Mia", "waiting", "rejected", now),
+        ("Raj", "person_unblocked", "Mia", "rejected", "waiting", now),
     ]
 
 
@@ -227,8 +230,8 @@ async def test_role_changes_both_ways_and_is_in_the_audit(admin, mia, engine):
         assert (answer.status_code, answer.json()) == (200, MIA | {"role": role, "status": "approved"})
         assert (await _roles(engine))["Mia"] == role
     assert (await _records(engine))[1:] == [
-        ("Raj", "role changed", "Mia", "viewer", "admin", now),
-        ("Raj", "role changed", "Mia", "admin", "viewer", now),
+        ("Raj", "role_changed", "Mia", "viewer", "admin", now),
+        ("Raj", "role_changed", "Mia", "admin", "viewer", now),
     ]
 
 
@@ -335,6 +338,18 @@ async def test_new_password_ends_all_their_logins_and_nobody_elses(admin, mia):
     assert [answer.status_code for answer in answers] == [401, 401, 200]
 
 
+async def test_two_admins_who_set_each_others_password_at_once_do_not_wait_for_each_other_forever(admin, tom, engine):
+    # Each has the other's row locked when their record is saved, which points at both of them.
+    async with audit_saves_slowly(engine):
+        answers = await at_once(
+            engine,
+            "SELECT 1 FROM dashboard_users FOR UPDATE",
+            _act(admin, "password", "Tom", password=NEW_PASSWORD),
+            _act(tom, "password", "Raj", password=NEW_PASSWORD),
+        )
+    assert [answer.status_code for answer in answers] == [204, 204]
+
+
 @pytest.mark.parametrize(
     ("action", "extra", "change_status"), [("password", {"password": NEW_PASSWORD}, 204), ("remove", {}, 200)]
 )
@@ -370,7 +385,7 @@ async def test_audit_says_the_password_was_changed_but_not_to_what(admin, mia, e
     await _act(admin, "password", password=NEW_PASSWORD)
     async with engine.connect() as conn:
         record = (await conn.execute(text("SELECT * FROM audit_records ORDER BY id DESC LIMIT 1"))).one()
-    assert (await _records(engine))[-1] == ("Raj", "password changed", "Mia", None, None, now)
+    assert (await _records(engine))[-1] == ("Raj", "password_changed", "Mia", None, None, now)
     assert NEW_PASSWORD not in str(record)
     assert "$argon2" not in str(record)
 
@@ -445,8 +460,8 @@ async def test_audit_records_the_removal_and_the_return(admin, mia, engine):
     await _act(admin, "remove")
     await _act(admin, "bring-back")
     assert (await _records(engine))[1:] == [
-        ("Raj", "person removed", "Mia", "approved", "removed", now),
-        ("Raj", "person brought back", "Mia", "removed", "approved", now),
+        ("Raj", "person_removed", "Mia", "approved", "removed", now),
+        ("Raj", "person_brought_back", "Mia", "removed", "approved", now),
     ]
 
 
@@ -454,8 +469,8 @@ async def test_audit_keeps_the_name_of_an_admin_who_is_removed(admin, tom, mia, 
     await _act(tom, "approve")
     await _act(admin, "remove", "Tom")
     assert [record[:3] for record in await _records(engine)] == [
-        ("Tom", "person approved", "Mia"),
-        ("Raj", "person removed", "Tom"),
+        ("Tom", "person_approved", "Mia"),
+        ("Raj", "person_removed", "Tom"),
     ]
 
 
