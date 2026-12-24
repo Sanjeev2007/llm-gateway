@@ -6,7 +6,7 @@ from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
-from tests.helpers import PASSWORD, another_browser, run_sql, running_gateway, sign_up
+from tests.helpers import PASSWORD, another_browser, query_rows, run_sql, running_gateway, sign_up
 
 # A moment on the gateway's clock. Each step of a test moves it on by a minute.
 START = datetime(2026, 12, 20, 9, 0).astimezone()
@@ -375,3 +375,39 @@ async def test_load_more_refuses_what_it_cant_read(admin, params):
     answer = await admin.get("/api/people/more", params=params)
 
     assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+
+
+async def _how_many_wait(browser):
+    answer = await browser.get("/api/people/waiting")
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+async def test_the_number_of_waiting_people_goes_up_with_a_sign_up_and_down_with_an_answer(admin):
+    assert await _how_many_wait(admin) == {"waiting": 0}
+
+    await _join(admin, "Mia")
+    await _join(admin, "Eve")
+    assert await _how_many_wait(admin) == {"waiting": 2}
+
+    await _act(admin, "approve", "Mia")
+    assert await _how_many_wait(admin) == {"waiting": 1}
+    await _act(admin, "reject", "Eve")
+    assert await _how_many_wait(admin) == {"waiting": 0}
+    await _act(admin, "unblock", "Eve")
+    assert await _how_many_wait(admin) == {"waiting": 1}
+
+
+async def test_asking_how_many_wait_isnt_using_the_dashboard(admin, engine):
+    last_used = "SELECT last_used_at FROM logins"
+    signed_up_at = await query_rows(engine, last_used)
+
+    # Asked every 5 hours, by a tab that nobody uses. The clock moves a minute more each time it's read.
+    for hours in (5, 10, 15, 20):
+        admin.app.state.clock.now.time = START + timedelta(hours=hours)
+        assert await _how_many_wait(admin) == {"waiting": 0}
+
+    assert await query_rows(engine, last_used) == signed_up_at
+    admin.app.state.clock.now.time = START + timedelta(hours=25)
+    answer = await admin.get("/api/people/waiting")
+    assert (answer.status_code, answer.json()["error"]["type"]) == (401, "logged_out")

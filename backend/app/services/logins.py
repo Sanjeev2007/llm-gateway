@@ -55,24 +55,30 @@ async def log_in(
 
 
 async def use_login(
-    session_factory: async_sessionmaker[AsyncSession], cookie_secret: str | None, now: datetime
+    session_factory: async_sessionmaker[AsyncSession],
+    cookie_secret: str | None,
+    now: datetime,
+    *,
+    mark_used: bool = True,
 ) -> DashboardUser:
-    """Whose login is this, and is it still good? Refused if not. If it is, it was last used now."""
+    """Whose login is this, and is it still good? Refused if not. If it is, it was last used now.
+
+    `mark_used=False` only looks: what the dashboard asks by itself mustn't keep an unused login going.
+    """
     if cookie_secret is None:
         raise not_logged_in()
+    still_good = (
+        Login.cookie_secret == cookie_secret,
+        Login.last_used_at >= now - UNUSED_TIME_ALLOWED,
+        Login.dashboard_user_id == DashboardUser.id,
+        DashboardUser.status.in_(["waiting", "approved"]),
+    )
+    # To mark it, one statement checks and changes the row, so a login that is deleted meanwhile can't pass or come back.
+    statement = (
+        update(Login).values(last_used_at=now).returning(DashboardUser) if mark_used else select(DashboardUser)
+    )
     async with session_factory() as session, session.begin():
-        # One statement checks and changes the row, so a login that is deleted meanwhile can't pass or come back.
-        person = await session.scalar(
-            update(Login)
-            .where(
-                Login.cookie_secret == cookie_secret,
-                Login.last_used_at >= now - UNUSED_TIME_ALLOWED,
-                Login.dashboard_user_id == DashboardUser.id,
-                DashboardUser.status.in_(["waiting", "approved"]),
-            )
-            .values(last_used_at=now)
-            .returning(DashboardUser)
-        )
+        person = await session.scalar(statement.where(*still_good))
     if person is None:
         raise logged_out()
     return person

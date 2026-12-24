@@ -322,6 +322,11 @@ export function getMorePeople<Name extends keyof PeopleLists>(list: Name, after:
   return callGateway<PeopleLists[Name]>("GET", `/api/people/more?${query}`);
 }
 
+// For the menu, which asks again and again: the gateway doesn't count it as using the dashboard.
+export function getWaitingCount() {
+  return callGateway<{ waiting: number }>("GET", "/api/people/waiting");
+}
+
 // A username may contain "/" or "?", so it is never part of an address's path.
 export function getPerson(username: string) {
   return callGateway<PersonPageDetails>("GET", `/api/people/person?${new URLSearchParams({ username })}`);

@@ -112,6 +112,11 @@ async def more_people(
         return await _page(session, name, search, after)
 
 
+async def count_waiting(session_factory: async_sessionmaker[AsyncSession]) -> int:
+    async with session_factory() as session:
+        return await session.scalar(select(func.count()).where(DashboardUser.status == "waiting"))
+
+
 async def look_up(session_factory: async_sessionmaker[AsyncSession], username: str) -> tuple[Row, list[AuditRecord]]:
     """One person, and the newest audit records about them."""
     async with session_factory() as session:

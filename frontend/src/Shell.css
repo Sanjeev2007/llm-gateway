@@ -68,6 +68,28 @@ aside nav a.active {
   font-weight: 500;
 }
 
+/* How many people are waiting, at the end of "People". */
+aside nav .count {
+  height: 20px;
+  margin-left: auto;
+  padding: 0 7px;
+  font-size: 12px;
+}
+
+/* The row that's lit has the pill's colour. */
+aside nav a:is(.active, :hover) .count {
+  background: var(--panel);
+}
+
+.for-screen-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .side-foot {
   display: flex;
   flex-direction: column;

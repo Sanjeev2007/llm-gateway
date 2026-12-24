@@ -10,10 +10,18 @@ from app.schemas.login import Username
 from app.schemas.people import NewPassword, NewRole, WhichPerson
 from app.services import people
 from app.services.audit import describe_record
-from app.services.role_check import Admin, admin_only
+from app.services.role_check import Admin, admin_only, admin_only_without_using
 
 # On the whole router, so that an address added here is for admins only by itself.
 router = APIRouter(prefix="/people", dependencies=[Depends(admin_only)])
+
+# Not on the router above, or in main.py's dashboard: both move the login's "last used".
+menu_router = APIRouter(prefix="/api/people", dependencies=[Depends(admin_only_without_using)])
+
+
+@menu_router.get("/waiting")
+async def how_many_are_waiting(request: Request) -> dict[str, int]:
+    return {"waiting": await people.count_waiting(request.app.state.session_factory)}
 
 
 def _describe(person: DashboardUser | Row) -> dict[str, str]:
