@@ -23,6 +23,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A4. Boolean names start with `is_` or `has_`.** Picked: all of them. `apps.deleted`, `keys.cancelled`, `parts.failed` and `budget_months.alert_sent` change. `companies.is_down` is already right.
 - [ ] **A5. Enums wherever possible:** request status, person role, person status, audit action. Today they're text, and the audit action has no check in the database.
 - [ ] **A6. Better audit structure.** Picked: IDs only. Who, person, developer, app, company and key as IDs, the action as an enum, then old value, new value and time.
+  - **Unblock: back to "waiting"** (24 Dec). An admin approves them again. The person's row stays, so the audit can point to its ID, and they don't sign up again: they log in with the password they had. Today unblock deletes the row (`backend/app/people.py`, `unblock`), and the page's text and the tests say so too.
   - Old entries then show **today's** name, not the name at the time.
   - People are never really deleted. Today "unblock" deletes the row, so that has to change (see Open).
   - The database refuses changes to audit records, so the migration has to lift that rule while it converts them, then put it back.
@@ -66,7 +67,6 @@ Change the existing database in place with new migrations, and keep the data. No
 6. D1, then E2 and C2 as the last check
 
 ## Open
-- [ ] A6: "unblock" deletes the person today so that they can sign up again. If the row stays, what should happen when they do?
 - [ ] The "Assumed" points above: confirm or change
 
 ## Answered: how does the waiting page open right after approval?
