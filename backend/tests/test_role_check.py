@@ -86,7 +86,7 @@ async def test_every_address_that_changes_something_refuses_a_viewer(client, eng
 async def test_every_people_address_refuses_a_viewer(client, engine):
     await _log_in_mia_as_viewer(client, engine)
     addresses = {(method, path) for method, path in _checked_addresses(client.app) if path.startswith("/api/people")}
-    assert addresses >= {("GET", "/api/people"), ("GET", "/api/people/person")}  # so the walk does find addresses
+    assert addresses >= {("GET", "/api/people"), ("GET", "/api/people/more"), ("GET", "/api/people/person")}  # so the walk does find addresses
     assert await _not_refused(client, addresses, not_allowed()) == set()
 
 

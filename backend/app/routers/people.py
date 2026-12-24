@@ -1,7 +1,10 @@
 """Dashboard addresses for the People and Person pages."""
-from fastapi import APIRouter, Depends, Request
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import Row
 
+from app.core.search import Search
 from app.models import DashboardUser
 from app.schemas.login import Username
 from app.schemas.people import NewPassword, NewRole, WhichPerson
@@ -18,8 +21,18 @@ def _describe(person: DashboardUser | Row) -> dict[str, str]:
 
 
 @router.get("")
-async def list_people(request: Request) -> dict:
-    return await people.list_people(request.app.state.session_factory)
+async def list_people(request: Request, search: Search = "") -> dict:
+    return await people.list_people(request.app.state.session_factory, search)
+
+
+@router.get("/more")
+async def more_people(
+    name: Annotated[Literal["waiting", "people", "blocked"], Query(alias="list")],
+    after: Username,
+    request: Request,
+    search: Search = "",
+) -> dict:
+    return await people.more_people(request.app.state.session_factory, name, after, search)
 
 
 @router.get("/person")

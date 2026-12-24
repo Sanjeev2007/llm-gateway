@@ -1,31 +1,41 @@
 """People: everyone with a dashboard account."""
 from datetime import datetime
 
-from sqlalchemy import Row, and_, func, or_, select, text
+from sqlalchemy import ColumnElement, Row, Select, Text, and_, case, cast, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
 from app.core.passwords import hash_password
+from app.core.search import contains, starts_with
 from app.models import AuditRecord, DashboardUser
 from app.services.audit import add_audit_record
 from app.services.logins import add_login, end_all_logins
 
 RECENT_CHANGES = 50
+PAGE_SIZE = 50
+
+# Each role and status as the pages write it, which is what a search is compared with.
+ROLE_WORDS = {"admin": "Admin", "viewer": "Viewer"}
+STATUS_WORDS = {"waiting": "Waiting", "approved": "Approved", "removed": "Removed", "rejected": "Blocked"}
 
 
-async def list_people(session_factory: async_sessionmaker[AsyncSession]) -> dict[str, list[dict]]:
-    """Everyone, in the three lists of the People page. Only the columns it shows, never a password."""
-    waiting = (
-        select(DashboardUser.username, DashboardUser.email, DashboardUser.created_at.label("signed_up_at"))
-        .where(DashboardUser.status == "waiting")
-        .order_by(DashboardUser.created_at, DashboardUser.username)  # longest waiting first
+def _matches(words: str) -> ColumnElement[bool]:
+    """Any part of the username or email, or the start of the status or role."""
+    return or_(
+        contains(DashboardUser.username, words),
+        contains(DashboardUser.email, words),
+        starts_with(case(STATUS_WORDS, value=cast(DashboardUser.status, Text)), words),
+        # No page shows a role for someone who is waiting or blocked, so their role isn't searched.
+        and_(
+            DashboardUser.status.in_(("approved", "removed")),
+            starts_with(case(ROLE_WORDS, value=cast(DashboardUser.role, Text)), words),
+        ),
     )
-    approved_or_removed = (
-        select(DashboardUser.username, DashboardUser.email, DashboardUser.role, DashboardUser.status)
-        .where(DashboardUser.status.in_(("approved", "removed")))
-        .order_by(func.lower(DashboardUser.username))
-    )
+
+
+def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None]:
+    """The blocked people, with who blocked each one and when. Like _people_list."""
     # Someone can be blocked, unblocked and blocked again: only the newest block counts.
     last_block = (
         select(AuditRecord.id, AuditRecord.person, AuditRecord.who, AuditRecord.when)
@@ -34,7 +44,7 @@ async def list_people(session_factory: async_sessionmaker[AsyncSession]) -> dict
         .order_by(AuditRecord.person, AuditRecord.id.desc())
         .subquery()
     )
-    blocked_people = (
+    query = (
         select(
             DashboardUser.username,
             DashboardUser.email,
@@ -45,9 +55,61 @@ async def list_people(session_factory: async_sessionmaker[AsyncSession]) -> dict
         .where(DashboardUser.status == "rejected")
         .order_by(last_block.c.id.desc())  # newest block first
     )
-    queries = {"waiting": waiting, "people": approved_or_removed, "blocked": blocked_people}
+    # Their block stays in the audit after they're unblocked.
+    block = select(func.max(AuditRecord.id)).where(AuditRecord.what == "person rejected", AuditRecord.person == after)
+    return query, None if after is None else last_block.c.id < block.scalar_subquery()
+
+
+def _people_list(name: str, after: str | None) -> tuple[Select, ColumnElement[bool] | None]:
+    """One list of the People page, in its order, and what's true of the rows behind the person `after`.
+
+    Only the columns the page shows, never a password. That person may have left the list meanwhile (approved, say),
+    so their place is worked out from what they still have, and the list goes on from there.
+    """
+    if name == "waiting":
+        order = (DashboardUser.created_at, DashboardUser.username)  # longest waiting first
+        query = (
+            select(DashboardUser.username, DashboardUser.email, DashboardUser.created_at.label("signed_up_at"))
+            .where(DashboardUser.status == "waiting")
+            .order_by(*order)
+        )
+        signed_up_at = select(DashboardUser.created_at).where(DashboardUser.username == after).scalar_subquery()
+        return query, None if after is None else tuple_(*order) > tuple_(signed_up_at, after)
+    if name == "people":
+        order = func.lower(DashboardUser.username)  # no two have the same
+        query = (
+            select(DashboardUser.username, DashboardUser.email, DashboardUser.role, DashboardUser.status)
+            .where(DashboardUser.status.in_(("approved", "removed")))
+            .order_by(order)
+        )
+        return query, None if after is None else order > func.lower(after)
+    return _blocked_list(after)
+
+
+async def _page(session: AsyncSession, name: str, search: str, after: str | None = None) -> dict:
+    """50 rows of one list, how many there are in all for this search, and whether there are more behind these."""
+    query, behind = _people_list(name, after)
+    if search:
+        query = query.where(_matches(search))
+    total = await session.scalar(select(func.count()).select_from(query.subquery()))
+    if behind is not None:
+        query = query.where(behind)
+    rows = (await session.execute(query.limit(PAGE_SIZE + 1))).all()  # one more, to tell whether there's more
+    return {"people": [row._asdict() for row in rows[:PAGE_SIZE]], "total": total, "more": len(rows) > PAGE_SIZE}
+
+
+async def list_people(session_factory: async_sessionmaker[AsyncSession], search: str) -> dict[str, dict]:
+    """The first page of each of the three lists."""
     async with session_factory() as session:
-        return {name: [row._asdict() for row in await session.execute(query)] for name, query in queries.items()}
+        return {name: await _page(session, name, search) for name in ("waiting", "people", "blocked")}
+
+
+async def more_people(
+    session_factory: async_sessionmaker[AsyncSession], name: str, after: str, search: str
+) -> dict:
+    """The next page of one list, behind the person `after`."""
+    async with session_factory() as session:
+        return await _page(session, name, search, after)
 
 
 async def look_up(session_factory: async_sessionmaker[AsyncSession], username: str) -> tuple[Row, list[AuditRecord]]:

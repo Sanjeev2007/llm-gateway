@@ -1,14 +1,17 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
-import { ADMIN, VIEWER, answer, follow, gateway, heading, held, open, press, refused, unreachable } from "../test-gateway";
+import { ADMIN, VIEWER, answer, follow, gateway, heading, held, open, pass, press, refused, type, unreachable } from "../test-gateway";
 
 const me = { username: "asha", email: "asha@example.com", role: "admin", status: "approved" };
+// One list as the gateway answers it.
+const part = (people: object[], total = people.length, more = false) => ({ people, total, more });
 const LISTS = {
-  waiting: [{ username: "raj", email: "raj@example.com", signed_up_at: "2026-12-20T09:10:00Z" }],
-  people: [me, { username: "old.sam", email: "sam@example.com", role: "viewer", status: "removed" }],
-  blocked: [{ username: "eve", email: "eve@example.com", blocked_by: "asha", blocked_at: "2026-12-19T08:00:00Z" }],
+  waiting: part([{ username: "raj", email: "raj@example.com", signed_up_at: "2026-12-20T09:10:00Z" }]),
+  people: part([me, { username: "old.sam", email: "sam@example.com", role: "viewer", status: "removed" }]),
+  blocked: part([{ username: "eve", email: "eve@example.com", blocked_by: "asha", blocked_at: "2026-12-19T08:00:00Z" }]),
 };
+const ONLY_ME = { waiting: part([]), people: part([me]), blocked: part([]) };
 
 const list = (title: string) => within(screen.getByRole("heading", { name: title, level: 2 }).closest(".card") as HTMLElement);
 const row = (title: string, name: RegExp) => list(title).getByRole("link", { name }).closest("tr")!;
@@ -69,7 +72,7 @@ describe("the People page", () => {
   });
 
   it("says Only you so far when nobody else is there, without an invite button", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer({ waiting: [], people: [me], blocked: [] })] });
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(ONLY_ME)] });
 
     await open("/people");
 
@@ -129,5 +132,96 @@ describe("the People page", () => {
     await follow("People");
 
     expect(heading("Waiting for approval")).toBeInTheDocument();
+  });
+
+  async function search(words: string) {
+    type("Search people", words);
+    await pass(500);
+  }
+
+  const person = (username: string) => ({ username, email: `${username}@example.com`, role: "viewer", status: "approved" });
+
+  it("searches all three lists, and each one without a match says so under its headings", async () => {
+    const found = { waiting: part([]), people: part([person("vic")]), blocked: part([]) };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=vic": [answer(found)] });
+    await open("/people");
+    expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
+
+    await search("vic");
+
+    expect(row("People", /vic/)).toBeInTheDocument();
+    expect(list("People").getByText("1")).toHaveClass("count");
+    for (const title of ["Waiting for approval", "Blocked"]) {
+      expect(list(title).getByRole("cell", { name: "No one matches" })).toBeInTheDocument();
+      expect(list(title).getByRole("columnheader", { name: "Username" })).toBeInTheDocument();
+      expect(list(title).getByText("0")).toHaveClass("count");
+    }
+  });
+
+  it("says nothing about only you while searching, also not before the answer is there", async () => {
+    const later = held();
+    const none = { waiting: part([]), people: part([]), blocked: part([]) };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer(ONLY_ME), later.reply],
+      "/api/people?search=asha": [answer(ONLY_ME)],
+      "/api/people?search=zz": [answer(none)],
+    });
+    await open("/people");
+
+    await search("asha");
+    expect(heading("Only you so far")).not.toBeInTheDocument();
+    expect(row("People", /asha/)).toBeInTheDocument();
+
+    await search("zz");
+    expect(screen.getAllByText("No one matches")).toHaveLength(3);
+
+    await search("");
+    expect(heading("Only you so far")).not.toBeInTheDocument();
+    expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
+
+    await later.release(answer(ONLY_ME));
+    expect(heading("Only you so far")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search people")).toBeInTheDocument();
+  });
+
+  it("adds the next rows to the one list that Load more was pressed under", async () => {
+    const first = { ...LISTS, people: part([person("ann"), person("bo")], 3, true) };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people?search=example": [answer(first)],
+      "/api/people": [answer(LISTS)],
+      "/api/people/more?list=people&after=bo&search=example": [answer(part([person("cy")], 3))],
+    });
+    await open("/people");
+    await search("example");
+
+    await press("Load more");
+
+    expect(list("People").getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "annann@example.com", "bobo@example.com", "cycy@example.com",
+    ].map((text) => expect.stringContaining(text)));
+    expect(list("Blocked").getAllByRole("link")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("shows no one twice when someone shown was blocked again meanwhile, and goes on from the end", async () => {
+    const blocked = (username: string) => ({
+      username, email: `${username}@example.com`, blocked_by: "asha", blocked_at: "2026-12-19T08:00:00Z",
+    });
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer({ ...LISTS, blocked: part([blocked("ann"), blocked("bo")], 3, true) })],
+      // "bo" is the newest block now, so what's behind them starts at the top again.
+      "/api/people/more?list=blocked&after=bo": [answer(part([blocked("ann")], 3, true))],
+      "/api/people/more?list=blocked&after=ann": [answer(part([blocked("cy")], 3))],
+    });
+    await open("/people");
+
+    await press("Load more");
+    await press("Load more");
+
+    expect(list("Blocked").getAllByRole("link")).toHaveLength(3);
+    expect(fetch).toHaveBeenCalledWith("/api/people/more?list=blocked&after=ann", expect.anything());
   });
 });
