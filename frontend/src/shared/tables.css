@@ -119,6 +119,13 @@ h1 .count {
   }
 }
 
+/* Its many columns don't fit beside the menu on a narrower window. */
+@media (max-width: 1200px) {
+  .requests .tbl :is(th, td):not(.go) {
+    padding-inline: 10px;
+  }
+}
+
 /* "Load more", under a table. */
 .more {
   display: flex;

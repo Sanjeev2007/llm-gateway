@@ -5,9 +5,14 @@ import { describe, expect, it } from "vitest";
 
 // Read as a file: an imported stylesheet is empty in the tests.
 const appPage = readFileSync("src/pages/AppPage.css", "utf8");
+const tables = readFileSync("src/shared/tables.css", "utf8");
 
 describe("what fits on a narrow screen", () => {
   it("cuts a cancelled key's name only when it's wider than its column", () => {
     expect(appPage).toMatch(/\.frow \.tbl \{[^}]*& :is\(th, td\) \{[^}]*overflow-wrap: break-word;/);
+  });
+
+  it("takes room out of the cells of the requests list, so that the time stays in view", () => {
+    expect(tables).toMatch(/max-width: 1200px[^@]*\.requests [^@]*padding-inline: 10px;/);
   });
 });
