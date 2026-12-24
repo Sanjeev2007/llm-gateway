@@ -60,7 +60,8 @@
   border-radius: var(--radius-card);
   text-align: center;
 
-  & h1 {
+  /* An h2 under a page's title, else the page's h1. */
+  & :is(h1, h2) {
     margin: 0;
     font-size: 14px;
     font-weight: 500;
@@ -80,7 +81,7 @@
     border: 1px solid var(--red);
     background: var(--red-2);
 
-    & h1 {
+    & :is(h1, h2) {
       color: var(--red);
     }
   }
@@ -142,4 +143,15 @@
   &[data-provider="northwind"] {
     background: #6b7280;
   }
+}
+
+/* Logo.tsx */
+.logo {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
 }

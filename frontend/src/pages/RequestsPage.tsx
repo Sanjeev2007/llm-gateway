@@ -32,14 +32,14 @@ export default function RequestsPage() {
 
   return (
     <>
-      {list?.price_list === "demo" && <DemoTag top />}
+      {list?.price_list === "demo" && <DemoTag />}
       <PageHead title="Requests" description="Every request, including refused ones. Newest first." />
       {first.state === "loading" && <LoadingCards />}
-      {first.state === "failed" && <Unreachable onTryAgain={reload} />}
+      {first.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {list &&
         (list.requests.length === 0 ? (
           <div className="state-box">
-            <h1>No requests yet</h1>
+            <h2>No requests yet</h2>
             <p>Every request an app sends, including refused ones, will be listed here.</p>
           </div>
         ) : (

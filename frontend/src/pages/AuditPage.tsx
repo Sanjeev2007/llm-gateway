@@ -71,7 +71,7 @@ function Audit() {
     return (
       <>
         <PageHead title="Audit" description={DESCRIPTION} />
-        <div className="state-box audit-empty">
+        <div className="state-box">
           <h2>Nothing has changed yet</h2>
           <p>Every change to apps, budgets, keys or people will be recorded here.</p>
         </div>
@@ -124,7 +124,7 @@ function Audit() {
       </div>
       {first.state === "loading" && <LoadingCards />}
       {failure &&
-        (failure.type === "unreachable" ? <Unreachable onTryAgain={tryAgain} /> : <p role="alert">{failure.message}</p>)}
+        (failure.type === "unreachable" ? <Unreachable underTitle onTryAgain={tryAgain} /> : <p role="alert">{failure.message}</p>)}
     </>
   );
 }

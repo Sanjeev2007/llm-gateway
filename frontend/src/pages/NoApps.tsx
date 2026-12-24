@@ -5,7 +5,7 @@ import "../shared/shared.css";
 export function NoApps({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="state-box">
-      <h1>No apps yet</h1>
+      <h2>No apps yet</h2>
       <p>Add an app to give it a key, limits and a budget.</p>
       {isAdmin && <NewAppForm />}
     </div>

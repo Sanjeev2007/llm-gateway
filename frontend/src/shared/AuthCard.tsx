@@ -3,12 +3,17 @@ import { useState, type ReactNode } from "react";
 import { GatewayError } from "../api";
 import "./auth.css";
 import { ErrorMessage } from "./ErrorMessage";
+import { Logo } from "./Logo";
 
 // The centred card that Login, Sign-up and Waiting share.
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <main className="auth">
-      <b className="auth-brand">LLM Gateway</b>
+      {/* Not the company's name: the gateway tells that only to someone logged in. */}
+      <div className="auth-brand">
+        <Logo />
+        <b>LLM Gateway</b>
+      </div>
       <div className="auth-card">{children}</div>
     </main>
   );

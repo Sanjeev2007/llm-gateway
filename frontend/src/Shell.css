@@ -26,16 +26,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.logo {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
 .brand b {
   display: block;
   font-size: 13px;
@@ -237,26 +227,6 @@ aside nav a.active {
   /* In the middle of the space beside the sidebar, on a window wider than that. */
   margin: 0 auto;
   padding: 16px 32px 24px;
-}
-
-/* A title inside a page: the app's and the person's page, until theirs move to the top line. */
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.page-head h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-}
-
-.page-head p {
-  margin: 2px 0 0;
-  color: var(--muted);
 }
 
 .card {

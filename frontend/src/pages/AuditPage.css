@@ -29,13 +29,6 @@
   }
 }
 
-/* Under the page's title, so not an h1: it looks like the other boxes with nothing to show. */
-.audit-empty h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-
 /* Long texts wrap instead of pushing the table sideways. */
 .audit .tbl td:nth-child(4) {
   min-width: 220px;

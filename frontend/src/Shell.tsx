@@ -13,6 +13,7 @@ import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { CRUMB_END } from "./shared/Crumb";
+import { Logo } from "./shared/Logo";
 import { PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { Unreachable } from "./shared/Unreachable";
 import "./Shell.css";
@@ -105,11 +106,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
     <div className="app">
       <aside>
         <div className="brand">
-          <div className="logo">
-            <Icon>
-              <path d="M4 7h7M4 17h7M13 12h7M11 7l2 5-2 5" />
-            </Icon>
-          </div>
+          <Logo />
           <div>
             <b>LLM Gateway</b>
             <span>{me.company_name}</span>

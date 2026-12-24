@@ -45,7 +45,7 @@ function Details({ request }: { request: RequestDetails }) {
   return (
     <>
       <PageHead inner title={request.request_id} />
-      {request.demo_cost !== null && <DemoTag top />}
+      {request.demo_cost !== null && <DemoTag />}
       <Facts request={request} />
       <div className="two-col">
         <div className="card section">

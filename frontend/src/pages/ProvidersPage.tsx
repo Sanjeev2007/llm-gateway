@@ -46,7 +46,7 @@ export default function ProvidersPage({ role }: { role: Me["role"] }) {
       {page.state === "loading" && <LoadingCards count={2} />}
       {/* An answer with no provider at all is no more use than no answer. */}
       {(page.state === "failed" || (page.state === "loaded" && providers.length === 0)) && (
-        <Unreachable onTryAgain={reload} />
+        <Unreachable underTitle onTryAgain={reload} />
       )}
       <div className="providers">
         {real.length > 0 && <RealProviders providers={real} isAdmin={isAdmin} act={act} />}

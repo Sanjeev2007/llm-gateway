@@ -40,7 +40,7 @@ export default function AppPage({ role }: { role: Me["role"] }) {
     <>
       {/* Until the app's name is known. */}
       <PageHead title="App" description="Its key, developers and budgets." />
-      {page.state === "loading" ? <LoadingCards count={3} /> : <Unreachable onTryAgain={reload} />}
+      {page.state === "loading" ? <LoadingCards count={3} /> : <Unreachable underTitle onTryAgain={reload} />}
     </>
   );
 }
@@ -71,7 +71,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
 
   return (
     <div className="app-page">
-      {app.price_list === "demo" && <DemoTag top />}
+      {app.price_list === "demo" && <DemoTag />}
       <PageHead
         inner
         title={app.name}
