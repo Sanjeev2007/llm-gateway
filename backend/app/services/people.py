@@ -8,14 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.core.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
+from app.core.paging import ROWS_TO_READ, first_page
 from app.core.passwords import hash_password
 from app.core.search import contains, starts_with
-from app.models import AuditRecord, DashboardUser
+from app.models import IS_APPROVED_ADMIN, AuditRecord, DashboardUser
 from app.services.audit import add_audit_record, audit_rows
 from app.services.logins import add_login, end_all_logins
 
 RECENT_CHANGES = 50
-PAGE_SIZE = 50
 
 # Each role and status as the pages write it, which is what a search is compared with.
 ROLE_WORDS = {"admin": "Admin", "viewer": "Viewer"}
@@ -109,8 +109,8 @@ async def _page(session: AsyncSession, name: str, search: str, after: str | None
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     if behind is not None:
         query = query.where(behind)
-    rows = (await session.execute(query.limit(PAGE_SIZE + 1))).all()  # one more, to tell whether there's more
-    return {"people": [row._asdict() for row in rows[:PAGE_SIZE]], "total": total, "more": len(rows) > PAGE_SIZE}
+    rows, more = first_page((await session.execute(query.limit(ROWS_TO_READ))).all())
+    return {"people": [row._asdict() for row in rows], "total": total, "more": more}
 
 
 async def list_people(session_factory: async_sessionmaker[AsyncSession], search: str) -> dict[str, dict]:
@@ -215,10 +215,9 @@ async def _lock_person_and_admins(session: AsyncSession, username: str) -> tuple
 
     The admins are locked too, so the answer stays true until the caller's transaction ends.
     """
-    is_admin = and_(DashboardUser.role == "admin", DashboardUser.status == "approved")
     locked = await session.scalars(
         select(DashboardUser)
-        .where(or_(DashboardUser.username == username, is_admin))
+        .where(or_(DashboardUser.username == username, IS_APPROVED_ADMIN))
         # One query, always in the same order, or two admins who demote each other could wait for each other forever.
         .order_by(DashboardUser.username)
         .with_for_update(key_share=True)

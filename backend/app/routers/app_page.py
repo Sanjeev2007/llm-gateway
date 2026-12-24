@@ -1,11 +1,8 @@
 """Dashboard addresses for one app's page."""
 from fastapi import APIRouter, Request
-from sqlalchemy import select
 
-from app.models import GatewayKey
-from app.models import Request as SentRequest
 from app.services.app_budgets import describe_budgets
-from app.services.app_list import LAST_USED
+from app.services.app_list import last_uses
 from app.services.app_lookup import AppId, find_app
 from app.services.developers import list_developers
 from app.services.keys import describe_working_key, list_cancelled_keys
@@ -23,17 +20,11 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
     await bring_due_budgets_up_to_date(state.session_factory, today, [app_id])
     async with state.session_factory() as session:
         app = await find_app(session, app_id)
-        # Through all of the app's keys, cancelled ones too.
-        last_used = await session.scalar(
-            select(LAST_USED)
-            .join(GatewayKey, GatewayKey.id == SentRequest.gateway_key_id)
-            .where(GatewayKey.app_id == app_id)
-        )
         return {
             "id": app.id,
             "name": app.name,
             "deleted": app.is_deleted,
-            "last_used": last_used,
+            "last_used": (await last_uses(session, [app_id])).get(app_id),
             "price_list": state.settings.price_list,
             # Only an admin sees who looked at the key, so for a viewer the audit isn't even read.
             "key": await describe_working_key(session, app_id, with_last_look=asker.role == "admin"),

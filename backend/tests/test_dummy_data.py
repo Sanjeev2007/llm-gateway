@@ -14,6 +14,7 @@ from scripts.seed import seed
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
     PASSWORD,
+    log_in,
     make_settings,
     query_rows,
     run_sql,
@@ -140,8 +141,8 @@ async def app_id_of(engine, part):
     return (await query_rows(engine, f"SELECT id FROM apps WHERE name ~ '{part}'"))[0][0]
 
 
-async def log_in(client, username, password):
-    assert (await client.post("/api/login", json={"username": username, "password": password})).status_code == 200
+async def log_in_as(client, username, password):
+    assert (await log_in(client, username, password)).status_code == 200
 
 
 async def state_of(engine, app_id):
@@ -174,7 +175,7 @@ async def test_after_a_look_at_a_key_the_app_stays_deleted_and_empty(engine, own
     app_id = await app_id_of(engine, "dummy 0001")
     assert (await state_of(engine, app_id))[3] > 0
     async with running_gateway() as client:
-        await log_in(client, "Raj", PASSWORD)
+        await log_in_as(client, "Raj", PASSWORD)
         key = (await client.post(f"/api/apps/{app_id}/key/show")).json()["key"]
     audit = await query_rows(engine, "SELECT * FROM audit_records")
 
@@ -199,7 +200,7 @@ async def test_a_real_request_keeps_the_app_and_only_its_cost(engine, own_data):
     await add(engine)
     app_id = await app_id_of(engine, "dummy 0003")
     async with running_gateway() as client:
-        await log_in(client, "Raj", PASSWORD)
+        await log_in_as(client, "Raj", PASSWORD)
         key = (await client.post(f"/api/apps/{app_id}/key/show")).json()["key"]
         # Without the look, the request is all that keeps the app.
         await run_sql(engine, "ALTER TABLE audit_records DISABLE TRIGGER USER")
@@ -227,7 +228,7 @@ async def test_a_renamed_dummy_is_found_and_an_own_app_with_the_mark_is_left_alo
     await add(engine)
     dummy_id = await app_id_of(engine, "dummy 0001")
     async with running_gateway() as client:
-        await log_in(client, "Raj", PASSWORD)
+        await log_in_as(client, "Raj", PASSWORD)
         new_app = {
             "name": "Payroll bot",
             "developers": [{"name": "Own", "email": "own.dev-d0001@veridian.com"}],
@@ -256,7 +257,7 @@ async def test_people_and_developers_that_something_points_at_stay(engine, own_d
     await add(engine)
     app_id = await app_id_of(engine, "dummy 0002")
     async with running_gateway() as client:
-        await log_in(client, DUMMY_ADMIN, DUMMY_PASSWORD)
+        await log_in_as(client, DUMMY_ADMIN, DUMMY_PASSWORD)
         assert (await client.post(f"/api/apps/{app_id}/key/show")).status_code == 200
     # An app of the user's has a dummy developer.
     await run_sql(

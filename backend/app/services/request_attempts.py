@@ -50,6 +50,19 @@ async def finish_attempt(
     return charged_cost
 
 
+def nothing_written(price_list: str) -> dict:
+    """What's saved of a try that failed before writing anything: no model, no prices, zero tokens, zero cost."""
+    return {
+        "model_name": None,
+        "input_price_per_million": None,
+        "output_price_per_million": None,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "real_cost": Decimal(0),
+        "demo_cost": Decimal(0) if price_list == DEMO_PRICE_LIST else None,
+    }
+
+
 async def fail_attempt(
     session: AsyncSession,
     attempt_id: int,
@@ -59,16 +72,7 @@ async def fail_attempt(
 ) -> None:
     values: dict = {"ended_at": ended_at, "is_failed": True, "error_message": str(failure)}
     if not failure.words_received:
-        # It failed before writing anything: no model, no prices, zero tokens, zero cost.
-        values |= {
-            "model_name": None,
-            "input_price_per_million": None,
-            "output_price_per_million": None,
-            "input_tokens": 0,
-            "output_tokens": 0,
-            "real_cost": Decimal(0),
-            "demo_cost": Decimal(0) if price_list == DEMO_PRICE_LIST else None,
-        }
+        values |= nothing_written(price_list)
     # With words received, tokens and cost stay empty (unknown). Charging an
     # estimate for a half-written reply is task 73, in Phase 2.
     await session.execute(update(RequestAttempt).where(RequestAttempt.id == attempt_id).values(**values))

@@ -18,7 +18,7 @@ async def _page(request: Request, search: str = "", after: int | None = None) ->
     return {"price_list": state.settings.price_list, **page}
 
 
-# Never a search here: what's typed may be a part of a key, and an address is logged.
+# Never a search here: what's typed may be a part of a key, and an address is kept, as in a browser's history.
 @router.get("/apps")
 async def list_apps(request: Request, after: Annotated[int | None, Query(ge=1, le=LARGEST_INTEGER)] = None) -> dict:
     return await _page(request, after=after)

@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 
 from app.core.dashboard_errors import bad_request
 from app.core.db import LARGEST_INTEGER
+from app.core.paging import ROWS_TO_READ, first_page
 from app.core.search import Search, contains
 from app.core.timeframe import timeframe_or
 from app.models import ACTIONS, AuditRecord, DashboardUser
@@ -14,8 +15,6 @@ from app.services.audit import audit_rows, describe_record
 from app.services.role_check import Admin
 
 router = APIRouter(prefix="/audit")
-
-PAGE_SIZE = 50
 
 
 @router.get("")
@@ -47,18 +46,17 @@ async def list_records(
         matches.append(contains(rows.selected_columns.what, search))
     found = rows.where(*matches)
 
-    # One more than a page, to say if there are more.
-    page = found.order_by(AuditRecord.id.desc()).limit(PAGE_SIZE + 1)
+    page = found.order_by(AuditRecord.id.desc()).limit(ROWS_TO_READ)
     if before is not None:
         page = page.where(AuditRecord.id < before)
     async with request.app.state.session_factory() as session:
         total = await session.scalar(select(func.count()).select_from(found.subquery()))
-        shown = (await session.execute(page)).all()
+        shown, more = first_page((await session.execute(page)).all())
 
     return {
-        "records": [describe_record(row) | {"kind": ACTIONS[row.action][0]} for row in shown[:PAGE_SIZE]],
+        "records": [describe_record(row) | {"kind": ACTIONS[row.action][0]} for row in shown],
         "total": total,
-        "more": len(shown) > PAGE_SIZE,
+        "more": more,
     }
 
 

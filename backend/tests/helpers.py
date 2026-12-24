@@ -10,10 +10,12 @@ from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 import yaml
 
+from app.core.db import create_session_factory
 from app.core.key_lock import lock_key
 from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from app.main import create_app
 from app.models import AiProvider, DashboardUser
+from app.services.audit import add_audit_record
 from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 
@@ -126,6 +128,12 @@ async def save_key(engine, app_id, plain_key, *, cancelled=False, secret=None) -
     )
 
 
+async def add_record(engine, action, *, when, done_by_id=1, **about):
+    """One audit record, saved the way the gateway saves it."""
+    async with create_session_factory(engine)() as session, session.begin():
+        add_audit_record(session, done_by_id=done_by_id, action=action, when=when, **about)
+
+
 async def set_person(engine, username, column, value):
     """Change a person's role or status directly in the database."""
     async with engine.begin() as conn:
@@ -197,6 +205,10 @@ async def send(client, key, content="Hi", model="northwind-1", **extra):
 
 async def sign_up(client, username="Raj", email="raj@example.com", password=PASSWORD):
     return await client.post("/api/sign-up", json={"username": username, "password": password, "email": email})
+
+
+async def log_in(browser, username, password=PASSWORD):
+    return await browser.post("/api/login", json={"username": username, "password": password})
 
 
 async def _in_small_blocks(body: bytes):

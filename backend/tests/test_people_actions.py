@@ -1,16 +1,17 @@
 """Tasks 36 to 41: what an admin does to a person."""
 import asyncio
 from datetime import datetime
+from functools import partial
 
 import pytest
 from sqlalchemy import text
 
 from tests.helpers import (
     AUDIT,
-    PASSWORD,
     another_browser,
     at_once,
     audit_saves_slowly,
+    log_in,
     refusal_of,
     running_gateway,
     set_person,
@@ -51,8 +52,7 @@ async def _act(browser, action, username="Mia", **extra):
     return await browser.post(f"/api/people/{action}", json={"username": username, **extra})
 
 
-async def _log_in(browser, username="Mia", password=PASSWORD):
-    return await browser.post("/api/login", json={"username": username, "password": password})
+_log_in = partial(log_in, username="Mia")
 
 
 async def _records(engine):

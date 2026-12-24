@@ -14,9 +14,13 @@ def app_slug(app_name: str) -> str:
     return re.sub(r"[\W_]+", "-", app_name.lower()).strip("-")
 
 
-def make_request_code(app_name: str | None, sent_at: datetime) -> str:
-    """app_name is None for a made-up key."""
+def request_code_start(app_name: str | None, sent_at: datetime) -> str:
+    """A code without its random end. app_name is None for a made-up key."""
     prefix = INVALID_APP if app_name is None else app_slug(app_name)
-    random_part = "".join(secrets.choice(_RANDOM_CHARS) for _ in range(4))
     local_time = sent_at.astimezone()  # the gateway machine's own time zone
-    return f"{prefix}_{local_time:%Y%m%d_%H%M%S}_{random_part}"
+    return f"{prefix}_{local_time:%Y%m%d_%H%M%S}_"
+
+
+def make_request_code(app_name: str | None, sent_at: datetime) -> str:
+    random_part = "".join(secrets.choice(_RANDOM_CHARS) for _ in range(4))
+    return request_code_start(app_name, sent_at) + random_part

@@ -12,7 +12,7 @@ from app.services.audit import add_audit_record
 from app.services.keys import add_key, cancel_working_key, check_working_key
 
 
-async def _lock_developers(session: AsyncSession) -> None:
+async def lock_developers(session: AsyncSession) -> None:
     """One change to developers at a time, until the caller's transaction ends. Reading isn't held up.
 
     A change to an app locks the app's row first.
@@ -29,7 +29,7 @@ async def add_developers(
     becomes the typed one.
     Someone who is already on the app is refused.
     """
-    await _lock_developers(session)
+    await lock_developers(session)
     form = values(column("name", Text), column("email", Text), name="form").data(typed)
     # The database decides which emails are the same: Python has another idea of capitals, for letters like "İ".
     simple_email = func.lower(form.c.email)
@@ -98,7 +98,7 @@ async def take_developers_off(session: AsyncSession, app_id: int, developer_id: 
 
     Gives whether anyone was on it. Someone now on no app stays a developer, so the same email finds them again.
     """
-    await _lock_developers(session)
+    await lock_developers(session)
     links = delete(AppDeveloper).where(AppDeveloper.app_id == app_id)
     if developer_id is not None:
         links = links.where(AppDeveloper.developer_id == developer_id)
@@ -138,7 +138,7 @@ async def change_email(
 ) -> Developer:
     """Change a developer's email, which is stored once, so every app they're on shows the new one."""
     async with session_factory() as session, session.begin():
-        await _lock_developers(session)
+        await lock_developers(session)
         developer = await session.get(Developer, developer_id)
         if developer is None:
             raise not_found("There is no such developer")

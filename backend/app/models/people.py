@@ -1,7 +1,7 @@
 """Dashboard accounts and their logins."""
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, Text, UniqueConstraint, text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, Text, UniqueConstraint, and_, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, HasDates
@@ -28,6 +28,10 @@ class DashboardUser(HasDates, Base):
         Index("one_user_per_username", text("lower(username)"), unique=True),
         Index("one_user_per_email", text("lower(email)"), unique=True),
     )
+
+
+# Only these count as admins: there must always be one of them.
+IS_APPROVED_ADMIN = and_(DashboardUser.role == "admin", DashboardUser.status == "approved")
 
 
 class Login(HasDates, Base):
