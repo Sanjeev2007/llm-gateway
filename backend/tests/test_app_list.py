@@ -51,7 +51,8 @@ async def _add_budget(engine, app_id, provider="openai", *, monthly="50", months
     """A budget with these months, each (the day it starts, what was spent in it)."""
     budget_id = await run_sql(
         engine,
-        "INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, :c, :m) RETURNING id",
+        "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount)"
+        " VALUES (:a, (SELECT id FROM ai_providers WHERE name = :c), :m) RETURNING id",
         a=app_id,
         c=provider,
         m=Decimal(monthly),
@@ -59,7 +60,8 @@ async def _add_budget(engine, app_id, provider="openai", *, monthly="50", months
     return [
         await run_sql(
             engine,
-            "INSERT INTO budget_months (budget_id, starts_on, added, spent) VALUES (:b, :s, 50, :p) RETURNING id",
+            "INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount)"
+            " VALUES (:b, :s, 50, :p) RETURNING id",
             b=budget_id,
             s=starts_on,
             p=Decimal(spent),
@@ -215,8 +217,8 @@ async def test_the_demo_price_list_is_named(engine, key_secret):
 
 async def _months(engine, app_id):
     query = (
-        "SELECT starts_on FROM budget_months m JOIN budgets b ON b.id = budget_id"
-        " WHERE app_id = :a ORDER BY starts_on"
+        "SELECT month_starts_on FROM budget_months m JOIN budgets b ON b.id = budget_id"
+        " WHERE app_id = :a ORDER BY month_starts_on"
     )
     async with engine.connect() as conn:
         return list(await conn.scalars(text(query), {"a": app_id}))

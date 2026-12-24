@@ -43,7 +43,7 @@ async def add_app(
         app = await save_app(session, name, now, **limits)
         add_audit_record(session, who=admin, what="app added", when=now, app_id=app.id)
         await add_developers(session, app.id, developers, admin, now)
-        await add_budgets(session, app.id, amounts, now.date())
+        await add_budgets(session, app.id, amounts, now)
     return app
 
 

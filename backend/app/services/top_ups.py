@@ -25,7 +25,7 @@ class BudgetState:
 
 
 def month_left(month: BudgetMonth) -> Decimal:
-    return month.carried_over + month.added - month.spent
+    return month.carried_over_amount + month.added_amount - month.spent_amount
 
 
 def add_months(start: date, months: int, anchor_day: int | None = None) -> date:
@@ -50,22 +50,22 @@ def _active_cycle(months: list[BudgetMonth]) -> tuple[int, date]:
     A $0 budget that gets an amount on the exact date its next month would have started doesn't break it, so it
     keeps its old top-up day (31 Jan, set on 28 Feb: next on 31 March, not 28 March).
     """
-    anchor_day = months[0].starts_on.day
-    cycle_start = months[0].starts_on
+    anchor_day = months[0].month_starts_on.day
+    cycle_start = months[0].month_starts_on
     for prev, curr in pairwise(months):
-        if curr.starts_on != next_month_date(prev.starts_on, anchor_day):
-            anchor_day = curr.starts_on.day
-            cycle_start = curr.starts_on
+        if curr.month_starts_on != next_month_date(prev.month_starts_on, anchor_day):
+            anchor_day = curr.month_starts_on.day
+            cycle_start = curr.month_starts_on
     return anchor_day, cycle_start
 
 
 def next_top_up_date(months: list[BudgetMonth]) -> date:
     """When the newest of a budget's months is over. `months` is all of them, oldest first."""
     anchor_day, _ = _active_cycle(months)
-    return next_month_date(months[-1].starts_on, anchor_day)
+    return next_month_date(months[-1].month_starts_on, anchor_day)
 
 
-def _day_start(day: date) -> datetime:
+def day_start(day: date) -> datetime:
     """When this day begins on the gateway's clock, whatever time zone the database is in."""
     return datetime(day.year, day.month, day.day).astimezone()
 
@@ -83,7 +83,7 @@ async def _last_used_before(session: AsyncSession, month_ids: list[int], before:
     return await session.scalar(
         select(func.max(Request.sent_at)).where(
             Request.budget_month_id.in_(month_ids),
-            Request.sent_at < _day_start(before),
+            Request.sent_at < day_start(before),
         )
     )
 
@@ -97,12 +97,13 @@ async def _append_month(
 ) -> BudgetMonth:
     new_month = BudgetMonth(
         budget_id=budget.id,
-        starts_on=starts_on,
-        carried_over=month_left(previous) - previous.reserved,
-        added=budget.monthly_amount,
-        spent=Decimal(0),
-        reserved=Decimal(0),
-        alert_sent=False,
+        month_starts_on=starts_on,
+        carried_over_amount=month_left(previous) - previous.reserved_amount,
+        added_amount=budget.monthly_amount,
+        spent_amount=Decimal(0),
+        reserved_amount=Decimal(0),
+        is_alert_sent=False,
+        created_at=day_start(starts_on),
     )
     session.add(new_month)
     await session.flush()
@@ -149,10 +150,10 @@ async def bring_budget_up_to_date(
     if not locked_months:
         return BudgetState(current_month=None)
 
-    months = sorted(locked_months, key=lambda m: (m.starts_on, m.id))
+    months = sorted(locked_months, key=lambda m: (m.month_starts_on, m.id))
     latest = months[-1]
     anchor_day, cycle_start = _active_cycle(months)
-    next_due = next_month_date(latest.starts_on, anchor_day)
+    next_due = next_month_date(latest.month_starts_on, anchor_day)
 
     if next_due > today or (budget.monthly_amount <= 0 and not add_zero_months):
         return BudgetState(current_month=latest)
@@ -179,7 +180,7 @@ async def bring_budget_up_to_date(
             return BudgetState(current_month=latest, stopped=True, months_added=added_count)
         latest = await _append_month(session, budget=budget, previous=latest, starts_on=next_due)
         added_count += 1
-        next_due = next_month_date(latest.starts_on, anchor_day)
+        next_due = next_month_date(latest.month_starts_on, anchor_day)
 
     return BudgetState(current_month=latest, months_added=added_count)
 
@@ -222,7 +223,7 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
     a_month_old = (
         select(BudgetMonth.budget_id)
         .group_by(BudgetMonth.budget_id)
-        .having(func.max(BudgetMonth.starts_on) + literal_column("interval '1 month'") <= today)
+        .having(func.max(BudgetMonth.month_starts_on) + literal_column("interval '1 month'") <= today)
     )
     months = await session.scalars(
         select(BudgetMonth)
@@ -230,13 +231,13 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
         .join(App, App.id == Budget.app_id)
         .where(App.is_deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
         .where(*([] if app_id is None else [Budget.app_id == app_id]))
-        .order_by(BudgetMonth.budget_id, BudgetMonth.starts_on, BudgetMonth.id)
+        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on, BudgetMonth.id)
     )
     missed = {}  # budget id: (its first top-up date without a month, the start of its cycle)
     for budget_id, its_months in groupby(months, key=lambda month: month.budget_id):
         its_months = list(its_months)
         anchor_day, cycle_start = _active_cycle(its_months)
-        next_due = next_month_date(its_months[-1].starts_on, anchor_day)
+        next_due = next_month_date(its_months[-1].month_starts_on, anchor_day)
         if next_due <= today:
             missed[budget_id] = next_due, cycle_start
     if not missed:
@@ -244,7 +245,7 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
 
     # _last_used_before, for all of them at once.
     before_its_date = [
-        and_(BudgetMonth.budget_id == budget_id, Request.sent_at < _day_start(next_due))
+        and_(BudgetMonth.budget_id == budget_id, Request.sent_at < day_start(next_due))
         for budget_id, (next_due, _) in missed.items()
     ]
     rows = await session.execute(

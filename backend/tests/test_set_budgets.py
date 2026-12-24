@@ -56,7 +56,7 @@ async def _start_month(engine, starts_on, *, monthly_amount=50, added=50, spent=
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE budgets SET monthly_amount = :m"), {"m": monthly_amount})
         await conn.execute(
-            text("UPDATE budget_months SET starts_on = :d, added = :a, spent = :s"),
+            text("UPDATE budget_months SET month_starts_on = :d, added_amount = :a, spent_amount = :s"),
             {"d": starts_on, "a": added, "s": spent},
         )
 
@@ -66,7 +66,7 @@ async def _spend_all(engine):
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "UPDATE budget_months SET spent = carried_over + added"
+                "UPDATE budget_months SET spent_amount = carried_over_amount + added_amount"
                 " WHERE id = (SELECT max(id) FROM budget_months)"
             )
         )
@@ -82,8 +82,9 @@ async def _months(engine, provider="northwind"):
     """(starts on, added, left) of each month."""
     return await query_rows(
         engine,
-        "SELECT starts_on, added, carried_over + added - spent FROM budget_months m"
-        f" JOIN budgets b ON b.id = budget_id WHERE company = '{provider}' ORDER BY m.id",
+        "SELECT month_starts_on, added_amount, carried_over_amount + added_amount - spent_amount FROM budget_months m"
+        f" JOIN budgets b ON b.id = budget_id JOIN ai_providers p ON p.id = ai_provider_id"
+        f" WHERE p.name = '{provider}' ORDER BY m.id",
     )
 
 
@@ -118,7 +119,7 @@ async def test_each_value_that_changed_is_in_the_audit_and_no_other(admin, engin
         ("Raj", "alert level changed", 1, "anthropic", "$10.00", None),
         ("Raj", "alert level changed", 1, "northwind", "$10.00", "$5.00"),
     ]
-    assert await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company") == [
+    assert await _saved(engine) == [
         ("anthropic", 20, None), ("northwind", 50, 5), ("openai", 20, 10),
     ]
 
@@ -181,7 +182,7 @@ async def test_a_raise_while_a_request_is_running_keeps_its_money_reserved(admin
             async for chunk in super().stream_chat(*args, **kwargs):
                 yield chunk
 
-    money = "SELECT added, spent, reserved FROM budget_months"
+    money = "SELECT added_amount, spent_amount, reserved_amount FROM budget_months"
     chunk = ProviderChunk(text="ok", tokens_in=1_000_000, tokens_out=0)
     admin.app.state.providers["northwind"] = WaitingProvider(chunk)
     await _start_month(engine, date(2026, 11, 15), spent=15)
@@ -235,9 +236,10 @@ async def test_a_top_up_that_was_already_due_gets_the_old_amount(admin, engine):
 async def test_a_waiting_requests_money_stays_reserved(admin, engine):
     await _start_month(engine, date(2026, 11, 15), spent=15)
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE budget_months SET carried_over = 7, reserved = 3"))
+        await conn.execute(text("UPDATE budget_months SET carried_over_amount = 7, reserved_amount = 3"))
     await _set_amount(admin, "20")
-    assert await query_rows(engine, "SELECT added, carried_over, spent, reserved FROM budget_months") == [(50, 7, 15, 3)]
+    money = "SELECT added_amount, carried_over_amount, spent_amount, reserved_amount FROM budget_months"
+    assert await query_rows(engine, money) == [(50, 7, 15, 3)]
 
 
 async def test_a_stopped_budget_stays_stopped_until_its_money_runs_out(admin, engine, app_key):
@@ -384,7 +386,7 @@ async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_fo
     await _top_up(admin, TODAY)
     assert await query_rows(engine, "SELECT id, budget_id FROM budget_months ORDER BY id") == [(1, 1), (2, 2), (3, 1)]
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE budget_months SET reserved = 1 WHERE id IN (2, 3)"))
+        await conn.execute(text("UPDATE budget_months SET reserved_amount = 1 WHERE id IN (2, 3)"))
         await conn.execute(
             text(
                 "INSERT INTO requests (request_id, key_id, status, prompt, reserved_amount, budget_month_id, sent_at)"
@@ -407,8 +409,15 @@ async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_fo
         recovered, answer = await asyncio.gather(recovery, change)
 
     assert (recovered, answer.status_code) == (2, 200)
-    assert await query_rows(engine, "SELECT DISTINCT reserved FROM budget_months") == [(0,)]
+    assert await query_rows(engine, "SELECT DISTINCT reserved_amount FROM budget_months") == [(0,)]
     assert await query_rows(engine, "SELECT DISTINCT monthly_amount FROM budgets") == [(20,)]
+
+
+async def test_a_provider_that_is_being_switched_holds_up_no_change_and_no_request(admin, engine, app_key):
+    async with engine.connect() as switch, asyncio.timeout(10):
+        await switch.execute(text("UPDATE ai_providers SET is_down = is_down"))
+        assert (await _set(admin, _budget(monthly_amount="80"))).status_code == 200
+        assert (await send(admin, app_key)).status_code == 200
 
 
 # --- Refused ---
@@ -437,14 +446,18 @@ async def test_an_unknown_app_is_refused(admin):
 )
 async def test_a_form_that_breaks_a_rule_is_refused(admin, engine, changed, message):
     assert refusal_of(await _set(admin, *changed)) == (400, "bad_request", message)
-    assert await query_rows(engine, "SELECT company, monthly_amount FROM budgets") == [("northwind", 50)]
+    assert await _saved(engine) == [("northwind", 50, 10)]
 
 
 # --- Only what was changed is sent ---
 
 
 async def _saved(engine):
-    return await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY company")
+    return await query_rows(
+        engine,
+        "SELECT p.name, monthly_amount, alert_below_amount FROM budgets"
+        " JOIN ai_providers p ON p.id = ai_provider_id ORDER BY p.name",
+    )
 
 
 async def test_a_field_that_is_left_out_keeps_its_saved_value(admin, engine):

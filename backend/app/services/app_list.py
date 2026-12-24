@@ -68,15 +68,15 @@ async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[d
         ).all()
     )
     newest_months = (
-        select(BudgetMonth.budget_id, BudgetMonth.spent)
+        select(BudgetMonth.budget_id, BudgetMonth.spent_amount)
         .ext(distinct_on(BudgetMonth.budget_id))
-        .order_by(BudgetMonth.budget_id, BudgetMonth.starts_on.desc())
+        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
         .subquery()
     )
     spent = dict(
         (
             await session.execute(
-                select(Budget.app_id, func.sum(newest_months.c.spent))
+                select(Budget.app_id, func.sum(newest_months.c.spent_amount))
                 .join(newest_months, newest_months.c.budget_id == Budget.id)
                 .group_by(Budget.app_id)
             )

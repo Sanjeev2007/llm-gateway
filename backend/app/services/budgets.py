@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import no_budget, over_budget
 from app.core.settings import FAKE_PROVIDER, REAL_PRICE_LIST, ModelConfig, Settings
-from app.models import Budget, BudgetMonth
+from app.models import AiProvider, Budget, BudgetMonth
 from app.services.outages import providers_down
 from app.services.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
@@ -66,7 +66,12 @@ async def reserve_for_request(
 ) -> Reservation:
     """Lock the app's budget for this provider, bring it up to date, check free money and reserve in one step."""
     budget = await session.scalar(
-        select(Budget).where(Budget.app_id == app_id, Budget.company == model.provider).with_for_update()
+        select(Budget)
+        .where(
+            Budget.app_id == app_id,
+            Budget.ai_provider_id == select(AiProvider.id).where(AiProvider.name == model.provider).scalar_subquery(),
+        )
+        .with_for_update()
     )
     if budget is None:
         raise no_budget(model.provider)
@@ -80,7 +85,7 @@ async def reserve_for_request(
         raise no_budget(model.provider)
 
     needed = max_request_cost(model, messages, max_tokens, settings.price_list)
-    free = month_left(month) - month.reserved
+    free = month_left(month) - month.reserved_amount
     if needed > free:
         if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
             month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
@@ -90,7 +95,7 @@ async def reserve_for_request(
             others = [name for name in other_real_providers(settings, model.provider) if not down.get(name)]
             raise over_budget(model.provider, others)
 
-    month.reserved = month.reserved + needed
+    month.reserved_amount = month.reserved_amount + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)
 
 
@@ -104,15 +109,15 @@ async def settle_request(
     """Charge the active price list's cost and release the reservation on the month the request started in.
 
     If newer budget months were created while this request was waiting, move the unused
-    part of its reserve into every newer month's carried_over in the same transaction.
+    part of its reserve into every newer month's carried_over_amount in the same transaction.
     """
     month = await session.scalar(
         select(BudgetMonth).where(BudgetMonth.id == budget_month_id).with_for_update()
     )
     if month is None:
         raise RuntimeError(f"Budget month {budget_month_id} vanished before settling.")
-    month.spent = month.spent + cost
-    month.reserved = month.reserved - reserved_amount
+    month.spent_amount = month.spent_amount + cost
+    month.reserved_amount = month.reserved_amount - reserved_amount
 
     unused = reserved_amount - cost
     if unused != 0:
@@ -125,4 +130,4 @@ async def settle_request(
             )
         ).all()
         for newer_month in newer_months:
-            newer_month.carried_over = newer_month.carried_over + unused
+            newer_month.carried_over_amount = newer_month.carried_over_amount + unused

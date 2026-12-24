@@ -19,7 +19,7 @@ async def test_settle_charges_exact_cost_and_releases_reserved(engine, app_key):
     assert response.status_code == 200
     async with engine.connect() as conn:
         part_cost = await conn.scalar(text("SELECT real_cost FROM parts"))
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         status = await conn.scalar(text("SELECT status FROM requests"))
 
     assert status == "done"
@@ -35,7 +35,7 @@ async def test_sum_of_request_log_costs_equals_spent(engine, app_key):
 
     async with engine.connect() as conn:
         logged_total = await conn.scalar(text("SELECT sum(real_cost) FROM parts"))
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
 
     assert logged_total > 0
     assert spent == logged_total
@@ -54,7 +54,7 @@ async def test_forced_error_mid_settle_saves_neither_half(engine, app_key, monke
             await send(client, app_key, "Hi")
 
     async with engine.connect() as conn:
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         req_status, req_reserved = (await conn.execute(text("SELECT status, reserved_amount FROM requests"))).one()
         part_cost, part_ended = (await conn.execute(text("SELECT real_cost, ended_at FROM parts"))).one()
 
@@ -72,7 +72,7 @@ async def test_failed_request_releases_all_reserved_money(engine, app_key):
 
     assert response.status_code == 502
     async with engine.connect() as conn:
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         status = await conn.scalar(text("SELECT status FROM requests"))
         part_failed, part_cost = (await conn.execute(text("SELECT failed, real_cost FROM parts"))).one()
 
@@ -88,7 +88,7 @@ async def test_retry_after_waiting_request_finishes_and_releases_extra_succeeds(
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     # Enough to reserve one request, plus a little extra so after settling the tiny real cost a second fits.
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE budget_months SET added = :a"), {"a": one_cost * Decimal("1.1")})
+        await conn.execute(text("UPDATE budget_months SET added_amount = :a"), {"a": one_cost * Decimal("1.1")})
 
     first_started = asyncio.Event()
     release_first = asyncio.Event()
@@ -124,7 +124,7 @@ async def test_real_cost_above_reserved_charges_full_cost_and_releases_reserved(
     settings = make_settings()
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE budget_months SET added = :a"), {"a": one_cost})
+        await conn.execute(text("UPDATE budget_months SET added_amount = :a"), {"a": one_cost})
 
     # Provider reports far more tokens than reserved: real cost exceeds added, left goes slightly below $0.
     expensive = FakeProvider(ProviderChunk(text="huge", tokens_in=10_000, tokens_out=10_000))
@@ -133,7 +133,8 @@ async def test_real_cost_above_reserved_charges_full_cost_and_releases_reserved(
 
     assert response.status_code == 200
     async with engine.connect() as conn:
-        added, spent, reserved = (await conn.execute(text("SELECT added, spent, reserved FROM budget_months"))).one()
+        month = await conn.execute(text("SELECT added_amount, spent_amount, reserved_amount FROM budget_months"))
+        added, spent, reserved = month.one()
         part_cost = await conn.scalar(text("SELECT real_cost FROM parts"))
 
     assert spent == part_cost

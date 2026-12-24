@@ -55,7 +55,11 @@ async def _state(engine):
         await query_rows(engine, "SELECT id, is_cancelled FROM gateway_keys ORDER BY id"),
         await query_rows(engine, "SELECT name FROM developers ORDER BY id"),
         await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2"),
-        await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY id"),
+        await query_rows(
+            engine,
+            "SELECT p.name, monthly_amount, alert_below_amount FROM budgets b"
+            " JOIN ai_providers p ON p.id = ai_provider_id ORDER BY b.id",
+        ),
         await _records(engine),
     ]
 

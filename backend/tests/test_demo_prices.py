@@ -26,7 +26,7 @@ async def test_demo_price_list_saves_both_costs_and_charges_demo_cost(engine, ap
         part = (
             await conn.execute(text("SELECT input_price, output_price, real_cost, demo_cost FROM parts"))
         ).one()
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
 
     # 1000 x $0.10/1M + 200 x $0.40/1M = $0.00018 real; demo is 500x = $0.09.
@@ -50,7 +50,7 @@ async def test_real_price_list_leaves_demo_cost_empty_and_charges_real_cost(engi
     assert response.status_code == 200
     async with engine.connect() as conn:
         real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM parts"))).one()
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
 
     assert real_cost == Decimal("0.00018")
@@ -66,7 +66,7 @@ async def test_budget_that_fits_real_price_refuses_demo_price_request(engine, ap
     settings = make_settings(price_list="demo")
     real_reserve = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500, "real")
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE budget_months SET added = :a"), {"a": real_reserve * 2})
+        await conn.execute(text("UPDATE budget_months SET added_amount = :a"), {"a": real_reserve * 2})
 
     demo_spy = FakeProvider()
     async with running_gateway(settings, {"northwind": demo_spy}) as client:
@@ -97,7 +97,7 @@ async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on
                 text("SELECT model, input_price, output_price, real_cost, demo_cost FROM parts ORDER BY id")
             )
         ).all()
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
 
     assert (demo_part.model, demo_part.input_price, demo_part.output_price) == (None, None, None)
     assert demo_part.real_cost == Decimal(0)
