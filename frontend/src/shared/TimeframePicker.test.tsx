@@ -116,6 +116,47 @@ describe("Timeframe picker", () => {
     expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-14" });
   });
 
+  it.each(["31/02/2026", "abc"])("says at its box that %s is no date, and keeps the last timeframe", async (text) => {
+    open("?timeframe=custom&from=2026-12-14&to=2026-12-20");
+    await typeDate("To date", text);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a date as dd/mm/yyyy");
+    expect(box("To date")).toHaveAccessibleDescription("Enter a date as dd/mm/yyyy");
+    expect(box("From date")).not.toHaveAccessibleDescription();
+    expect(box("To date").value).toBe(text);
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-20" });
+    await typeDate("To date", "21/12/2026");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-21" });
+  });
+
+  it("applies nothing while To is no date, though it was refused before", async () => {
+    open("?timeframe=day");
+    await choose("Custom");
+    await typeDate("From date", "22/12/2026");
+    await typeDate("To date", "20/12/2026");
+    await typeDate("To date", "abc");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a date as dd/mm/yyyy"); // and no older message
+    await typeDate("From date", "19/12/2026");
+    expect(sent).toEqual({ timeframe: "day" });
+    expect(address()).toBe("?timeframe=day");
+    await typeDate("To date", "21/12/2026");
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-19", to: "2026-12-21" });
+  });
+
+  it.each([
+    ["From date", "To date", "13/12/2026", "20/12/2026", { from: "2026-12-13", to: "2026-12-20" }],
+    ["To date", "From date", "21/12/2026", "14/12/2026", { from: "2026-12-14", to: "2026-12-21" }],
+  ])("applies a new %s only once the other box, emptied of nonsense, shows its date again", async (...row) => {
+    const [changed, broken, date, again, days] = row;
+    open("?timeframe=custom&from=2026-12-14&to=2026-12-20");
+    await typeDate(broken, "abc");
+    await typeDate(changed, date);
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-20" });
+    await typeDate(broken, again); // the date the box held before
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(sent).toEqual({ timeframe: "custom", ...days });
+  });
+
   it("keeps the last timeframe when a date is cleared", async () => {
     open("?timeframe=custom&from=2026-12-14&to=2026-12-20");
     await typeDate("From date", "");

@@ -2,21 +2,35 @@
 .timeframe {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  /* From the top, so a message under one box doesn't push that box up. */
+  align-items: flex-start;
   gap: 8px;
+
+  /* "to" and the message about the two dates, in the middle of a box's height. */
+  & > span {
+    line-height: 32px;
+  }
 
   & [data-slot="select-trigger"] {
     min-width: 160px;
     min-height: 32px;
   }
 
-  & [data-slot="row"] {
-    display: flex;
-    align-items: center;
+  /* A date box, with the message about what's typed in it under it. */
+  & [data-slot="field"] {
+    width: auto;
+    gap: 4px;
+  }
+
+  /* ui-sdk gives it a fixed width. */
+  & [data-slot="date-picker"] {
+    width: auto;
   }
 
   /* v6's width for a date box. */
-  & [data-slot="date-picker"] {
+  & [data-slot="row"] {
+    display: flex;
+    align-items: center;
     width: 150px;
   }
 

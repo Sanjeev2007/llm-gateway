@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN, VIEWER, answer, callsTo, follow, gateway, heading, held, open, pass, press, unreachable } from "../test-gateway";
 
-const MAP = "/api/live-map";
+const MAP = "/api/live-map?timeframe=hour";
+const DAY = "/api/live-map?timeframe=day";
 
 const app = (id: number, name: string, changes = {}) => ({ id, name, developers: 2, requests: 3, refused: 0, ...changes });
 const openai = (changes = {}) => ({
@@ -181,5 +182,82 @@ describe("the Live map", () => {
     await press("Try again");
 
     expect(node("Pilot")).toBeInTheDocument();
+  });
+
+  const list = () => screen.getByRole("combobox", { name: "Timeframe" });
+  async function choose(name: string) {
+    fireEvent.click(list());
+    await pass(50);
+    fireEvent.click(screen.getByRole("option", { name }));
+    await pass(500);
+  }
+
+  it("opens on the last hour and says so", async () => {
+    await openMap(traffic([app(1, "Pilot")]));
+
+    expect(list()).toHaveTextContent("Last hour");
+    expect(heading("Traffic, last hour")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["day", "last 24 hours"],
+    ["3-days", "last 3 days"],
+    ["week", "last 7 days"],
+    ["month", "last 30 days"],
+  ])("asks for %s from the page's address, and says the %s everywhere", async (timeframe, period) => {
+    const address = `/api/live-map?timeframe=${timeframe}`;
+    gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
+    await open(`/?timeframe=${timeframe}`);
+
+    const row = period.replace("last", "Last");
+    expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
+    expect(rows("Pilot")).toEqual([`${row}3 requests`]);
+    expect(rows("Gateway")).toEqual(["Running now1", `Requests, ${period}1,284`, `Refused, ${period}2`]);
+    expect(rows("OpenAI")).toEqual([`Failed, ${period}0`]);
+    expect(document.body).not.toHaveTextContent(/last hour/i);
+  });
+
+  it.each([
+    ["2026-12-14", "2026-12-20", "14 Dec 2026 to 20 Dec 2026"],
+    ["2026-12-20", "2026-12-20", "20 Dec 2026"],
+  ])("asks for the custom days %s to %s and names them", async (from, to, dates) => {
+    const address = `/api/live-map?timeframe=custom&from=${from}&to=${to}`;
+    gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
+    await open(`/?timeframe=custom&from=${from}&to=${to}`);
+
+    expect(heading(`Traffic, ${dates}`)).toBeInTheDocument();
+    expect(rows("Pilot")).toEqual(["This period3 requests"]);
+    expect(rows("OpenAI")).toEqual(["Failed, this period0"]);
+  });
+
+  it("keeps the old map and its words until the new timeframe's answer comes", async () => {
+    const slow = held();
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [traffic([app(1, "Pilot")])], [DAY]: [slow.reply] });
+    await open();
+    const card = node("Pilot");
+
+    await choose("1 day");
+    expect(window.location.search).toBe("?timeframe=day");
+    expect(node("Pilot")).toBe(card); // not drawn anew
+    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(rows("Pilot")).toEqual(["Last hour3 requests"]);
+    expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
+
+    await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
+    expect(node("Pilot")).toBe(card);
+    expect(heading("Traffic, last 24 hours")).toBeInTheDocument();
+    expect(rows("Pilot")).toEqual(["Last 24 hours40 requests"]);
+  });
+
+  it("drops an older timeframe's answer that comes late", async () => {
+    const slow = held();
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [traffic([app(1, "Pilot")])], [DAY]: [slow.reply] });
+    await open();
+
+    await choose("1 day");
+    await choose("Last hour");
+    await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
+
+    expect(rows("Pilot")).toEqual(["Last hour3 requests"]);
   });
 });

@@ -74,7 +74,7 @@ describe("Dashboard frame", () => {
     const openai = { name: "openai", label: "OpenAI", is_down: false, models: ["gpt-6-luna"], mode: null };
     const person = { username: "maria", email: "maria@example.com", role: "viewer", status: "approved" };
     const loaded: [name: string, address: string, data: object][] = [
-      ["Live map", "/api/live-map", {
+      ["Live map", "/api/live-map?timeframe=hour", {
         apps: [{ ...app, requests: 1, refused: 0 }],
         gateway: { running: 0, requests: 1, refused: 0 },
         providers: [{ ...openai, requests: 1, failed: 0 }],
@@ -122,7 +122,7 @@ describe("Dashboard frame", () => {
     vi.useFakeTimers();
     const nothing = { price_list: "real", total: 0, more: false };
     const pages: [name: string, address: string, data: object, box: string][] = [
-      ["Live map", "/api/live-map", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
+      ["Live map", "/api/live-map?timeframe=hour", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
       ["Usage", "/api/usage", { ...nothing, total: {}, apps: [] }, "No usage yet"],
       ["Requests", "/api/requests", { ...nothing, requests: [] }, "No requests yet"],
       ["Apps", "/api/apps", { ...nothing, apps: [] }, "No apps yet"],

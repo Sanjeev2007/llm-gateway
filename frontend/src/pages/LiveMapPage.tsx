@@ -1,38 +1,73 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { getLiveMap, type LiveMap, type Me } from "../api";
+import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
 import { MODE_WORDS } from "../shared/providers";
 import { ProviderIcon } from "../shared/ProviderIcon";
+import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
-import { useLoad } from "../shared/useLoad";
+import { useList } from "../shared/useList";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
 
+// How the page says each choice. A custom one has its dates in the card's heading, and "this period" beside each number.
+const PERIODS = {
+  hour: "last hour",
+  day: "last 24 hours",
+  "3-days": "last 3 days",
+  week: "last 7 days",
+  month: "last 30 days",
+  custom: "this period",
+};
+
+function periodWords({ timeframe, from, to }: Timeframe) {
+  const period = PERIODS[timeframe];
+  const dates = from && to && (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
+  return {
+    heading: dates || period,
+    period,
+    row: period[0].toUpperCase() + period.slice(1),
+  };
+}
+
 export default function LiveMapPage({ role }: { role: Me["role"] }) {
-  const [page, reload] = useLoad(getLiveMap);
+  const [timeframe, setTimeframe] = useTimeframe("hour");
+  // The timeframe comes back with its numbers, so the words on the page are always those of the map shown.
+  const load = useCallback(() => getLiveMap(timeframe).then((map) => ({ ...map, timeframe })), [timeframe]);
+  // As for a searched list: another timeframe keeps the map until its answer comes, and a late one is dropped.
+  const { list: page, reload } = useList(load);
+  const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
 
   return (
     <div className="live-map">
       <PageHead
         title="Live map"
-        description="Which apps are calling, and which provider is answering. Shows the last hour, as of when you opened this page."
-      />
+        description="Which apps are calling, and which provider is answering, as of when it was loaded."
+      >
+        <TimeframePicker value={timeframe} onPick={setTimeframe} />
+      </PageHead>
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
-        (page.data.apps.length ? <Traffic {...page.data} /> : <NoApps isAdmin={role === "admin"} />)}
+        (page.data.apps.length ? (
+          <Traffic {...page.data} words={words} />
+        ) : (
+          <NoApps isAdmin={role === "admin"} />
+        ))}
     </div>
   );
 }
 
-function Traffic(traffic: LiveMap) {
+type Words = ReturnType<typeof periodWords>;
+
+function Traffic(traffic: LiveMap & { words: Words }) {
   return (
     <section className="card traffic">
       <div className="card-h">
-        <h2>Traffic, last hour</h2>
+        <h2>Traffic, {traffic.words.heading}</h2>
         <div className="legend">
           <span>
             <i />
@@ -81,7 +116,7 @@ function counted(count: number, word: string) {
   return `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
 }
 
-function TrafficMap({ apps, gateway, providers }: LiveMap) {
+function TrafficMap({ apps, gateway, providers, words }: LiveMap & { words: Words }) {
   const map = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -155,7 +190,7 @@ function TrafficMap({ apps, gateway, providers }: LiveMap) {
             </Link>
           }
           detail={counted(app.developers, "developer")}
-          rows={{ "Last hour": app.requests ? counted(app.requests, "request") : "none" }}
+          rows={{ [words.row]: app.requests ? counted(app.requests, "request") : "none" }}
         />
       ))}
 
@@ -168,8 +203,8 @@ function TrafficMap({ apps, gateway, providers }: LiveMap) {
         detail="checks key and budget"
         rows={{
           "Running now": gateway.running.toLocaleString("en-US"),
-          "Requests, last hour": gateway.requests.toLocaleString("en-US"),
-          "Refused, last hour": gateway.refused.toLocaleString("en-US"),
+          [`Requests, ${words.period}`]: gateway.requests.toLocaleString("en-US"),
+          [`Refused, ${words.period}`]: gateway.refused.toLocaleString("en-US"),
         }}
       />
 
@@ -190,7 +225,7 @@ function TrafficMap({ apps, gateway, providers }: LiveMap) {
           }
           rows={{
             ...(provider.mode && { Mode: MODE_WORDS[provider.mode] }),
-            "Failed, last hour": provider.failed.toLocaleString("en-US"),
+            [`Failed, ${words.period}`]: provider.failed.toLocaleString("en-US"),
           }}
         />
       ))}

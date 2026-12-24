@@ -1,8 +1,9 @@
 // The timeframe of a page: a list of choices, and for "Custom" a From and a To. The choice is kept in the
 // page's address (?timeframe=…&from=…&to=…), so a reload keeps it.
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
+import { Field, FieldError } from "@ui-sdk/react/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import "./TimeframePicker.css";
 
@@ -87,7 +88,9 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
   const typing = draft?.over === value ? draft : undefined;
   const choice = typing ? "custom" : value.timeframe;
   const days: Days = typing ?? value;
-  const problem = days.from && days.to ? whyNot(days.from, days.to) : undefined;
+  // Which boxes hold text that's no date. Nothing is applied while one does.
+  const [bad, setBad] = useState<Partial<Record<keyof Days, boolean>>>({});
+  const problem = !bad.from && !bad.to && days.from && days.to ? whyNot(days.from, days.to) : undefined;
 
   function pickChoice(picked: Choice) {
     if (picked === "custom") {
@@ -98,11 +101,30 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
     }
   }
 
+  function apply({ from, to }: Days) {
+    if (isDay(from) && isDay(to) && !whyNot(from, to)) {
+      onPick({ timeframe: "custom", from, to });
+    }
+  }
+
+  const other = (end: keyof Days) => (end === "from" ? "to" : "from");
+
   function pickDay(end: keyof Days, day: string | undefined) {
     const next = { from: days.from, to: days.to, [end]: day };
     setDraft({ over: value, ...next });
-    if (isDay(next.from) && isDay(next.to) && !whyNot(next.from, next.to)) {
-      onPick({ timeframe: "custom", ...next });
+    if (!bad[other(end)]) {
+      apply(next);
+    }
+  }
+
+  function markBox(end: keyof Days, invalid: boolean) {
+    if (invalid === !!bad[end]) {
+      return;
+    }
+    setBad({ ...bad, [end]: invalid });
+    // The date it held before, typed again, changes no value, so what waited for this box is applied here.
+    if (!invalid && typing && !bad[other(end)]) {
+      apply(typing);
     }
   }
 
@@ -122,9 +144,21 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
       </Select>
       {choice === "custom" && (
         <>
-          <Day label="From date" value={days.from} onPick={(day) => pickDay("from", day)} />
+          <Day
+            label="From date"
+            value={days.from}
+            invalid={bad.from}
+            onPick={(day) => pickDay("from", day)}
+            onInvalid={(invalid) => markBox("from", invalid)}
+          />
           <span className="faint">to</span>
-          <Day label="To date" value={days.to} onPick={(day) => pickDay("to", day)} />
+          <Day
+            label="To date"
+            value={days.to}
+            invalid={bad.to}
+            onPick={(day) => pickDay("to", day)}
+            onInvalid={(invalid) => markBox("to", invalid)}
+          />
           {problem && <span role="alert">{problem}</span>}
         </>
       )}
@@ -135,28 +169,52 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
 function Day({
   label,
   value,
+  invalid,
   onPick,
+  onInvalid,
 }: {
   label: string;
   value: string | undefined;
+  invalid: boolean | undefined;
   onPick: (day: string | undefined) => void;
+  onInvalid: (invalid: boolean) => void;
 }) {
   return (
-    <DatePicker
-      locale="en-GB"
-      value={value ?? null}
-      onValueChange={(day) => onPick((day as string | null) || undefined)}
-    >
-      <div data-slot="row">
-        <DatePickerInput aria-label={label} placeholder="dd/mm/yyyy" />
-        <DatePickerTrigger data-variant="ghost">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M8 2v4M16 2v4M3 10h18" />
-            <rect width="18" height="18" x="3" y="4" rx="2" />
-          </svg>
-        </DatePickerTrigger>
-      </div>
-      <DatePickerContent />
-    </DatePicker>
+    // The field links the message to the box, for screen readers.
+    <Field invalid={invalid}>
+      <DatePicker
+        locale="en-GB"
+        value={value ?? null}
+        onValueChange={(day) => onPick((day as string | null) || undefined)}
+      >
+        {(state) => (
+          <>
+            <div data-slot="row">
+              <DatePickerInput aria-label={label} placeholder="dd/mm/yyyy" />
+              <DatePickerTrigger data-variant="ghost">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M8 2v4M16 2v4M3 10h18" />
+                  <rect width="18" height="18" x="3" y="4" rx="2" />
+                </svg>
+              </DatePickerTrigger>
+            </div>
+            <DatePickerContent />
+            <Watch invalid={state.invalid} onChange={onInvalid} />
+          </>
+        )}
+      </DatePicker>
+      {/* ui-sdk only turns the box red. */}
+      {invalid && (
+        <FieldError match role="alert">
+          Enter a date as dd/mm/yyyy
+        </FieldError>
+      )}
+    </Field>
   );
+}
+
+// Only the date picker knows that its text is no date, and it says so to what it draws.
+function Watch({ invalid, onChange }: { invalid: boolean; onChange: (invalid: boolean) => void }) {
+  useEffect(() => onChange(invalid), [invalid]);
+  return null;
 }
