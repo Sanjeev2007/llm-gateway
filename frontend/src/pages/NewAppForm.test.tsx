@@ -395,6 +395,16 @@ describe("the New app form", () => {
     ]);
   });
 
+  it("says at a developer's emptied email that one is needed, when the name wasn't reached", async () => {
+    await openForm();
+
+    fill(box("Developer email"), "a");
+    fill(box("Developer email"), "");
+    await pass(1000);
+
+    expect(messages()).toEqual([["developer-0-email", "at least one developer is needed"]]);
+  });
+
   it("keeps the gateway's refusal while another box is typed in", async () => {
     await openForm({ "POST /api/apps": [refused(409, "already_taken", "already taken")] });
     fillIn();

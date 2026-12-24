@@ -23,6 +23,7 @@ const LIMITS = [
 // The gateway's own largest limit.
 const MAX_LIMIT = 2_147_483_647;
 const TWICE = "the same email is there twice";
+const NO_DEVELOPER = "at least one developer is needed";
 
 const EMPTY = {
   name: "",
@@ -66,7 +67,7 @@ function findProblems(typed: Typed) {
 
   check("name", appNameProblem(name));
 
-  if (!developers.length) problems["developer-0-name"] = "at least one developer is needed";
+  if (!developers.length) problems["developer-0-name"] = NO_DEVELOPER;
   const emails: string[] = [];
   typed.developers.forEach((developer, row) => {
     const [person, email] = [developer.name.trim(), developer.email.trim().toLowerCase()];
@@ -116,10 +117,13 @@ export default function NewAppForm() {
   const form = useRef<HTMLFormElement>(null);
   const filled = JSON.stringify(typed) !== JSON.stringify(EMPTY);
   const found = findProblems(typed);
-  const boxes: Checked = {
-    refused: problems,
-    typing: Object.fromEntries(Object.entries(found).filter(([box]) => typedIn.has(box))),
-  };
+  const typing: Problems = Object.fromEntries(Object.entries(found).filter(([box]) => typedIn.has(box)));
+  // Save says this at the first name. If that box wasn't reached, it's said at a developer's box that was.
+  if (found["developer-0-name"] === NO_DEVELOPER && !typedIn.has("developer-0-name")) {
+    const reached = [...typedIn].find((box) => box.startsWith("developer-"));
+    if (reached) typing[reached] = NO_DEVELOPER;
+  }
+  const boxes: Checked = { refused: problems, typing };
 
   // For what Save app finds. The first box with a message gets the cursor, which also scrolls it into view.
   function showProblems(found: Problems) {

@@ -971,6 +971,16 @@ describe("an app's page: what's invalid shows while typing", () => {
     await saysAfterASecond("OpenAI monthly amount", "amount needed");
   });
 
+  it("asks for a monthly amount that was typed and emptied, where there's no budget yet", async () => {
+    await openApp({});
+
+    type("OpenAI alert when left drops to", "5");
+    type("OpenAI monthly amount", "20");
+    type("OpenAI monthly amount", "");
+
+    await saysAfterASecond("OpenAI monthly amount", "amount needed");
+  });
+
   it("doesn't ask for a monthly amount before its box is reached", async () => {
     await openApp({});
 

@@ -40,6 +40,8 @@ function drop(typed: Typed, provider: Provider, box: Box): Typed {
 export default function Budgets({ app, canChange, act }: PartProps) {
   const [typed, setTyped] = useState<Typed>({});
   const [problems, setProblems] = useState<Problems>({});
+  // Kept apart from `typed`, which forgets a box that's emptied again where nothing is saved.
+  const [typedIn, setTypedIn] = useState(new Set<string>());
   const rows = PROVIDERS.map((provider) => {
     const budget = app.budgets.find((one) => one.provider === provider);
     const saved = asSaved(budget);
@@ -49,15 +51,11 @@ export default function Budgets({ app, canChange, act }: PartProps) {
   const changes = rows.filter((row) => row.changed.length);
   const found = findProblems();
   // Before Save, only the boxes that were typed in say what's wrong with them.
-  const typing: Problems = Object.fromEntries(
-    Object.entries(found).filter(([name]) => {
-      const [provider, box] = name.split("-") as [Provider, Box];
-      return typed[provider]?.[box] !== undefined;
-    })
-  );
+  const typing: Problems = Object.fromEntries(Object.entries(found).filter(([name]) => typedIn.has(name)));
 
   function edit(provider: Provider, box: Box, text: string, saved: string) {
     setProblems((now) => ({ ...now, [`${provider}-${box}`]: undefined }));
+    setTypedIn((before) => new Set(before).add(`${provider}-${box}`));
     setTyped((now) =>
       text === saved ? drop(now, provider, box) : { ...now, [provider]: { ...now[provider], [box]: text } }
     );
