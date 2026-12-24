@@ -39,7 +39,7 @@ async def find_key(session: AsyncSession, plain_key: str | None) -> KeyMatch | N
     if not plain_key:
         return None
 
-    rows = await session.execute(select(Key.id, Key.app_id, Key.key, Key.cancelled, App.name, App.deleted).join(App))
+    rows = await session.execute(select(Key.id, Key.app_id, Key.key, Key.cancelled, App.name, App.is_deleted).join(App))
     for key_id, app_id, locked, cancelled, app_name, deleted in rows:
         try:
             stored = unlock_key(locked)

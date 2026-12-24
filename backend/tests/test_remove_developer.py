@@ -36,7 +36,7 @@ async def _developers(engine):
 
 
 async def _links(engine):
-    return await query_rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2")
+    return await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2")
 
 
 async def _keys(engine):

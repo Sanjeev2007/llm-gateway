@@ -277,7 +277,7 @@ async def test_a_refused_request_is_recorded_too_for_each_provider_it_found_down
 
 
 async def test_a_provider_marked_up_at_the_same_moment_is_not_recorded_as_found_down(engine, key, providers):
-    mark_up = "UPDATE companies SET is_down = false WHERE name = 'openai'"
+    mark_up = "UPDATE ai_providers SET is_down = false WHERE name = 'openai'"
     async with running_gateway(providers=providers) as client:
         await _mark(client, "openai")
         await answer_when_overtaken(engine, mark_up, send(client, key, model=OPENAI_MODEL))
@@ -291,7 +291,7 @@ async def test_a_found_down_record_that_had_to_wait_has_the_time_it_was_saved(en
         engine.connect() as watcher,
     ):
         await _mark(client, "openai")
-        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        await holder.execute(text("SELECT 1 FROM ai_providers WHERE name = 'openai' FOR UPDATE"))
         request = asyncio.create_task(send(client, key, model=OPENAI_MODEL))
         await wait_for_blocked(watcher, [request])
         its_turn = datetime.now(UTC)
@@ -305,7 +305,7 @@ async def test_once_an_outage_is_recorded_requests_do_not_wait_for_the_lock(engi
     async with running_gateway(providers=providers) as client, engine.connect() as holder:
         await _mark(client, "openai")
         await _send_at_once(client, key, 2)
-        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        await holder.execute(text("SELECT 1 FROM ai_providers WHERE name = 'openai' FOR UPDATE"))
         await asyncio.wait_for(_send_at_once(client, key, 5), timeout=5)
 
 

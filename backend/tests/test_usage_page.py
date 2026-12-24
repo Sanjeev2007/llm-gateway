@@ -7,8 +7,17 @@ import pytest
 from sqlalchemy import event
 
 from app.core.db import create_session_factory
-from app.models import App, Company, Key, Part, Request
-from tests.helpers import another_browser, make_settings, refusal_of, running_gateway, send, sign_up, viewer_of
+from app.models import App, Key, Part, Request
+from tests.helpers import (
+    another_browser,
+    make_settings,
+    refusal_of,
+    running_gateway,
+    save_provider,
+    send,
+    sign_up,
+    viewer_of,
+)
 
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
 WEEK = timedelta(days=7)
@@ -47,7 +56,7 @@ async def _add_key(engine, app_id, *, cancelled=False):
 
 async def _add_app(engine, name, *, deleted=False):
     """An app with one key. Gives both ids."""
-    app_id = await _save(engine, App(name=name, deleted=deleted))
+    app_id = await _save(engine, App(name=name, is_deleted=deleted))
     return app_id, await _add_key(engine, app_id, cancelled=deleted)
 
 
@@ -59,7 +68,7 @@ def _part(tokens_in, tokens_out, real, demo=None):
 async def _add_request(engine, key_id, status="done", *parts, sent_at=NOW):
     request_id = str(uuid4())
     async with create_session_factory(engine)() as session, session.begin():
-        await session.merge(Company(name="openai"))
+        await save_provider(session, "openai")
         session.add(Request(request_id=request_id, key_id=key_id, status=status, prompt="Hi", sent_at=sent_at))
         await session.flush()
         for part in parts:

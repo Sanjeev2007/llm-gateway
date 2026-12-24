@@ -7,9 +7,8 @@ import pytest
 from sqlalchemy import text
 
 from app.core.db import create_session_factory
-from app.models import Company
 from app.services.audit import add_audit_record
-from tests.helpers import make_settings, post_chat, running_gateway, send, sign_up
+from tests.helpers import make_settings, post_chat, running_gateway, save_provider, send, sign_up
 from tests.test_requests_page import SENT_AT, add_request, listed, part, prompt_for
 
 
@@ -109,8 +108,7 @@ async def test_two_parts_are_both_shown_and_add_up(client, engine):
 
 async def switch(engine, provider, what, when):
     async with create_session_factory(engine)() as session, session.begin():
-        await session.merge(Company(name=provider))
-        await session.flush()
+        await save_provider(session, provider)
         add_audit_record(session, who="Raj", what=what, company=provider, when=when)
 
 
@@ -191,7 +189,7 @@ async def test_an_unknown_key_has_no_app_and_no_key(client, app_key):
 async def test_a_deleted_apps_request_with_a_cancelled_key_says_both(client, engine, app_key):
     await send(client, app_key)
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET name = 'Old survey', deleted = true"))
+        await conn.execute(text("UPDATE apps SET name = 'Old survey', is_deleted = true"))
         await conn.execute(text("UPDATE keys SET cancelled = true"))
     [row] = (await listed(client))["requests"]
 

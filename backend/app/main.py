@@ -74,7 +74,7 @@ def create_app(
         startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
             (
                 "providers table filled",
-                lambda: ai_providers.fill_providers(engine, loaded_settings),
+                lambda: ai_providers.fill_providers(engine, loaded_settings, app.state.clock.now()),
                 lambda: ai_providers.RETRY_SECONDS,
             ),
             (

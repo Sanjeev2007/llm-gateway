@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.dashboard_errors import already_taken, bad_request, not_found
-from app.models import Developer, DeveloperApp
+from app.models import AppDeveloper, Developer
 from app.services.app_lookup import lock_app
 from app.services.audit import add_audit_record
 from app.services.keys import add_key, cancel_working_key, check_working_key
@@ -34,10 +34,10 @@ async def add_developers(
     # The database decides which emails are the same: Python has another idea of capitals, for letters like "İ".
     simple_email = func.lower(form.c.email)
     query = (
-        select(form.c.name, form.c.email, simple_email.label("simple_email"), Developer, DeveloperApp.app_id)
+        select(form.c.name, form.c.email, simple_email.label("simple_email"), Developer, AppDeveloper.app_id)
         .select_from(form)
         .outerjoin(Developer, func.lower(Developer.email) == simple_email)
-        .outerjoin(DeveloperApp, (DeveloperApp.developer_id == Developer.id) & (DeveloperApp.app_id == app_id))
+        .outerjoin(AppDeveloper, (AppDeveloper.developer_id == Developer.id) & (AppDeveloper.app_id == app_id))
     )
     rows = (await session.execute(query)).all()
     if len({row.simple_email for row in rows}) < len(rows):
@@ -48,7 +48,7 @@ async def add_developers(
         if already_on_app is not None:
             raise already_taken(f"{developer.name} is already on this app")
         if developer is None:
-            developer = Developer(name=name, email=email)
+            developer = Developer(name=name, email=email, created_at=now)
             session.add(developer)
         elif developer.name != name:
             add_audit_record(
@@ -60,7 +60,7 @@ async def add_developers(
         developers.append(developer)
     await session.flush()  # gives the new ones their ids
     for developer in developers:
-        session.add(DeveloperApp(developer_id=developer.id, app_id=app_id))
+        session.add(AppDeveloper(app_id=app_id, developer_id=developer.id, created_at=now))
         add_audit_record(
             session, who=admin, what="developer added", when=now, app_id=app_id,
             developer_name=developer.name, developer_email=developer.email,
@@ -71,8 +71,8 @@ async def list_developers(session: AsyncSession, app_id: int) -> list[dict]:
     """Who works on the app now, as the dashboard shows them."""
     developers = await session.scalars(
         select(Developer)
-        .join(DeveloperApp)
-        .where(DeveloperApp.app_id == app_id)
+        .join(AppDeveloper)
+        .where(AppDeveloper.app_id == app_id)
         .order_by(Developer.name, Developer.id)
     )
     return [{"id": d.id, "name": d.name, "email": d.email} for d in developers]
@@ -100,13 +100,13 @@ async def take_developers_off(session: AsyncSession, app_id: int, developer_ids:
     Gives the ones who were on it. Someone now on no app stays a developer, so the same email finds them again.
     """
     await _lock_developers(session)
-    on_the_app = select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id)
+    on_the_app = select(Developer).join(AppDeveloper).where(AppDeveloper.app_id == app_id)
     if developer_ids is not None:
         on_the_app = on_the_app.where(Developer.id.in_(developer_ids))
     taken_off = list(await session.scalars(on_the_app))
     ids = [developer.id for developer in taken_off]
     await session.execute(
-        delete(DeveloperApp).where(DeveloperApp.app_id == app_id, DeveloperApp.developer_id.in_(ids))
+        delete(AppDeveloper).where(AppDeveloper.app_id == app_id, AppDeveloper.developer_id.in_(ids))
     )
     return taken_off
 

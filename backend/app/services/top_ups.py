@@ -160,7 +160,7 @@ async def bring_budget_up_to_date(
     is_deleted = (
         app_deleted
         if app_deleted is not None
-        else await session.scalar(select(App.deleted).where(App.id == budget.app_id))
+        else await session.scalar(select(App.is_deleted).where(App.id == budget.app_id))
     )
     if is_deleted:
         return BudgetState(current_month=latest)
@@ -194,7 +194,7 @@ async def bring_all_budgets_up_to_date(
             await session.scalars(
                 select(Budget.id)
                 .join(App, App.id == Budget.app_id)
-                .where(App.deleted.is_(False), Budget.monthly_amount > 0)
+                .where(App.is_deleted.is_(False), Budget.monthly_amount > 0)
                 .order_by(Budget.id.asc())
             )
         ).all()
@@ -228,7 +228,7 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
         select(BudgetMonth)
         .join(Budget, Budget.id == BudgetMonth.budget_id)
         .join(App, App.id == Budget.app_id)
-        .where(App.deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
+        .where(App.is_deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
         .where(*([] if app_id is None else [Budget.app_id == app_id]))
         .order_by(BudgetMonth.budget_id, BudgetMonth.starts_on, BudgetMonth.id)
     )
@@ -270,7 +270,7 @@ async def _bring_up_to_date(
             budget = await session.scalar(
                 select(Budget)
                 .join(App, App.id == Budget.app_id)
-                .where(Budget.id == budget_id, App.deleted.is_(False), Budget.monthly_amount > 0)
+                .where(Budget.id == budget_id, App.is_deleted.is_(False), Budget.monthly_amount > 0)
                 .with_for_update(of=Budget)
             )
             if budget is None:

@@ -15,12 +15,12 @@ from app.services.developers import add_developers, take_developers_off
 from app.services.keys import cancel_working_key
 
 
-async def save_app(session: AsyncSession, name: str, **limits: int) -> App:
+async def save_app(session: AsyncSession, name: str, now: datetime, **limits: int) -> App:
     """Save an app in the caller's transaction, if its name is free. Limits left out get the database's defaults."""
     await check_name_allowed(session, name)
     # The unique index decides, so of two admins adding one name at once, one is refused.
     app = await session.scalar(
-        insert(App).values(name=name, **limits).on_conflict_do_nothing().returning(App)
+        insert(App).values(name=name, created_at=now, **limits).on_conflict_do_nothing().returning(App)
     )
     if app is None:
         raise name_taken()
@@ -40,7 +40,7 @@ async def add_app(
 ) -> App:
     """Add an app with its developers (see add_developers) and budgets (see add_budgets). It has no key yet."""
     async with session_factory() as session, session.begin():
-        app = await save_app(session, name, **limits)
+        app = await save_app(session, name, now, **limits)
         add_audit_record(session, who=admin, what="app added", when=now, app_id=app.id)
         await add_developers(session, app.id, developers, admin, now)
         await add_budgets(session, app.id, amounts, now.date())
@@ -75,7 +75,7 @@ async def delete_app(session_factory: async_sessionmaker[AsyncSession], app_id: 
     """
     async with session_factory() as session, session.begin():
         app = await lock_app(session, app_id)
-        app.deleted = True
+        app.is_deleted = True
         add_audit_record(session, who=admin, what="app deleted", when=now, app_id=app_id)
         # No "developer removed" records: that the app was deleted already says it.
         await take_developers_off(session, app_id, None)

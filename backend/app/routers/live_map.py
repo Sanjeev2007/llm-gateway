@@ -17,8 +17,8 @@ REFUSED = func.count().filter(models.Request.status == "refused")
 async def _apps(session: AsyncSession, since: datetime) -> list[dict]:
     """Every app that isn't deleted, by name, with what it sent. The same query however many apps there are."""
     developers = (
-        select(models.DeveloperApp.app_id, func.count().label("count"))
-        .group_by(models.DeveloperApp.app_id)
+        select(models.AppDeveloper.app_id, func.count().label("count"))
+        .group_by(models.AppDeveloper.app_id)
         .subquery()
     )
     # Through all of an app's keys, cancelled ones too.
@@ -39,7 +39,7 @@ async def _apps(session: AsyncSession, since: datetime) -> list[dict]:
         )
         .outerjoin(developers, developers.c.app_id == models.App.id)
         .outerjoin(sent, sent.c.app_id == models.App.id)
-        .where(~models.App.deleted)
+        .where(~models.App.is_deleted)
         .order_by(func.lower(models.App.name))
     )
     return [dict(app) for app in apps.mappings()]

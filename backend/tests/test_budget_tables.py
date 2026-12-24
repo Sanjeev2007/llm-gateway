@@ -11,7 +11,7 @@ from scripts.seed import SEED_ALERT_AMOUNT, SEED_MONTHLY_AMOUNT, seed
 
 
 async def _add_app_and_provider(conn, app_name: str = "App 1", provider: str = "northwind") -> int:
-    await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
+    await conn.execute(text("INSERT INTO ai_providers (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
     return await conn.scalar(text("INSERT INTO apps (name) VALUES (:n) RETURNING id"), {"n": app_name})
 
 
@@ -25,7 +25,7 @@ async def _add_budget(conn, app_id: int, provider: str = "northwind", monthly: s
 async def test_second_budget_for_same_app_and_provider_is_refused(engine):
     async with engine.begin() as conn:
         app_id = await _add_app_and_provider(conn)
-        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai')"))
+        await conn.execute(text("INSERT INTO ai_providers (name) VALUES ('openai')"))
         await _add_budget(conn, app_id, "northwind")
         # Another provider for the same app is allowed.
         await _add_budget(conn, app_id, "openai")
@@ -60,7 +60,7 @@ async def test_second_month_with_same_start_date_is_refused(engine):
 async def test_budget_and_month_require_existing_parents_and_keep_all_decimals(engine):
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
-            await conn.execute(text("INSERT INTO companies (name) VALUES ('northwind')"))
+            await conn.execute(text("INSERT INTO ai_providers (name) VALUES ('northwind')"))
             await _add_budget(conn, app_id=999)
 
     with pytest.raises(IntegrityError):

@@ -22,7 +22,8 @@ TEST_DATABASE_URL = os.environ.get(
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
-async def _create_database_if_missing(database_url: str) -> None:
+async def _empty_database(database_url: str) -> None:
+    """Make this database if it isn't there, and drop every table in it."""
     url = make_url(database_url)
     # The tests drop every table, so a real database's address must never get this far.
     if "test" not in (url.database or ""):
@@ -36,21 +37,30 @@ async def _create_database_if_missing(database_url: str) -> None:
             await conn.execute(text(f'CREATE DATABASE "{url.database}"'))
     await server.dispose()
 
+    engine = create_engine_for_url(database_url)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    await engine.dispose()
 
-def _alembic(action: str, target: str) -> None:
+
+def alembic_config(database_url: str) -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    cfg.cmd_opts = Namespace(x=[f"db_url={TEST_DATABASE_URL}"])
-    getattr(command, action)(cfg, target)
+    cfg.cmd_opts = Namespace(x=[f"db_url={database_url}"])
+    return cfg
+
+
+def build_tables(database_url: str, revision: str = "head") -> None:
+    """Build the tables of this test database from scratch, as they are after this migration."""
+    asyncio.run(_empty_database(database_url))
+    command.upgrade(alembic_config(database_url), revision)
 
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database_tables():
     """Build the test database's tables from scratch, once per test run."""
-    asyncio.run(_create_database_if_missing(TEST_DATABASE_URL))
-    _alembic("downgrade", "base")
-    _alembic("upgrade", "head")
-    yield
+    build_tables(TEST_DATABASE_URL)
 
 
 @pytest.fixture(autouse=True)

@@ -7,10 +7,12 @@ from pathlib import Path
 
 import httpx
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert
 import yaml
 
 from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from app.main import create_app
+from app.models import AiProvider
 from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 
@@ -203,10 +205,15 @@ class StandInProvider:
         return self.reply
 
 
+async def save_provider(session, name: str) -> None:
+    """Add a provider in the caller's transaction, if it isn't there."""
+    await session.execute(insert(AiProvider).values(name=name).on_conflict_do_nothing())
+
+
 async def add_budget(engine, provider: str) -> None:
     """Give the one seeded app a budget at this provider too, with $50 for this month."""
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
+        await conn.execute(text("INSERT INTO ai_providers (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
         budget_id = await conn.scalar(
             text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, :c, 50 FROM apps RETURNING id"),
             {"c": provider},

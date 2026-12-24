@@ -35,7 +35,7 @@ def _usage_by_app(since: datetime, price_list: str) -> Select:
         select(
             App.id,
             App.name,
-            App.deleted,
+            App.is_deleted,
             func.count().label("requests"),
             func.count().filter(SavedRequest.status == "done").label("done"),
             func.count().filter(SavedRequest.status == "refused").label("refused"),
@@ -70,7 +70,11 @@ async def show_usage(request: Request) -> dict:
         "total": _as_sent({name: sum(row[name] for row in rows) for name in COUNTS + COSTS}),
         "apps": [
             {
-                "app": None if row["id"] is None else {"id": row["id"], "name": row["name"], "deleted": row["deleted"]},
+                "app": (
+                    None
+                    if row["id"] is None
+                    else {"id": row["id"], "name": row["name"], "deleted": row["is_deleted"]}
+                ),
                 **_as_sent(row),
                 "last_request": row["last_request"],
             }

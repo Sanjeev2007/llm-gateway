@@ -185,7 +185,7 @@ async def test_two_missed_months_are_both_added_with_carry_over(engine, app_key)
 async def test_deleted_app_and_zero_monthly_budget_get_no_top_up(engine, app_key):
     await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
+        await conn.execute(text("UPDATE apps SET is_deleted = true"))
 
     async with running_gateway(make_settings(test_today=date(2026, 2, 5))):
         pass
@@ -193,7 +193,7 @@ async def test_deleted_app_and_zero_monthly_budget_get_no_top_up(engine, app_key
 
     # Restore app but set monthly_amount to $0: still no top-up.
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = false"))
+        await conn.execute(text("UPDATE apps SET is_deleted = false"))
         await conn.execute(text("UPDATE budgets SET monthly_amount = 0"))
 
     async with running_gateway(make_settings(test_today=date(2026, 2, 5))):

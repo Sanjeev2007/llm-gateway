@@ -175,7 +175,7 @@ async def test_over_budget_does_not_affect_other_apps_or_other_providers(engine,
             ),
             {"a": survey_id},
         )
-        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
+        await conn.execute(text("INSERT INTO ai_providers (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
         openai_budget_id = await conn.scalar(
             text("INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, 'openai', 50) RETURNING id"),
             {"a": survey_id},
@@ -200,7 +200,7 @@ async def test_over_budget_does_not_affect_other_apps_or_other_providers(engine,
 async def test_over_budget_for_openai_suggests_anthropic_only(engine, app_key):
     async with engine.begin() as conn:
         survey_id = await conn.scalar(text("SELECT id FROM apps WHERE name = 'Survey chat'"))
-        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
+        await conn.execute(text("INSERT INTO ai_providers (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
         budget_id = await conn.scalar(
             text("INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, 'openai', 50) RETURNING id"),
             {"a": survey_id},
