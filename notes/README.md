@@ -27,8 +27,8 @@
 - `07-…` and `08-…questions-and-answers.pdf`: my answers on the schema and UI flows
 
 ### `ui/`: how it looks
-- [[notes/ui/ui-prototype-v5.html|ui-prototype-v5]]: the final UI design (locked 22 Dec), with every screen and both roles. The older ones (v1 to v4) are only on my computer, in `notes/ui/old/`
-- [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: v5 with less empty space, same look. A trial, v5 is still the final design (24 Dec)
+- [[notes/ui/ui-prototype-v5.html|ui-prototype-v5]]: the design Phase 1 was built from (final from 22 to 24 Dec), with every screen and both roles. Replaced by v6. The older ones (v1 to v4) are only on my computer, in `notes/ui/old/`
+- [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: **the final UI design** (locked 24 Dec): v5's look with less empty space and less noise. The real app doesn't look like this yet
 - [[notes/ui/12-dashboard-research|12-dashboard-research]]: what went into v4, which v5 is built on
 - `ui-references/`: screenshots I liked
 

@@ -9,7 +9,7 @@
 
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
-- **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the locked UI prototype, which replaced v4 on 22 Dec).
+- **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the UI prototype Phase 1 was built from. Since 24 Dec the final look is v6, `notes/ui/ui-prototype-v6.html`: where they differ, v6 wins).
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
 - **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.

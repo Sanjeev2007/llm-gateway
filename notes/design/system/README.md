@@ -76,7 +76,7 @@ The files are made from these, and these stay the originals:
 
 - [Scope](../01-scope.md), [requirements](../03-requirements.md), [user stories](../04-user-stories.md), [schema](../07-schema.md)
 - [Tasks](../../work/tasks.md), [test cases](../../work/11-test-cases.md), [decisions log](../../log/02-decisions-log.md)
-- [HLD whiteboard](https://claude.ai/artifact/CA5rjGTLysfuG5FhaEUzaZ), [UI flows whiteboard](https://claude.ai/artifact/Ucf1BsJorUwL8BuuP8m3zv), [v5 prototype](../../ui/ui-prototype-v5.html), the final look
+- [HLD whiteboard](https://claude.ai/artifact/CA5rjGTLysfuG5FhaEUzaZ), [UI flows whiteboard](https://claude.ai/artifact/Ucf1BsJorUwL8BuuP8m3zv), [v6 prototype](../../ui/ui-prototype-v6.html), the final look (24 Dec), and [v5](../../ui/ui-prototype-v5.html), which Phase 1 was built from
 
 ## Out of date on the whiteboards
 

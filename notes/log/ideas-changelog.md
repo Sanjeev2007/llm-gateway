@@ -8,6 +8,7 @@ Each entry: what changed, from what to what, and why (if known).
 
 ## 24 Dec 2026
 - **Phase 2 grows by five tasks (108–112).** Streaming comes back after being cut. New: limits against floods and break-in attempts, an email when someone waits for approval, and changing the model in the dashboard and in the app. Not started.
+- **UI: prototype v6 is now the final design, replacing v5.** Same look, with less empty space and less noise. The real app still looks like v5; changing it is on the Phase 1 feedback list, not started.
 
 ## 23 Dec 2026
 - **Small real versions of the Live map and Usage pages move to Phase 1.** Before, both were Phase 2 only: the map was a preview with made-up numbers, and Usage was blank. They're basic for anyone who opens the site.

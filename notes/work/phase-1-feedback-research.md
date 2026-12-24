@@ -55,11 +55,11 @@ Measured on the real screens at 1440x900 and 1920x1080, on a copy of the demo da
 - Form errors: show when leaving a field, clear while typing, show all on Save.
 
 **Directions**
-- **Tighten v5: picked, as a trial.** Shown in [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]. Final once I've looked at it.
+- **Tighten v5: picked.** [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]] is the final design.
 - Flat console, without cards: moves away from v5.
 - List with a side panel: the most code to build and explain.
 
-**Page width:** stays centred at 1280 px, also a trial with v6. Filling the window would push the numbers further from their names.
+**Page width:** stays centred at 1280 px, as in v6. Filling the window would push the numbers further from their names.
 
 ## Sources
 - Keys: [Unkey](https://unkey.com/docs/security/recovering-keys), [LiteLLM's code](https://raw.githubusercontent.com/BerriAI/litellm/main/litellm/proxy/utils.py), [NIST 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html), [PostgreSQL pg_trgm](https://www.postgresql.org/docs/current/pgtrgm.html)

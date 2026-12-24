@@ -40,7 +40,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today, so they probably need paging.
 
 ## D. Pages
-- [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked as a trial: tighten v5, same look, pages stay centred at 1280 px. Shown in [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]. Also in v6, as a trial:
+- [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked: tighten v5, same look, pages stay centred at 1280 px. **[[notes/ui/ui-prototype-v6.html|ui-prototype-v6]] is the final design (24 Dec).** To do: make the real app look like it. Also in v6:
   - In lists, "done", "active" and "approved" are plain text. Colour is only for what needs a look.
   - The orange warning bar is hidden on the Live map, because "Needs attention" says the same.
   - On the app page, Save shows only after a change, and Remove is grey until pointed at.
@@ -66,7 +66,6 @@ Change the existing database in place with new migrations, and keep the data. No
 6. D1, then E2 and C2 as the last check
 
 ## Open
-- [ ] D1: look at v6 and say if it's final
 - [ ] A6: "unblock" deletes the person today so that they can sign up again. If the row stays, what should happen when they do?
 - [ ] The "Assumed" points above: confirm or change
 
