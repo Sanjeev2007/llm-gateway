@@ -1,8 +1,8 @@
 // Task 132: the timeframe list, its two date boxes, and the choice kept in the page's address.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { BrowserRouter, useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pass } from "../test-gateway";
+import { describe, expect, it } from "vitest";
+import { fakeTimersForEachTest, pass, pickFrom, typeDate } from "../test-gateway";
 import { TimeframePicker, useTimeframe, type Timeframe } from "./TimeframePicker";
 
 /** What the page would send now. */
@@ -32,28 +32,7 @@ const list = () => screen.getByRole("combobox", { name: "Timeframe" });
 const box = (label: string) => screen.getByRole<HTMLInputElement>("textbox", { name: label });
 const address = () => window.location.search;
 
-async function choose(name: string) {
-  fireEvent.click(list());
-  await pass(50);
-  fireEvent.click(screen.getByRole("option", { name }));
-  await pass(500);
-}
-
-async function typeDate(label: string, value: string) {
-  act(() => box(label).focus());
-  fireEvent.change(box(label), { target: { value } });
-  fireEvent.keyDown(box(label), { key: "Enter" });
-  await pass();
-}
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date(2026, 11, 24, 15, 30));
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+fakeTimersForEachTest(new Date(2026, 11, 24, 15, 30));
 
 describe("Timeframe picker", () => {
   it("starts on the page's default, without date boxes", () => {
@@ -79,7 +58,7 @@ describe("Timeframe picker", () => {
     ["1 month", "month"],
   ])("sends %s and keeps it over a reload", async (name, value) => {
     const page = open();
-    await choose(name);
+    await pickFrom("Timeframe", name);
     expect(sent).toEqual({ timeframe: value });
     expect(address()).toBe(`?timeframe=${value}`);
     page.unmount();
@@ -90,7 +69,7 @@ describe("Timeframe picker", () => {
 
   it("keeps the last timeframe until both custom dates are there, and keeps them over a reload", async () => {
     const page = open("?timeframe=day");
-    await choose("Custom");
+    await pickFrom("Timeframe", "Custom");
     await typeDate("From date", "14/12/2026");
     expect(sent).toEqual({ timeframe: "day" });
     expect(address()).toBe("?timeframe=day");
@@ -131,7 +110,7 @@ describe("Timeframe picker", () => {
 
   it("applies nothing while To is no date, though it was refused before", async () => {
     open("?timeframe=day");
-    await choose("Custom");
+    await pickFrom("Timeframe", "Custom");
     await typeDate("From date", "22/12/2026");
     await typeDate("To date", "20/12/2026");
     await typeDate("To date", "abc");
@@ -166,17 +145,17 @@ describe("Timeframe picker", () => {
 
   it("drops the dates and any half-typed custom for another choice", async () => {
     open("?timeframe=custom&from=2026-12-14&to=2026-12-20");
-    await choose("1 day");
+    await pickFrom("Timeframe", "1 day");
     expect(address()).toBe("?timeframe=day");
-    await choose("Custom");
-    await choose("1 day");
+    await pickFrom("Timeframe", "Custom");
+    await pickFrom("Timeframe", "1 day");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(sent).toEqual({ timeframe: "day" });
   });
 
   it("says when From is after today, and keeps the last timeframe", async () => {
     open("?timeframe=day");
-    await choose("Custom");
+    await pickFrom("Timeframe", "Custom");
     await typeDate("From date", "25/12/2026");
     await typeDate("To date", "26/12/2026");
     expect(screen.getByRole("alert")).toHaveTextContent("From can't be after today");
@@ -188,7 +167,7 @@ describe("Timeframe picker", () => {
 
   it("forgets a half-typed custom when the address changes", async () => {
     open("?timeframe=day");
-    await choose("Custom");
+    await pickFrom("Timeframe", "Custom");
     await typeDate("From date", "14/12/2026");
     // As Back or Forward does it.
     window.history.pushState({}, "", "/audit?timeframe=hour");
@@ -200,7 +179,7 @@ describe("Timeframe picker", () => {
   it("replaces the history entry, so Back leaves the page", async () => {
     open();
     const entries = window.history.length;
-    await choose("1 day");
+    await pickFrom("Timeframe", "1 day");
     expect(address()).toBe("?timeframe=day");
     expect(window.history.length).toBe(entries);
   });
@@ -212,11 +191,11 @@ describe("Timeframe picker", () => {
 
   it("keeps the address's other parameters", async () => {
     open("?also=7&search=a+b");
-    await choose("Custom");
+    await pickFrom("Timeframe", "Custom");
     await typeDate("From date", "14/12/2026");
     await typeDate("To date", "20/12/2026");
     expect(address()).toBe("?also=7&search=a+b&timeframe=custom&from=2026-12-14&to=2026-12-20");
-    await choose("Last hour");
+    await pickFrom("Timeframe", "Last hour");
     expect(address()).toBe("?also=7&search=a+b&timeframe=hour");
   });
 

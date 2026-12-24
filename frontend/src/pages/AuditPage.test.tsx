@@ -1,19 +1,22 @@
 // Tasks 43, 133 and 134: the Audit page, inside the whole app with a stand-in gateway.
-import { toast } from "@ui-sdk/react/toast";
-import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import {
   ADMIN,
   answer,
   callsTo,
+  columns,
+  fakeTimersForEachTest,
   gateway,
   heading,
   held,
   open,
   pass,
+  pickFrom,
   press,
   refused,
   type,
+  typeDate,
   unreachable,
   type Reply,
 } from "../test-gateway";
@@ -52,40 +55,18 @@ function audit(replies: Record<string, Reply[]>) {
 /** Each row's "What", top to bottom. */
 const listed = () => screen.queryAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[3]?.textContent);
 
-async function pick(label: string, choice: string) {
-  fireEvent.click(screen.getByRole("combobox", { name: label }));
-  await pass(50);
-  fireEvent.click(screen.getByRole("option", { name: choice }));
-  await pass(500);
-}
-
 async function search(words: string) {
   type("Search the audit", words);
   await pass(500);
 }
 
-async function typeDate(label: string, value: string) {
-  const input = screen.getByRole("textbox", { name: label });
-  act(() => input.focus());
-  fireEvent.change(input, { target: { value } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  await pass();
-}
-
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-});
+fakeTimersForEachTest();
 
 describe("Audit page", () => {
   it("shows the five columns, and the gateway where nobody did it", async () => {
     audit({ [WEEK]: [answer({ records: [record(2), record(1, { who: null, from: null, to: null })], total: 2, more: false })] });
     await open("/audit");
-    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    expect(columns()).toEqual([
       "When", "Who", "Kind", "What", "Change",
     ]);
     const cells = screen.getAllByRole("row").slice(1).map((row) => [...row.querySelectorAll("td")].map((td) => td.textContent));
@@ -119,7 +100,7 @@ describe("Audit page", () => {
       [`${found}&before=3`]: [list([1], 3)],
     });
     await open("/audit");
-    await pick("Who", "tom");
+    await pickFrom("Who", "tom");
     await search(" marked down ");
     expect(listed()).toEqual(["Removed person4", "Removed person3"]);
     expect(screen.getByText("2 of 3 entries")).toBeInTheDocument();
@@ -161,19 +142,19 @@ describe("Audit page", () => {
       "/api/audit?who=&kind=Person&timeframe=hour": [list([4])],
     });
     await open("/audit");
-    await pick("Who", "tom");
-    await pick("Kind of change", "Person");
-    await pick("Timeframe", "Custom");
+    await pickFrom("Who", "tom");
+    await pickFrom("Kind of change", "Person");
+    await pickFrom("Timeframe", "Custom");
     await typeDate("From date", "14/12/2026");
     await typeDate("To date", "20/12/2026");
     expect(screen.getByText("Nothing matches these filters")).toBeInTheDocument();
     expect(screen.getByText("0 entries")).toBeInTheDocument();
-    await pick("Who", "Anyone");
+    await pickFrom("Who", "Anyone");
     expect(listed()).toEqual(["Removed person1"]);
-    await pick("Who", "The gateway");
+    await pickFrom("Who", "The gateway");
     expect(listed()).toEqual(["Removed person3"]);
     expect(callsTo(fetch, `/api/audit?who=&kind=Person&${custom}`)).toHaveLength(1);
-    await pick("Timeframe", "Last hour");
+    await pickFrom("Timeframe", "Last hour");
     expect(listed()).toEqual(["Removed person4"]);
   });
 
@@ -189,8 +170,8 @@ describe("Audit page", () => {
     });
     await open("/audit");
     await press("Load more");
-    await pick("Timeframe", "1 day");
-    await pick("Timeframe", "1 month");
+    await pickFrom("Timeframe", "1 day");
+    await pickFrom("Timeframe", "1 month");
     await older.release(list([3, 2], 5));
     await day.release(list([6]));
     expect(listed()).toEqual(["Removed person9", "Removed person8"]);
@@ -219,7 +200,7 @@ describe("Audit page", () => {
     expect(screen.getByText("Nothing changed in this timeframe")).toBeInTheDocument();
     expect(screen.getByText("0 entries")).toBeInTheDocument();
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
-    await pick("Timeframe", "1 month");
+    await pickFrom("Timeframe", "1 month");
     expect(listed()).toEqual(["Removed person1"]);
   });
 
@@ -227,7 +208,7 @@ describe("Audit page", () => {
     const toms = held();
     audit({ [WEEK]: [list([])], "/api/audit?who=tom&timeframe=week": [toms.reply] });
     await open("/audit");
-    await pick("Who", "tom");
+    await pickFrom("Who", "tom");
     expect(screen.getByText("Nothing changed in this timeframe")).toBeInTheDocument();
     await toms.release(list([]));
     expect(screen.getByText("Nothing matches these filters")).toBeInTheDocument();
@@ -315,8 +296,8 @@ describe("Audit page", () => {
     });
     await open("/audit");
     await press("Load more");
-    await pick("Who", "tom");
-    await pick("Who", "asha");
+    await pickFrom("Who", "tom");
+    await pickFrom("Who", "asha");
     await older.release(list([3, 2], 5));
     await toms.release(list([7]));
     expect(listed()).toEqual(["Removed person9"]);
@@ -355,7 +336,7 @@ describe("Audit page", () => {
     });
     await open("/audit");
     await press("Load more");
-    await pick("Who", "tom");
+    await pickFrom("Who", "tom");
     await press("Load more");
     await older.release(list([3, 2], 5));
     expect(listed()).toEqual(["Removed person9", "Removed person8"]);

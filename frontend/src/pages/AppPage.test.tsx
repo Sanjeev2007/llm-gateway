@@ -1,6 +1,5 @@
-import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppDetails } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
@@ -10,6 +9,7 @@ import {
   callsTo,
   confirmWith,
   done,
+  fakeTimersForEachTest,
   follow,
   gateway,
   heading,
@@ -62,16 +62,8 @@ async function pressSave(title = "Details") {
   await pass();
 }
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+fakeTimersForEachTest();
+afterEach(() => vi.unstubAllGlobals());
 
 function clipboard(writeText = vi.fn().mockResolvedValue(undefined)) {
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

@@ -1,6 +1,21 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, VIEWER, answer, callsTo, follow, gateway, heading, held, open, pass, press, unreachable } from "../test-gateway";
+import { describe, expect, it, vi } from "vitest";
+import {
+  ADMIN,
+  VIEWER,
+  answer,
+  callsTo,
+  fakeTimersForEachTest,
+  follow,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  pickFrom,
+  press,
+  unreachable,
+} from "../test-gateway";
 
 const MAP = "/api/live-map?timeframe=hour";
 const DAY = "/api/live-map?timeframe=day";
@@ -52,14 +67,7 @@ const middle = (card: HTMLElement) => parseFloat(card.style.top);
 const mapHeight = () => parseFloat(document.querySelector<HTMLElement>(".map-wrap")!.style.height);
 const appCards = () => nodes().filter((card) => card.querySelector("a"));
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("the Live map", () => {
   it("shows each app with its developers and requests, and its name opens its page", async () => {
@@ -215,12 +223,6 @@ describe("the Live map", () => {
   });
 
   const list = () => screen.getByRole("combobox", { name: "Timeframe" });
-  async function choose(name: string) {
-    fireEvent.click(list());
-    await pass(50);
-    fireEvent.click(screen.getByRole("option", { name }));
-    await pass(500);
-  }
 
   it("opens on the last hour and says so", async () => {
     await openMap(traffic([app(1, "Pilot")]));
@@ -263,7 +265,7 @@ describe("the Live map", () => {
     await open();
     const card = node("Pilot");
 
-    await choose("1 day");
+    await pickFrom("Timeframe", "1 day");
     expect(window.location.search).toBe("?timeframe=day");
     expect(node("Pilot")).toBe(card); // not drawn anew
     expect(heading("Traffic, last hour")).toBeInTheDocument();
@@ -281,8 +283,8 @@ describe("the Live map", () => {
     gateway({ "/api/me": [answer(ADMIN)], [MAP]: [traffic([app(1, "Pilot")])], [DAY]: [slow.reply] });
     await open();
 
-    await choose("1 day");
-    await choose("Last hour");
+    await pickFrom("Timeframe", "1 day");
+    await pickFrom("Timeframe", "Last hour");
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
 
     expect(sub("Pilot")).toBe("2 developers · 3 requests");

@@ -1,7 +1,22 @@
 import { act, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
-import { ADMIN, VIEWER, answer, follow, gateway, heading, held, open, pass, press, refused, type, unreachable } from "../test-gateway";
+import {
+  ADMIN,
+  VIEWER,
+  answer,
+  fakeTimersForEachTest,
+  follow,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  press,
+  refused,
+  type,
+  unreachable,
+} from "../test-gateway";
 
 const me = { username: "asha", email: "asha@example.com", role: "admin", status: "approved" };
 // One list as the gateway answers it.
@@ -16,14 +31,7 @@ const ONLY_ME = { waiting: part([]), people: part([me]), blocked: part([]) };
 const list = (title: string) => within(screen.getByRole("heading", { name: title, level: 2 }).closest(".card") as HTMLElement);
 const row = (title: string, name: RegExp) => list(title).getByRole("link", { name }).closest("tr")!;
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("the People page", () => {
   it("shows the three lists with their counts and columns", async () => {

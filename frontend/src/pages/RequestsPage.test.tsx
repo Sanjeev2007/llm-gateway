@@ -1,9 +1,24 @@
 // Tasks 65 and 131: the Requests page and its search, inside the whole app with a stand-in gateway.
-import { toast } from "@ui-sdk/react/toast";
-import { act, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import type { RequestRow } from "../api";
-import { ADMIN, answer, callsTo, gateway, heading, held, open, pass, press, refused, type, type Reply } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  callsTo,
+  columns,
+  fakeTimersForEachTest,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  press,
+  refused,
+  rows,
+  type,
+  type Reply,
+} from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const EMPTY = "Every request an app sends, including refused ones, will be listed here.";
@@ -31,15 +46,6 @@ function requests(replies: Record<string, Reply[]>) {
   return gateway({ "/api/me": [answer(ADMIN)], ...replies });
 }
 
-/** Each row's cells but the arrow, top to bottom. */
-const rows = () =>
-  screen
-    .queryAllByRole("row")
-    .slice(1)
-    .map((line) => [...line.querySelectorAll("td")].slice(0, -1).map((cell) => cell.textContent));
-
-const columns = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
-
 const searchBox = () => screen.getByRole("textbox", { name: "Search requests" });
 
 /** Types in the search box and waits until it has searched. */
@@ -50,15 +56,7 @@ async function search(words: string) {
 
 const NO_MATCH = "No requests match";
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-});
+fakeTimersForEachTest(NOW);
 
 describe("Requests page", () => {
   it("shows each request with v5's columns", async () => {

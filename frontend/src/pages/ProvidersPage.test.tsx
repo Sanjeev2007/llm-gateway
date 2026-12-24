@@ -1,12 +1,12 @@
-import { toast } from "@ui-sdk/react/toast";
-import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import {
   ADMIN,
   VIEWER,
   answer,
   callsTo,
   confirmWith,
+  fakeTimersForEachTest,
   gateway,
   held,
   open,
@@ -51,15 +51,7 @@ async function choose(mode: string) {
   await pass();
 }
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("the Providers page", () => {
   it("shows each real provider up or down with its models, and the fake provider", async () => {

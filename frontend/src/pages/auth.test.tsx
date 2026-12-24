@@ -1,10 +1,11 @@
 import { screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   answer,
   callsTo,
   dashboard,
   done,
+  fakeTimersForEachTest,
   follow,
   gateway,
   heading,
@@ -23,14 +24,7 @@ import {
 const WAITING = { username: "raj", role: "viewer", status: "waiting", company_name: "Veridian Insights" };
 const APPROVED = { ...WAITING, status: "approved" };
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("opening the dashboard", () => {
   it("lands on Login, with no message, at any address when not logged in", async () => {
