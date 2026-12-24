@@ -27,6 +27,8 @@
 | 10 | Roles: admin and viewer only | M | Mentor |
 | 11 | Audit: who did what and when, who has access (ACID) | S-M | Mentor |
 
+**Phase 1 feedback (24 Dec):** 31 tasks (114–144) from my mentor's review and mine, done before Phase 2 starts. The points are in `notes/work/phase-1-feedback.md`.
+
 ## Phase 2: it survives and explains itself (by 27 Dec)
 
 | # | Feature | Size | From |
@@ -52,7 +54,7 @@
 
 **If time permits:** more features, with LiteLLM as inspiration. None picked yet.
 
-**Added 24 Dec** (tasks 108–113 in `notes/work/tasks.md`, not started): limits against floods and break-in attempts, streaming, an email to admins when someone waits for approval (only if free), changing the model in the dashboard (one default per app) and in Survey chat, and forgot password. The Usage page also shows numbers by model.
+**Added 24 Dec** (tasks 108–113 in `notes/work/tasks.md`, not started. What runs side by side is under "Rounds" there): limits against floods and break-in attempts, streaming, an email to admins when someone waits for approval (only if free), changing the model in the dashboard (one default per app) and in Survey chat, and forgot password. The Usage page also shows numbers by model.
 
 28-29 Dec: testing, fixes and the report.
 

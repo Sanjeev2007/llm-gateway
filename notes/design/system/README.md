@@ -21,7 +21,13 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 | [09 Outage switch and request pages](09-outage-switch-and-request-pages-tasks-60-66.md) | 60–66 | Built, on `phase-1`, tried with the real keys | Nothing |
 | [10 Survey chat, the first demo app](10-survey-chat-task-102.md) | 102 | Built, on `phase-1`, tried with the real keys | Nothing. Both real keys for the demo |
 
-## Phase 2 (tasks 67–107): files not written yet
+## Phase 1 feedback (tasks 114–144): file not written yet
+
+It comes before the Phase 2 files. The points and picks are in [phase-1-feedback](../../work/phase-1-feedback.md), the tables in [07-schema-table-format](../07-schema-table-format.md).
+
+## Phase 2 (tasks 67–113): files not written yet
+
+Tasks 108–113 don't have a file in this table yet.
 
 | File | Tasks |
 |---|---|

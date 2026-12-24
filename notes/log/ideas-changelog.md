@@ -7,6 +7,7 @@
 Each entry: what changed, from what to what, and why (if known).
 
 ## 24 Dec 2026
+- **The Phase 1 feedback is now 31 tasks (114–144), and the rest is built in lanes.** All open tasks are grouped by what subagents can build at the same time: rounds 6 to 9 for the feedback, 10 to 13 for Phase 2. Before, Phase 2 ran in stage order. Not started.
 - **Phase 2 scope locked, with a smaller demo.** One demo app (Survey chat) and a flood script, instead of three apps and a second company's copy. If time permits, more features inspired by LiteLLM.
 - **Phase 2 grows by six tasks (108–113).** Streaming and forgot password come back after being cut. New: limits against floods and break-in attempts, an email when someone waits for approval, and changing the model in the dashboard and in the app. Not started.
 - **UI: prototype v6 is now the final design, replacing v5.** Same look, with less empty space and less noise. The real app still looks like v5; changing it is on the Phase 1 feedback list, not started.

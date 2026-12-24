@@ -10,6 +10,7 @@
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
 - **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the UI prototype Phase 1 was built from. Since 24 Dec the final look is v6, `notes/ui/ui-prototype-v6.html`: where they differ, v6 wins).
+- **Numbers aren't the order.** 114–144 were added on 24 Dec and come before 67. The order is under "Rounds".
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
 - **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.
@@ -28,6 +29,12 @@
 | E | Sign-up, login, roles, audit | 28–43 | 9, 10, 11 |
 | F | Apps, developers, keys | 44–59 | 4, 6, 7 |
 | G | Outage switch and request pages | 60–66 | 7, 8 |
+| **Phase 1 feedback (24 Dec): before Phase 2 starts** | | | |
+| P | Folders and names | 114–116 | |
+| R | Database | 117–124 | |
+| S | The v6 look | 125–129 | |
+| T | Search, timeframes and big lists | 130–141 | |
+| U | Clean-up and last check | 142–144 | |
 | **Phase 2: it survives and explains itself (by 27 Dec)** | | | |
 | H | Retry, backup, early timeout | 67–73 | 12, 13, 14 |
 | I | Limits | 74–77 | 15, 19 |
@@ -40,7 +47,7 @@
 
 ## Batches and modes
 
-> **Replaced 22 Dec** for tasks 16–66 and 102: the groups and order are in `building-workflow.md`. The model and effort on each task still count.
+> **Replaced 22 Dec** for tasks 16–66 and 102: the groups and order are in `building-workflow.md`. **Replaced 24 Dec** for Phase 2, by "Rounds" below. The model and effort on each task still count.
 
 Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-with-ai-blueprint.md`. 71 batches: **12 learning, 16 ai-screen, 43 ai** (6 of the ai ones are AI-only by my choice). Batches run in task order. `/apprentice task N` runs batch N.
 
@@ -123,6 +130,67 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 - Every ai and ai-screen batch still gets my explain question.
 - Batches 18, 44 and 50 each hold two risky tasks that share one mechanism, and batch 14 holds tasks 23 and 24. Kept as one batch each (my pick, 20 Dec).
 - The one test command doesn't exist yet. It's built in batch 1.
+
+---
+
+## Rounds: what can run side by side (tasks 114–144 and Phase 2)
+
+> Asked for on 24 Dec, for the orchestrator and subagents in [[notes/work/building-workflow|building-workflow]]. The numbers go on from its rounds 0 to 5. **No round starts until I say so.**
+> Each **lane** is one line of work, built in the order shown. Lanes in the same round run at the same time, because they change different files.
+> When the model changes inside a lane, the next task gets a new subagent.
+
+**Phase 1 feedback**
+
+| Round | Lane | Tasks, in order | Mostly changes |
+|---|---|---|---|
+| 6. Names | Backend | 114 → 115 | `backend/` |
+| | Pages | 116 | `frontend/` |
+| 7. Tables and look | Database | 117 → 118 → 119 → 120 → 121 → 122 → 123 | tables, `backend/` |
+| | Look | 125, then 126, 127 and 128 side by side, then 129 | `frontend/` |
+| | Timeframe | 132 | new files only |
+| 8. Search and pages | Dummy data | 130 | a script |
+| | Requests | 131 | Requests page |
+| | Audit | 133 → 134 | Audit page |
+| | People | 135 → 136 → 137 | People page, menu |
+| | Apps | 138 | Apps page |
+| | Live map | 139 → 140 → 141 | Live map |
+| | Demo database | 124, when I say so | the real database |
+| 9. Clean-up | Backend | 142 | `backend/` |
+| | Pages | 143 | `frontend/` |
+| | Last check | 144, after both | everything |
+
+- **The database lane is the longest part and can't be split:** each migration follows the one before, and they all change the same models. That's why all the frontend-only work runs next to it.
+- 127 waits for 117, because both change the person page.
+- 130 is short and its data is what 136, 138 and 140 are checked with, so it's joined first in round 8.
+- Round 8 starts with one small commit that fixes the new addresses and field names, because all its lanes use `frontend/src/api.ts`.
+
+**Phase 2** (starts only when round 9 is done)
+
+| Round | Lane | Tasks, in order | Mostly changes |
+|---|---|---|---|
+| 10 | Failures | 67 → 68 → 69 → 70 → 71 → 72 → 73 | the path of a request |
+| | Limits | 74 → 75 → 76 → 108 | limits, in files of their own |
+| | Requests search | 79 → 81 → 82 | Requests page |
+| | Usage | 83 → 84 → 85 → 86 → 87 | Usage page |
+| | Emails | 110 → 113 | sign-up, login |
+| | Survey chat | 112 | `demo/survey_chat/` |
+| 11 | Steps | 78 → 80 | the path of a request, request page |
+| | App page | 77 → 111 | app page |
+| | Alerts | 88 → 89 → 90 | budgets, the bar on every page |
+| | Live map | 91 → 93 → 95 → 92 | Live map |
+| 12 | Streaming | 109 | the path of a request, Survey chat |
+| | Live map | 94 | Live map |
+| | Demo | 101 → 104 | scripts |
+| 13 | Checks | 96 → 97 | the path of a request |
+| | Viewer | 98 | `backend/` |
+| | Screens | 99 | `frontend/` |
+| | README | 107, last | README |
+
+- Failures and Limits both hook into the path of a request. The round's first commit adds the place where the limits are called, so that the two lanes don't change the same file.
+- Only one lane at a time adds a table change (rule 5 of the workflow). In Phase 2 that can be 69, 78, 108, 111 and 113.
+- In round 11, 90 starts after 78 is joined: both change what happens when a request is settled.
+- 78 comes after 67–76, because it saves the limits check and each switch. 94 comes after 74–76 and 88, which it shows. 109 comes after 73 and 78.
+- The open questions (Q7, Q8, Q9, Q12 and G1–G15 in `notes/design/system/README.md`) have to be answered before their lane starts.
 
 ---
 
@@ -563,11 +631,249 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ---
 
+# Phase 1 feedback: before Phase 2 starts
+
+> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **Nothing here is started. Build only when I say so.**
+> A code like "A3" is the point in that file. Tables, columns, unique rules and indexes are in [[notes/design/07-schema-table-format|07-schema-table-format]].
+> The order below was left to the AI (24 Dec). What can run side by side is under "Rounds" at the top.
+
+## Stage P: Folders and names
+
+**114. Backend folders by type**
+- Build: move the files of `backend/app/` into `routers/`, `services/`, `models/`, `schemas/` and `core/`. Only moves and imports, no change in behaviour.
+- Done when: all tests pass, with only their imports changed, and the gateway and dashboard work as before.
+- From: E1
+- Model: Sonnet · Effort: medium
+
+**115. "Providers" in the backend**
+- Build: "company" becomes "provider" in the code, the settings file and the dashboard's addresses and field names. The table names follow in 118, and the audit's stored actions in 123.
+- Stays "company": the company that runs the gateway (`company_name: Veridian Insights`).
+- Done when: a search for "company" in the backend finds only that one, table and column names, and stored audit actions. All tests pass.
+- From: D8
+- Model: Sonnet · Effort: medium
+
+**116. "Providers" on the pages**
+- Build: the same in the frontend: the menu, the page's address, every text, and the code. Also where v6 still says Companies.
+- Done when: no page says "company" for OpenAI, Anthropic or Northwind AI. Marking a provider down and up works from the Providers page.
+- From: D8
+- Joined together with 115, because the addresses change on both sides
+- Model: Sonnet · Effort: medium
+
+## Stage R: Database
+
+> Each task changes the existing tables with a new migration and keeps the data. It's tried on a **copy** of `llm_gateway_phase1`. The real one is only changed in 124.
+> Every table in 118–123 gets: a number `id`, the new names and column order, links by ID, `created_at` and `modified_at`, `is_`/`has_` names, and its unique rules and indexes.
+> **`created_at` on old rows** (24 Dec): from the audit where it knows (apps, keys, developers). A budget gets its app's date. Where nothing is known, like the providers: the moment of the change.
+
+**117. People and developers are never deleted**
+- Build: unblocking puts someone back to "waiting", and an admin approves them again. They log in with the password they had. A developer taken off their last app stays in the database, on no app (24 Dec). The page's text and the tests that say otherwise change too.
+- Done when: I unblock someone → they're under "Waiting for approval", and after approval they log in with their old password. I remove a developer from their only app → their row is still there, and adding the same email again uses that row.
+- From: A6, 24 Dec
+- Before 123: the audit can only point at rows that exist
+- Model: Opus · Effort: high
+
+**118. Tables: providers, apps, developers**
+- Build: `ai_providers`, `apps`, `developers` and `app_developers`.
+- Done when: on the copy, every row is still there with the same values, "survey-chat" is refused when "Survey chat" exists, and a developer can't be on the same app twice. All tests pass.
+- From: A1–A5, A7
+- Model: Opus · Effort: high
+
+**119. Tables: dashboard users and logins**
+- Build: `dashboard_users` with enums for role and status, and `logins` with the cookie's secret in a column of its own.
+- Done when: on the copy, everyone logs in with the password they had, and someone who was logged in still is. "Raj" and "raj" are still one person.
+- From: A1–A5, A7
+- Model: Opus · Effort: high
+
+**120. Table: gateway keys, found by fingerprint**
+- Build: `gateway_keys` with `key_fingerprint`. An app's request finds its key with one lookup and decrypts nothing. The migration fills the column for existing keys. The admin's search for any part of a key stays as it is.
+- A key that can't be decrypted stays empty and its ID is printed. If none can be, the migration stops.
+- Done when: on the copy, every existing key still works, a made-up and a cancelled key are refused, and a test shows that an app's request decrypts no key. An admin can still see a key, and find it by a part.
+- From: B1, A1–A4, A7
+- Model: Opus · Effort: high
+
+**121. Tables: budgets**
+- Build: `budgets` and `budget_months`.
+- Done when: on the copy, every budget has the same amounts, spent and reserved as before. Reserve, settle, top-up and crash recovery still pass their tests.
+- From: A1–A4, A7
+- Model: Opus · Effort: high
+
+**122. Tables: requests and attempts**
+- Build: `requests`, with a number `id`, and the text ID that apps see as `request_code`. `request_attempts`, with the new index on `created_at`. An enum for the request status.
+- Done when: on the copy, the number of requests and attempts and the total cost are the same as before. A request's page opens from the same address, and apps still get the same kind of request ID.
+- From: A1–A5, A7
+- Model: Opus · Effort: high
+
+**123. Table: audit with IDs only**
+- Build: `audit_records` with who, person, developer, app, provider and key as IDs, the action as an enum, then old value, new value and time. With the new index on `done_to_id`. The rule that refuses changes to records is lifted only while the old ones are converted, then put back.
+- If an old record is about someone who isn't in the database, the migration stops and names the record. In `llm_gateway_phase1` there are none (checked 24 Dec).
+- Done when: on the copy, the Audit page shows the same entries as before, with today's names. Changing or deleting a record in the database is refused.
+- From: A6, A1–A3, A5, A7
+- After 117–122
+- Model: Opus · Effort: high
+
+**124. Change the real demo database**
+- Build: a backup of `llm_gateway_phase1`, then all the new migrations on it. **Only when I say so.**
+- Done when: every table has as many rows as before, the total cost and every budget match the backup, and I can log in and send a request.
+- From: section A of the feedback, 24 Dec (not touched until I say)
+- After 123
+- Model: Opus · Effort: high
+
+## Stage S: The v6 look
+
+> `notes/ui/ui-prototype-v6.html` is the final design. These tasks change only the frontend, so they can run while the database changes.
+
+**125. v6: the frame and the lists**
+- Build: what all pages share: one header line, one box instead of a box in a box, one-line rows, pages centred at 1280 px. In lists, "done", "active" and "approved" are plain text, and colour is only for what needs a look.
+- Done when: Requests, Apps and People look like v6 at 1440×900 and 1920×1080, in light and dark.
+- From: D1
+- Model: Sonnet · Effort: high
+
+**126. v6: the app page**
+- Build: details, key and developers on the left, budgets on the right. Save shows only after a change, Remove is grey until pointed at, and repeated text is said once.
+- Done when: the page looks like v6, and the budgets are visible without scrolling at 1440×900.
+- From: D1
+- After 125
+- Model: Sonnet · Effort: medium
+
+**127. v6: the request page and the person page**
+- Build: a request: the prompt wide on the left, reply and cost on the right. A person: details on the left, recent changes on the right.
+- Done when: both look like v6.
+- From: D1
+- After 125, and after 117 (it changes the person page's text)
+- Model: Sonnet · Effort: medium
+
+**128. v6: Audit, Providers, Usage, New app and the login screens**
+- Build: the same look on these pages. The Audit gets one "Change" column (`$50.00 → $30.00`) instead of old and new value. The Live map's look is in 140 and 141.
+- Done when: each page looks like v6, except what's only in Phase 2.
+- From: D1
+- After 125
+- Model: Sonnet · Effort: medium
+
+**129. Show what's invalid right away**
+- Build: about a second after typing stops, a box shows what's wrong with it. On every form: New app (with its limits), login, sign-up, a person's new password, app details, developers, budgets. One shared piece of code. Login only shows what's wrong with the boxes, such as an empty one.
+- Done when: on each of these forms I type something wrong and wait → the message shows without Save. Fixing it removes the message.
+- From: D6
+- After 126–128, because it changes the same forms
+- Model: Sonnet · Effort: medium
+
+## Stage T: Search, timeframes and big lists
+
+> Every search here is done by the gateway over **all** rows, not only the ones loaded on the page (24 Dec).
+
+**130. 1,000 dummy apps and 1,000 dummy people**
+- Build: a script that adds them to the current database and removes them again. Each app has a developer, a key and budgets, and some have requests. The people are a mix of roles and statuses (24 Dec). No audit entries.
+- Done when: after adding, there are 1,000 more of each and the audit has no new entries. After removing, every table has as many rows as before, and my own data is unchanged.
+- From: C1
+- Open Q16
+- Model: Sonnet · Effort: medium
+
+**131. Search requests by ID or message**
+- Build: a search box on the Requests page. It finds a request by its ID, or by any text in its input or output. The picks for app and status stay in 82 (24 Dec).
+- Done when: an ID gives exactly that request. A word that's only in a reply finds that request, also when it isn't loaded on the page. No match says so.
+- From: B2, US-18
+- Model: Sonnet · Effort: high
+
+**132. One timeframe picker**
+- Build: a dropdown with last hour, 1 day, 3 days, 1 week, 1 month and custom, where I set From and To myself. One piece of code for the pages and one for the gateway. The choice is kept in the page's address, so a reload keeps it.
+- Done when: each choice gives the right start and end, and a custom one where To is before From is refused with a clear message.
+- From: D3, D4, 24 Dec (a dropdown)
+- Model: Sonnet · Effort: medium
+
+**133. Audit: timeframe**
+- Build: the picker on the Audit page, opening on 1 week. It replaces today's From and To dates.
+- Done when: the page opens on the last week, and each choice shows only the entries in it.
+- From: D4
+- After 132
+- Model: Sonnet · Effort: medium
+
+**134. Audit: search by "What"**
+- Build: a text box that searches what the "What" column shows. That sentence isn't stored, so the search looks in the action and the names it's made from.
+- Done when: typing an app's name, a person's name or "marked down" gives the entries whose "What" shows it, together with the timeframe and the other filters.
+- From: B3
+- After 123
+- Model: Sonnet · Effort: high
+
+**135. Viewers don't get People**
+- Build: People is off a viewer's menu, and the gateway refuses its addresses too.
+- Done when: as a viewer, there's no People in the menu, typing its address doesn't open it, and calling the gateway's addresses directly is refused. An admin sees no difference.
+- From: D5
+- Model: Opus · Effort: medium
+
+**136. People: search and "Load more"**
+- Build: search by username, email, role and status, as the page shows them ("blocked", "waiting"). 50 at a time.
+- Done when: with the dummy people, the page opens with 50, "Load more" adds 50, and typing "admin", "waiting" or part of an email finds the right ones, also ones not loaded yet.
+- From: B4, C2
+- Open Q17
+- Model: Sonnet · Effort: medium
+
+**137. How many people are waiting, in the menu**
+- Build: a small number next to People, for admins.
+- Done when: someone signs up → the number goes up. I approve them → it goes down. At 0 there's no number.
+- From: D7
+- After 135, because both change the menu
+- Model: Sonnet · Effort: medium
+
+**138. Apps: search by developer and "Load more"**
+- Build: the search box that's there also finds an app by its developer's name or email. 50 at a time. What an admin types for a key search never goes into an address, as today.
+- Done when: with the dummy apps, a developer's email finds all their apps, also ones not loaded yet. Searching by app name and by part of a key still works, and a viewer still can't search keys.
+- From: B5, C2
+- Model: Sonnet · Effort: high
+
+**139. Live map: timeframe**
+- Build: the picker on the Live map, opening on the last hour. The map's numbers follow it.
+- Done when: a request from two days ago counts under "3 days" and not under "1 day".
+- From: D3
+- After 132
+- Model: Sonnet · Effort: medium
+
+**140. Live map: the 20 busiest apps**
+- Build: the map draws the 20 busiest apps, one line each as in v6, then "+980 more", and a search that adds another app to the map. The orange warning bar never shows on this page.
+- Done when: with the dummy apps, 20 are drawn, the number of the others is right, and searching for one of them shows it on the map with its requests.
+- From: D2, D1
+- Open Q15
+- After 139
+- Model: Sonnet · Effort: high
+
+**141. Live map: the four tiles**
+- Build: v6's tiles: requests per minute, answered, reply time and "Spent this month", each compared with the period before. The first three follow the timeframe. "Spent this month" stays monthly.
+- Moved here from 94 (24 Dec). "Needs attention", the status line and the limit bars stay in 94, because they need Phase 2's limits and alerts.
+- Done when: the tiles match what I count in the database for the last hour and for 1 week.
+- From: D3, 24 Dec
+- After 140
+- Model: Sonnet · Effort: high
+
+## Stage U: Clean-up and last check
+
+**142. No duplicate code: backend**
+- Build: find code that's there twice and keep one. No change in behaviour.
+- Done when: all tests pass unchanged, and I get a list of what was joined and what was left, with the reason.
+- From: E2
+- After everything above
+- Model: Sonnet · Effort: high
+
+**143. No duplicate code: frontend**
+- Build: the same for the pages and styles.
+- Done when: the same as 142, and the pages look the same.
+- From: E2
+- After everything above
+- Model: Sonnet · Effort: high
+
+**144. Every page with 1,000 apps and people**
+- Build: open every page with the dummy data, as an admin and as a viewer, and fix what breaks or is slow.
+- Done when: every page opens and stays usable, every search answers in under 1 second, and there's a list of the measured times. The dummy data is removed again if I say so.
+- From: C2
+- After 142 and 143
+- Model: Sonnet · Effort: medium
+
+---
+
 # Phase 2: it survives and explains itself
 
 > **Scope locked on 24 Dec:** 42 tasks, 67–113 without 100, 102, 103, 105 and 106. The short version is in `notes/design/01-scope.md`.
 
-> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec).
+> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec), which is tasks 114–144.
+
+> These tasks were written before the feedback. Where they say "company", read "provider" (115, 116). Tables and columns have their new names, "part" is now "attempt" (122), and new tables and columns follow `notes/design/07-schema-table-format.md`. The look is v6.
 
 ## Stage H: Retry, backup, early timeout
 
@@ -662,13 +968,13 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: high
 
 **81. Search requests**
-- Build: search the log by exact ID, by app and by status, with the indexes from the schema.
-- Done when: searching an ID gives exactly that request. One app plus "failed" gives only that app's failed requests. With 100,000 requests, both come back in under 1 second.
+- Build: search the log by app and by status, together with the ID and message search from 131, with the indexes from the schema.
+- Done when: one app plus "failed" gives only that app's failed requests. With 100,000 requests, both come back in under 1 second.
 - From: US-18, schema (indexes)
 - Model: Sonnet · Effort: high
 
 **82. Requests page: search and filters**
-- Build: the search box for a request ID and the picks for app and status, with a count of results.
+- Build: the picks for app and status, with a count of results. The search box is already there (131).
 - Done when: each filter narrows the list, and a search with no match says so.
 - From: US-18, v5
 - Model: Sonnet · Effort: medium
@@ -729,6 +1035,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: medium
 
 **91. Live map: the picture**
+> Since the feedback: the 20 busiest apps, a search, the timeframe and the tiles are there (139–141).
 > A small version is in Phase 1 (23 Dec): my real apps and the three companies, up or down, with the requests of the last hour. It's loaded when the page opens. Blocked apps and Q9 stay here.
 - Build: the Live map page, replacing the preview from task 33 (22 Dec): each app on one side, the gateway in the middle, OpenAI, Anthropic and Northwind AI (labelled "fake") on the other, joined by lines as in v5. Deleted apps aren't shown. A company marked down shows as down. A blocked app shows as blocked, with the reason.
 - Done when: the map shows my apps and all three companies. I mark OpenAI down → it shows as down. An app that's over budget shows as blocked, with the reason.
@@ -749,8 +1056,9 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: US-21, 18–19 Dec
 - Model: Sonnet · Effort: medium
 
-**94. Live map: status line, tiles, "Needs attention", limit headroom** (v5 extra)
-- Build: the one-line status, four number tiles, the "Needs attention" list (company down, low budget, app at its limit, unused 3 months) and the bars of requests per minute against each app's limit.
+**94. Live map: status line, "Needs attention", limit headroom** (v5 extra)
+- The four tiles moved to 141 (24 Dec). These three stay live and don't follow the timeframe.
+- Build: the one-line status, the "Needs attention" list (company down, low budget, app at its limit, unused 3 months) and the bars of requests per minute against each app's limit.
 - Done when: with OpenAI marked down and one budget low, both are in "Needs attention" and the status line says OpenAI is down. With nothing wrong, the list is empty.
 - From: v5
 - Model: Sonnet · Effort: medium
@@ -778,6 +1086,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 **98. Viewer sweep**
 - Build: go through every address that changes something and make sure the backend refuses a viewer, and that no admin button shows for a viewer.
 - Done when: logged in as a viewer, I call each change address directly → all refused. No page shows an admin button.
+- Also: every People address refuses a viewer (135), and so does every address added since.
 - From: US-10, 19 Dec (hidden, not greyed out)
 - Model: Opus · Effort: high
 
@@ -821,28 +1130,31 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage O: Added 24 Dec
 
-> My additions to Phase 2, on top of tasks 67–107. **Not started, and only when I say so.** Built before 107, so the README covers them. No model or effort picked yet.
-> Lines marked "Assumed" are the AI's reading, for me to confirm.
+> My additions to Phase 2, on top of tasks 67–107. **Not started, and only when I say so.** Built before 107, so the README covers them. Models set on 24 Dec by the 20 Dec rule.
 
 **108. Stop floods and break-in attempts**
 - Already in the list: an app that sends too much (1,000 requests, say) is refused by tasks 74–76, per app.
-- Build, new: limits for whoever has no working key or login. Too many wrong passwords or made-up keys in a short time → refused for a while. Assumed: counted per address they come from, and wrong passwords per username too.
+- Build, new: limits for whoever has no working key or login. Too many wrong passwords or made-up keys in a short time → refused for a while. Counted per address they come from, and wrong passwords per username too (my pick, 24 Dec).
 - Why it's needed: tasks 74–76 count per app, and a made-up key belongs to no app. Login has no limit on wrong passwords today.
 - Done when: 1,000 requests at once with a made-up key → most are refused before any key is looked up, and a real app still gets answers. Many wrong passwords in a row → login is refused for a while, also with the right one.
 - From: 24 Dec
+- What it doesn't do: refusing is cheap, but the gateway still has to receive every request. It keeps real apps working in a flood of thousands. Millions at once can still fill up the computer or its network. That has to be stopped before it reaches the gateway, by a service in front of it. The gateway runs locally, so that isn't in scope.
 - Open Q12
+- Model: Opus · Effort: high
 
 **109. Streaming**
 - Build: an app that asks for streaming gets the reply in pieces, as it's written. Today it's refused with "streaming is not supported". The budget, cost and log must still be right at the end, also when the app hangs up halfway.
 - Done when: Survey chat shows the reply word by word, and the saved request has the full reply, tokens and cost.
 - From: 24 Dec. It was "cut for now", first to bring back (17 Dec)
 - Goes after 67–73: once words have reached the app, the gateway can't quietly switch to the backup.
+- Model: Opus · Effort: xhigh
 
 **110. Email to admins when someone waits for approval**
 - Build: a sign-up emails every admin. **Only if it costs nothing.** A Gmail app password is free and is already an option for the alert emails (Q7), so both use the same sending code.
 - Done when: someone signs up → each admin gets one email. If the email can't be sent, the sign-up still works.
 - From: 24 Dec
 - Open Q7
+- Model: Sonnet · Effort: medium
 
 **111. Change the model in the dashboard**
 - Build: a dropdown to choose an app's **default** model, used when its request names none. The app can pick another (24 Dec). It looks like `notes/ui/ui-references/06-model-picker-dropdown.png`: a search box, then each model with its company's icon. It lists only the models in the gateway's settings file.
@@ -850,18 +1162,21 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Done when: an admin picks another default → the app's next request without a model uses it, a request that names a model still gets that one, and the audit shows the old and new default.
 - One default model per app, not several (24 Dec). The ticks, Clear, Select all, Save and Load in the picture aren't built.
 - From: 24 Dec
+- Model: Sonnet · Effort: high
 
 **112. Change the model in the app**
 - Build: the same kind of dropdown in Survey chat, the only demo app (24 Dec). What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
 - A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no company (`backend/app/chat_format.py`). New here: the app shows that message clearly.
 - Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no company is called.
 - From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings
+- Model: Sonnet · Effort: medium
 
 **113. Forgot password**
 - Build: someone who forgot their password sets a new one themselves, by email. An admin can still set one for them (US-09c).
 - Done when: I ask for a new password from the login page, get an email, set a new one and log in with it. The old one no longer works.
 - From: 24 Dec. It was cut on 17 Dec
 - Uses the same sending code as 90 and 110 (open Q7)
+- Model: Opus · Effort: high
 
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
@@ -877,6 +1192,9 @@ None of these stop the list from being reviewed. Each names the tasks it holds u
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
 | Q12 | How many wrong tries before a refusal, and for how long? | — | 108 |
+| Q15 | What makes an app one of the 20 busiest? | Most requests in the chosen timeframe / most requests in the last hour, whatever the timeframe | 140 |
+| Q16 | How many of the dummy apps have requests, and how many each? | — | 130 |
+| Q17 | The People page has three lists (waiting, people, blocked). Does each get its own "Load more"? | Each list its own / one for the page | 136 |
 
 # Clashes and recommendations
 
