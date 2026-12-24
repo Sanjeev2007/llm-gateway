@@ -6,14 +6,25 @@ from itertools import product
 
 from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import event, make_url, select, text
+from sqlalchemy import make_url, select, text
 
 from app.core.text import money_text
 from app.models import Budget
 from app.services.app_budgets import set_budgets
 from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import make_settings, query_rows, refusal_of, run_sql, running_gateway, save_key, sign_up, viewer_of
+from tests.helpers import (
+    add_request,
+    make_settings,
+    queries_of,
+    query_rows,
+    refusal_of,
+    run_sql,
+    running_gateway,
+    save_key,
+    sign_up,
+    viewer_of,
+)
 
 TODAY = date(2026, 12, 23)
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
@@ -65,19 +76,6 @@ async def _add_budget(engine, app_id, provider="openai", *, monthly="50", months
     ]
 
 
-async def _add_request(engine, key_id, sent_at=NOW, *, month_id=None):
-    """A request. With a budget month it passed the budget check, without one it was refused."""
-    await run_sql(
-        engine,
-        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, budget_month_id, created_at)"
-        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
-        k=key_id,
-        st="done" if month_id else "refused",
-        m=month_id,
-        s=sent_at,
-    )
-
-
 async def _list(browser):
     answer = await browser.get("/api/apps")
     assert answer.status_code == 200
@@ -116,10 +114,10 @@ async def test_an_app_shows_its_key_developers_requests_spending_and_last_use(ad
     for provider, spent in zip(PROVIDERS, ("1.50", "0.0000008", "2"), strict=True):
         months = await _add_budget(engine, app_id, provider, months=[(last_month, "7"), (TODAY, spent)])
     last_used = NOW - timedelta(days=2)
-    await _add_request(engine, old_key, last_used, month_id=months[1])
-    await _add_request(engine, key, NOW - timedelta(days=6), month_id=months[1])
-    await _add_request(engine, key, NOW - timedelta(days=1))  # refused: counted, but not a use
-    await _add_request(engine, key, NOW - timedelta(days=9), month_id=months[0])
+    await add_request(engine, old_key, last_used, month_id=months[1])
+    await add_request(engine, key, NOW - timedelta(days=6), month_id=months[1])
+    await add_request(engine, key, NOW - timedelta(days=1))  # refused: counted, but not a use
+    await add_request(engine, key, NOW - timedelta(days=9), month_id=months[0])
 
     row = (await _list(admin))["apps"][0]
 
@@ -181,14 +179,14 @@ async def test_an_app_is_unused_3_months_after_its_last_use_or_its_adding(admin,
     if used:
         key = await _add_key(engine, app_id)
         [month] = await _add_budget(engine, app_id, monthly="0")
-        await _add_request(engine, key, used.astimezone(), month_id=month)
+        await add_request(engine, key, used.astimezone(), month_id=month)
 
     assert (await _rows(admin))["Pilot"]["status"] == status
 
 
 async def test_refused_requests_do_not_keep_an_app_in_use(admin, engine):
     app_id = await _add_app(engine, "Pilot", added=datetime(2026, 1, 1).astimezone())
-    await _add_request(engine, await _add_key(engine, app_id))
+    await add_request(engine, await _add_key(engine, app_id), NOW)
 
     row = (await _rows(admin))["Pilot"]
 
@@ -465,26 +463,10 @@ async def test_a_deleted_app_is_not_topped_up(admin, engine):
     assert await _months(engine, app_id) == [date(2026, 11, 20)]
 
 
-async def _queries(admin, ask=_list) -> list[str]:
-    """The queries that one opening of the page takes, or one `ask`."""
-    seen = []
-
-    def keep(_conn, _cursor, statement, *_):
-        seen.append(statement)
-
-    database = admin.app.state.engine.sync_engine
-    event.listen(database, "before_cursor_execute", keep)
-    try:
-        await ask(admin)
-    finally:
-        event.remove(database, "before_cursor_execute", keep)
-    return seen
-
-
 async def _add_full_app(engine, name):
     app_id = await _add_app(engine, name)
     [month] = await _add_budget(engine, app_id)
-    await _add_request(engine, await _add_key(engine, app_id), month_id=month)
+    await add_request(engine, await _add_key(engine, app_id), NOW, month_id=month)
 
 
 async def _add_stopped_app(engine, name):
@@ -493,22 +475,22 @@ async def _add_stopped_app(engine, name):
     months = [(date(2026, month, 1), "0") for month in (8, 9, 10)]
     await _add_budget(engine, app_id, "openai", months=months)
     used = await _add_budget(engine, app_id, "anthropic", months=[*months, (date(2026, 11, 1), "0")])
-    await _add_request(engine, await _add_key(engine, app_id), datetime(2026, 8, 5).astimezone(), month_id=used[0])
+    await add_request(engine, await _add_key(engine, app_id), datetime(2026, 8, 5).astimezone(), month_id=used[0])
     return app_id
 
 
 async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine):
     await _add_full_app(engine, "One")
     stopped = await _add_stopped_app(engine, "Stopped")
-    for_one_of_each = len(await _queries(admin))
-    for_a_search = len(await _queries(admin, lambda browser: _search(browser, "o")))
+    for_one_of_each = len(await queries_of(admin, _list))
+    for_a_search = len(await queries_of(admin, lambda browser: _search(browser, "o")))
 
     for name in ("Two", "Three", "Four"):
         await _add_full_app(engine, name)
         await _add_stopped_app(engine, f"Stopped {name}")
 
-    assert len(await _queries(admin)) == for_one_of_each
-    assert len(await _queries(admin, lambda browser: _search(browser, "o"))) == for_a_search
+    assert len(await queries_of(admin, _list)) == for_one_of_each
+    assert len(await queries_of(admin, lambda browser: _search(browser, "o"))) == for_a_search
     assert await _months(engine, stopped) == [
         date(2026, month, 1) for month in (8, 8, 9, 9, 10, 10, 11)
     ]
@@ -520,9 +502,9 @@ async def test_using_the_money_left_in_a_stopped_budget_does_not_have_it_looked_
     month_ids = await _add_budget(engine, app_id, months=[(month, "0") for month in months])
     # After 1 Nov, the top-up date that added nothing.
     after_the_stop = datetime(2026, 12, 10).astimezone()
-    await _add_request(engine, await _add_key(engine, app_id), after_the_stop, month_id=month_ids[-1])
+    await add_request(engine, await _add_key(engine, app_id), after_the_stop, month_id=month_ids[-1])
 
-    queries = await _queries(admin)
+    queries = await queries_of(admin, _list)
 
     assert not [query for query in queries if "FOR UPDATE" in query]
     assert await _months(engine, app_id) == months
@@ -546,7 +528,7 @@ async def test_the_days_of_a_top_up_are_the_gateways_whatever_the_databases_time
     month_ids = await _add_budget(engine, app_id, months=[(month, "0") for month in months])
     # Early on 2 Sep here, so the 3 months end on 2 Dec and December's month is due.
     last_use = datetime(2026, 9, 2, 2, 0).astimezone()
-    await _add_request(engine, await _add_key(engine, app_id), last_use, month_id=month_ids[0])
+    await add_request(engine, await _add_key(engine, app_id), last_use, month_id=month_ids[0])
 
     async with _database_time_zone(admin, engine, "Etc/GMT+12"):
         await _list(admin)
@@ -570,7 +552,7 @@ async def test_only_a_budget_that_has_not_stopped_gets_its_month(admin, engine, 
     month_ids = await _add_budget(engine, app_id, months=[(month, "0") for month in months])
     if used:
         month_id = month_ids[[month.month for month in months].index(used.month)]
-        await _add_request(engine, await _add_key(engine, app_id), used.astimezone(), month_id=month_id)
+        await add_request(engine, await _add_key(engine, app_id), used.astimezone(), month_id=month_id)
 
     await _list(admin)
 
@@ -614,7 +596,7 @@ async def _add_case(engine, name, months, use, *, monthly="50", deleted=False, l
     if use:
         # On the month that was the newest then.
         month_id = month_ids[max(sum(start <= use.date() for start in months) - 1, 0)]
-        await _add_request(engine, await _add_key(engine, app_id), use.astimezone(), month_id=month_id)
+        await add_request(engine, await _add_key(engine, app_id), use.astimezone(), month_id=month_id)
     return app_id, await run_sql(engine, "SELECT id FROM budgets WHERE app_id = :a", a=app_id)
 
 

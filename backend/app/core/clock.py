@@ -1,5 +1,10 @@
 """The gateway's clock. Everything that needs the time asks here (laptop's local time)."""
-from datetime import date, datetime
+from datetime import date, datetime, time
+
+
+def day_start(day: date) -> datetime:
+    """When this day begins on the gateway's clock, whatever time zone the database is in."""
+    return datetime.combine(day, time.min).astimezone()
 
 
 class Clock:

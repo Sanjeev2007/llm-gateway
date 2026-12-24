@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, Query, Request
 
+from app.core.clock import day_start
 from app.core.dashboard_errors import bad_request
 
 LASTS = {
@@ -35,7 +36,7 @@ def start_and_end(
     if first_day > now.date():
         raise bad_request("From can't be after today")
     # The days are in the gateway's own time zone, which is what astimezone() takes a plain time to be in.
-    start = datetime.combine(first_day, time.min).astimezone()
+    start = day_start(first_day)
     # Never past now: hours still to come would lower "requests per minute".
     end = now if last_day >= now.date() else datetime.combine(last_day, time.max).astimezone()
     return start, end

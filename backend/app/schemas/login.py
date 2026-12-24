@@ -31,7 +31,8 @@ Name = StringConstraints(strip_whitespace=True, min_length=1, max_length=254)
 CleanName = Annotated[str, Name, AfterValidator(_one_spelling)]
 Username = CleanName
 Email = Annotated[CleanName, AfterValidator(_looks_like_an_email)]
-Password = Annotated[str, StringConstraints(min_length=8)]
+SHORTEST_PASSWORD = 8
+Password = Annotated[str, StringConstraints(min_length=SHORTEST_PASSWORD)]
 
 
 class SignUp(BaseModel):

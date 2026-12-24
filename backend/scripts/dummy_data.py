@@ -17,18 +17,19 @@ import re
 import sys
 
 import asyncpg
-from sqlalchemy import and_, delete, exists, func, insert, make_url, or_, select, text, update
+from sqlalchemy import and_, delete, exists, func, insert, make_url, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.core.clock import Clock
+from app.core.clock import Clock, day_start
 from app.core.db import create_engine_for_url, create_session_factory
 from app.core.errors import bad_request, invalid_key, key_cancelled, provider_failed
 from app.core.key_lock import KeySecretError, lock_key, make_key
 from app.core.passwords import hash_password
-from app.core.request_ids import app_slug
-from app.core.settings import DEMO_PRICE_LIST, FAKE_PROVIDER, Settings, SettingsError, load_settings
+from app.core.request_ids import request_code_start
+from app.core.settings import FAKE_PROVIDER, Settings, SettingsError, load_settings
 from app.models import (
+    IS_APPROVED_ADMIN,
     AiProvider,
     App,
     AppDeveloper,
@@ -42,20 +43,22 @@ from app.models import (
     Request,
     RequestAttempt,
 )
+from app.schemas.login import SHORTEST_PASSWORD
 from app.services.ai_providers import fill_providers
 from app.services.budgets import max_request_cost
-from app.services.providers.northwind import NorthwindProvider
-from app.services.top_ups import add_months, day_start
+from app.services.developers import lock_developers
+from app.services.providers.northwind import REFUSALS, NorthwindProvider
+from app.services.request_attempts import model_and_prices, nothing_written
+from app.services.top_ups import add_months
 
 PASSWORD_ENV_NAME = "DUMMY_PASSWORD"
-SHORTEST_PASSWORD = 8  # as at sign-up
-
 APPS, PEOPLE, BUSY_APPS, REQUESTS = 1000, 1000, 100, 10_000
 
 # The marks. `remove` finds the dummies by these and the audit. Each is a whole shape, so that something of the
 # user's own that merely looks similar is left alone. A real request code ends in 4 characters, a dummy's in 5 or more.
+NAME_MARK = r"[a-z]+\.[a-z]+-d[0-9]{4,}"  # of a person or a developer, as _marked_name writes it
 DUMMY_USER = and_(
-    DashboardUser.username.regexp_match(r"^[a-z]+\.[a-z]+-d[0-9]{4,}$"),
+    DashboardUser.username.regexp_match(f"^{NAME_MARK}$"),
     DashboardUser.email == DashboardUser.username + "@example.com",
 )
 APP_MARK = r" \(dummy [0-9]{4,}\)$"
@@ -72,7 +75,7 @@ DUMMY_APP = and_(
         ),
     ),
 )
-DUMMY_DEVELOPER = Developer.email.regexp_match(r"^[a-z]+\.[a-z]+-d[0-9]{4,}@example\.com$")
+DUMMY_DEVELOPER = Developer.email.regexp_match(rf"^{NAME_MARK}@example\.com$")
 DUMMY_REQUEST = Request.request_code.regexp_match(r"_d[0-9]{4,}$")
 
 # A dummy that can be deleted: nothing that has to stay points at it. An audit entry can't be deleted, and a request
@@ -113,12 +116,14 @@ QUESTIONS = (
 )
 # What becomes of each request: of every 20, one fails at the provider and two are refused.
 OUTCOMES = ("done",) * 17 + ("failed", "refused", "refused")
-PROVIDER_ERRORS = ("500 server error", "429 too many requests")
+PROVIDER_ERRORS = (REFUSALS["error"], REFUSALS["too_many_requests"])
 # Of every 20 people: an admin, then viewers, waiting, removed and blocked.
 PERSON_KINDS = (
     ("admin", "approved"), ("viewer", "waiting"), ("viewer", "approved"), ("viewer", "removed"),
     ("viewer", "rejected"), ("viewer", "waiting"), ("viewer", "removed"),
 ) + (("viewer", "approved"),) * 13
+# The script reads no changed row back, so the session needn't follow what a statement changes.
+NO_SYNC = {"synchronize_session": False}
 
 
 class DummyError(Exception):
@@ -128,6 +133,12 @@ class DummyError(Exception):
 def _person(number: int) -> tuple[str, str]:
     """A first and a last name. The two lists' lengths share no divisor, so pairs repeat late."""
     return FIRST_NAMES[number % len(FIRST_NAMES)], LAST_NAMES[number % len(LAST_NAMES)]
+
+
+def _marked_name(number: int) -> str:
+    """A dummy's username, also the first part of a dummy developer's email."""
+    name, surname = _person(number)
+    return f"{name}.{surname}-d{number:04}"
 
 
 async def _insert(session: AsyncSession, model, rows: list[dict]) -> list[int]:
@@ -151,9 +162,12 @@ async def _next_number(session: AsyncSession) -> int:
     return 1 + max((int(re.findall(r"[0-9]{4,}", name)[-1]) for name in names), default=0)
 
 
+async def _has_own_admin(session: AsyncSession) -> bool:
+    return await session.scalar(select(exists().where(IS_APPROVED_ADMIN, ~DUMMY_USER)))
+
+
 async def _check_can_add(session: AsyncSession) -> None:
-    own_admin = exists().where(DashboardUser.role == "admin", DashboardUser.status == "approved", ~DUMMY_USER)
-    if not await session.scalar(select(own_admin)):
+    if not await _has_own_admin(session):
         raise DummyError("This database has no approved admin of your own. Sign up first.")
     if await session.scalar(select(or_(exists().where(FREE_APP), exists().where(FREE_USER)))):
         raise DummyError("The dummy data is there already. Remove it first: python -m scripts.dummy_data remove")
@@ -162,8 +176,7 @@ async def _check_can_add(session: AsyncSession) -> None:
 async def _add_people(session: AsyncSession, first: int, count: int, password_hash: str, now: datetime) -> None:
     rows = []
     for index, number in enumerate(range(first, first + count)):
-        name, surname = _person(number)
-        username = f"{name}.{surname}-d{number:04}"
+        username = _marked_name(number)
         role, status = PERSON_KINDS[index % len(PERSON_KINDS)]
         # Who is waiting signed up in the last two weeks, everyone else before the oldest app.
         age = timedelta(hours=index % 300 + 1) if status == "waiting" else timedelta(days=90 + index % 60, hours=1)
@@ -197,7 +210,7 @@ async def _add_apps(session: AsyncSession, first: int, count: int, now: datetime
         developers.append(
             {
                 "name": f"{name.title()} {surname.title()}",
-                "email": f"{name}.{surname}-d{first + index:04}@example.com",
+                "email": f"{_marked_name(first + index)}@example.com",
                 "created_at": app["created_at"],
             }
         )
@@ -267,11 +280,10 @@ async def _describe_request(
             refusal = bad_request("unknown model 'gpt-4o'")
 
     # The gateway's form of a request code, but with a 5th character or more at the end: the dummy's mark.
-    slug = app_slug(app["name"]) if key_id else "invalid"
     request = {
         "gateway_key_id": key_id,
         "budget_month_id": None,
-        "request_code": f"{slug}_{sent_at.astimezone():%Y%m%d_%H%M%S}_d{number:04}",
+        "request_code": request_code_start(app["name"] if key_id else None, sent_at) + f"d{number:04}",
         "prompt": json.dumps(body),
         "reply": None,
         "reserved_amount": None,
@@ -285,27 +297,14 @@ async def _describe_request(
 
     request["reserved_amount"] = max_request_cost(model, messages, settings.short_reply_limit, settings.price_list)
     ended_at = sent_at + timedelta(seconds=rng.uniform(0.3, 4))
-    attempt = {
-        "model_name": model.name,
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "input_price_per_million": model.real_price.input_per_1m,
-        "output_price_per_million": model.real_price.output_per_1m,
-        "real_cost": Decimal(0),
-        "demo_cost": Decimal(0) if settings.price_list == DEMO_PRICE_LIST else None,
+    attempt = model_and_prices(model) | {
         "error_message": None,
         "created_at": sent_at + timedelta(milliseconds=8),
         "ended_at": ended_at,
         "is_failed": outcome == "failed",
     }
     if outcome == "failed":
-        # It failed before writing anything: no model, no prices, zero tokens and cost.
-        attempt |= {
-            "model_name": None,
-            "input_price_per_million": None,
-            "output_price_per_million": None,
-            "error_message": rng.choice(PROVIDER_ERRORS),
-        }
+        attempt |= nothing_written(settings.price_list) | {"error_message": rng.choice(PROVIDER_ERRORS)}
         request["status_reason"] = provider_failed().reason
         return {"request": request, "attempt": attempt, "cost": Decimal(0)}
 
@@ -378,11 +377,10 @@ async def _add_budgets(session: AsyncSession, apps: list[dict], sent: list[dict]
 
 
 async def _add_requests(
-    session: AsyncSession, apps: list[dict], count: int, settings: Settings, now: datetime
+    session: AsyncSession, apps: list[dict], busy: list[dict], count: int, settings: Settings, now: datetime
 ) -> None:
     """The apps' budgets, and `count` requests of the busy ones."""
     rng = random.Random(130)  # the same spread every time
-    busy = [app for app in apps if app.get("busy")]
     # Some apps send far more than others, so that there is a clear top 20.
     senders = rng.choices(busy, [1 / (rank + 5) for rank in range(len(busy))], k=count) if busy else []
     northwind = NorthwindProvider()
@@ -428,9 +426,7 @@ async def add_dummies(
         first = await _next_number(session)
         await _add_people(session, first, people, password_hash, now)
         added = await _add_apps(session, first, apps, now)
-        for app in added[:busy_apps]:
-            app["busy"] = True
-        await _add_requests(session, added, requests, settings, now)
+        await _add_requests(session, added, added[:busy_apps], requests, settings, now)
 
 
 async def _lock_for_removal(session: AsyncSession) -> None:
@@ -438,7 +434,7 @@ async def _lock_for_removal(session: AsyncSession) -> None:
     the other for ever: people by username, then apps, budgets and months, then developers."""
     await session.execute(
         select(DashboardUser.id)
-        .where(or_(DUMMY_USER, and_(DashboardUser.role == "admin", DashboardUser.status == "approved")))
+        .where(or_(DUMMY_USER, IS_APPROVED_ADMIN))
         .order_by(DashboardUser.username)
         .with_for_update(key_share=True)  # audit records can still be saved that point at an own admin
     )
@@ -447,8 +443,7 @@ async def _lock_for_removal(session: AsyncSession) -> None:
     await session.execute(budgets.order_by(Budget.id).with_for_update(of=Budget))
     months = select(BudgetMonth.id).where(BudgetMonth.budget_id.in_(budgets)).order_by(BudgetMonth.id)
     await session.execute(months.with_for_update())
-    # As services/developers.py does.
-    await session.execute(text("LOCK TABLE developers IN SHARE ROW EXCLUSIVE MODE"))
+    await lock_developers(session)
 
 
 async def _take_off_spending(session: AsyncSession) -> None:
@@ -469,7 +464,7 @@ async def _take_off_spending(session: AsyncSession) -> None:
         update(BudgetMonth)
         .where(BudgetMonth.id == costs.c.budget_month_id)
         .values(spent_amount=BudgetMonth.spent_amount - costs.c.cost),
-        execution_options={"synchronize_session": False},
+        execution_options=NO_SYNC,
     )
 
 
@@ -500,7 +495,7 @@ async def _delete_rows(session: AsyncSession) -> dict[str, int]:
     ]
     removed = {}
     for table, rows in steps:
-        result = await session.execute(delete(table).where(rows), execution_options={"synchronize_session": False})
+        result = await session.execute(delete(table).where(rows), execution_options=NO_SYNC)
         removed[table.__tablename__] = result.rowcount
     return removed
 
@@ -508,19 +503,18 @@ async def _delete_rows(session: AsyncSession) -> dict[str, int]:
 async def _retire_the_rest(session: AsyncSession) -> None:
     """Leave the dummies that couldn't be deleted as the dashboard would: apps deleted with their key cancelled,
     people removed. No audit records."""
-    no_sync = {"synchronize_session": False}
     await session.execute(
         update(GatewayKey)
         .where(GatewayKey.app_id.in_(select(App.id).where(DUMMY_APP)), ~GatewayKey.is_cancelled)
         .values(is_cancelled=True),
-        execution_options=no_sync,
+        execution_options=NO_SYNC,
     )
     await session.execute(
-        update(App).where(DUMMY_APP, ~App.is_deleted).values(is_deleted=True), execution_options=no_sync
+        update(App).where(DUMMY_APP, ~App.is_deleted).values(is_deleted=True), execution_options=NO_SYNC
     )
     # Removed, and a viewer, as the dashboard removes people. Nobody can log in as them.
     await session.execute(
-        update(DashboardUser).where(DUMMY_USER).values(status="removed", role="viewer"), execution_options=no_sync
+        update(DashboardUser).where(DUMMY_USER).values(status="removed", role="viewer"), execution_options=NO_SYNC
     )
 
 
@@ -551,8 +545,7 @@ async def remove_dummies(engine: AsyncEngine) -> tuple[dict[str, int], list[str]
     that had to stay."""
     async with create_session_factory(engine)() as session, session.begin():
         await _lock_for_removal(session)
-        own_admin = exists().where(DashboardUser.role == "admin", DashboardUser.status == "approved", ~DUMMY_USER)
-        if not await session.scalar(select(own_admin)):
+        if not await _has_own_admin(session):
             raise DummyError(
                 "No approved admin of your own would be left, so nothing was removed. Log in as a dummy admin, "
                 "make a person of your own an admin again, then run remove."

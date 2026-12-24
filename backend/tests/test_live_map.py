@@ -1,13 +1,15 @@
 """Tasks 91 (the small part), 139, 140 and 141: what the Live map counts over its timeframe, which apps it draws,
 and its four tiles."""
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import event
 
 from tests.helpers import (
+    StoppedClock,
     add_budget,
+    add_unusable_key,
+    queries_of,
     refusal_of,
     run_sql,
     running_gateway,
@@ -22,19 +24,11 @@ NOW = datetime(2026, 12, 23, 12, 0).astimezone()
 MINUTE = timedelta(minutes=1)
 
 
-class FixedClock:
-    def now(self) -> datetime:
-        return NOW
-
-    def today(self) -> date:
-        return NOW.date()
-
-
 @pytest.fixture
 async def admin(engine, key_secret):
     """Raj's browser. He signed up first, so he's the admin. For his gateway it's always noon."""
     async with running_gateway() as running:
-        running.app.state.clock = FixedClock()
+        running.app.state.clock = StoppedClock(NOW)
         await sign_up(running)
         yield running
 
@@ -50,11 +44,6 @@ async def _add_app(engine, name, *, deleted=False, developers=0):
             engine, "INSERT INTO app_developers (app_id, developer_id) VALUES (:a, :d)", a=app_id, d=developer
         )
     return app_id
-
-
-async def _add_key(engine, app_id, *, cancelled=False):
-    query = "INSERT INTO gateway_keys (encrypted_key, app_id, is_cancelled) VALUES ('locked', :a, :c) RETURNING id"
-    return await run_sql(engine, query, a=app_id, c=cancelled)
 
 
 async def _add_request(engine, key_id=None, status="done", *, ago=MINUTE):
@@ -90,10 +79,10 @@ async def test_apps_show_busiest_first_with_their_developers_and_requests(admin,
     beta = await _add_app(engine, "beta", developers=2)
     alpha = await _add_app(engine, "Alpha", developers=1)
     quiet = await _add_app(engine, "Quiet")
-    key = await _add_key(engine, beta)
+    key = await add_unusable_key(engine, beta)
     for status in ("done", "failed", "started", "refused", "refused"):
         await _add_request(engine, key, status)
-    await _add_request(engine, await _add_key(engine, alpha))
+    await _add_request(engine, await add_unusable_key(engine, alpha))
 
     assert (await _map(admin))["apps"] == [
         {"id": beta, "name": "beta", "developers": 2, "requests": 5, "refused": 2},
@@ -105,7 +94,7 @@ async def test_apps_show_busiest_first_with_their_developers_and_requests(admin,
 @pytest.mark.parametrize(("minutes", "counted"), [(59, 1), (60, 1), (61, 0)])
 async def test_only_the_last_hour_counts(admin, engine, minutes, counted):
     ago = minutes * MINUTE
-    key = await _add_key(engine, await _add_app(engine, "Pilot"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Pilot"))
     await _add_try(engine, await _add_request(engine, key, "refused", ago=ago), "openai", failed=True, ago=ago)
 
     shown = await _map(admin)
@@ -117,7 +106,7 @@ async def test_only_the_last_hour_counts(admin, engine, minutes, counted):
 
 async def _used_app(engine, ago):
     """An app with one refused request this long ago, tried at OpenAI then too, where it failed."""
-    key = await _add_key(engine, await _add_app(engine, "Pilot"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Pilot"))
     await _add_try(engine, await _add_request(engine, key, "refused", ago=ago), "openai", failed=True, ago=ago)
 
 
@@ -186,8 +175,8 @@ async def test_a_wrong_timeframe_is_refused(admin, asked):
 
 async def test_requests_of_a_cancelled_key_count_for_the_app(admin, engine):
     app_id = await _add_app(engine, "Pilot")
-    await _add_request(engine, await _add_key(engine, app_id, cancelled=True))
-    await _add_request(engine, await _add_key(engine, app_id))
+    await _add_request(engine, await add_unusable_key(engine, app_id, cancelled=True))
+    await _add_request(engine, await add_unusable_key(engine, app_id))
 
     assert await _counts(admin) == {"Pilot": 2, "gateway": 2}
 
@@ -202,7 +191,7 @@ async def test_a_made_up_key_shows_only_at_the_gateway(admin, engine):
 
 async def test_a_deleted_app_is_not_on_the_map_but_its_requests_went_through_the_gateway(admin, engine):
     app_id = await _add_app(engine, "Old pilot", deleted=True)
-    await _add_request(engine, await _add_key(engine, app_id, cancelled=True))
+    await _add_request(engine, await add_unusable_key(engine, app_id, cancelled=True))
 
     assert (await _map(admin))["apps"] == []
     assert await _counts(admin) == {"gateway": 1}
@@ -266,7 +255,7 @@ async def test_no_apps(admin):
 
 
 async def test_a_viewer_sees_the_same_map(admin, engine):
-    await _add_request(engine, await _add_key(engine, await _add_app(engine, "Pilot")))
+    await _add_request(engine, await add_unusable_key(engine, await _add_app(engine, "Pilot")))
     async with viewer_of(admin, engine) as viewer:
         assert await _map(viewer) == await _map(admin)
 
@@ -281,7 +270,7 @@ async def test_not_for_someone_waiting_or_not_logged_in(admin, engine):
 async def _busy_app(engine, name, requests, *, ago=MINUTE, deleted=False):
     app_id = await _add_app(engine, name, deleted=deleted)
     if requests:
-        key = await _add_key(engine, app_id)
+        key = await add_unusable_key(engine, app_id)
         for _ in range(requests):
             await _add_request(engine, key, ago=ago)
     return app_id
@@ -363,7 +352,7 @@ async def test_an_added_app_among_the_20_moves_first_and_is_drawn_once(admin, en
 
 async def test_an_added_app_follows_the_timeframe(admin, engine):
     ids = await _24_apps(engine)
-    key = await _add_key(engine, ids["idle a"])
+    key = await add_unusable_key(engine, ids["idle a"])
     await _add_request(engine, key, "refused", ago=timedelta(hours=20))
 
     added = (await _map(admin, also=ids["idle a"]))["apps"][0]
@@ -386,16 +375,11 @@ async def test_what_cannot_be_an_app_id_is_refused(admin, also):
 
 
 async def test_more_apps_take_no_more_queries(admin, engine):
-    queries = []
-    event.listen(admin.app.state.engine.sync_engine, "before_cursor_execute", lambda *args: queries.append(args[2]))
-
     async def queries_to_open(**asked):
-        queries.clear()
-        await _map(admin, **asked)
-        return len(queries)
+        return len(await queries_of(admin, lambda browser: _map(browser, **asked)))
 
     async def add_used_app(name):
-        key = await _add_key(engine, await _add_app(engine, name, developers=1))
+        key = await add_unusable_key(engine, await _add_app(engine, name, developers=1))
         await _add_try(engine, await _add_request(engine, key), "northwind")
 
     await add_used_app("One")
@@ -430,8 +414,8 @@ async def _tiles(browser, **asked):
 
 
 async def test_tiles_against_numbers_added_up_by_hand(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
-    deleted = await _add_key(engine, await _add_app(engine, "Old bot", deleted=True))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
+    deleted = await add_unusable_key(engine, await _add_app(engine, "Old bot", deleted=True))
     await _requests(
         engine,
         key,
@@ -475,7 +459,7 @@ async def test_tiles_against_numbers_added_up_by_hand(admin, engine):
 
 
 async def test_reply_time_is_the_requests_pages(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     await _requests(engine, key, (2, "done", 1.2345))
 
     listed = (await admin.get("/api/requests")).json()["requests"]
@@ -484,7 +468,7 @@ async def test_reply_time_is_the_requests_pages(admin, engine):
 
 
 async def test_tiles_without_requests_in_the_timeframe(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     # In the period before only.
     await _requests(engine, key, (90, "done", 1))
 
@@ -495,7 +479,7 @@ async def test_tiles_without_requests_in_the_timeframe(admin, engine):
 
 
 async def test_tiles_without_a_period_before(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     await _requests(engine, key, (2, "done", 1))
 
     tiles = await _tiles(admin)
@@ -506,7 +490,7 @@ async def test_tiles_without_a_period_before(admin, engine):
 
 
 async def test_nothing_answered_yet_leaves_two_tiles_empty(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     await _requests(engine, key, (1, "started", None))
 
     tiles = await _tiles(admin)
@@ -519,7 +503,7 @@ async def test_nothing_answered_yet_leaves_two_tiles_empty(admin, engine):
     "timeframe, minutes", [("hour", 60), ("day", 1440), ("3-days", 4320), ("week", 10080), ("month", 43200)]
 )
 async def test_the_period_before_is_just_as_long(admin, engine, timeframe, minutes):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     # Just inside each end of both periods, and just past the older one.
     await _requests(engine, key, *[(ago, "done", 1) for ago in (1, minutes - 1, minutes + 1, 2 * minutes - 1)])
     await _requests(engine, key, (2 * minutes + 1, "done", 1))
@@ -530,7 +514,7 @@ async def test_the_period_before_is_just_as_long(admin, engine, timeframe, minut
 
 
 async def test_a_request_of_this_very_moment_and_the_first_one_are_in_the_trend(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     await _requests(engine, key, (0, "done", 1), (60, "done", 1))
 
     per_minute = (await _tiles(admin))["requests_per_minute"]
@@ -540,7 +524,7 @@ async def test_a_request_of_this_very_moment_and_the_first_one_are_in_the_trend(
 
 
 async def test_custom_tiles_count_whole_days_and_today_only_up_to_now(admin, engine):
-    key = await _add_key(engine, await _add_app(engine, "Survey chat"))
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
     hour = 60
     # NOW is noon. Today so far is 12 hours, so before it come the 12 hours from 12:00 to midnight yesterday.
     await _requests(engine, key, *[(hours * hour, "done", 1) for hours in (1, 13, 25, 37)])

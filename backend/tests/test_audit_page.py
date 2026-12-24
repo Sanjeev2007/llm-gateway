@@ -1,5 +1,6 @@
 """Tasks 43, 133 and 134: the two addresses the Audit page reads. Admins only, filtered and searched, 50 at a time."""
 from datetime import datetime, timedelta
+from functools import partial
 
 import pytest
 from sqlalchemy import text
@@ -8,7 +9,16 @@ from app.core.db import create_session_factory
 from app.core.errors import provider_label
 from app.models import ACTIONS, provider_id
 from app.services.audit import add_audit_record
-from tests.helpers import another_browser, running_gateway, set_person, sign_up, user_id
+from tests.helpers import (
+    StoppedClock,
+    add_record,
+    another_browser,
+    run_sql,
+    running_gateway,
+    set_person,
+    sign_up,
+    user_id,
+)
 
 
 def local(day, hour=12, minute=0, second=0, microsecond=0):
@@ -19,18 +29,11 @@ def local(day, hour=12, minute=0, second=0, microsecond=0):
 NOW = local(23, 23, 59, 59, 999999)
 
 
-class StoppedClock:
-    time = NOW
-
-    def now(self) -> datetime:
-        return self.time
-
-
 @pytest.fixture
 async def client(engine):
     """Raj, the first account and so the admin, is logged in. His gateway's clock stands still, at NOW."""
     async with running_gateway() as running:
-        running.app.state.clock = StoppedClock()
+        running.app.state.clock = StoppedClock(NOW)
         await sign_up(running)
         yield running
 
@@ -192,13 +195,10 @@ async def test_50_come_first_and_the_rest_follow_while_new_records_arrive(client
 async def insert(engine, table, **values):
     """A row written straight into a table, past the checks on what may be typed. Gives its id."""
     columns, places = ", ".join(values), ", ".join(f":{column}" for column in values)
-    async with engine.begin() as conn:
-        return await conn.scalar(text(f"INSERT INTO {table} ({columns}) VALUES ({places}) RETURNING id"), values)
+    return await run_sql(engine, f"INSERT INTO {table} ({columns}) VALUES ({places}) RETURNING id", **values)
 
 
-async def add_about(engine, action, *, done_by_id=1, when=NOW, **about):
-    async with create_session_factory(engine)() as session, session.begin():
-        add_audit_record(session, done_by_id=done_by_id, action=action, when=when, **about)
+add_about = partial(add_record, when=NOW)
 
 
 async def said(client, **asked):

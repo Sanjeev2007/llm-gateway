@@ -7,6 +7,7 @@ from sqlalchemy import Row, select, tuple_
 
 from app.core.dashboard_errors import bad_request, not_found
 from app.core.errors import provider_label
+from app.core.paging import ROWS_TO_READ, first_page
 from app.core.search import Search
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
@@ -17,8 +18,6 @@ from app.services.keys import key_start
 from app.services.request_queries import matches_search, request_rows, took_ms, was_marked_down
 
 router = APIRouter(prefix="/requests")
-
-PAGE_SIZE = 50
 
 
 def _sent_body(prompt: str) -> object:
@@ -63,9 +62,8 @@ def _summary(row: Row, settings: Settings) -> dict:
 @router.get("")
 async def list_requests(request: Request, search: Search = "", before: str | None = None) -> dict:
     settings = request.app.state.settings
-    # One more than a page, to say if there are more.
     newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
-    page = request_rows().order_by(*newest_first).limit(PAGE_SIZE + 1)
+    page = request_rows().order_by(*newest_first).limit(ROWS_TO_READ)
     async with request.app.state.session_factory() as session:
         if search:
             page = page.where(await matches_search(session, search))
@@ -76,13 +74,13 @@ async def list_requests(request: Request, search: Search = "", before: str | Non
                 raise bad_request("before: there is no such request")
             # Older than the last row shown, or sent at the same moment with a smaller code.
             page = page.where(tuple_(SavedRequest.created_at, SavedRequest.request_code) < (sent_at, before))
-        rows = (await session.execute(page)).all()
+        rows, more = first_page((await session.execute(page)).all())
     return {
         "price_list": settings.price_list,
-        "more": len(rows) > PAGE_SIZE,
+        "more": more,
         "requests": [
             _summary(row, settings) | {"tokens_in": row.tokens_in, "tokens_out": row.tokens_out}
-            for row in rows[:PAGE_SIZE]
+            for row in rows
         ],
     }
 

@@ -1,13 +1,12 @@
 """The audit of apps, keys, developers, budgets and providers: each action's kind and sentence."""
 from datetime import datetime
+from functools import partial
 
 import pytest
 from sqlalchemy import text
 
-from app.core.db import create_session_factory
 from app.models import provider_id
-from app.services.audit import add_audit_record
-from tests.helpers import running_gateway, sign_up
+from tests.helpers import add_record, running_gateway, sign_up
 
 # A day below 10, to see that no 0 is put in front of it. On the gateway's own clock.
 MADE_AT = datetime(2026, 12, 3, 14, 5).astimezone()
@@ -32,9 +31,7 @@ async def client(engine):
         yield running
 
 
-async def add(engine, action, done_by_id=1, when=MADE_AT, **filled):
-    async with create_session_factory(engine)() as session, session.begin():
-        add_audit_record(session, done_by_id=done_by_id, action=action, when=when, **filled)
+add = partial(add_record, when=MADE_AT)
 
 
 async def audit(client):

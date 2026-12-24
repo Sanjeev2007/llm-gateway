@@ -2,12 +2,26 @@
 from datetime import datetime, timedelta
 import json
 
-from sqlalchemy import ColumnElement, Select, case, cast, func, or_, select, text, true
+from sqlalchemy import ColumnElement, Label, Select, case, cast, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.search import contains
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
+
+# A request's attempts added up. The Requests and Usage pages both go by these.
+ATTEMPT_SUMS = (
+    func.sum(RequestAttempt.input_tokens).label("tokens_in"),
+    func.sum(RequestAttempt.output_tokens).label("tokens_out"),
+    func.sum(RequestAttempt.real_cost).label("real_cost"),
+    func.sum(RequestAttempt.demo_cost).label("demo_cost"),
+)
+
+
+def counted(status: str) -> Label:
+    """How many requests have this status, under its name. The Usage page and the Live map count with it."""
+    return func.count().filter(Request.status == status).label(status)
+
 
 # A request's reply time: from when it arrived until its reply. Empty while there's none.
 TOOK = Request.replied_at - Request.created_at
@@ -39,10 +53,7 @@ def request_rows() -> Select:
     The model is `asked_model`, unless PostgreSQL can't read the prompt: then the prompt comes as `unread_prompt`."""
     attempts = (
         select(
-            func.sum(RequestAttempt.input_tokens).label("tokens_in"),
-            func.sum(RequestAttempt.output_tokens).label("tokens_out"),
-            func.sum(RequestAttempt.real_cost).label("real_cost"),
-            func.sum(RequestAttempt.demo_cost).label("demo_cost"),
+            *ATTEMPT_SUMS,
             # The provider tried last: the one that answered, or the one being waited for.
             array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id.desc()))[1].label("provider"),
         )

@@ -9,18 +9,14 @@ from app.core.settings import load_settings
 from app.services.budgets import max_request_cost
 from app.services.providers.base import ProviderChunk, ProviderError
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
+from tests.helpers import FakeProvider, answers_with, make_settings, running_gateway, send, write_settings_file
 
 PRICES_AND_COSTS = "input_price_per_million, output_price_per_million, real_cost, demo_cost"
 
 
-def _answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
-    return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
-
-
 async def test_demo_price_list_saves_both_costs_and_charges_demo_cost(engine, app_key, tmp_path: Path):
     settings = load_settings(write_settings_file(tmp_path, database_url=TEST_DATABASE_URL, price_list="demo"))
-    async with running_gateway(settings, {"northwind": _answers_with(1000, 200)}) as client:
+    async with running_gateway(settings, {"northwind": answers_with(1000, 200)}) as client:
         response = await send(client, app_key, "Hi")
 
     assert response.status_code == 200
@@ -46,7 +42,7 @@ async def test_demo_price_list_saves_both_costs_and_charges_demo_cost(engine, ap
 
 async def test_real_price_list_leaves_demo_cost_empty_and_charges_real_cost(engine, app_key):
     settings = make_settings(price_list="real")
-    async with running_gateway(settings, {"northwind": _answers_with(1000, 200)}) as client:
+    async with running_gateway(settings, {"northwind": answers_with(1000, 200)}) as client:
         response = await send(client, app_key, "Hi")
 
     assert response.status_code == 200
@@ -79,7 +75,7 @@ async def test_budget_that_fits_real_price_refuses_demo_price_request(engine, ap
     assert demo_spy.called is False
 
     # The same budget is plenty when running on the real price list.
-    async with running_gateway(make_settings(price_list="real"), {"northwind": _answers_with(10, 10)}) as client:
+    async with running_gateway(make_settings(price_list="real"), {"northwind": answers_with(10, 10)}) as client:
         passed = await send(client, app_key, "Hi")
 
     assert passed.status_code == 200

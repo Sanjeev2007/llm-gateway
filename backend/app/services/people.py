@@ -8,14 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.core.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
+from app.core.paging import ROWS_TO_READ, first_page
 from app.core.passwords import hash_password
 from app.core.search import contains, starts_with
-from app.models import AuditRecord, DashboardUser
+from app.models import IS_APPROVED_ADMIN, AuditRecord, DashboardUser
 from app.services.audit import add_audit_record, audit_rows
 from app.services.logins import add_login, end_all_logins
 
 RECENT_CHANGES = 50
-PAGE_SIZE = 50
 
 # Each role and status as the pages write it, which is what a search is compared with.
 ROLE_WORDS = {"admin": "Admin", "viewer": "Viewer"}
@@ -109,8 +109,8 @@ async def _page(session: AsyncSession, name: str, search: str, after: str | None
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     if behind is not None:
         query = query.where(behind)
-    rows = (await session.execute(query.limit(PAGE_SIZE + 1))).all()  # one more, to tell whether there's more
-    return {"people": [row._asdict() for row in rows[:PAGE_SIZE]], "total": total, "more": len(rows) > PAGE_SIZE}
+    rows, more = first_page((await session.execute(query.limit(ROWS_TO_READ))).all())
+    return {"people": [row._asdict() for row in rows], "total": total, "more": more}
 
 
 async def list_people(session_factory: async_sessionmaker[AsyncSession], search: str) -> dict[str, dict]:
@@ -215,10 +215,9 @@ async def _lock_person_and_admins(session: AsyncSession, username: str) -> tuple
 
     The admins are locked too, so the answer stays true until the caller's transaction ends.
     """
-    is_admin = and_(DashboardUser.role == "admin", DashboardUser.status == "approved")
     locked = await session.scalars(
         select(DashboardUser)
-        .where(or_(DashboardUser.username == username, is_admin))
+        .where(or_(DashboardUser.username == username, IS_APPROVED_ADMIN))
         # One query, always in the same order, or two admins who demote each other could wait for each other forever.
         .order_by(DashboardUser.username)
         .with_for_update(key_share=True)
@@ -236,19 +235,30 @@ def _check_approved(person: DashboardUser) -> None:
         raise out_of_date(f"{person.username} isn't approved")
 
 
+def _check_waiting(person: DashboardUser) -> None:
+    if person.status != "waiting":
+        raise out_of_date(f"{person.username} isn't waiting any more")
+
+
+def _set_status(
+    session: AsyncSession, person: DashboardUser, status: str, action: str, admin_id: int, now: datetime
+) -> None:
+    """Give a locked person another status, with the audit record of it."""
+    add_audit_record(
+        session, done_by_id=admin_id, action=action, when=now, done_to_id=person.id,
+        old_value=person.status, new_value=status,
+    )
+    person.status = status
+
+
 async def approve(
     session_factory: async_sessionmaker[AsyncSession], username: str, admin_id: int, now: datetime
 ) -> DashboardUser:
     """A waiting person gets in, as the viewer they signed up as."""
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
-        if person.status != "waiting":
-            raise out_of_date(f"{person.username} isn't waiting any more")
-        person.status = "approved"
-        add_audit_record(
-            session, done_by_id=admin_id, action="person_approved", when=now, done_to_id=person.id,
-            old_value="waiting", new_value="approved",
-        )
+        _check_waiting(person)
+        _set_status(session, person, "approved", "person_approved", admin_id, now)
     return person
 
 
@@ -258,13 +268,8 @@ async def reject(
     """A waiting person is turned away: their username and email are blocked from signing up."""
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
-        if person.status != "waiting":
-            raise out_of_date(f"{person.username} isn't waiting any more")
-        person.status = "rejected"
-        add_audit_record(
-            session, done_by_id=admin_id, action="person_rejected", when=now, done_to_id=person.id,
-            old_value="waiting", new_value="rejected",
-        )
+        _check_waiting(person)
+        _set_status(session, person, "rejected", "person_rejected", admin_id, now)
     return person
 
 
@@ -276,13 +281,9 @@ async def unblock(
         person = await _lock_person(session, username)
         if person.status != "rejected":
             raise out_of_date(f"{person.username} isn't on the blocked list any more")
-        person.status = "waiting"
+        _set_status(session, person, "waiting", "person_unblocked", admin_id, now)
         # Someone rejected while on the Waiting screen still has a login, and it would work again now.
         await end_all_logins(session, person.id)
-        add_audit_record(
-            session, done_by_id=admin_id, action="person_unblocked", when=now, done_to_id=person.id,
-            old_value="rejected", new_value="waiting",
-        )
 
 
 async def change_role(
@@ -327,13 +328,9 @@ async def remove(
         _check_approved(person)
         if is_only_admin:
             raise last_admin()
-        person.status = "removed"
         person.role = "viewer"  # so no removed person shows as an admin, and whoever is brought back is a viewer
+        _set_status(session, person, "removed", "person_removed", admin_id, now)
         await end_all_logins(session, person.id)
-        add_audit_record(
-            session, done_by_id=admin_id, action="person_removed", when=now, done_to_id=person.id,
-            old_value="approved", new_value="removed",
-        )
     return person
 
 
@@ -345,9 +342,5 @@ async def bring_back(
         person = await _lock_person(session, username)
         if person.status != "removed":
             raise out_of_date(f"{person.username} isn't removed")
-        person.status = "approved"
-        add_audit_record(
-            session, done_by_id=admin_id, action="person_brought_back", when=now, done_to_id=person.id,
-            old_value="removed", new_value="approved",
-        )
+        _set_status(session, person, "approved", "person_brought_back", admin_id, now)
     return person

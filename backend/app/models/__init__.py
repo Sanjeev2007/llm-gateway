@@ -4,12 +4,13 @@ from app.models.audit import ACTIONS, AuditRecord
 from app.models.base import Base
 from app.models.budgets import Budget, BudgetMonth
 from app.models.keys import GatewayKey
-from app.models.people import DashboardUser, Login
+from app.models.people import IS_APPROVED_ADMIN, DashboardUser, Login
 from app.models.providers import AiProvider, provider_id
 from app.models.requests import Request, RequestAttempt
 
 __all__ = [
     "ACTIONS",
+    "IS_APPROVED_ADMIN",
     "AiProvider",
     "App",
     "AppDeveloper",

@@ -1,9 +1,13 @@
 import asyncio
+from typing import Annotated
 
-from sqlalchemy import text
+from pydantic import Field
+from sqlalchemy import Select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold, so also the largest id there can be
+# A whole number from 1 that the database can hold: an id, or one of an app's limits.
+PositiveInteger = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
 
 
 def create_engine_for_url(database_url: str) -> AsyncEngine:
@@ -21,6 +25,11 @@ def create_engine_for_url(database_url: str) -> AsyncEngine:
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def read_dict(session: AsyncSession, query: Select) -> dict:
+    """What a query of two columns finds, as {first: second}."""
+    return dict((await session.execute(query)).all())
 
 
 async def check_database(engine: AsyncEngine, timeout_seconds: float = 2.0) -> bool:

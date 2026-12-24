@@ -4,12 +4,12 @@ from decimal import Decimal
 import json
 
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from app.core.db import create_session_factory
 from app.models import Request, RequestAttempt
 from app.services.request_queries import matches_search, request_rows
-from tests.helpers import make_settings, running_gateway, save_provider, send, sign_up
+from tests.helpers import make_settings, queries_of, running_gateway, save_provider, send, sign_up
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
 
@@ -270,24 +270,11 @@ async def test_load_more_from_a_request_that_does_not_exist_is_refused(client, e
 
 
 async def test_the_list_takes_as_many_queries_for_many_rows_as_for_one(client, engine):
-    queries = []
-    sync_engine = client.app.state.engine.sync_engine
-
-    def count(*args):
-        queries.append(args[2])
-
-    async def queries_to_list():
-        queries.clear()
-        event.listen(sync_engine, "before_cursor_execute", count)
-        await listed(client)
-        event.remove(sync_engine, "before_cursor_execute", count)
-        return len(queries)
-
     await add_request(engine, "a", attempt("northwind"))
-    for_one = await queries_to_list()
+    for_one = len(await queries_of(client, listed))
     for number in range(20):
         await add_request(engine, f"b{number}", attempt("northwind"))
-    assert await queries_to_list() == for_one
+    assert len(await queries_of(client, listed)) == for_one
 
 
 async def test_only_someone_logged_in_sees_the_requests(client):

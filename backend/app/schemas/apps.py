@@ -1,23 +1,21 @@
 """What is sent to search apps, and to add or change an app and its developers."""
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel
 from pydantic_core import PydanticCustomError
 
-from app.core.db import LARGEST_INTEGER
+from app.core.db import PositiveInteger
 from app.core.errors import PROVIDER_LABELS
 from app.core.search import Search
 from app.schemas.budgets import PROVIDERS, ProviderBudget
 from app.schemas.login import CleanName, Email
-
-Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
 
 
 class AppSearch(BaseModel):
     """What the Apps page's search box asks. `after` is the id of the last app shown, for "Load more"."""
 
     search: Search = ""
-    after: int | None = Field(None, ge=1, le=LARGEST_INTEGER)
+    after: PositiveInteger | None = None
 
 
 class NewDeveloper(BaseModel):
@@ -54,6 +52,6 @@ class NewApp(BaseModel):
     name: CleanName
     developers: Annotated[list[NewDeveloper], AfterValidator(_check_any_developer)]
     budgets: Annotated[list[ProviderBudget], AfterValidator(_check_every_provider)]
-    requests_per_minute: Limit = 60
-    tokens_per_minute: Limit = 60_000
-    max_running: Limit = 5
+    requests_per_minute: PositiveInteger = 60
+    tokens_per_minute: PositiveInteger = 60_000
+    max_running: PositiveInteger = 5

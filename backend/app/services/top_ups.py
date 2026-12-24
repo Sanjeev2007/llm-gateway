@@ -12,9 +12,12 @@ from itertools import groupby, pairwise
 from sqlalchemy import and_, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.clock import day_start
 from app.models import App, Budget, BudgetMonth, Request
 
 UNUSED_MONTHS_BEFORE_STOP = 3
+# The budgets that get top-ups. A query with this has to join App.
+GETS_TOP_UPS = and_(App.is_deleted.is_(False), Budget.monthly_amount > 0)
 
 
 @dataclass(frozen=True)
@@ -63,11 +66,6 @@ def next_top_up_date(months: list[BudgetMonth]) -> date:
     """When the newest of a budget's months is over. `months` is all of them, oldest first."""
     anchor_day, _ = _active_cycle(months)
     return next_month_date(months[-1].month_starts_on, anchor_day)
-
-
-def day_start(day: date) -> datetime:
-    """When this day begins on the gateway's clock, whatever time zone the database is in."""
-    return datetime(day.year, day.month, day.day).astimezone()
 
 
 def _stops_on(cycle_start: date, last_sent: datetime | None) -> date:
@@ -195,7 +193,7 @@ async def bring_all_budgets_up_to_date(
             await session.scalars(
                 select(Budget.id)
                 .join(App, App.id == Budget.app_id)
-                .where(App.is_deleted.is_(False), Budget.monthly_amount > 0)
+                .where(GETS_TOP_UPS)
                 .order_by(Budget.id.asc())
             )
         ).all()
@@ -229,7 +227,7 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_ids: list[in
         select(BudgetMonth)
         .join(Budget, Budget.id == BudgetMonth.budget_id)
         .join(App, App.id == Budget.app_id)
-        .where(App.is_deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
+        .where(GETS_TOP_UPS, BudgetMonth.budget_id.in_(a_month_old))
         .where(*([] if app_ids is None else [Budget.app_id.in_(app_ids)]))
         .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on, BudgetMonth.id)
     )
@@ -271,7 +269,7 @@ async def _bring_up_to_date(
             budget = await session.scalar(
                 select(Budget)
                 .join(App, App.id == Budget.app_id)
-                .where(Budget.id == budget_id, App.is_deleted.is_(False), Budget.monthly_amount > 0)
+                .where(Budget.id == budget_id, GETS_TOP_UPS)
                 .with_for_update(of=Budget)
             )
             if budget is None:

@@ -7,11 +7,7 @@ from sqlalchemy import text
 
 from app.core.settings import ModelPrice
 from app.services.providers.base import ProviderChunk, ProviderError
-from tests.helpers import ATTEMPTS, FakeProvider, make_settings, running_gateway, send
-
-
-def _answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
-    return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
+from tests.helpers import ATTEMPTS, FakeProvider, answers_with, make_settings, running_gateway, send
 
 
 async def _attempts(engine):
@@ -27,7 +23,7 @@ def _settings_with_price(input_price: str, output_price: str):
 
 
 async def test_cost_matches_the_sum_worked_out_by_hand(engine, app_key):
-    async with running_gateway(_settings_with_price("3", "15"), {"northwind": _answers_with(1000, 200)}) as client:
+    async with running_gateway(_settings_with_price("3", "15"), {"northwind": answers_with(1000, 200)}) as client:
         await send(client, app_key)
     [attempt] = await _attempts(engine)
     # 1000 x $3/1M = $0.003, 200 x $15/1M = $0.003
@@ -47,16 +43,16 @@ async def test_a_try_has_its_times_from_the_gateways_clock(engine, app_key):
 
 
 async def test_tiny_cost_keeps_all_its_decimals(engine, app_key):
-    async with running_gateway(_settings_with_price("0.10", "0.123456789"), {"northwind": _answers_with(1, 1)}) as client:
+    async with running_gateway(_settings_with_price("0.10", "0.123456789"), {"northwind": answers_with(1, 1)}) as client:
         await send(client, app_key)
     [attempt] = await _attempts(engine)
     assert attempt.real_cost == Decimal("0.000000223456789")
 
 
 async def test_a_price_change_does_not_change_old_attempts(engine, app_key):
-    async with running_gateway(_settings_with_price("3", "15"), {"northwind": _answers_with(1000, 200)}) as client:
+    async with running_gateway(_settings_with_price("3", "15"), {"northwind": answers_with(1000, 200)}) as client:
         await send(client, app_key)
-    async with running_gateway(_settings_with_price("30", "150"), {"northwind": _answers_with(1000, 200)}) as client:
+    async with running_gateway(_settings_with_price("30", "150"), {"northwind": answers_with(1000, 200)}) as client:
         await send(client, app_key)
     old, new = await _attempts(engine)
     assert (old.input_price_per_million, old.output_price_per_million, old.real_cost) == (3, 15, Decimal("0.006"))

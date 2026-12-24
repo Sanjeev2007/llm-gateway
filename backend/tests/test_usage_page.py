@@ -4,13 +4,14 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
 
 from app.core.db import create_session_factory
-from app.models import App, GatewayKey, Request, RequestAttempt
+from app.models import App, Request, RequestAttempt
 from tests.helpers import (
+    add_unusable_key,
     another_browser,
     make_settings,
+    queries_of,
     refusal_of,
     running_gateway,
     save_provider,
@@ -50,14 +51,10 @@ async def _save(engine, row):
         return row.id
 
 
-async def _add_key(engine, app_id, *, cancelled=False):
-    return await _save(engine, GatewayKey(encrypted_key="locked", app_id=app_id, is_cancelled=cancelled))
-
-
 async def _add_app(engine, name, *, deleted=False):
     """An app with one key. Gives both ids."""
     app_id = await _save(engine, App(name=name, is_deleted=deleted))
-    return app_id, await _add_key(engine, app_id, cancelled=deleted)
+    return app_id, await add_unusable_key(engine, app_id, cancelled=deleted)
 
 
 def _attempt(tokens_in, tokens_out, real, demo=None):
@@ -140,7 +137,7 @@ async def test_a_request_from_exactly_7_days_ago_counts_and_an_older_one_does_no
 
 async def test_a_cancelled_key_counts_for_its_app(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
-    old_key = await _add_key(engine, app_id, cancelled=True)
+    old_key = await add_unusable_key(engine, app_id, cancelled=True)
     await _add_request(engine, key, "done", _attempt(1, 2, "1"))
     await _add_request(engine, old_key, "done", _attempt(10, 20, "10"))
 
@@ -230,21 +227,9 @@ async def test_a_viewer_sees_the_same_and_others_are_refused(admin, engine):
 
 
 async def test_more_apps_take_no_more_queries(admin, engine):
-    async def queries_to_open():
-        seen = []
-
-        def keep(_conn, _cursor, statement, *_):
-            seen.append(statement)
-
-        database = admin.app.state.engine.sync_engine
-        event.listen(database, "before_cursor_execute", keep)
-        await _usage(admin)
-        event.remove(database, "before_cursor_execute", keep)
-        return len(seen)
-
-    for_none = await queries_to_open()
+    for_none = len(await queries_of(admin, _usage))
     for name in ("One", "Two", "Three"):
         _, key = await _add_app(engine, name)
         await _add_request(engine, key, "done", _attempt(1, 1, "1"))
 
-    assert await queries_to_open() == for_none
+    assert len(await queries_of(admin, _usage)) == for_none

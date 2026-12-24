@@ -7,6 +7,7 @@ from sqlalchemy import text
 from app.services import developers
 from tests.helpers import (
     AUDIT,
+    developer_links,
     query_rows,
     refusal_of,
     run_sql,
@@ -43,10 +44,6 @@ async def _remove(browser, developer_id=1, app_id=1, key_id=1):
 
 async def _developers(engine):
     return await query_rows(engine, "SELECT id, name, email FROM developers ORDER BY id")
-
-
-async def _links(engine):
-    return await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2")
 
 
 async def _keys(engine):
@@ -114,7 +111,7 @@ async def test_the_only_developer_can_be_removed_and_a_new_one_added_later(admin
 async def test_someone_off_their_last_app_stays_and_the_same_email_brings_them_back(admin, engine):
     await _remove(admin)
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
-    assert await _links(engine) == []
+    assert await developer_links(engine) == []
     answer = await _add(admin, SAM | {"email": "SAM@example.com"})
     assert answer.json() == {"developers": [SAM]}  # with the same ID
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
@@ -125,7 +122,7 @@ async def test_someone_on_another_app_stays_there_and_only_this_apps_key_changes
     await admin.post("/api/apps/2/key/create")
     await _remove(admin)
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
-    assert await _links(engine) == [(2, 1)]
+    assert await developer_links(engine) == [(2, 1)]
     assert await query_rows(engine, "SELECT app_id, is_cancelled FROM gateway_keys ORDER BY id") == [
         (1, True), (2, False), (1, False),
     ]
@@ -148,14 +145,14 @@ async def test_a_key_that_changed_meanwhile_removes_nobody(admin, engine, meanwh
 
     assert refusal_of(answer) == (409, "out_of_date", "This app's key changed meanwhile")
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
     assert (await _keys(engine), await _records(engine)) == (keys, records)
 
 
 async def test_the_key_the_admin_saw_must_be_named(admin, engine):
     answer = await admin.post("/api/apps/1/developers/1/remove", json={})
     assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
 
 
 # --- Refusals ---
@@ -166,12 +163,12 @@ async def test_someone_who_is_not_on_the_app_is_not_found(admin, engine):
     for developer_id in (LEA["id"], 9):
         assert refusal_of(await _remove(admin, developer_id)) == (404, "not_found", "This developer isn't on this app")
     assert await _keys(engine) == [(1, False)]
-    assert await _links(engine) == [(1, 1), (2, 2)]
+    assert await developer_links(engine) == [(1, 1), (2, 2)]
 
 
 async def test_an_unknown_app_is_refused(admin, engine):
     assert refusal_of(await _remove(admin, app_id=9)) == (404, "not_found", "There is no such app")
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
 
 
 @pytest.mark.parametrize("address", ["/api/apps/1/developers/{}/remove", "/api/developers/{}/email"])
@@ -185,7 +182,7 @@ async def test_a_viewer_is_refused(admin, engine):
     async with viewer_of(admin, engine) as viewer:
         answer = await _remove(viewer)
     assert refusal_of(answer) == (403, "not_allowed", "Only admins can do this")
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
     assert await _keys(engine) == [(1, False)]
 
 
@@ -200,7 +197,7 @@ async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
     with pytest.raises(RuntimeError, match="forced"):
         await _remove(admin)
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
     assert await _keys(engine) == [(1, False)]
     assert await _records(engine) == []
 
@@ -212,14 +209,14 @@ async def test_removed_just_before_being_added_to_another_app(admin, engine):
     removed, added = await _in_turn(engine, _remove(admin), _add(admin, SAM, app_id=2))
     assert (removed.status_code, added.status_code) == (200, 200)
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
-    assert await _links(engine) == [(2, 1)]
+    assert await developer_links(engine) == [(2, 1)]
 
 
 async def test_removed_just_after_being_added_to_another_app(admin, engine):
     added, removed = await _in_turn(engine, _add(admin, SAM, app_id=2), _remove(admin))
     assert (added.status_code, removed.status_code) == (200, 200)
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
-    assert await _links(engine) == [(2, 1)]
+    assert await developer_links(engine) == [(2, 1)]
 
 
 async def test_removed_just_before_their_email_is_changed(admin, engine):
