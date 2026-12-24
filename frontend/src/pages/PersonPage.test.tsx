@@ -112,7 +112,7 @@ describe("the Person page", () => {
     ["approved", "Remove", "Remove raj?", "They're logged out at once. Their username and email stay taken.",
       "/api/people/remove", "Removed: logged out at once"],
     ["waiting", "Reject and block", "Reject and block raj?",
-      "Their username and email can't sign up again until an admin removes them from the blocked list.",
+      "They can't log in, and their username and email can't be used for another sign-up. An admin can unblock them later.",
       "/api/people/reject", "Rejected and blocked"],
   ])("for someone %s, %s asks first and only Confirm does it", async (status, button, title, text, path, message) => {
     const fetch = gateway({
@@ -228,6 +228,21 @@ describe("the Person page", () => {
     await pass();
 
     expect(window.location.pathname).toBe("/usage");
+  });
+
+  it("has one title: loading, then the name with its status and email, or that it can't be loaded", async () => {
+    const first = held();
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [first.reply, answer(person("waiting"))] });
+    const titles = () => screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent);
+    await open(PAGE);
+    expect(titles()).toEqual(["Person"]);
+
+    await first.release(() => new Response("", { status: 502 }));
+    expect(titles()).toEqual(["Can't reach the gateway"]);
+
+    await press("Try again");
+    expect(titles()).toEqual(["raj Waiting"]);
+    expect(screen.getByTitle("raj@example.com")).toBeInTheDocument();
   });
 
   it("says when there are no recent changes", async () => {
