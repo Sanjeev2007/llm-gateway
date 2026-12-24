@@ -41,18 +41,26 @@
 | 19 | Cap on simultaneous requests per app | S | Me, moved in from "maybe after" |
 | 20 | Budget alerts, on the dashboard and by email | S | Me, moved in from "maybe after" |
 
-**Added 24 Dec** (tasks 108–113 in `notes/work/tasks.md`, not started): limits against floods and break-in attempts, streaming, an email to admins when someone waits for approval (only if free), changing the model in the dashboard (one default per app) and in the app, and forgot password. The Usage page also shows numbers by model.
+**Locked 24 Dec.** The main parts (tasks 67–113 in `notes/work/tasks.md`, without 100, 102, 103, 105 and 106):
+
+1. **Handles failures:** retries once, then switches to the backup provider. Gives up on a provider that goes silent.
+2. **Limits and protection:** caps on requests and tokens for each app. Blocks floods and break-in attempts.
+3. **Shows what happened:** search requests and trace each one step by step, a full Usage page, a Live map that updates by itself.
+4. **Alerts and emails:** budget warnings, an email when someone waits for approval (only if it's free), forgot password.
+5. **Streaming and model choice:** replies appear word by word. A default model for each app, which the app can change.
+6. **Demo and final checks:** Survey chat and a flood script, checks on speed and viewer access, a README.
+
+**If time permits:** more features, with LiteLLM as inspiration. None picked yet.
+
+**Added 24 Dec** (tasks 108–113 in `notes/work/tasks.md`, not started): limits against floods and break-in attempts, streaming, an email to admins when someone waits for approval (only if free), changing the model in the dashboard (one default per app) and in Survey chat, and forgot password. The Usage page also shows numbers by model.
 
 28-29 Dec: testing, fixes and the report.
 
 ## Demo: Veridian Insights, a pharma research company (decided 20 Dec)
-> Made-up company. Three small real apps, each one page that calls the AI through the gateway (decided 20 Dec; changed from one real app plus scripts). The timeline has no slot for them, so keep each page minimal.
+> Made-up company. One small real app, Survey chat, plus a flood script (24 Dec). Before: three small real apps (20 Dec).
 - **Survey chat:** you type a doctor's answer, AI asks the next question. Built in Phase 1, after task 66, so the 24 Dec demo has a real app (22 Dec).
-- **Response summariser:** paste survey answers, get a summary.
-- **Market report writer:** pick a drug, get a short report.
-- **Flooding the gateway on command:** a "Send 50 at once" button on the response summariser page, so the flood is visible live (decided 20 Dec). Not the survey chat, which must keep working during the flood.
+- **Flooding the gateway on command:** a script sends 50 requests as a second app in the dashboard (24 Dec, replaces the button on the summariser page). Not the survey chat, which must keep working during the flood.
 - **Main part:** survey in use, another app floods the gateway, survey keeps working, OpenAI "fails" (fake provider, say it's simulated), Anthropic takes over, open the request's steps, show the audit.
-- **Last minute:** a second, empty copy (QuickBites) beside it. A Veridian Insights login fails there. Create an app, send one request, and it shows up only there.
 
 ## Money and the demo
 - **Real credit:** $5 each in OpenAI and Anthropic, auto-reload off. Build and test on the fake provider.
@@ -64,6 +72,8 @@
 ## Cut for now
 - **Streaming to the user:** (back in Phase 2 since 24 Dec, task 109) first to bring back if there's time (the gateway still receives replies in pieces for 12)
 - **Forgot password:** (back in Phase 2 since 24 Dec, task 113) an admin resets passwords instead. Could be free with a Gmail app password
+
+- **Response summariser, market report writer, and the second copy (QuickBites):** dropped 24 Dec. One copy per company stays the design
 
 ## Not in scope
 - **Maybe after:** one shared website for many companies, model nicknames, cheapest/fastest pick, pick model by question, reuse identical answers, block harmful content, saved prompts, playground

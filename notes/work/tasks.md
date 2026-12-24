@@ -33,8 +33,8 @@
 | I | Limits | 74–77 | 15, 19 |
 | J | Trace and search | 78–82 | 16, 18 |
 | K | Usage, alerts, live map | 83–95 | 17, 20, live map |
-| L | Checks on the whole thing | 96–100 | non-functional |
-| M | Demo: Veridian Insights | 101–106 | demo |
+| L | Checks on the whole thing | 96–99 | non-functional |
+| M | Demo: Veridian Insights | 101, 104 | demo |
 | N | Finish | 107 | |
 | O | Added 24 Dec (done before 107) | 108–113 | new |
 
@@ -112,10 +112,8 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 | 64 | 96–97 | Database down, under 100 ms | ai | results |
 | 65 | 98 | Viewer sweep | ai | test list |
 | 66 | 99 | Empty, loading, error screens | ai-screen | click |
-| 67 | 100 | Second copy from settings | ai | results |
 | 68 | 101 | Demo data | ai | results |
-| 69 | 102, 103, 105 | Three demo pages (102 is built in Phase 1, after 66) | ai-screen | click |
-| 70 | 104, 106 | Send 50, AI unavailable, second copy | ai-screen | click |
+| 70 | 104 | Flood script | ai | results |
 | 71 | 107 | README | ai | results |
 
 - **learning** = my full loop: predict, approve the approach, break-it ideas, read the code, run the tests, hunt bugs myself.
@@ -567,6 +565,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 # Phase 2: it survives and explains itself
 
+> **Scope locked on 24 Dec:** 42 tasks, 67–113 without 100, 102, 103, 105 and 106. The short version is in `notes/design/01-scope.md`.
+
 > **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec).
 
 ## Stage H: Retry, backup, early timeout
@@ -787,45 +787,29 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 20 Dec (v5 has them), scope "pages start empty"
 - Model: Sonnet · Effort: medium
 
-**100. A second copy from the settings file only**
-- Build: nothing new if the earlier tasks are right. Fix whatever stops a second copy from running with only its own settings file.
-- Done when: a second copy with its own company name, port and database starts empty. An account from the first copy can't log in there.
-- From: US-NF1
-- Model: Sonnet · Effort: high
+**100. A second copy from the settings file only:** dropped (24 Dec). Each company still gets its own copy by design, but no second copy is run or checked.
 
 ## Stage M: Demo: Veridian Insights
 
 **101. Demo data**
-- Build: a script that sets up Veridian Insights: the three apps with developers, keys and budgets, and the demo price list in the settings file.
-- Done when: after running it on an empty copy, the dashboard shows the three apps with budgets, and "Demo prices" on the money pages.
+- Build: a script that sets up Veridian Insights: Survey chat and a second app for the flood script (24 Dec), with developers, keys and budgets, and the demo price list in the settings file.
+- Done when: after running it on an empty copy, the dashboard shows both apps with budgets, and "Demo prices" on the money pages.
 - From: scope (demo), 20 Dec
 - Model: Sonnet · Effort: medium
 
-**102. Survey chat:** moved to Phase 1 (22 Dec), after task 66. Its small server is reused by tasks 103 and 105.
+**102. Survey chat:** moved to Phase 1 (22 Dec), after task 66.
 
-**103. Response summariser**
-- Build: one page: I paste survey answers and get a summary.
-- Done when: pasted answers → a summary, and the request shows under Response summariser.
-- From: scope (demo)
+**103. Response summariser:** dropped (24 Dec).
+
+**104. Flood script**
+- Build: a command that sends 50 requests together as a second app, with its own key. It has no page. Replaces the "Send 50 at once" button (24 Dec).
+- Done when: I run it → the second app is refused for "too many" in the dashboard, while the Survey chat still gets answers.
+- From: 24 Dec, scope (demo)
 - Model: Sonnet · Effort: medium
 
-**104. "Send 50 at once"**
-- Build: a button on the summariser page that sends 50 requests together.
-- Done when: I press it → the summariser is refused for "too many" in the dashboard, while the Survey chat still gets answers.
-- From: 20 Dec (flood button), scope (demo)
-- Model: Sonnet · Effort: medium
+**105. Market report writer:** dropped (24 Dec).
 
-**105. Market report writer**
-- Build: one page: I pick a drug and get a short report.
-- Done when: I pick a drug → a report, and the request shows under Market report writer.
-- From: scope (demo)
-- Model: Sonnet · Effort: medium
-
-**106. "AI is unavailable", and the second copy**
-- Build: each demo page shows "AI is unavailable, try again" when the gateway can't be reached. (Survey chat already does since task 102.) A QuickBites settings file for the second, empty copy.
-- Done when: with the gateway stopped, all three pages show that message. With QuickBites running beside Veridian, a Veridian login fails there, and an app I create there shows only there.
-- From: US-NF3, scope (demo, last minute)
-- Model: Sonnet · Effort: medium
+**106. "AI is unavailable", and the second copy:** dropped (24 Dec). Survey chat already shows the message since task 102, and there is no second copy.
 
 ## Stage N: Finish
 
@@ -868,7 +852,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 24 Dec
 
 **112. Change the model in the app**
-- Build: the same kind of dropdown in the demo apps, starting with Survey chat. What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
+- Build: the same kind of dropdown in Survey chat, the only demo app (24 Dec). What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
 - A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no company (`backend/app/chat_format.py`). New here: the app shows that message clearly.
 - Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no company is called.
 - From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings

@@ -117,7 +117,7 @@ Database topic used here:
 - **Given** the gateway is down, **when** the app tries to call it, **then** the app shows "AI is unavailable, try again".
 - **Given** the database is down, **when** a request comes in, **then** it's refused with a clear error and not sent to a company.
 
-*The database line is built in task 96 (Phase 2). The gateway line is task 106 (Phase 2).*
+*The database line is built in task 96 (Phase 2). The gateway line was built with Survey chat (task 102).*
 
 #### US-NF4 Fast
 

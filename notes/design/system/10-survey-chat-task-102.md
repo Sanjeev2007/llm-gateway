@@ -12,9 +12,9 @@ A real app that uses the gateway, so the demo on 24 Dec shows more than a dashbo
 
 | In | Not in, and where it is |
 |---|---|
-| One page with the survey | Response summariser and market report writer (tasks 103 and 105, Phase 2) |
-| Its own small server, which holds the gateway key | "Send 50 at once" (task 104, Phase 2) |
-| "AI is unavailable, try again" for this app | The same message on the other two apps, and the QuickBites copy (task 106, Phase 2) |
+| One page with the survey | Response summariser and market report writer (dropped 24 Dec) |
+| Its own small server, which holds the gateway key | The flood script (task 104, Phase 2) |
+| "AI is unavailable, try again" for this app | The QuickBites copy (dropped 24 Dec) |
 | | A script that adds the demo apps (task 101, Phase 2). Here I add the app in the dashboard |
 | | Saving surveys: answers are only in the open page and in the gateway's request log |
 | | Words appearing one by one (streaming is cut for now) |

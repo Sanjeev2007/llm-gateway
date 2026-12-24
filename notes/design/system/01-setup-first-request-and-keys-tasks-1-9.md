@@ -111,7 +111,7 @@ Lines from other stories that this file builds part of:
 - **Given** a second copy with its own settings file (company name, port, database), **when** it starts, **then** it has its own empty pages, people and apps.
 - **Given** two copies running side by side, **when** someone logs in to one with an account from the other, **then** it fails.
 
-*Here: the settings file and the name on the page. Accounts are tasks 28 and 29. The second copy itself is tested in tasks 100 and 106 (Phase 2).*
+*Here: the settings file and the name on the page. Accounts are tasks 28 and 29. Running a second copy was dropped from the scope on 24 Dec (tasks 100 and 106).*
 
 ## 4. How it works
 
