@@ -464,9 +464,9 @@ export function getLiveMap(timeframe: Timeframe) {
 }
 
 // `before` is the last row's request ID, for "Load more".
-export function getRequests(before?: string) {
-  const query = before === undefined ? "" : `?${new URLSearchParams({ before })}`;
-  return callGateway<RequestList>("GET", `/api/requests${query}`);
+export function getRequests(search: string, before?: string) {
+  const query = new URLSearchParams({ ...(search && { search }), ...(before !== undefined && { before }) });
+  return callGateway<RequestList>("GET", query.size ? `/api/requests?${query}` : "/api/requests");
 }
 
 export function getRequest(requestId: string) {

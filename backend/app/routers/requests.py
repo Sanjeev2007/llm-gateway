@@ -8,13 +8,14 @@ from sqlalchemy import Row, select, tuple_
 
 from app.core.dashboard_errors import bad_request, not_found
 from app.core.errors import provider_label
+from app.core.search import Search
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
 from app.models import AiProvider, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
 from app.schemas.chat_format import text_of
 from app.services.keys import key_start
-from app.services.request_queries import request_rows, was_marked_down
+from app.services.request_queries import matches_search, request_rows, was_marked_down
 
 router = APIRouter(prefix="/requests")
 
@@ -62,12 +63,14 @@ def _summary(row: Row, settings: Settings) -> dict:
 
 
 @router.get("")
-async def list_requests(request: Request, before: str | None = None) -> dict:
+async def list_requests(request: Request, search: Search = "", before: str | None = None) -> dict:
     settings = request.app.state.settings
     # One more than a page, to say if there are more.
     newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
     page = request_rows().order_by(*newest_first).limit(PAGE_SIZE + 1)
     async with request.app.state.session_factory() as session:
+        if search:
+            page = page.where(await matches_search(session, search))
         if before is not None:
             last_shown = select(SavedRequest.created_at).where(SavedRequest.request_code == before)
             sent_at = await session.scalar(last_shown) if _could_exist(before) else None

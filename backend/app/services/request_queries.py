@@ -1,11 +1,28 @@
 """What the Requests pages read: each saved request with its app and its attempts added up."""
 from datetime import datetime
+import json
 
-from sqlalchemy import Select, case, cast, func, select, true
+from sqlalchemy import ColumnElement, Select, case, cast, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.search import contains
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
+
+
+async def matches_search(session: AsyncSession, words: str) -> ColumnElement[bool]:
+    """The one request with this ID. If none has it, every request with these words in its input or its reply."""
+    # The ID is looked up on its own, so that the index on the codes finds it. A code is made in small letters.
+    by_id = Request.request_code == words.lower()
+    if await session.scalar(select(Request.id).where(by_id)):
+        return by_id
+    # The input is the JSON the app sent. There a quote or a line break is kept as \" or \n, and some apps send
+    # every é or ₹ as a code, like \u20b9. So the words are looked for in each way of writing them.
+    written = {words, json.dumps(words, ensure_ascii=False)[1:-1], json.dumps(words)[1:-1]}
+    # PostgreSQL takes comparing a long text for cheap, and would then read every message in one process, which
+    # takes twice as long. With no cost for starting helpers, it uses them. Until this transaction ends.
+    await session.execute(text("SET LOCAL parallel_setup_cost = 0"))
+    return or_(contains(Request.reply, words), *(contains(Request.prompt, form) for form in written))
 
 
 def request_rows() -> Select:

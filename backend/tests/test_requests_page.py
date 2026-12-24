@@ -8,7 +8,7 @@ from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
 from app.models import Request, RequestAttempt
-from app.services.request_queries import request_rows
+from app.services.request_queries import matches_search, request_rows
 from tests.helpers import make_settings, running_gateway, save_provider, send, sign_up
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
@@ -293,3 +293,116 @@ async def test_the_list_takes_as_many_queries_for_many_rows_as_for_one(client, e
 async def test_only_someone_logged_in_sees_the_requests(client):
     client.cookies.clear()
     assert (await client.get("/api/requests")).status_code == 401
+
+
+def said(content, **written):
+    """The body an app sends with this message. `written` says how its JSON is written."""
+    return json.dumps({"model": "northwind-1", "messages": [{"role": "user", "content": content}]}, **written)
+
+
+async def found(client, search, **query):
+    return [row["request_id"] for row in (await listed(client, search=search, **query))["requests"]]
+
+
+async def test_an_id_gives_that_request_alone_also_as_copied_with_capitals_and_spaces(client, engine):
+    code = "survey-chat_20261221_101500_8f3k"
+    await add_request(engine, code)
+    await add_request(engine, "quotes-it", prompt=said(f"What happened to {code}?"), reply=code)
+    assert await found(client, code) == [code]
+    assert await found(client, f"  {code.upper()}\t ") == [code]
+
+
+async def test_a_part_of_an_id_and_an_id_no_request_has_are_looked_for_in_the_messages_only(client, engine):
+    code = "survey-chat_20261221_101500_8f3k"
+    await add_request(engine, code, reply="Compare survey-chat_20261221_101500_zzzz")
+    await add_request(engine, "quotes-it", prompt=said("101500_8f3k"))
+    assert await found(client, "101500_8f3k") == ["quotes-it"]
+    assert await found(client, "survey-chat_20261221_101500_zzzz") == [code]
+
+
+async def test_any_part_of_the_input_or_the_reply_finds_its_request_whatever_the_capitals(client, engine):
+    await add_request(engine, "b-asked", prompt=said("About ONCOLOGY dosing"))
+    await add_request(engine, "a-answered", reply="Mostly oncologists.")
+    await add_request(engine, "neither", reply="Cardiology.")
+    assert await found(client, "Oncolog") == ["b-asked", "a-answered"]
+
+
+# Some apps send é and ₹ as they are, and some as codes (\u00e9). A quote and a line break are always written
+# in code.
+@pytest.mark.parametrize("as_codes", [False, True], ids=["letters", "codes"])
+@pytest.mark.parametrize(
+    "words", ['said "no"', "CAF", "café:", "₹450", "done 🎉", "C:\\temp", "after the break", 'é: ₹450 "']
+)
+async def test_what_the_requests_page_shows_of_a_message_finds_it(client, engine, words, as_codes):
+    content = 'She said "no" at the café: ₹450 "done 🎉" in C:\\temp\nafter the break'
+    await add_request(engine, "a", prompt=said(content, ensure_ascii=as_codes), status="refused")
+    await add_request(engine, "b", prompt=said("Something else", ensure_ascii=as_codes))
+    assert await found(client, words) == ["a"]
+
+
+async def test_a_prompt_that_is_not_json_is_searched_as_it_is(client, engine):
+    await add_request(engine, "a", status="refused", prompt='{oops, the "price" was ₹450')
+    assert await found(client, 'the "price" was ₹450') == ["a"]
+
+
+@pytest.mark.parametrize("words, request_code", [("0% s", "percent"), ("api_", "underscore")])
+async def test_percent_and_underscore_are_plain_characters(client, engine, words, request_code):
+    await add_request(engine, "percent", reply="100% sure")
+    await add_request(engine, "underscore", reply="api_key")
+    await add_request(engine, "neither", reply="100 sure, apiXkey")
+    assert await found(client, words) == [request_code]
+
+
+async def test_refused_requests_and_those_with_a_made_up_key_are_found(client, app_key):
+    await send(client, "gw_made_up", "Zebra stripes")
+    await send(client, app_key, "Zebra crossing", model="gpt-6-luna")  # no OpenAI budget
+    rows = (await listed(client, search="zebra"))["requests"]
+    assert [(row["status"], row["app"] is None) for row in rows] == [("refused", False), ("refused", True)]
+
+
+async def test_a_search_looks_at_every_request_and_gives_50_at_a_time_newest_first(client, engine):
+    await add_request(engine, "oldest", reply="needle", created_at=SENT_AT - timedelta(days=1))
+    # Every second one has the word: 60 of 120.
+    for number in range(120):
+        reply = "zebra" if number % 2 else "horse"
+        await add_request(engine, f"r{number:03}", reply=reply, created_at=SENT_AT + timedelta(seconds=number))
+
+    first = await listed(client, search="zebra")
+    second = await listed(client, search="zebra", before=first["requests"][-1]["request_id"])
+
+    assert (len(first["requests"]), first["more"], len(second["requests"]), second["more"]) == (50, True, 10, False)
+    ids = [row["request_id"] for row in first["requests"] + second["requests"]]
+    assert ids == [f"r{number:03}" for number in reversed(range(1, 120, 2))]
+    assert await found(client, "needle") == ["oldest"]
+
+
+async def test_a_search_of_the_messages_may_use_helper_processes_and_nothing_after_it_does_by_that(engine):
+    async def cost_of_helpers(session):
+        return await session.scalar(text("SHOW parallel_setup_cost"))
+
+    sessions = create_session_factory(engine)
+    async with sessions() as session:
+        usual = await cost_of_helpers(session)
+        await matches_search(session, "zebra")
+        assert await cost_of_helpers(session) == "0" != usual
+    async with sessions() as session:  # the same connection again
+        assert await cost_of_helpers(session) == usual
+
+
+async def test_a_search_that_matches_nothing_gives_an_empty_list(client, engine):
+    await add_request(engine, "a", reply="Hello")
+    body = await listed(client, search="goodbye")
+    assert (body["requests"], body["more"]) == ([], False)
+
+
+@pytest.mark.parametrize("search", ["", "   ", "\x00"], ids=["empty", "spaces", "zero-byte"])
+async def test_an_empty_search_is_no_search(client, engine, search):
+    await add_request(engine, "a")
+    assert await found(client, search) == ["a"]
+
+
+async def test_a_search_longer_than_254_characters_is_refused(client):
+    assert await found(client, "x" * 254) == []
+    answer = await client.get("/api/requests", params={"search": "x" * 255})
+    assert answer.status_code == 400
+    assert answer.json()["error"]["type"] == "bad_request"

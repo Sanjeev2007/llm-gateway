@@ -1,9 +1,9 @@
-// Task 65: the Requests page, inside the whole app with a stand-in gateway.
+// Tasks 65 and 131: the Requests page and its search, inside the whole app with a stand-in gateway.
 import { toast } from "@ui-sdk/react/toast";
 import { act, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RequestRow } from "../api";
-import { ADMIN, answer, callsTo, gateway, heading, held, open, pass, press, refused, type Reply } from "../test-gateway";
+import { ADMIN, answer, callsTo, gateway, heading, held, open, pass, press, refused, type, type Reply } from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const EMPTY = "Every request an app sends, including refused ones, will be listed here.";
@@ -39,6 +39,16 @@ const rows = () =>
     .map((line) => [...line.querySelectorAll("td")].slice(0, -1).map((cell) => cell.textContent));
 
 const columns = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+
+const searchBox = () => screen.getByRole("textbox", { name: "Search requests" });
+
+/** Types in the search box and waits until it has searched. */
+async function search(words: string) {
+  type("Search requests", words);
+  await pass(500);
+}
+
+const NO_MATCH = "No requests match";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -160,5 +170,76 @@ describe("Requests page", () => {
 
     await press("Try again");
     expect(rows()).toHaveLength(1);
+  });
+
+  it("searches after typing stops, and shows what the gateway finds, also with Load more", async () => {
+    const fetch = requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests?search=old+reply": [list([row("y")], true)],
+      "/api/requests?search=old+reply&before=y": [list([row("z")])],
+    });
+    await open("/requests");
+
+    await search(" old reply ");
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chaty"]);
+    await press("Load more");
+
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chaty", "SSurvey chatz"]);
+    expect(callsTo(fetch, "/api/requests?search=old+reply&before=y")).toHaveLength(1);
+    expect(window.location.search).toBe("");
+  });
+
+  it("says when nothing matches, keeps the words, and lists everything again once they're gone", async () => {
+    requests({ "/api/requests": [list([row("a")])], "/api/requests?search=zebra": [list([])] });
+    await open("/requests");
+
+    await search("zebra");
+    expect(screen.getByRole("cell", { name: NO_MATCH })).toBeInTheDocument();
+    expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
+    expect(searchBox()).toHaveValue("zebra");
+
+    await search("");
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
+  });
+
+  it("says nothing about a search before its answer is there, and drops an older one that comes late", async () => {
+    const first = held();
+    const second = held();
+    requests({
+      "/api/requests": [list([])],
+      "/api/requests?search=a": [first.reply],
+      "/api/requests?search=ab": [second.reply],
+    });
+    await open("/requests");
+
+    // The empty list on screen isn't this search's answer.
+    await search("a");
+    expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
+
+    await search("ab");
+    await second.release(list([row("newer")]));
+    await first.release(list([row("older")]));
+
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chatnewer"]);
+  });
+
+  it("keeps the search box and its words while the list is loading and when it can't be reached", async () => {
+    const first = held();
+    requests({
+      "/api/requests": [first.reply],
+      "/api/requests?search=zebra": [() => new Response("", { status: 502 }), list([row("a")])],
+    });
+    await open("/requests");
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+
+    await search("zebra");
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(searchBox()).toHaveValue("zebra");
+
+    await press("Try again");
+    expect(rows()).toHaveLength(1);
+    expect(searchBox()).toHaveValue("zebra");
   });
 });
