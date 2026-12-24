@@ -9,6 +9,7 @@ import { LoadingCards } from "../shared/LoadingCards";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { popUpRefusal } from "../shared/PopUp";
+import "../shared/SearchBox.css";
 import { TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";

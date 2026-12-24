@@ -1,0 +1,108 @@
+"""Round 8's shared search: the `search` of an address, and columns that contain or start with it."""
+from fastapi import FastAPI
+import httpx
+import pytest
+from sqlalchemy import Text, column, select, values
+
+from app.core.dashboard_errors import add_error_answers
+from app.core.db import create_engine_for_url
+from app.core.search import Search, contains, starts_with
+from tests.conftest import TEST_DATABASE_URL
+
+SAVED = [
+    "Survey chat",
+    "100% sure",
+    "100 sure",
+    "api_key",
+    "apiXkey",
+    r"C:\temp",
+    "C:temp",
+    "a/b",
+    "Straße",
+    "STRAẞE",
+    "İstanbul",
+    "done 🎉",
+]
+
+
+async def found(match, words: str) -> list[str]:
+    """The saved texts the database finds, in the order above."""
+    saved = values(column("word", Text), name="saved").data([(word,) for word in SAVED])
+    engine = create_engine_for_url(TEST_DATABASE_URL)
+    async with engine.connect() as conn:
+        rows = (await conn.scalars(select(saved.c.word).where(match(saved.c.word, words)))).all()
+    await engine.dispose()
+    return list(rows)
+
+
+@pytest.mark.parametrize(
+    "words, expected",
+    [
+        ("VEY CH", ["Survey chat"]),
+        ("0% s", ["100% sure"]),
+        ("%", ["100% sure"]),
+        ("api_", ["api_key"]),
+        ("_", ["api_key"]),
+        (r":\t", [r"C:\temp"]),
+        ("\\", [r"C:\temp"]),
+        ("/", ["a/b"]),
+        ("straße", ["Straße", "STRAẞE"]),
+        ("İST", ["İstanbul"]),
+        ("🎉", ["done 🎉"]),
+        ("nothing like it", []),
+    ],
+)
+async def test_a_column_contains_the_words_as_plain_characters_whatever_the_capitals(words, expected):
+    assert await found(contains, words) == expected
+
+
+@pytest.mark.parametrize(
+    "words, expected",
+    [("SURVEY", ["Survey chat"]), ("chat", []), ("100%", ["100% sure"]), ("api_", ["api_key"]), ("İ", ["İstanbul"])],
+)
+async def test_a_column_starts_with_the_words(words, expected):
+    assert await found(starts_with, words) == expected
+
+
+async def ask(query: str) -> tuple[int, dict]:
+    app = FastAPI()
+    add_error_answers(app)
+
+    @app.get("/list")
+    async def searched(search: Search = "") -> dict:
+        return {"search": search}
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        answer = await client.get(f"/list{query}")
+    return answer.status_code, answer.json()
+
+
+@pytest.mark.parametrize(
+    "query, search",
+    [
+        ("", ""),
+        ("?search=", ""),
+        ("?search=%20%20", ""),
+        ("?search=%20Survey%20chat%09", "Survey chat"),
+        ("?search=a%00b", "ab"),
+        ("?search=%00%20", ""),
+        ("?search=%25_%5C", "%_\\"),
+        (f"?search={'x' * 254}", "x" * 254),
+        (f"?search=%20{'x' * 254}%20", "x" * 254),
+    ],
+)
+async def test_an_address_takes_the_search_without_spaces_around_it_and_zero_bytes(query, search):
+    assert await ask(query) == (200, {"search": search})
+
+
+async def test_broken_characters_in_the_address_dont_crash():
+    status, answer = await ask("?search=a%ED%A0%80%FF")
+    assert status == 200
+    assert answer["search"].startswith("a")
+
+
+async def test_a_search_of_more_than_254_characters_is_refused():
+    status, answer = await ask(f"?search={'x' * 255}")
+    assert status == 400
+    assert answer["error"]["type"] == "bad_request"
+    assert answer["error"]["message"].startswith("search: ")

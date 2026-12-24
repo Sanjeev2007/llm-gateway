@@ -1,0 +1,19 @@
+/* v6's search box, above a list (SearchBox.tsx). */
+.search {
+  position: relative;
+  width: 380px;
+  max-width: 100%;
+
+  & svg {
+    position: absolute;
+    bottom: 9px;
+    left: 10px;
+    width: 14px;
+    height: 14px;
+    color: var(--faint);
+  }
+
+  & input {
+    padding-left: 32px;
+  }
+}

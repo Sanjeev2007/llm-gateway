@@ -1,0 +1,72 @@
+import { Input } from "@ui-sdk/react/input";
+import { useEffect, useRef, useState } from "react";
+import Icon from "../Icon";
+import { useTypingPause } from "./useTypingPause";
+import "./SearchBox.css";
+
+interface SearchBoxProps {
+  label: string;
+  placeholder: string;
+  /** What to search for, without spaces around it. Empty: no search. */
+  onSearch: (words: string) => void;
+  onType?: (typed: string) => void; // every change, at once
+  onEnter?: (typed: string) => void; // Enter, also for a text that was searched already
+}
+
+/**
+ * A list's search box. It searches half a second after typing stops, and at once when it's emptied or on Enter,
+ * never for the same text twice in a row. It keeps what's typed, so it has to stay on the page while the list
+ * changes. The text may be part of a key: the browser doesn't keep or spell-check it, and it stays out of the
+ * page's address.
+ */
+export function SearchBox({ label, placeholder, onSearch, onType, onEnter }: SearchBoxProps) {
+  const [typed, setTyped] = useState("");
+  const paused = useTypingPause(typed, 500);
+  const searched = useRef("");
+
+  function search(text: string) {
+    const words = text.trim();
+    if (words !== searched.current) {
+      searched.current = words;
+      onSearch(words);
+    }
+  }
+
+  useEffect(() => {
+    if (paused) {
+      search(typed);
+    }
+  }, [paused]);
+
+  return (
+    <form
+      className="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        search(typed);
+        onEnter?.(typed);
+      }}
+    >
+      <Icon>
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </Icon>
+      <Input
+        aria-label={label}
+        placeholder={placeholder}
+        value={typed}
+        maxLength={254} // the longest search the gateway takes
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(event) => {
+          const text = event.currentTarget.value;
+          setTyped(text);
+          onType?.(text);
+          if (!text.trim()) {
+            search(text);
+          }
+        }}
+      />
+    </form>
+  );
+}

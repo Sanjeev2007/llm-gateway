@@ -1,24 +1,5 @@
-/* v6's apps list: the search box above the table, in the same card. */
+/* v6's apps list. */
 .apps {
-  & .search {
-    position: relative;
-    width: 380px;
-    max-width: 100%;
-
-    & svg {
-      position: absolute;
-      bottom: 9px;
-      left: 10px;
-      width: 14px;
-      height: 14px;
-      color: var(--faint);
-    }
-
-    & input {
-      padding-left: 32px;
-    }
-  }
-
   /* A very long name is cut, so that the other columns stay in view. */
   & .name b {
     display: flex;

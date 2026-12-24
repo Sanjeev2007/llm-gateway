@@ -1,34 +1,27 @@
-import { Button } from "@ui-sdk/react/button";
-import { useState } from "react";
-import { getRequests, type PriceList, type RequestList, type RequestRow } from "../api";
+import { getRequests, type PriceList, type RequestRow } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
+import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
-import { popUpRefusal } from "../shared/PopUp";
 import { formatTook, StatusPills } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
-import { useLoad } from "../shared/useLoad";
+import { useList } from "../shared/useList";
 import "./RequestsPage.css";
 
 export default function RequestsPage() {
-  const [first, reload] = useLoad(getRequests);
-  // The first page with what "Load more" has added to it. "more" is the last answer's.
-  const [longer, setLonger] = useState<RequestList>();
-  const list = longer ?? (first.state === "loaded" ? first.data : undefined);
+  const { list: first, firstPage, reload, loadMore } = useList(getRequests);
+  const list = first.state === "loaded" ? first.data : undefined;
 
-  async function loadMore(shown: RequestList) {
-    try {
-      const next = await getRequests(shown.requests[shown.requests.length - 1].request_id);
-      setLonger({ ...next, requests: [...shown.requests, ...next.requests] });
-    } catch (refusal) {
-      popUpRefusal(refusal);
-    }
-  }
+  const more = () =>
+    loadMore(
+      (shown) => getRequests(shown.requests[shown.requests.length - 1].request_id),
+      (shown, next) => ({ ...next, requests: [...shown.requests, ...next.requests] })
+    );
 
   return (
     <>
@@ -45,11 +38,7 @@ export default function RequestsPage() {
         ) : (
           <div className="card section requests">
             <Requests requests={list.requests} priceList={list.price_list} />
-            {list.more && (
-              <div className="more">
-                <Button onClick={() => loadMore(list)}>Load more</Button>
-              </div>
-            )}
+            {list.more && <LoadMore firstPage={firstPage} onPress={more} />}
           </div>
         ))}
     </>
