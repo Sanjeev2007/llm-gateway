@@ -10,8 +10,10 @@ These rules apply the same way to all of them.
 4. **Tests.** Write tests for every task. Run `./test.sh` after each task and fix failures. Never weaken a test to make it pass.
 5. **Commits.** One commit per task, with the task number in the message, so that Phase 1 can be reviewed task by task. Never commit `.env` or print keys.
 6. **When to stop.** Tasks 44–66 are built in one go, without stopping between rounds (my OK, 23 Dec). Stop when they're built and tested, so that I can do my QA test. Stop earlier only if you need a decision, a real API key or credits, and meanwhile continue with work that doesn't depend on it.
+   - **Tasks 114–144 (the Phase 1 feedback, rounds 6–9, started 24 Dec):** a round starts when I say so. The one stop inside them is before task 124, which changes the real database: it needs my own "go". Until then nothing touches `llm_gateway_phase1`. The plan is `notes/work/implementation-plan-phase-1-feedback.md`.
 7. **Branches and pull requests.** My mentor reviews all of Phase 1 at once, on `main` (23 Dec). So there are no pull requests in between: PRs 1–6 and 10 are closed, not merged, and their branches stay.
    - Everything is joined on one branch, `phase-1`, which starts from `pr-6-audit-and-people`. You may push it. The orchestrator may merge its subagents' branches into it. Never push code to `main`, no rebasing or force pushing.
+   - **For tasks 114–144 the branch is `phase-1-review`**, made from `main` (24 Dec), with its own folder `~/projects/llm-gateway-worktrees/phase-1-review`. Wherever this rule says `phase-1`, read `phase-1-review`: subagents' branches are joined there, fixes go there, and there's one PR from it to `main` after my test.
    - After my QA test, open **one** PR from `phase-1` to `main` that lists all tasks. Merge it only when I say so. Then give me the commit hash on `main` for my mentor.
    - Its description: what it does, main choices and why, how to test it, known gaps.
    - Bugs I find are fixed on `phase-1`, with the task number in the commit.
