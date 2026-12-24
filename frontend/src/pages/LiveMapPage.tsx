@@ -75,10 +75,11 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
   // As for a searched list: another timeframe or app keeps the map until its answer comes, and a late one is dropped.
   const { list: page, reload } = useList(load);
   const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
-  // The search box names the added app: from the map, or as it was picked while the map is on its way.
-  const added =
-    (page.state === "loaded" && page.data.apps.find((app) => app.id === also)) ||
-    (picked?.id === also ? picked : null);
+  // The search box names the added app: from the map, or as it was picked while that map is on its way. A map that
+  // came without it, as when it's deleted by now, leaves the box empty.
+  const shown = page.state === "loaded" ? page.data : undefined;
+  const onItsWay = shown?.also !== also && picked?.id === also;
+  const added = shown?.apps.find((app) => app.id === also) ?? (onItsWay ? picked : null);
 
   function add(app: AppName | null) {
     setPicked(app);
@@ -112,27 +113,35 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
 type Words = ReturnType<typeof periodWords>;
 type Shown = LiveMap & { words: Words; also?: number };
 
-// The apps the search offers at once. When more match, it asks for more letters.
-const MATCHES = 10;
-
-// The apps with this text in their name, or in a developer's name or email. A deleted one is never on the map.
+// The apps with this text in their name, or in a developer's name or email, as many as the gateway gives at once.
+// A deleted one is never on the map. They come last, so with one among them there's no other app left to ask for.
 async function findApps(words: string) {
-  const { apps } = await getApps(words.trim());
-  return apps.filter((app) => app.status !== "deleted");
+  const { apps, more } = await getApps(words.trim());
+  return {
+    items: apps.filter((app) => app.status !== "deleted"),
+    hasMore: more && apps.at(-1)?.status !== "deleted",
+  };
 }
 
 // A search whose pick is added to the map. The box names the added app, and its button takes it off again.
 function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: AppName | null) => void }) {
   // Half a second after typing stops, like every list's search box, and at once when it's emptied.
   const search = useAsyncOptions(findApps, { debounce: 500, minLength: 1 });
-  const found = search.items.slice(0, MATCHES);
+  // After a failed search, what an earlier one found isn't offered.
+  const found = search.status === "error" ? [] : search.items;
+  const input = useRef<HTMLInputElement>(null);
+
+  // After a pick the box keeps the focus. The name in it is selected, so that typing on replaces it.
+  function selectName() {
+    if (document.activeElement === input.current) input.current?.select();
+  }
 
   function status() {
     if (!search.query.trim()) return "Type part of an app's name, or of a developer's name or email";
     if (search.status === "loading") return "Searching…";
     if (search.status === "error") return "Couldn't search the apps";
     if (!found.length) return "No apps match";
-    if (search.items.length > MATCHES) return `The first ${MATCHES} apps. Type more to narrow them down`;
+    if (search.hasMore) return `The first ${found.length} apps. Type more to narrow them down`;
     return counted(found.length, "app");
   }
 
@@ -143,12 +152,14 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
       value={added}
       onValueChange={onPick}
       onQueryChange={search.setQuery}
+      onOpenChangeComplete={(open) => open || selectName()}
       itemToLabel={(app) => app.name}
       itemToValue={(app) => String(app.id)}
       isItemEqualToValue={(app, other) => app.id === other.id}
     >
       <div className="app-search">
         <ComboboxInput
+          ref={input}
           aria-label="Add an app to the map"
           placeholder="Add an app: name or developer"
           maxLength={254} // the longest search the gateway takes
@@ -156,8 +167,14 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
           spellCheck={false}
           // The box holds the added app's name, which typing should replace.
           onFocus={(event) => event.currentTarget.select()}
-          // Enter doesn't wait for the pause.
-          onKeyDown={(event) => event.key === "Enter" && search.status === "loading" && search.reload()}
+          // Also after a click in it, which would leave the cursor inside the name.
+          onMouseUp={(event) => {
+            if (event.currentTarget.value !== added?.name) return;
+            event.preventDefault();
+            event.currentTarget.select();
+          }}
+          // Enter doesn't wait for the pause, and asks again after a failed search.
+          onKeyDown={(event) => event.key === "Enter" && search.status !== "idle" && search.reload()}
         />
         <ComboboxClear aria-label={added ? `Take ${added.name} off the map` : "Clear the search"}>
           <Icon>
@@ -170,8 +187,8 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
         <ComboboxList>
           {search.query.trim() &&
             found.map((app) => (
-              <ComboboxItem key={app.id} value={app} label={app.name}>
-                {app.name}
+              <ComboboxItem key={app.id} value={app} label={app.name} title={app.name}>
+                <span>{app.name}</span>
               </ComboboxItem>
             ))}
         </ComboboxList>
@@ -215,12 +232,15 @@ const NARROW = { node: 196, gateway: 200, side: 10 };
 const TOP = 40; // for the columns' titles
 const ROW_HEIGHT = 72; // an app's card, with the room under it
 const PROVIDER_ROW_HEIGHT = 80; // a provider's second line can take two
+const GATEWAY_HEIGHT = 144; // the gateway's card, with a little room above and below
 const MORE_HEIGHT = 32; // for the line that counts the apps not drawn
 // The lines meet the gateway's card this far apart, or closer when there are so many that they'd leave it.
 const LINE_GAP = 18;
 const LINES_REACH = 100;
 // An app's label starts right after its card. Halfway, the lines of many apps run too close to tell whose it is.
-const APP_LABEL_MIDDLE = 50;
+const APP_LABEL_MIDDLE = 60;
+// With less than this between two columns, a label takes two lines, so that it stays off the cards.
+const ONE_LINE_GAP = 120;
 
 type Point = [x: number, y: number];
 
@@ -252,8 +272,9 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
   const size = width < WIDE_FROM ? NARROW : WIDE;
   const gatewayLeft = (width - size.gateway) / 2;
   const providersLeft = width - size.side - size.node;
+  const gap = gatewayLeft - size.side - size.node; // between two columns
   // The gateway and the providers sit beside the first apps, so they're in sight however many apps there are.
-  const sideHeight = providers.length * PROVIDER_ROW_HEIGHT;
+  const sideHeight = Math.max(providers.length * PROVIDER_ROW_HEIGHT, GATEWAY_HEIGHT);
   const rowsHeight = Math.max(apps.length * ROW_HEIGHT, sideHeight);
   const middle = TOP + sideHeight / 2;
   // How far down the i-th of `count` things is, with all of them centred on `centre`.
@@ -270,7 +291,7 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
       from: [size.side + size.node, appRow(i)],
       to: [gatewayLeft, lineEnd(i, apps.length)],
       label: app.refused ? `${app.refused.toLocaleString("en-US")} refused` : undefined,
-      labelAt: [size.side + size.node + APP_LABEL_MIDDLE, appRow(i)],
+      labelAt: [size.side + size.node + Math.min(APP_LABEL_MIDDLE, gap / 2), appRow(i)],
     })),
     ...providers.map((provider, i): Line => ({
       id: provider.name,
@@ -288,7 +309,7 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
 
   return (
     <div
-      className={size === NARROW ? "map-wrap narrow" : "map-wrap"}
+      className={["map-wrap", size === NARROW && "narrow", gap < ONE_LINE_GAP && "tight"].filter(Boolean).join(" ")}
       ref={map}
       style={{ height: TOP + rowsHeight + (apps_not_shown ? MORE_HEIGHT : 0) }}
     >

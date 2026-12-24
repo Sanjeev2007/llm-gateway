@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN, VIEWER, answer, callsTo, follow, gateway, heading, held, open, pass, press, unreachable } from "../test-gateway";
 
@@ -292,12 +292,9 @@ describe("the Live map", () => {
 describe("the Live map's search for an app", () => {
   const SEARCH = "POST /api/apps/search";
   const also = (id: number, timeframe = "hour") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
-  const found = (...names: [id: number, name: string, status?: string][]) =>
-    answer({
-      price_list: "real",
-      more: false,
-      apps: names.map(([id, name, status = "active"]) => ({ id, name, status })),
-    });
+  const page = (more: boolean, names: [id: number, name: string, status?: string][]) =>
+    answer({ price_list: "real", more, apps: names.map(([id, name, status = "active"]) => ({ id, name, status })) });
+  const found = (...names: [id: number, name: string, status?: string][]) => page(false, names);
   // The map with the busiest app, and with an added one before it.
   const PILOT = app(1, "Pilot");
   const BOT = app(7, "Invoice bot", { requests: 0 });
@@ -314,6 +311,15 @@ describe("the Live map's search for an app", () => {
     fireEvent.focus(box());
     fireEvent.change(box(), { target: { value: words } });
     await pass(wait);
+  }
+  // As a person types: over what's selected, or else where the cursor is. fireEvent.change alone replaces it all.
+  async function typeOn(words: string) {
+    for (const letter of words) {
+      const { value, selectionStart, selectionEnd } = box();
+      fireEvent.change(box(), { target: { value: value.slice(0, selectionStart!) + letter + value.slice(selectionEnd!) } });
+      box().setSelectionRange(selectionStart! + 1, selectionStart! + 1);
+    }
+    await pass(500);
   }
   async function pick(name: string) {
     fireEvent.click(screen.getByRole("option", { name }));
@@ -434,6 +440,73 @@ describe("the Live map's search for an app", () => {
   });
 
   it.each([
+    ["a click", async () => pick("Invoice bot")],
+    [
+      "the keyboard",
+      async () => {
+        await hit("ArrowDown");
+        await hit("Enter");
+      },
+    ],
+  ])("takes the next search over the name picked with %s, by typing on", async (_, take) => {
+    const fetch = server();
+    await open();
+    act(() => box().focus());
+    await typeOn("invoice");
+    await take();
+    expect(box().value).toBe("Invoice bot");
+
+    await typeOn("helper");
+
+    expect(box().value).toBe("helper");
+    expect(sent(fetch).at(-1)).toBe("helper");
+  });
+
+  it("selects the added app's name again on a click in the box", async () => {
+    server();
+    await open("/?also=7");
+    act(() => box().focus());
+    box().setSelectionRange(3, 3);
+
+    fireEvent.mouseUp(box());
+    await pass(50);
+
+    expect([box().selectionStart, box().selectionEnd]).toEqual([0, "Invoice bot".length]);
+  });
+
+  it("empties the box once the map comes without the added app", async () => {
+    server({ [also(7, "day")]: [mapWith(PILOT)] });
+    await open();
+    await typeSearch("invoice");
+    await pick("Invoice bot");
+    expect(box().value).toBe("Invoice bot");
+
+    // It was deleted meanwhile.
+    fireEvent.click(screen.getByRole("combobox", { name: "Timeframe" }));
+    await pass(50);
+    fireEvent.click(screen.getByRole("option", { name: "1 day" }));
+    await pass(500);
+
+    expect(names()).toEqual(["Pilot"]);
+    expect(box().value).toBe("");
+    expect(screen.queryByRole("button", { name: "Take Invoice bot off the map" })).not.toBeInTheDocument();
+  });
+
+  it("offers nothing after a failed search, and asks again on Enter", async () => {
+    const fetch = server({ [SEARCH]: [found([7, "Invoice bot"]), unreachable, found([8, "Invoice helper"])] });
+    await open();
+    await typeSearch("invoice");
+
+    await typeSearch("invoices");
+
+    expect(status()).toBe("Couldn't search the apps");
+    expect(options()).toEqual([]);
+    await hit("Enter");
+    expect(sent(fetch)).toEqual(["invoice", "invoices", "invoices"]);
+    expect(options()).toEqual(["Invoice helper"]);
+  });
+
+  it.each([
     ["its button", async () => fireEvent.click(screen.getByRole("button", { name: "Take Invoice bot off the map" }))],
     ["emptying the box", async () => fireEvent.change(box(), { target: { value: "" } })],
   ])("takes the added app off again with %s", async (_, takeOff) => {
@@ -509,14 +582,25 @@ describe("the Live map's search for an app", () => {
     expect(status()).toBe("1 app");
   });
 
-  it("offers ten apps at most, and asks for more letters", async () => {
-    server({ [SEARCH]: [found(...Array.from({ length: 11 }, (_, i): [number, string] => [i + 10, `App ${i + 10}`]))] });
+  const FIFTY = Array.from({ length: 50 }, (_, i): [number, string] => [i + 10, `App ${i + 10}`]);
+
+  it("offers every app of the gateway's answer, and asks for more letters when there are more", async () => {
+    server({ [SEARCH]: [page(true, FIFTY)] });
     await open();
 
     await typeSearch("app");
 
-    expect(options()).toHaveLength(10);
-    expect(status()).toBe("The first 10 apps. Type more to narrow them down");
+    expect(options()).toHaveLength(50);
+    expect(status()).toBe("The first 50 apps. Type more to narrow them down");
+  });
+
+  it("doesn't ask for more letters when only deleted apps are left out", async () => {
+    server({ [SEARCH]: [page(true, [[7, "Invoice bot"], [9, "Invoice old", "deleted"]])] });
+    await open();
+
+    await typeSearch("invoice");
+
+    expect(status()).toBe("1 app");
   });
 
   it.each([
@@ -674,5 +758,40 @@ describe("the Live map's tiles", () => {
     await openTiles(TILES);
 
     expect(screen.queryByText("Demo prices")).toBeNull();
+  });
+});
+
+// Where the cards and labels are, at a width given to the map: jsdom lays nothing out.
+describe("the Live map's room for the gateway and the labels", () => {
+  const openAt = async (width: number, providers: object[]) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    await openMap(traffic([app(1, "Pilot", { refused: 1 })], providers as never));
+  };
+  const wrap = () => document.querySelector<HTMLElement>(".map-wrap")!;
+  const labelLeft = () => parseFloat(document.querySelector<HTMLElement>(".line-label")!.style.left);
+
+  it("keeps the gateway's card under the column's title and inside the map with one app and one provider", async () => {
+    await openAt(1100, [openai()]);
+
+    // The card is 132px tall, and the titles end 32px down.
+    expect(middle(node("Gateway")) - 66).toBeGreaterThan(32);
+    expect(middle(node("Gateway")) + 66).toBeLessThan(mapHeight());
+    expect(middle(node("Pilot"))).toBe(middle(node("Gateway")));
+    expect(middle(node("OpenAI"))).toBe(middle(node("Gateway")));
+  });
+
+  it.each([
+    // the map's width, and the labels
+    [760, true], // a 1070px window: 74px between the columns
+    [960, true], // the narrowest with wide cards: 100px
+    [1131, false], // a 1440px window
+  ])("breaks the labels in two at %ipx only where the columns stand close", async (width, tight) => {
+    await openAt(width, [openai(), anthropic(), northwind()]);
+
+    expect(wrap().classList.contains("tight")).toBe(tight);
+    // The app's label stays between its card and the gateway's, so at most halfway across.
+    const card = node("Pilot");
+    const from = parseFloat(card.style.left) + parseFloat(card.style.width);
+    expect(labelLeft() - from).toBeLessThanOrEqual((parseFloat(node("Gateway").style.left) - from) / 2);
   });
 });
