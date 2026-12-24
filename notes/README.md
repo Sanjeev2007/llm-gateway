@@ -34,6 +34,7 @@
 ### `work/`: what's being done
 - [[notes/work/todo|todo]]: everything still to do, kept up to date
 - [[notes/work/tasks|tasks]]: the task list, in stages
+- [[notes/work/phase-1-feedback|phase-1-feedback]]: what to add, fix and change after the Phase 1 review, with my picks and what's still open. Not started (24 Dec)
 - [[notes/work/building-workflow|building-workflow]]: how the rest of Phase 1 is built: orchestrator, subagents, rounds, models and how I stay in the loop (22 Dec)
 - [[notes/work/implementation-plan|implementation-plan]]: the plan for the rest of Phase 1: each round's tasks, files, table changes, tests and branches, the demo steps for 24 Dec, and what gets cut first (22 Dec)
 - [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)
