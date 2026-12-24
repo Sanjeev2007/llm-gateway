@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { getLiveMap, type LiveMap, type Me } from "../api";
-import { MODE_WORDS } from "../shared/companies";
-import { CompanyIcon } from "../shared/CompanyIcon";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
+import { MODE_WORDS } from "../shared/providers";
+import { ProviderIcon } from "../shared/ProviderIcon";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import { NoApps } from "./NoApps";
@@ -18,7 +18,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
     <div className="live-map">
       <PageHead
         title="Live map"
-        description="Which apps are calling, and which AI company is answering. Shows the last hour, as of when you opened this page."
+        description="Which apps are calling, and which provider is answering. Shows the last hour, as of when you opened this page."
       />
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
@@ -40,7 +40,7 @@ function Traffic(traffic: LiveMap) {
           </span>
           <span>
             <i className="down" />
-            Company down
+            Provider down
           </span>
           <span>
             <i className="quiet" />
@@ -59,7 +59,7 @@ const GATEWAY_WIDTH = 240;
 const SIDE_GAP = 28;
 const TOP = 40; // for the columns' titles
 const APP_ROW_HEIGHT = 124;
-const COMPANY_ROW_HEIGHT = 146; // the fake company's card has one row more
+const PROVIDER_ROW_HEIGHT = 146; // the fake provider's card has one row more
 // The lines meet the gateway's card this far apart, or closer when there are so many that they'd leave it.
 const LINE_GAP = 18;
 const LINES_REACH = 100;
@@ -81,7 +81,7 @@ function counted(count: number, word: string) {
   return `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
 }
 
-function TrafficMap({ apps, gateway, companies }: LiveMap) {
+function TrafficMap({ apps, gateway, providers }: LiveMap) {
   const map = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -93,13 +93,13 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
   }, []);
 
   const gatewayLeft = (width - GATEWAY_WIDTH) / 2;
-  const companiesLeft = width - SIDE_GAP - NODE_WIDTH;
-  const rowsHeight = Math.max(apps.length * APP_ROW_HEIGHT, companies.length * COMPANY_ROW_HEIGHT);
+  const providersLeft = width - SIDE_GAP - NODE_WIDTH;
+  const rowsHeight = Math.max(apps.length * APP_ROW_HEIGHT, providers.length * PROVIDER_ROW_HEIGHT);
   const middle = TOP + rowsHeight / 2;
   // How far down the i-th of `count` things is, with all of them centred on the map's middle.
   const spread = (i: number, count: number, gap: number) => middle + (i - (count - 1) / 2) * gap;
   const appRow = (i: number) => spread(i, apps.length, APP_ROW_HEIGHT);
-  const companyRow = (i: number) => spread(i, companies.length, COMPANY_ROW_HEIGHT);
+  const providerRow = (i: number) => spread(i, providers.length, PROVIDER_ROW_HEIGHT);
   const lineEnd = (i: number, count: number) => spread(i, count, Math.min(LINE_GAP, LINES_REACH / count));
 
   const lines: Line[] = [
@@ -111,16 +111,16 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
       label: app.refused ? `${app.refused.toLocaleString("en-US")} refused` : undefined,
       labelAt: [SIDE_GAP + NODE_WIDTH + APP_LABEL_MIDDLE, appRow(i)],
     })),
-    ...companies.map((company, i): Line => ({
-      id: company.name,
-      look: company.is_down ? "down" : company.requests ? "flowing" : "quiet",
-      from: [gatewayLeft + GATEWAY_WIDTH, lineEnd(i, companies.length)],
-      to: [companiesLeft, companyRow(i)],
-      label: company.requests ? counted(company.requests, "request") : "no traffic",
+    ...providers.map((provider, i): Line => ({
+      id: provider.name,
+      look: provider.is_down ? "down" : provider.requests ? "flowing" : "quiet",
+      from: [gatewayLeft + GATEWAY_WIDTH, lineEnd(i, providers.length)],
+      to: [providersLeft, providerRow(i)],
+      label: provider.requests ? counted(provider.requests, "request") : "no traffic",
       // Halfway, and a little above the line.
       labelAt: [
-        (gatewayLeft + GATEWAY_WIDTH + companiesLeft) / 2,
-        (lineEnd(i, companies.length) + companyRow(i)) / 2 - 12,
+        (gatewayLeft + GATEWAY_WIDTH + providersLeft) / 2,
+        (lineEnd(i, providers.length) + providerRow(i)) / 2 - 12,
       ],
     })),
   ];
@@ -133,8 +133,8 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
       <div className="col-label" style={{ left: gatewayLeft }}>
         Gateway
       </div>
-      <div className="col-label" style={{ left: companiesLeft }}>
-        AI companies
+      <div className="col-label" style={{ left: providersLeft }}>
+        Providers
       </div>
 
       <svg className="lines" aria-hidden="true">
@@ -173,24 +173,24 @@ function TrafficMap({ apps, gateway, companies }: LiveMap) {
         }}
       />
 
-      {companies.map((company, i) => (
+      {providers.map((provider, i) => (
         <Node
-          key={company.name}
-          left={companiesLeft}
-          top={companyRow(i)}
-          icon={<CompanyIcon {...company} />}
-          name={company.label}
-          detail={company.models.join(", ")}
+          key={provider.name}
+          left={providersLeft}
+          top={providerRow(i)}
+          icon={<ProviderIcon {...provider} />}
+          name={provider.label}
+          detail={provider.models.join(", ")}
           pill={
-            company.mode ? (
+            provider.mode ? (
               <span className="pill">Fake</span>
             ) : (
-              <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "Down" : "Up"}</span>
+              <span className={`pill ${provider.is_down ? "bad" : "ok"}`}>{provider.is_down ? "Down" : "Up"}</span>
             )
           }
           rows={{
-            ...(company.mode && { Mode: MODE_WORDS[company.mode] }),
-            "Failed, last hour": company.failed.toLocaleString("en-US"),
+            ...(provider.mode && { Mode: MODE_WORDS[provider.mode] }),
+            "Failed, last hour": provider.failed.toLocaleString("en-US"),
           }}
         />
       ))}

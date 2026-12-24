@@ -1,12 +1,12 @@
-import type { Company, FakeMode } from "../api";
+import type { FakeMode, Provider } from "../api";
 
-// The companies' names as shown, in the order pages list them.
-export const COMPANY_LABELS: Record<Company, string> = {
+// The providers' names as shown, in the order pages list them.
+export const PROVIDER_LABELS: Record<Provider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
   northwind: "Northwind AI",
 };
-export const COMPANIES = Object.keys(COMPANY_LABELS) as Company[];
+export const PROVIDERS = Object.keys(PROVIDER_LABELS) as Provider[];
 
 // The fake provider's modes in words.
 export const MODE_WORDS: Record<FakeMode, string> = {

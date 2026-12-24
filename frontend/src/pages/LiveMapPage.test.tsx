@@ -20,8 +20,8 @@ const anthropic = (changes = {}) =>
 const northwind = (changes = {}) =>
   openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", requests: 0, ...changes });
 const GATEWAY = { running: 1, requests: 1284, refused: 2 };
-const traffic = (apps: object[], companies = [openai(), anthropic(), northwind()]) =>
-  answer({ apps, gateway: GATEWAY, companies });
+const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()]) =>
+  answer({ apps, gateway: GATEWAY, providers });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
@@ -32,7 +32,7 @@ const nodes = () => [...document.querySelectorAll<HTMLElement>(".node")];
 const node = (name: string) => nodes().find((card) => card.querySelector("b")?.textContent === name)!;
 const rows = (name: string) => [...node(name).querySelectorAll(".node-row")].map((row) => row.textContent);
 const labels = () => [...document.querySelectorAll(".line-label")].map((label) => label.textContent);
-// The lines in the order of the cards: the apps, then the companies.
+// The lines in the order of the cards: the apps, then the providers.
 const lines = () => [...document.querySelectorAll(".lines g")];
 const looks = () => lines().map((line) => line.querySelector("path")!.classList[1]);
 const dots = () => lines().map((line) => line.querySelector(".dot") !== null);
@@ -69,7 +69,7 @@ describe("the Live map", () => {
     expect(rows("Gateway")).toEqual(["Running now1", "Requests, last hour1,284", "Refused, last hour2"]);
   });
 
-  it("shows each company's state, models and failed requests, and the fake one's mode above them", async () => {
+  it("shows each provider's state, models and failed requests, and the fake one's mode above them", async () => {
     await openMap(
       traffic(
         [app(1, "Pilot")],
@@ -85,7 +85,7 @@ describe("the Live map", () => {
     expect(rows("Northwind AI")).toEqual(["ModeNever starts", "Failed, last hour5"]);
   });
 
-  it("labels an app's line only when some were refused, and a company's with its requests", async () => {
+  it("labels an app's line only when some were refused, and a provider's with its requests", async () => {
     await openMap(
       traffic([app(1, "Pilot"), app(2, "Blocked", { refused: 2 })], [openai(), anthropic({ requests: 1 }), northwind()])
     );
@@ -106,14 +106,14 @@ describe("the Live map", () => {
     expect(dots()).toEqual([true, false, true, false, false]);
   });
 
-  it.each([0, 3])("draws a company that's marked down in red, without a dot, after %i requests", async (requests) => {
+  it.each([0, 3])("draws a provider that's marked down in red, without a dot, after %i requests", async (requests) => {
     await openMap(traffic([app(1, "Pilot")], [openai({ is_down: true, requests }), anthropic(), northwind()]));
 
     expect(looks()[1]).toBe("down");
     expect(dots()[1]).toBe(false);
   });
 
-  it.each([1, 2, 3, 8, 30])("fits %i apps, with the gateway and the companies halfway down", async (count) => {
+  it.each([1, 2, 3, 8, 30])("fits %i apps, with the gateway and the providers halfway down", async (count) => {
     await openMap(traffic(Array.from({ length: count }, (_, i) => app(i + 1, `App ${i + 1}`))));
 
     const apps = nodes().slice(0, count).map(middle);

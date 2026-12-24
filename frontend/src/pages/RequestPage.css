@@ -159,7 +159,7 @@
       }
     }
 
-    /* A company's name belongs to the lines under it. */
+    /* A provider's name belongs to the lines under it. */
     & tr.head td {
       padding-bottom: 4px;
       border-bottom: 0;
