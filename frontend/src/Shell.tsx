@@ -14,6 +14,7 @@ import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { CRUMB_END } from "./shared/Crumb";
 import { Logo } from "./shared/Logo";
+import { AdminRoutes } from "./shared/OnlyAdmins";
 import { PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { Unreachable } from "./shared/Unreachable";
 import "./Shell.css";
@@ -69,6 +70,7 @@ const PAGES = [
   {
     path: "people",
     name: "People",
+    adminsOnly: true,
     icon: (
       <>
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744" />
@@ -80,6 +82,7 @@ const PAGES = [
   {
     path: "audit",
     name: "Audit",
+    adminsOnly: true,
     icon: (
       <>
         <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
@@ -100,7 +103,8 @@ interface ShellProps {
 export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
   const [, section, inner] = useLocation().pathname.split("/"); // `inner`: one thing of a list is open
   const list = PAGES.find((page) => page.path === section)?.name;
-  const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => page.path !== "audit");
+  const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => !page.adminsOnly);
+  const inMenu = shown.some((page) => page.path === section);
 
   return (
     <div className="app">
@@ -143,9 +147,9 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
         {/* One line: where you are, then what the page puts there (PageHead.tsx). */}
         <div className="topbar">
           <nav aria-label="Where you are">
-            {inner && <Link to={`/${section}`}>{list}</Link>}
-            {/* A list's page says its name with its title. These two have no title. */}
-            {!inner && (tryAgain || !shown.some((page) => page.path === section)) && <span className="here">{list}</span>}
+            {inMenu && inner && <Link to={`/${section}`}>{list}</Link>}
+            {/* A list's page says its name with its title. The error and "Only admins" boxes have none there. */}
+            {(!inMenu || (tryAgain && !inner)) && <span className="here">{list}</span>}
             <span id={CRUMB_END} />
           </nav>
           <div id={PAGE_TITLE} />
@@ -163,9 +167,13 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
               <Route path="apps" element={<AppsPage role={me.role} />} />
               <Route path="apps/:appId" element={<AppPage role={me.role} />} />
               <Route path="providers" element={<ProvidersPage role={me.role} />} />
-              <Route path="people" element={<PeoplePage role={me.role} />} />
-              <Route path="people/person" element={<PersonPage role={me.role} />} />
-              <Route path="audit" element={<AuditPage role={me.role} />} />
+              <Route path="people" element={<AdminRoutes role={me.role} what="people" />}>
+                <Route index element={<PeoplePage />} />
+                <Route path="person" element={<PersonPage />} />
+              </Route>
+              <Route path="audit" element={<AdminRoutes role={me.role} what="the audit" />}>
+                <Route index element={<AuditPage />} />
+              </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           )}

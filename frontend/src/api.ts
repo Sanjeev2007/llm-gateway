@@ -29,7 +29,7 @@ export interface AuditRecord {
 }
 
 export type PersonPageDetails = PersonDetails & {
-  recent_changes?: Omit<AuditRecord, "kind">[]; // left out for a viewer
+  recent_changes: Omit<AuditRecord, "kind">[];
 };
 
 export interface AuditFilters {

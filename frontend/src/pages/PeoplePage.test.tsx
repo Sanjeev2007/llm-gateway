@@ -1,7 +1,7 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
-import { ADMIN, answer, follow, gateway, heading, open, press, unreachable } from "../test-gateway";
+import { ADMIN, VIEWER, answer, follow, gateway, heading, held, open, press, refused, unreachable } from "../test-gateway";
 
 const me = { username: "asha", email: "asha@example.com", role: "admin", status: "approved" };
 const LISTS = {
@@ -47,7 +47,7 @@ describe("the People page", () => {
     );
   });
 
-  const raj = { username: "raj", email: "raj@example.com", role: "viewer", status: "waiting" };
+  const raj = { username: "raj", email: "raj@example.com", role: "viewer", status: "waiting", recent_changes: [] };
 
   it.each([
     ["the row", () => screen.getByText("Waiting").click()],
@@ -85,6 +85,41 @@ describe("the People page", () => {
     await press("Try again");
 
     expect(heading("Blocked")).toBeInTheDocument();
+  });
+
+  it.each(["/people", "/people/person?username=raj"])("asks the gateway for nothing when a viewer types %s", async (address) => {
+    const fetch = gateway({ "/api/me": [answer(VIEWER)] });
+
+    await open(address);
+
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+  });
+
+  it("says so at once to an admin who is now a viewer, also before the menu knows", async () => {
+    const me = held();
+    gateway({
+      "/api/me": [answer(ADMIN), me.reply],
+      "/api/people": [refused(403, "not_allowed", "Only admins can do this")],
+    });
+    await open();
+
+    await follow("People");
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+
+    await me.release(answer(VIEWER));
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "People" })).not.toBeInTheDocument();
+  });
+
+  it("opens for a viewer who is now an admin, at the next click", async () => {
+    gateway({ "/api/me": [answer(VIEWER), answer(ADMIN)], "/api/people": [answer(LISTS)] });
+    await open("/people");
+
+    await follow("Go to Live map");
+    await follow("People");
+
+    expect(heading("Waiting for approval")).toBeInTheDocument();
   });
 
   it("goes back to the lists from the sidebar", async () => {

@@ -42,8 +42,9 @@ export function useAnswer<Data>(load: () => Promise<Data>) {
     if (mine !== newest.current || !onScreen.current) {
       return;
     }
-    // "not_found" isn't a failure to load: the gateway answered that what's shown is gone.
-    if (result.state === "failed" && result.error.type !== "not_found" && shownData.current === load) {
+    // These aren't failures to load: the gateway answered that what's shown is gone, or no longer for this person.
+    const gone = result.state === "failed" && ["not_found", "not_allowed"].includes(result.error.type);
+    if (result.state === "failed" && !gone && shownData.current === load) {
       popUp(
         done
           ? `${done.replace(/\.$/, "")}. The page couldn't be loaded again, so it may be out of date.`

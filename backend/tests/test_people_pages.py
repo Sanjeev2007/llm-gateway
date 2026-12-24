@@ -181,22 +181,17 @@ async def test_only_the_newest_50_changes_are_listed(admin, engine):
     assert _time(changes[-1]["when"]) == START + timedelta(minutes=1)
 
 
-async def test_a_viewer_gets_the_same_lists_and_a_page_without_changes(admin):
+async def test_only_an_admin_gets_the_lists_and_a_page_and_a_changed_role_counts_at_once(admin):
     await _join(admin, "Mia")
-    await _join(admin, "Tom")
     await _act(admin, "approve", "Mia")
-    queries = []
     async with another_browser(admin) as mia:
         await mia.post("/api/login", json={"username": "Mia", "password": PASSWORD})
-        assert await _lists(mia) == await _lists(admin)
-        event.listen(
-            admin.app.state.engine.sync_engine, "before_cursor_execute", lambda *args: queries.append(args[2])
-        )
-
-        page = (await _page(mia, "Mia")).json()
-
-    assert page == {"username": "Mia", "email": "mia@example.com", "role": "viewer", "status": "approved"}
-    assert queries and not any("audit_records" in query for query in queries)
+        for role, status in (("viewer", 403), ("admin", 200), ("viewer", 403)):
+            if role != (await mia.get("/api/me")).json()["role"]:
+                await _act(admin, "role", "Mia", role=role)
+            answers = [await mia.get("/api/people"), await _page(mia, "Raj")]
+            assert [answer.status_code for answer in answers] == [status, status]
+            assert any("raj@example.com" in answer.text for answer in answers) == (role == "admin")
 
 
 @pytest.mark.parametrize("username", ["a/b?c", "..", "a & b=#c"])
