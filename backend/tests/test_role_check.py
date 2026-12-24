@@ -17,6 +17,8 @@ NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
 OPEN_WITHOUT_A_LOGIN = {("POST", "/api/sign-up"), ("POST", "/api/login"), ("POST", "/api/logout")}
 OPEN_WHILE_WAITING = {("GET", "/api/me")}
 FAKE_MODE = ("PUT", "/api/providers/northwind/mode")
+# Changes nothing: a POST only to keep what's typed out of the address.
+LOOKS_BY_POST = {("POST", "/api/apps/search")}
 
 
 @pytest.fixture
@@ -80,7 +82,15 @@ async def test_every_address_but_who_am_i_refuses_a_waiting_person(client):
 async def test_every_address_that_changes_something_refuses_a_viewer(client, engine):
     await _log_in_mia_as_viewer(client, engine)
     changes = {(method, path) for method, path in _checked_addresses(client.app) if method != "GET"}
-    assert await _not_refused(client, changes, not_allowed()) == set()
+    assert await _not_refused(client, changes, not_allowed()) == LOOKS_BY_POST
+
+
+async def test_another_page_cannot_send_a_post_that_only_looks(client, engine):
+    await _log_in_mia_as_viewer(client, engine)
+    answer = await client.post("/api/apps/search", json={}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert (answer.status_code, answer.json()["error"]["message"]) == (
+        not_from_the_dashboard().http_status, not_from_the_dashboard().message
+    )
 
 
 async def test_every_people_address_refuses_a_viewer(client, engine):

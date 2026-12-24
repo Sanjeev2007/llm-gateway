@@ -144,6 +144,9 @@ describe("The calls for apps, providers and requests", () => {
 
   it.each<[string, string, () => Promise<unknown>, object?]>([
     ["GET", "/api/apps", () => getApps()],
+    ["GET", "/api/apps?after=7", () => getApps("", 7)],
+    ["POST", "/api/apps/search", () => getApps("8f3"), { search: "8f3" }],
+    ["POST", "/api/apps/search", () => getApps("8f3", 7), { search: "8f3", after: 7 }],
     ["GET", "/api/apps/3", () => getApp(3)],
     ["POST", "/api/apps", () => createApp(APP), APP],
     ["POST", "/api/apps/3/rename", () => renameApp(3, "Poll chat"), { name: "Poll chat" }],

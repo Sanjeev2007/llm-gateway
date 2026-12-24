@@ -1,5 +1,10 @@
 /* v6's apps list. */
 .apps {
+  /* While the list is loading or can't be loaded, the card is only the search box. */
+  & > .filters:last-child {
+    padding-bottom: 12px;
+  }
+
   /* A very long name is cut, so that the other columns stay in view. */
   & .name b {
     display: flex;

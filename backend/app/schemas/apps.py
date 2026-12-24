@@ -1,4 +1,4 @@
-"""What is sent to add or change an app and its developers."""
+"""What is sent to search apps, and to add or change an app and its developers."""
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field
@@ -6,10 +6,18 @@ from pydantic_core import PydanticCustomError
 
 from app.core.db import LARGEST_INTEGER
 from app.core.errors import PROVIDER_LABELS
+from app.core.search import Search
 from app.schemas.budgets import PROVIDERS, ProviderBudget
 from app.schemas.login import CleanName, Email
 
 Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
+
+
+class AppSearch(BaseModel):
+    """What the Apps page's search box asks. `after` is the id of the last app shown, for "Load more"."""
+
+    search: Search = ""
+    after: int | None = Field(None, ge=1, le=LARGEST_INTEGER)
 
 
 class NewDeveloper(BaseModel):

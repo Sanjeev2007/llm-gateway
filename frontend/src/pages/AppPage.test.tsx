@@ -159,7 +159,7 @@ describe("an app's page: details", () => {
       "/api/me": [answer(ADMIN)],
       [APP]: [answer(app())],
       [`${APP}/delete`]: [done],
-      "/api/apps": [answer({ price_list: "real", apps: [] })],
+      "/api/apps": [answer({ price_list: "real", apps: [], total: 0, more: false })],
     });
     await open(PAGE);
 
@@ -252,7 +252,7 @@ describe("an app's page: key", () => {
       "/api/me": [answer(ADMIN)],
       [APP]: [answer(app())],
       [`${APP}/key/show`]: [answer({ key: FULL_KEY })],
-      "/api/apps": [answer({ price_list: "real", apps: [] })],
+      "/api/apps": [answer({ price_list: "real", apps: [], total: 0, more: false })],
     });
     await open(PAGE);
     await press("Show");
@@ -1069,7 +1069,7 @@ describe("a deleted app's page", () => {
     };
     gateway({
       "/api/me": [answer(ADMIN)],
-      "/api/apps": [answer({ price_list: "real", apps: [row] })],
+      "/api/apps": [answer({ price_list: "real", apps: [row], total: 1, more: false })],
       [APP]: [answer(deleted)],
     });
     await open("/apps");
@@ -1090,7 +1090,7 @@ describe("an app's page that can't be shown", () => {
     gateway({
       "/api/me": [answer(ADMIN)],
       [path]: [reply],
-      "/api/apps": [answer({ price_list: "real", apps: [] })],
+      "/api/apps": [answer({ price_list: "real", apps: [], total: 0, more: false })],
     });
 
     await open(address);

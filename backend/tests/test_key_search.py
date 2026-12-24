@@ -47,7 +47,8 @@ async def _looks(engine):
 async def test_any_part_of_a_key_finds_its_app_and_is_one_look(admin, engine, part):
     answer = await _search(admin, part)
 
-    assert (answer.status_code, answer.json()) == (200, {"matches": [{"app_id": 1, "cancelled": False}]})
+    assert (answer.status_code, answer.json()["matches"]) == (200, [{"app_id": 1, "cancelled": False}])
+    assert [app["name"] for app in answer.json()["apps"]] == ["Survey chat"]
     assert await _looks(engine) == [("Raj", "key_looked_at", 1, 2)]
 
 

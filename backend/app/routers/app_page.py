@@ -20,7 +20,7 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
     state = request.app.state
     today = state.clock.today()
     # A budget that wasn't used since its top-up day still has last month as its newest.
-    await bring_due_budgets_up_to_date(state.session_factory, today, app_id)
+    await bring_due_budgets_up_to_date(state.session_factory, today, [app_id])
     async with state.session_factory() as session:
         app = await find_app(session, app_id)
         # Through all of the app's keys, cancelled ones too.
