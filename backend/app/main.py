@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+import logging
 import sys
 
 from fastapi import APIRouter, Depends, FastAPI, Request
@@ -38,6 +39,17 @@ def format_loaded_models(settings: Settings) -> str:
     for cfg in settings.models.values():
         lines.append(f"  - {cfg.name} (provider: {cfg.provider}, backup: {cfg.backup_model})")
     return "\n".join(lines)
+
+
+def _without_query(record: logging.LogRecord) -> bool:
+    """Cut an access line's address at its "?". What someone searched for is behind it, which may be private."""
+    client, method, address, version, status = record.args
+    record.args = (client, method, address.split("?")[0], version, status)
+    return True
+
+
+# On uvicorn's own logger, and as this file is loaded: so it counts however the gateway is started.
+logging.getLogger("uvicorn.access").addFilter(_without_query)
 
 
 async def _retry_startup_steps(

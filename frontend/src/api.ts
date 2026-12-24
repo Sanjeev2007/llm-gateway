@@ -24,7 +24,7 @@ export interface PeoplePart<Row> {
 export interface PeopleLists {
   waiting: PeoplePart<{ username: string; email: string; signed_up_at: string }>;
   people: PeoplePart<PersonDetails>;
-  blocked: PeoplePart<{ username: string; email: string; blocked_by: string; blocked_at: string }>;
+  blocked: PeoplePart<{ username: string; email: string; blocked_by: string | null; blocked_at: string | null }>;
 }
 
 export interface AuditRecord {
@@ -41,17 +41,17 @@ export type PersonPageDetails = PersonDetails & {
   recent_changes: Omit<AuditRecord, "kind">[];
 };
 
-export interface AuditFilters {
+export interface AuditFilters extends Partial<Timeframe> {
   who?: string; // not given: anyone. Empty: the gateway.
   kind?: string;
-  from?: string; // a date like 2026-12-23
-  to?: string;
+  search?: string; // any part of "What"
   before?: number; // the last record's id, for "Load more"
 }
 
 export interface AuditList {
   records: AuditRecord[];
   total: number;
+  more: boolean; // older ones follow these
 }
 
 export interface AuditChoices {
@@ -366,10 +366,12 @@ export function bringBackPerson(username: string) {
   return callGateway<PersonDetails>("POST", "/api/people/bring-back", { username });
 }
 
-export function getAudit({ who, kind, from, to, before }: AuditFilters = {}) {
+export function getAudit({ who, kind, search, timeframe, from, to, before }: AuditFilters = {}) {
   const query = new URLSearchParams();
   if (who !== undefined) query.set("who", who);
   if (kind) query.set("kind", kind);
+  if (search) query.set("search", search);
+  if (timeframe) query.set("timeframe", timeframe);
   if (from) query.set("from", from);
   if (to) query.set("to", to);
   if (before !== undefined) query.set("before", String(before));
@@ -473,9 +475,9 @@ export function getLiveMap(timeframe: Timeframe, also?: number) {
 }
 
 // `before` is the last row's request ID, for "Load more".
-export function getRequests(before?: string) {
-  const query = before === undefined ? "" : `?${new URLSearchParams({ before })}`;
-  return callGateway<RequestList>("GET", `/api/requests${query}`);
+export function getRequests(search: string, before?: string) {
+  const query = new URLSearchParams({ ...(search && { search }), ...(before !== undefined && { before }) });
+  return callGateway<RequestList>("GET", query.size ? `/api/requests?${query}` : "/api/requests");
 }
 
 export function getRequest(requestId: string) {

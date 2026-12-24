@@ -95,8 +95,8 @@ describe("Addresses of the People and Audit pages", () => {
     ["filters not chosen", () => getAudit({ kind: "", from: "", to: "" }), "/api/audit"],
     [
       "every filter",
-      () => getAudit({ who: "raj", kind: "Person", from: "2026-12-14", to: "2026-12-23", before: 51 }),
-      "/api/audit?who=raj&kind=Person&from=2026-12-14&to=2026-12-23&before=51",
+      () => getAudit({ who: "raj", kind: "Person", timeframe: "custom", from: "2026-12-14", to: "2026-12-23", before: 51 }),
+      "/api/audit?who=raj&kind=Person&timeframe=custom&from=2026-12-14&to=2026-12-23&before=51",
     ],
     ["the filters' choices", () => getAuditFilters(), "/api/audit/filters"],
   ])("reads %s", async (_, call, address) => {
@@ -163,8 +163,9 @@ describe("The calls for apps, providers and requests", () => {
     ["POST", "/api/providers/openai/down", () => markProviderDown("openai")],
     ["POST", "/api/providers/anthropic/up", () => markProviderUp("anthropic")],
     ["PUT", "/api/providers/northwind/mode", () => setFakeMode("slow"), { mode: "slow" }],
-    ["GET", "/api/requests", () => getRequests()],
-    ["GET", "/api/requests?before=a_1%26b", () => getRequests("a_1&b")],
+    ["GET", "/api/requests", () => getRequests("")],
+    ["GET", "/api/requests?before=a_1%26b", () => getRequests("", "a_1&b")],
+    ["GET", "/api/requests?search=50%25+%26+off&before=a", () => getRequests("50% & off", "a")],
     ["GET", "/api/requests/a%2Fb%3Fc", () => getRequest("a/b?c")],
     ["GET", "/api/apps/3%2Fkey%3F", () => getApp("3/key?")],
   ])("asks %s %s", async (method, path, call, body) => {

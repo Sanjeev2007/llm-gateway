@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { getRequests, type PriceList, type RequestRow } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
@@ -7,6 +8,7 @@ import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { formatTook, StatusPills } from "../shared/requestLooks";
+import { SearchBox } from "../shared/SearchBox";
 import { TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
@@ -14,12 +16,16 @@ import { useList } from "../shared/useList";
 import "./RequestsPage.css";
 
 export default function RequestsPage() {
-  const { list: first, firstPage, reload, loadMore } = useList(getRequests);
+  const [search, setSearch] = useState("");
+  const load = useCallback(() => getRequests(search), [search]);
+  const { list: first, asking, firstPage, reload, loadMore } = useList(load);
   const list = first.state === "loaded" ? first.data : undefined;
+  // While a newer search is asked, what's shown isn't its answer: nothing is said about it yet.
+  const noneYet = !asking && !search && list?.requests.length === 0;
 
   const more = () =>
     loadMore(
-      (shown) => getRequests(shown.requests[shown.requests.length - 1].request_id),
+      (shown) => getRequests(search, shown.requests[shown.requests.length - 1].request_id),
       (shown, next) => ({ ...next, requests: [...shown.requests, ...next.requests] })
     );
 
@@ -27,25 +33,35 @@ export default function RequestsPage() {
     <>
       {list?.price_list === "demo" && <DemoTag />}
       <PageHead title="Requests" description="Every request, including refused ones. Newest first." />
+      {/* The search box stays whatever the list does, so that it keeps what's typed. */}
+      <div className="card section requests">
+        <div className="filters">
+          <SearchBox label="Search requests" placeholder="Request ID, or words in a message" onSearch={setSearch} />
+        </div>
+        {list && !noneYet && (
+          <Requests requests={list.requests} priceList={list.price_list} noMatch={!asking && !!search} />
+        )}
+        {list?.more && <LoadMore firstPage={firstPage} onPress={more} />}
+      </div>
       {first.state === "loading" && <LoadingCards />}
       {first.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
-      {list &&
-        (list.requests.length === 0 ? (
-          <div className="state-box">
-            <h2>No requests yet</h2>
-            <p>Every request an app sends, including refused ones, will be listed here.</p>
-          </div>
-        ) : (
-          <div className="card section requests">
-            <Requests requests={list.requests} priceList={list.price_list} />
-            {list.more && <LoadMore firstPage={firstPage} onPress={more} />}
-          </div>
-        ))}
+      {noneYet && (
+        <div className="state-box">
+          <h2>No requests yet</h2>
+          <p>Every request an app sends, including refused ones, will be listed here.</p>
+        </div>
+      )}
     </>
   );
 }
 
-function Requests({ requests, priceList }: { requests: RequestRow[]; priceList: PriceList }) {
+interface RequestsProps {
+  requests: RequestRow[];
+  priceList: PriceList;
+  noMatch: boolean; // the rows answer a search, so none says that nothing matches
+}
+
+function Requests({ requests, priceList, noMatch }: RequestsProps) {
   return (
     <TableBox>
       <thead>
@@ -60,6 +76,13 @@ function Requests({ requests, priceList }: { requests: RequestRow[]; priceList: 
         </tr>
       </thead>
       <tbody>
+        {noMatch && !requests.length && (
+          <tr>
+            <td className="muted none" colSpan={7}>
+              No requests match
+            </td>
+          </tr>
+        )}
         {requests.map((request) => (
           <LinkRow
             key={request.request_id}

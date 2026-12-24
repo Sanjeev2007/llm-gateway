@@ -92,7 +92,7 @@ describe("Dashboard frame", () => {
         people: { people: [person, { ...person, username: "raj" }], total: 2, more: false },
         blocked: { people: [], total: 0, more: false },
       }],
-      ["Audit", "/api/audit", { total: 1, records: [{ id: 1, when: "2026-12-20T09:10:00Z", who: "raj", kind: "App", what: "Added Survey chat", from: null, to: null }] }],
+      ["Audit", "/api/audit?timeframe=week", { total: 1, records: [{ id: 1, when: "2026-12-20T09:10:00Z", who: "raj", kind: "App", what: "Added Survey chat", from: null, to: null }] }],
     ];
     const waiting = loaded.map(() => held());
     gateway({
@@ -132,7 +132,7 @@ describe("Dashboard frame", () => {
         people: { people: [ADMIN], total: 1, more: false },
         blocked: { people: [], total: 0, more: false },
       }, "Only you so far"],
-      ["Audit", "/api/audit", { total: 0, records: [] }, "Nothing has changed yet"],
+      ["Audit", "/api/audit?timeframe=week", { total: 0, records: [] }, "Nothing has changed yet"],
     ];
     gateway({
       "/api/me": [answer(ADMIN)],
