@@ -1,46 +1,28 @@
 """Dashboard addresses for the Providers page."""
 from fastapi import APIRouter, Request
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import PROVIDER_LABELS, provider_label
 from app.core.settings import FAKE_PROVIDER
 from app.schemas.providers import ModeChange
+from app.services.ai_providers import describe_provider, describe_providers
 from app.services.audit import add_audit_record
-from app.services.outages import providers_down, set_provider_down
+from app.services.outages import set_provider_down
 from app.services.providers.northwind import mode_words
 from app.services.role_check import Admin
 
 router = APIRouter(prefix="/providers")
 
 
-def _describe(request: Request, name: str, is_down: bool) -> dict:
-    state = request.app.state
-    return {
-        "name": name,
-        "label": provider_label(name),
-        "is_down": is_down,
-        "models": [model.name for model in state.settings.models.values() if model.provider == name],
-        "mode": state.providers[name].mode if name == FAKE_PROVIDER else None,
-    }
-
-
-async def describe_providers(request: Request, session: AsyncSession) -> list[dict]:
-    """Every provider as the Providers page and the Live map show it."""
-    down = await providers_down(session)
-    # The labels are in the pages' order: OpenAI, Anthropic, Northwind AI.
-    return [_describe(request, name, down[name]) for name in PROVIDER_LABELS if name in down]
-
-
 @router.get("")
 async def list_providers(request: Request) -> dict:
-    async with request.app.state.session_factory() as session:
-        return {"providers": await describe_providers(request, session)}
+    state = request.app.state
+    async with state.session_factory() as session:
+        return {"providers": await describe_providers(session, state.settings, state.providers)}
 
 
 async def _switch(request: Request, name: str, down: bool, admin: str) -> dict:
     state = request.app.state
     await set_provider_down(state.session_factory, name, down, admin, state.clock)
-    return _describe(request, name, down)
+    return describe_provider(state.settings, state.providers, name, down)
 
 
 @router.post("/{name}/down")

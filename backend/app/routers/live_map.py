@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.routers.providers import describe_providers
+from app.services.ai_providers import describe_providers
 
 router = APIRouter()
 
@@ -66,14 +66,15 @@ async def _tries(session: AsyncSession, since: datetime) -> dict[str, dict]:
 
 @router.get("/live-map")
 async def live_map(request: Request) -> dict:
-    since = request.app.state.clock.now() - SHOWS_LAST
-    async with request.app.state.session_factory() as session:
+    state = request.app.state
+    since = state.clock.now() - SHOWS_LAST
+    async with state.session_factory() as session:
         tries = await _tries(session, since)
         return {
             "apps": await _apps(session, since),
             "gateway": await _gateway(session, since),
             "providers": [
                 provider | tries.get(provider["name"], {"requests": 0, "failed": 0})
-                for provider in await describe_providers(request, session)
+                for provider in await describe_providers(session, state.settings, state.providers)
             ],
         }
