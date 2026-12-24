@@ -92,14 +92,22 @@ async def test_an_app_without_a_working_key_gets_no_new_one(admin, engine):
     assert [record[1] for record in await _records(engine)] == ["developer removed"]
 
 
-# --- Who stays in the list ---
+# --- Who stays ---
 
 
 async def test_the_only_developer_can_be_removed_and_a_new_one_added_later(admin, engine):
     assert (await _remove(admin)).json() == {"developers": [], "new_key_made": True}
     assert await _keys(engine) == [(1, True), (2, False)]
-    assert await _developers(engine) == []
     assert (await _add(admin, LEA)).json() == {"developers": [LEA]}
+
+
+async def test_someone_off_their_last_app_stays_and_the_same_email_brings_them_back(admin, engine):
+    await _remove(admin)
+    assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
+    assert await _links(engine) == []
+    answer = await _add(admin, SAM | {"email": "SAM@example.com"})
+    assert answer.json() == {"developers": [SAM]}  # with the same ID
+    assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
 
 
 async def test_someone_on_another_app_stays_there_and_only_this_apps_key_changes(admin, engine):
@@ -193,9 +201,8 @@ async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
 async def test_removed_just_before_being_added_to_another_app(admin, engine):
     removed, added = await _in_turn(engine, _remove(admin), _add(admin, SAM, app_id=2))
     assert (removed.status_code, added.status_code) == (200, 200)
-    [(new_id, *sam)] = await _developers(engine)  # dropped, then saved again
-    assert sam == ["Sam", "sam@example.com"]
-    assert await _links(engine) == [(2, new_id)]
+    assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
+    assert await _links(engine) == [(2, 1)]
 
 
 async def test_removed_just_after_being_added_to_another_app(admin, engine):
@@ -208,9 +215,8 @@ async def test_removed_just_after_being_added_to_another_app(admin, engine):
 async def test_removed_just_before_their_email_is_changed(admin, engine):
     change = admin.post("/api/developers/1/email", json={"email": "new@example.com"})
     removed, changed = await _in_turn(engine, _remove(admin), change)
-    assert removed.status_code == 200
-    assert refusal_of(changed) == (404, "not_found", "There is no such developer")
-    assert await _developers(engine) == []
+    assert (removed.status_code, changed.status_code) == (200, 200)
+    assert await _developers(engine) == [(1, "Sam", "new@example.com")]
 
 
 async def test_removed_just_after_their_email_is_changed(admin, engine):
@@ -218,7 +224,7 @@ async def test_removed_just_after_their_email_is_changed(admin, engine):
     changed, removed = await _in_turn(engine, change, _remove(admin))
     assert (changed.status_code, removed.status_code) == (200, 200)
     assert (await _records(engine))[1] == ("Raj", "developer removed", 1, None, "Sam", "new@example.com")
-    assert await _developers(engine) == []
+    assert await _developers(engine) == [(1, "Sam", "new@example.com")]
 
 
 async def test_removed_twice_at_once_changes_the_key_once(admin, engine):

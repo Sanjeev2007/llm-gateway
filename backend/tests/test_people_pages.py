@@ -96,9 +96,9 @@ async def test_blocked_list_shows_the_last_block_newest_first(admin):
     await _act(admin, "role", "Tom", role="admin")
     await _join(admin, "Eve")
     await _act(admin, "reject", "Eve")
-    await _join(admin, "Mia")
-    # She waits again: her earlier block doesn't keep her on the list.
-    assert _names((await _lists(admin))["blocked"]) == ["Eve"]
+    # Mia waits again: her earlier block doesn't keep her on the list.
+    lists = await _lists(admin)
+    assert (_names(lists["waiting"]), _names(lists["blocked"])) == (["Mia"], ["Eve"])
     async with another_browser(admin) as tom:
         await tom.post("/api/login", json={"username": "Tom", "password": PASSWORD})
         await _act(tom, "reject", "Mia")
@@ -153,10 +153,12 @@ async def test_an_admin_sees_the_changes_about_that_person_newest_first(admin):
     assert _time(password["when"]) > _time(approval["when"])
 
 
-async def test_changes_under_the_same_name_in_other_capitals_are_listed_too(admin):
-    await _join(admin, "Mia")
-    await _act(admin, "reject", "Mia")
-    await _act(admin, "unblock", "Mia")
+async def test_changes_under_the_same_name_in_other_capitals_are_listed_too(admin, engine):
+    # As old entries have it, from when an unblocked "Mia" had to sign up again and could do so as "mia".
+    async with create_session_factory(engine)() as session, session.begin():
+        for what in ("person rejected", "person unblocked"):
+            add_audit_record(session, who="Raj", what=what, person="Mia", when=START)
+            await session.flush()
     await _join(admin, "mia")
 
     changes = (await _page(admin, "mia")).json()["recent_changes"]
@@ -234,7 +236,7 @@ async def test_the_audit_lists_all_seven_actions_with_who_what_and_both_values(a
     assert [(r["who"], r["kind"], r["what"], r["from"], r["to"]) for r in reversed(listed["records"])] == [
         ("Raj", "Person", "Approved Mia as Viewer", "waiting", "approved"),
         ("Raj", "Person", "Blocked Eve", "waiting", "rejected"),
-        ("Raj", "Person", "Removed Eve from the blocked list", "rejected", None),
+        ("Raj", "Person", "Removed Eve from the blocked list", "rejected", "waiting"),
         ("Raj", "Person", "Mia's role", "viewer", "admin"),
         ("Raj", "Person", "Set a new password for Mia", None, None),
         ("Raj", "Person", "Removed Mia", "approved", "removed"),

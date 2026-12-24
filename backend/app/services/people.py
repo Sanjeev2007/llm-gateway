@@ -26,7 +26,7 @@ async def list_people(session_factory: async_sessionmaker[AsyncSession]) -> dict
         .where(Person.status.in_(("approved", "removed")))
         .order_by(func.lower(Person.username))
     )
-    # Someone can be blocked, unblocked, sign up and be blocked again: only the newest block counts.
+    # Someone can be blocked, unblocked and blocked again: only the newest block counts.
     last_block = (
         select(AuditRecord.id, AuditRecord.person, AuditRecord.who, AuditRecord.when)
         .where(AuditRecord.what == "person rejected")
@@ -58,7 +58,7 @@ async def look_up(
             return person, None
         changes = await session.scalars(
             select(AuditRecord)
-            # Capitals don't count: "Mia" who is unblocked and signs up again as "mia" is the same username.
+            # Capitals don't count: unblocking used to delete the sign-up, so an old "Mia" may be today's "mia".
             .where(func.lower(AuditRecord.person) == func.lower(username))
             .order_by(AuditRecord.id.desc())
             .limit(RECENT_CHANGES)
@@ -173,16 +173,17 @@ async def reject(session_factory: async_sessionmaker[AsyncSession], username: st
 
 
 async def unblock(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> None:
-    """A rejected person is taken off the blocked list. Their old sign-up is deleted, so they can sign up again."""
+    """A rejected person waits for approval again, with the account and password they had."""
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
         if person.status != "rejected":
             raise out_of_date(f"{person.username} isn't on the blocked list any more")
-        # Their logins go first: a person who was rejected while on the Waiting screen still has some.
+        person.status = "waiting"
+        # Someone rejected while on the Waiting screen still has a login, and it would work again now.
         await end_all_logins(session, person.username)
-        await session.delete(person)
         add_audit_record(
-            session, who=admin, what="person unblocked", when=now, person=person.username, old_value="rejected",
+            session, who=admin, what="person unblocked", when=now, person=person.username,
+            old_value="rejected", new_value="waiting",
         )
 
 
