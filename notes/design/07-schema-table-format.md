@@ -39,3 +39,16 @@ Old names are in brackets.
 - `created_at` replaces `signed_up_at`, `sent_at`, `logged_in_at`, `started_at` and the audit's `when`.
 - `request_code` is the text ID apps see. `request_id` now always means the number that links to a request.
 - `key_fingerprint` finds a key with one lookup. It can't be turned back into the key.
+
+## What must be unique
+The same rules as today (kept 24 Dec). The throwaway database doesn't enforce all of them, so the migration has to carry them over.
+
+| Table | Rule |
+|---|---|
+| `apps` | The name, comparing only letters and numbers: "Survey chat" and "survey-chat" can't both exist |
+| `developers` | The email, in any capitals. Two developers can have the same name |
+| `dashboard_users` | The email and the username, both in any capitals. People log in with the username |
+| `gateway_keys` | One working key per app |
+| `app_developers` | A developer is on the same app only once |
+| `budgets` | One per app and provider |
+| `budget_months` | One per budget and start day |
