@@ -11,11 +11,18 @@ export type Me = Person & { company_name: string };
 
 export type PersonDetails = Person & { email: string };
 
+// 50 rows of one list at a time.
+export interface PeoplePart<Row> {
+  people: Row[];
+  total: number; // all that match the search, also the ones not loaded yet
+  more: boolean;
+}
+
 // Times are ISO texts with a time zone.
 export interface PeopleLists {
-  waiting: { username: string; email: string; signed_up_at: string }[];
-  people: PersonDetails[];
-  blocked: { username: string; email: string; blocked_by: string; blocked_at: string }[];
+  waiting: PeoplePart<{ username: string; email: string; signed_up_at: string }>;
+  people: PeoplePart<PersonDetails>;
+  blocked: PeoplePart<{ username: string; email: string; blocked_by: string; blocked_at: string }>;
 }
 
 export interface AuditRecord {
@@ -305,8 +312,19 @@ export function whoAmI() {
   return callGateway<Me>("GET", "/api/me");
 }
 
-export function getPeople() {
-  return callGateway<PeopleLists>("GET", "/api/people");
+export function getPeople(search = "") {
+  return callGateway<PeopleLists>("GET", search ? `/api/people?${new URLSearchParams({ search })}` : "/api/people");
+}
+
+// `after` is the last row's username, for "Load more".
+export function getMorePeople<Name extends keyof PeopleLists>(list: Name, after: string, search: string) {
+  const query = new URLSearchParams({ list, after, ...(search && { search }) });
+  return callGateway<PeopleLists[Name]>("GET", `/api/people/more?${query}`);
+}
+
+// For the menu, which asks again and again: the gateway doesn't count it as using the dashboard.
+export function getWaitingCount() {
+  return callGateway<{ waiting: number }>("GET", "/api/people/waiting");
 }
 
 // A username may contain "/" or "?", so it is never part of an address's path.

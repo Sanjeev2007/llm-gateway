@@ -20,11 +20,13 @@ export const notLoggedIn = refused(401, "not_logged_in", "not logged in");
 export const loggedOut = refused(401, "logged_out", "You've been logged out");
 
 const LANDING_PAGE: Record<string, Reply[]> = {
+  "/api/people/waiting": [answer({ waiting: 0 })],
   "/api/live-map": [answer({ apps: [], gateway: { running: 0, requests: 0, refused: 0 }, providers: [] })],
 };
 
 // Each address answers with its replies in turn, then repeats the last one. An address written with its
-// method, like "POST /api/apps", has replies of its own. The landing page's address has an answer by itself.
+// method, like "POST /api/apps", has replies of its own. What the landing page and an admin's menu ask for
+// has an answer by itself.
 export function gateway(replies: Record<string, Reply[]>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)] ?? LANDING_PAGE[String(path)];

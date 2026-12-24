@@ -9,6 +9,9 @@ An address that needs to know who is asking takes a `LoggedIn` or an `Admin`:
 A router that is for admins only, looking included, has `admin_only` on all of it:
 
     router = APIRouter(prefix="/people", dependencies=[Depends(admin_only)])
+
+What the dashboard asks for by itself, again and again, mustn't count as using it, or an open tab would never be
+logged out. Such an address has `admin_only_without_using`, on a router that main.py doesn't put `check_role` on.
 """
 from typing import Annotated
 
@@ -42,6 +45,15 @@ async def admin_only(person: Annotated[DashboardUser, Depends(_approved)]) -> Da
 
 
 Admin = Annotated[DashboardUser, Depends(admin_only)]
+
+
+async def admin_only_without_using(request: Request) -> None:
+    """The same refusals as `admin_only`, without moving the login's "last used"."""
+    state = request.app.state
+    person = await logins.use_login(
+        state.session_factory, read_login_cookie(request), state.clock.now(), mark_used=False
+    )
+    await admin_only(await _approved(person))
 
 
 async def check_role(request: Request, person: Annotated[DashboardUser, Depends(_approved)]) -> None:

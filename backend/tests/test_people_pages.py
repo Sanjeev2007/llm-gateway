@@ -6,7 +6,7 @@ from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
-from tests.helpers import PASSWORD, another_browser, running_gateway, sign_up
+from tests.helpers import PASSWORD, another_browser, query_rows, run_sql, running_gateway, sign_up
 
 # A moment on the gateway's clock. Each step of a test moves it on by a minute.
 START = datetime(2026, 12, 20, 9, 0).astimezone()
@@ -41,8 +41,8 @@ async def _act(admin, action, username, **extra):
     assert answer.status_code in (200, 204), answer.text
 
 
-async def _lists(browser):
-    answer = await browser.get("/api/people")
+async def _lists(browser, search=""):
+    answer = await browser.get("/api/people", params={"search": search})
     assert answer.status_code == 200, answer.text
     return answer.json()
 
@@ -51,8 +51,43 @@ async def _page(browser, username):
     return await browser.get("/api/people/person", params={"username": username})
 
 
-def _names(people):
-    return [person["username"] for person in people]
+def _names(listed):
+    return [person["username"] for person in listed["people"]]
+
+
+async def _more(browser, name, after, search=""):
+    answer = await browser.get("/api/people/more", params={"list": name, "after": after, "search": search})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+async def _add(engine, status, names, *, role="viewer", at=START):
+    """People put into the database directly, all signed up at the same moment."""
+    for name in names:
+        await run_sql(
+            engine,
+            "INSERT INTO dashboard_users (username, email, password_hash, role, status, created_at)"
+            " VALUES (:name, :email, 'x', CAST(:role AS dashboard_user_role), CAST(:status AS dashboard_user_status),"
+            " :at)",
+            name=name, email=f"{name}@veridian.com", role=role, status=status, at=at,
+        )
+
+
+async def _block_all(engine, names):
+    async with create_session_factory(engine)() as session, session.begin():
+        for name in names:
+            add_audit_record(session, who="Raj", what="person rejected", person=name, when=START)
+            await session.flush()
+
+
+async def _every_name(browser, name, search=""):
+    """The list from its first page to its last, as pressing "Load more" goes through it."""
+    page = (await _lists(browser, search))[name]
+    names = _names(page)
+    while page["more"]:
+        page = await _more(browser, name, names[-1], search)
+        names += _names(page)
+    return names
 
 
 def _time(text_):
@@ -72,15 +107,19 @@ async def test_each_person_is_in_the_right_list_with_the_fields_the_page_shows(a
 
     # Longest waiting first, which isn't the order of the alphabet.
     assert _names(lists["waiting"]) == ["zoe", "Ann"]
-    assert set(lists["waiting"][0]) == {"username", "email", "signed_up_at"}
-    assert _time(lists["waiting"][0]["signed_up_at"]) < _time(lists["waiting"][1]["signed_up_at"])
+    waiting = lists["waiting"]["people"]
+    assert set(waiting[0]) == {"username", "email", "signed_up_at"}
+    assert _time(waiting[0]["signed_up_at"]) < _time(waiting[1]["signed_up_at"])
     # By username, capitals not counting.
-    assert lists["people"] == [
+    assert lists["people"]["people"] == [
         {"username": "Bob", "email": "bob@example.com", "role": "viewer", "status": "removed"},
         {"username": "Cat", "email": "cat@example.com", "role": "viewer", "status": "approved"},
         {"username": "Raj", "email": "raj@example.com", "role": "admin", "status": "approved"},
     ]
-    [dan] = lists["blocked"]
+    assert [(lists[name]["total"], lists[name]["more"]) for name in ("waiting", "people", "blocked")] == [
+        (2, False), (3, False), (1, False),
+    ]
+    [dan] = lists["blocked"]["people"]
     assert dan | {"blocked_at": None} == {
         "username": "Dan", "email": "dan@example.com", "blocked_by": "Raj", "blocked_at": None,
     }
@@ -103,7 +142,7 @@ async def test_blocked_list_shows_the_last_block_newest_first(admin):
         await tom.post("/api/login", json={"username": "Tom", "password": PASSWORD})
         await _act(tom, "reject", "Mia")
 
-    blocked = (await _lists(admin))["blocked"]
+    blocked = (await _lists(admin))["blocked"]["people"]
 
     assert [(person["username"], person["blocked_by"]) for person in blocked] == [("Mia", "Tom"), ("Eve", "Raj")]
     assert _time(blocked[0]["blocked_at"]) > _time(blocked[1]["blocked_at"])
@@ -237,3 +276,138 @@ async def test_the_audit_lists_all_seven_actions_with_who_what_and_both_values(a
         ("Raj", "Person", "Removed Mia", "approved", "removed"),
         ("Raj", "Person", "Approved Mia again", "removed", "approved"),
     ]
+
+
+@pytest.mark.parametrize("name, status", [("waiting", "waiting"), ("people", "approved"), ("blocked", "rejected")])
+async def test_each_list_comes_50_at_a_time_with_nothing_skipped_or_twice(admin, engine, name, status):
+    # All signed up at the same moment, so the waiting list's time doesn't tell them apart.
+    new = [f"p{number:03}" for number in range(120)]
+    await _add(engine, status, new)
+    await _block_all(engine, new if status == "rejected" else [])
+    expected = {"waiting": new, "people": new + ["Raj"], "blocked": new[::-1]}[name]
+
+    first = (await _lists(admin))[name]
+    second = await _more(admin, name, _names(first)[-1])
+
+    assert (len(first["people"]), first["total"], first["more"]) == (50, len(expected), True)
+    assert (len(second["people"]), second["total"], second["more"]) == (50, len(expected), True)
+    assert await _every_name(admin, name) == expected
+
+
+@pytest.mark.parametrize(
+    "name, status, leaves_by",
+    [("waiting", "waiting", "approve"), ("people", "approved", "remove"), ("blocked", "rejected", "unblock")],
+)
+async def test_load_more_goes_on_after_the_last_person_shown_has_changed(admin, engine, name, status, leaves_by):
+    new = [f"p{number:03}" for number in range(60)]
+    await _add(engine, status, new)
+    await _block_all(engine, new if status == "rejected" else [])
+    shown = _names((await _lists(admin))[name])
+
+    # Approved or unblocked, they have left the list. Removed, they're still on it, at the same place.
+    await _act(admin, leaves_by, shown[-1])
+    rest = await _more(admin, name, shown[-1])
+
+    everyone = {"waiting": new, "people": new + ["Raj"], "blocked": new[::-1]}[name]
+    assert _names(rest) == everyone[50:]
+
+
+@pytest.mark.parametrize(
+    "search, waiting, listed, blocked",
+    [
+        ("admin", [], ["Ada", "Raj"], []),
+        ("VIEW", [], ["Gone", "Vic"], []),  # roles show only in the People list
+        ("waiting", ["Walt"], [], []),
+        ("appr", [], ["Ada", "Raj", "Vic"], []),
+        ("removed", [], ["Gone"], []),
+        ("Blocked", [], [], ["Bea"]),
+        ("rejected", [], [], []),  # the database's word, which no page writes
+        ("ocked", [], [], []),  # a status counts from its start
+        ("alt", ["Walt"], [], []),  # any part of a username
+        ("A@VERIDIAN", [], ["Ada"], ["Bea"]),  # any part of an email
+        ("  vic  ", [], ["Vic"], []),
+    ],
+)
+async def test_a_search_filters_all_three_lists(admin, engine, search, waiting, listed, blocked):
+    await _add(engine, "waiting", ["Walt"])
+    await _add(engine, "approved", ["Ada"], role="admin")
+    await _add(engine, "approved", ["Vic"])
+    await _add(engine, "removed", ["Gone"])
+    await _add(engine, "rejected", ["Bea"])
+    await _block_all(engine, ["Bea"])
+
+    lists = await _lists(admin, search)
+
+    found = {name: (_names(listed_), listed_["total"]) for name, listed_ in lists.items()}
+    assert found == {
+        "waiting": (waiting, len(waiting)), "people": (listed, len(listed)), "blocked": (blocked, len(blocked)),
+    }
+
+
+@pytest.mark.parametrize("sign", ["%", "_", "\\"])
+async def test_a_wildcard_in_a_search_is_a_plain_character(admin, engine, sign):
+    await _add(engine, "approved", [f"a{sign}b", "axb"])
+
+    assert _names((await _lists(admin, sign))["people"]) == [f"a{sign}b"]
+
+
+async def test_a_search_finds_people_past_the_first_50_and_load_more_keeps_it(admin, engine):
+    await _add(engine, "approved", [f"aaa{number:03}" for number in range(60)])
+    matching = [f"zed{number:03}" for number in range(70)]
+    await _add(engine, "approved", matching)
+
+    first = (await _lists(admin, "zed"))["people"]
+
+    assert (first["total"], first["more"], _names(first)) == (70, True, matching[:50])
+    assert await _every_name(admin, "people", "zed") == matching
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"list": "people"},
+        {"after": "Raj"},
+        {"list": "everyone", "after": "Raj"},
+        {"list": "people", "after": "Raj", "search": "a" * 255},
+    ],
+)
+async def test_load_more_refuses_what_it_cant_read(admin, params):
+    answer = await admin.get("/api/people/more", params=params)
+
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
+
+
+async def _how_many_wait(browser):
+    answer = await browser.get("/api/people/waiting")
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+async def test_the_number_of_waiting_people_goes_up_with_a_sign_up_and_down_with_an_answer(admin):
+    assert await _how_many_wait(admin) == {"waiting": 0}
+
+    await _join(admin, "Mia")
+    await _join(admin, "Eve")
+    assert await _how_many_wait(admin) == {"waiting": 2}
+
+    await _act(admin, "approve", "Mia")
+    assert await _how_many_wait(admin) == {"waiting": 1}
+    await _act(admin, "reject", "Eve")
+    assert await _how_many_wait(admin) == {"waiting": 0}
+    await _act(admin, "unblock", "Eve")
+    assert await _how_many_wait(admin) == {"waiting": 1}
+
+
+async def test_asking_how_many_wait_isnt_using_the_dashboard(admin, engine):
+    last_used = "SELECT last_used_at FROM logins"
+    signed_up_at = await query_rows(engine, last_used)
+
+    # Asked every 5 hours, by a tab that nobody uses. The clock moves a minute more each time it's read.
+    for hours in (5, 10, 15, 20):
+        admin.app.state.clock.now.time = START + timedelta(hours=hours)
+        assert await _how_many_wait(admin) == {"waiting": 0}
+
+    assert await query_rows(engine, last_used) == signed_up_at
+    admin.app.state.clock.now.time = START + timedelta(hours=25)
+    answer = await admin.get("/api/people/waiting")
+    assert (answer.status_code, answer.json()["error"]["type"]) == (401, "logged_out")

@@ -87,7 +87,11 @@ describe("Dashboard frame", () => {
       }],
       ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", requests_7d: 0, spent: "0", last_used: null }] }],
       ["Providers", "/api/providers", { providers: [openai] }],
-      ["People", "/api/people", { waiting: [], people: [person, { ...person, username: "raj" }], blocked: [] }],
+      ["People", "/api/people", {
+        waiting: { people: [], total: 0, more: false },
+        people: { people: [person, { ...person, username: "raj" }], total: 2, more: false },
+        blocked: { people: [], total: 0, more: false },
+      }],
       ["Audit", "/api/audit", { total: 1, records: [{ id: 1, when: "2026-12-20T09:10:00Z", who: "raj", kind: "App", what: "Added Survey chat", from: null, to: null }] }],
     ];
     const waiting = loaded.map(() => held());
@@ -123,7 +127,11 @@ describe("Dashboard frame", () => {
       ["Requests", "/api/requests", { ...nothing, requests: [] }, "No requests yet"],
       ["Apps", "/api/apps", { ...nothing, apps: [] }, "No apps yet"],
       ["Providers", "/api/providers", { providers: [] }, "Can't reach the gateway"],
-      ["People", "/api/people", { waiting: [], people: [ADMIN], blocked: [] }, "Only you so far"],
+      ["People", "/api/people", {
+        waiting: { people: [], total: 0, more: false },
+        people: { people: [ADMIN], total: 1, more: false },
+        blocked: { people: [], total: 0, more: false },
+      }, "Only you so far"],
       ["Audit", "/api/audit", { total: 0, records: [] }, "Nothing has changed yet"],
     ];
     gateway({

@@ -16,6 +16,8 @@ import { Logo } from "./shared/Logo";
 import { AdminRoutes } from "./shared/OnlyAdmins";
 import { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { Unreachable } from "./shared/Unreachable";
+import { useWaitingCount } from "./shared/useWaitingCount";
+import "./shared/tables.css"; // the count's look
 import "./Shell.css";
 import ThemeSwitch from "./ThemeSwitch";
 
@@ -105,6 +107,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
   const list = PAGES.find((page) => page.path === section)?.name;
   const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => !page.adminsOnly);
   const inMenu = shown.some((page) => page.path === section);
+  const waiting = useWaitingCount(me.role === "admin");
 
   return (
     <div className="app">
@@ -121,6 +124,14 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             <NavLink key={page.path} to={`/${page.path}`}>
               <Icon>{page.icon}</Icon>
               {page.name}
+              {page.path === "people" && waiting > 0 && (
+                <>
+                  <span className="count" aria-hidden="true">
+                    {waiting}
+                  </span>
+                  <span data-slot="visually-hidden">, {waiting} waiting for approval</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>

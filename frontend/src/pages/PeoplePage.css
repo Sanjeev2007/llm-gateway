@@ -1,3 +1,7 @@
+.people-search {
+  margin-bottom: 16px;
+}
+
 /* The same column widths in all three lists. */
 .people table {
   table-layout: fixed;
