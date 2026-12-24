@@ -36,7 +36,7 @@
 | L | Checks on the whole thing | 96–100 | non-functional |
 | M | Demo: Veridian Insights | 101–106 | demo |
 | N | Finish | 107 | |
-| O | Added 24 Dec (done before 107) | 108–112 | new |
+| O | Added 24 Dec (done before 107) | 108–113 | new |
 
 ## Batches and modes
 
@@ -691,8 +691,9 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **85. Usage page: per-app bars and the table**
 - Build: the ranked "per app" bars and the "By app" table (requests, tokens, cost, answered, median reply time, last request), with Download CSV.
-- Done when: the table's totals equal the request log added up by hand. The CSV holds the same rows.
-- From: US-17, v5 (CSV, answered, reply time: v5 extra)
+- Also on the page: cost, tokens and requests **by model** (in scope since 24 Dec, requirement 17). How it looks is decided later.
+- Done when: the table's totals equal the request log added up by hand, by app and by model. The CSV holds the same rows.
+- From: US-17, v5 (CSV, answered, reply time: v5 extra), 24 Dec (by model)
 - Model: Sonnet · Effort: medium
 
 **86. Usage page: errors and reply time charts**
@@ -863,8 +864,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Build: a dropdown to choose an app's **default** model, used when its request names none. The app can pick another (24 Dec). It looks like `notes/ui/ui-references/06-model-picker-dropdown.png`: a search box, then each model with its company's icon. It lists only the models in the gateway's settings file.
 - Changes the 20 Dec rule that every request must name a model: without one, the default is used instead of "bad request".
 - Done when: an admin picks another default → the app's next request without a model uses it, a request that names a model still gets that one, and the audit shows the old and new default.
+- One default model per app, not several (24 Dec). The ticks, Clear, Select all, Save and Load in the picture aren't built.
 - From: 24 Dec
-- Open Q14
 
 **112. Change the model in the app**
 - Build: the same kind of dropdown in the demo apps, starting with Survey chat. What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
@@ -872,21 +873,26 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no company is called.
 - From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings
 
+**113. Forgot password**
+- Build: someone who forgot their password sets a new one themselves, by email. An admin can still set one for them (US-09c).
+- Done when: I ask for a new password from the login page, get an email, set a new one and log in with it. The old one no longer works.
+- From: 24 Dec. It was cut on 17 Dec
+- Uses the same sending code as 90 and 110 (open Q7)
+
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
 ---
 
 # Open questions
 
-None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q13 (which model pick wins) was answered on 24 Dec: the dashboard sets the default, the app can pick another (tasks 111, 112). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
+None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q13 (which model pick wins) was answered on 24 Dec: the dashboard sets the default, the app can pick another (tasks 111, 112). Q14 (one model or several) was answered on 24 Dec: one default per app (task 111). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
 
 | # | Question | Quick picks | Holds up |
 |---|---|---|---|
-| Q7 | How are the alert emails sent? | A Gmail app password in `.env` / something else | 90 |
+| Q7 | How are the emails sent? | A Gmail app password in `.env` / something else | 90, 110, 113 |
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
 | Q12 | How many wrong tries before a refusal, and for how long? | — | 108 |
-| Q14 | One model or several? The picture ticks several and has Clear, Select all, Save and Load | One at a time, with only the search and the list / several, as in the picture | 111 |
 
 # Clashes and recommendations
 
@@ -901,7 +907,7 @@ Suggestions only. Nothing here is in the list unless it says so. I accept or rej
 3. **New app form.** 19 Dec: the form has everything (name, developers, budgets, alert levels, limits, cap). v4: name and one developer only, which I never picked. *Asked 20 Dec: everything. List uses 19 Dec (tasks 44 and 54).* v4's box is missing fields; the real app has them.
 4. **Requests list columns.** 19 Dec: time, app, company, model, status, time taken, tokens, cost. v4: time, ID, app, status, tokens, cost, took. *List uses v4.*
 5. **Request steps.** 19 Dec: boxes joined left to right. v4: a waterfall. *List uses v4.*
-6. **Usage page.** US-17 and 19 Dec: one line chart, one bar chart, a table by app, model and day, with Errors in the pick. v4: Errors is its own chart, and the table is by app only. *List uses v4.* Nothing in v4 shows numbers **by model**, which requirement 17 asks for. Recommendation: add the model to the CSV, or a "by model" switch on the table.
+6. **Usage page.** US-17 and 19 Dec: one line chart, one bar chart, a table by app, model and day, with Errors in the pick. v4: Errors is its own chart, and the table is by app only. *List uses v4.* Nothing in v4 shows numbers **by model**, which requirement 17 asks for. Recommendation: add the model to the CSV, or a "by model" switch on the table. *Answered 24 Dec: by model is on the page (task 85).*
 7. **Fake provider.** US-08a said it costs nothing and has 6 modes. 20 Dec: it has a pretend price and a Northwind budget, and 8 modes. *List uses 20 Dec.* The stories, requirement 8 and the schema were updated the same day. v4's mode dropdown still shows the old list.
 8. **A request with no company.** US-02 said it goes to OpenAI. 20 Dec: the model name decides and is always required. *List uses 20 Dec.* US-02 was updated the same day.
 
@@ -911,7 +917,7 @@ Suggestions only. Nothing here is in the list unless it says so. I accept or rej
 10. **"Recent changes about this person"** on v4's Person page reads from the audit, which viewers can't see. Recommendation: admins only. *Answered 22 Dec: accepted, admins only. In task 42.*
 11. **Request IDs and app names.** v4 shows `survey-chat_…` for "Survey chat". Recommendation: the ID uses the name in lowercase with hyphens, and "name already taken" compares that form, so "Survey chat" and "survey-chat" can't both exist. *Answered 22 Dec: accepted. Only letters and numbers count in names, so "Survey chat!" is taken too, and in the ID everything else becomes a hyphen. A name with no letter or number, like "!!!", is refused.*
 12. **Feature order vs phases.** Three things sit in Phase 1 in the scope but need Phase 2 pieces, so the list moves them: switching while a company is marked down needs a basic backup (task 62, kept in Phase 1); charging a half-written reply needs the timeout (task 73, Phase 2); the 3-month alert needs the alert tasks (88–90, Phase 2).
-13. **v4 extras.** Tasks 87 and 94, and parts of 53, 84, 85 and 86, are in v4 but in no story. They're marked so they can go last or be cut.
+13. **v4 extras.** Tasks 87 and 94, and parts of 53, 84, 85 and 86, are in v4 but in no story. They're marked so they can go last or be cut. *Answered 24 Dec: 87 and 94 stay in.*
 14. **Time.** This is 107 tasks. Phase 1 is 66 of them, due 23 Dec, and each task has my predict, test and review steps. That doesn't fit. Options: move the dates, run several small tasks as one loop, or cut (v4 extras first, then the demo down to one app). My call, and worth raising with my mentor on 22 Dec. *Resolved 20 Dec by the hybrid decision: 12 learning batches, the rest AI mode (see `notes/work/working-with-ai-blueprint.md`).*
 15. **Real credits.** Stage D can't start without the $5 credits. Everything before it runs on the fake provider.
 16. **Northwind money in totals.** With a Northwind budget, fake spending would show up in Usage and "Budget this month". Recommendation: keep it in, labelled fake, since the fake provider is always shown anyway. *Answered 22 Dec for the Apps page (task 53): kept in. The Usage page is Phase 2.*
