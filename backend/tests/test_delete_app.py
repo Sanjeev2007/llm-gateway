@@ -99,6 +99,7 @@ async def test_a_developer_who_is_also_on_another_app_stays_there(admin, engine)
     await admin.post("/api/apps/1/developers", json=LEA)
     await admin.post("/api/apps/2/developers", json=SAM)
     await _delete(admin)
+    assert await query_rows(engine, "SELECT name FROM developers ORDER BY id") == [("Sam",), ("Lea",)]
     assert await query_rows(engine, "SELECT app_id, developer_id FROM developer_app") == [(2, 1)]
 
 
