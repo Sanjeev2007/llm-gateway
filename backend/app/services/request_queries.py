@@ -1,5 +1,5 @@
 """What the Requests pages read: each saved request with its app and its attempts added up."""
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 
 from sqlalchemy import ColumnElement, Select, case, cast, func, or_, select, text, true
@@ -16,6 +16,15 @@ ATTEMPT_SUMS = (
     func.sum(RequestAttempt.real_cost).label("real_cost"),
     func.sum(RequestAttempt.demo_cost).label("demo_cost"),
 )
+
+
+# A request's reply time: from when it arrived until its reply. Empty while there's none.
+TOOK = Request.replied_at - Request.created_at
+
+
+def took_ms(took: timedelta | None) -> int | None:
+    """A reply time as the dashboard gets it."""
+    return None if took is None else round(took / timedelta(milliseconds=1))
 
 
 async def matches_search(session: AsyncSession, words: str) -> ColumnElement[bool]:
@@ -62,7 +71,7 @@ def request_rows() -> Select:
             Request.status,
             Request.status_reason,
             Request.created_at,
-            Request.replied_at,
+            TOOK.label("took"),
             App.id.label("app_id"),
             App.name.label("app_name"),
             App.is_deleted.label("app_deleted"),

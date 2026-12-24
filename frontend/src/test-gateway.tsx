@@ -21,7 +21,16 @@ export const loggedOut = refused(401, "logged_out", "You've been logged out");
 
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
-  "/api/live-map?timeframe=hour": [answer({ apps: [], gateway: { running: 0, requests: 0, refused: 0 }, providers: [] })],
+  "/api/live-map?timeframe=hour": [
+    answer({
+      price_list: "real",
+      tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "0.00", budget: "0.00" } },
+      apps: [],
+      apps_not_shown: 0,
+      gateway: { running: 0, requests: 0, refused: 0 },
+      providers: [],
+    }),
+  ],
 };
 
 // Each address answers with its replies in turn, then repeats the last one. An address written with its

@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
@@ -60,6 +60,16 @@ async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, date
     )
     query = select(GatewayKey.app_id, func.max(newest_use)).where(GatewayKey.app_id.in_(app_ids))
     return await read_dict(session, query.group_by(GatewayKey.app_id))
+
+
+def newest_months() -> Select:
+    """Each budget's newest month, whose spending is "Spent this month" on the Apps page and on the Live map."""
+    return (
+        select(Budget.app_id, Budget.monthly_amount, BudgetMonth.spent_amount)
+        .join(Budget, Budget.id == BudgetMonth.budget_id)
+        .ext(distinct_on(BudgetMonth.budget_id))
+        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
+    )
 
 
 async def list_apps(
@@ -121,18 +131,10 @@ async def _rows(
             .group_by(GatewayKey.app_id),
         )
         last_use = await last_uses(session, app_ids)
-        newest_months = (
-            select(Budget.app_id, BudgetMonth.spent_amount)
-            .join(Budget, Budget.id == BudgetMonth.budget_id)
-            .where(Budget.app_id.in_(app_ids))
-            .ext(distinct_on(BudgetMonth.budget_id))
-            .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc())
-            .subquery()
-        )
+        months = newest_months().where(Budget.app_id.in_(app_ids)).subquery()
         spent = await read_dict(
             session,
-            select(newest_months.c.app_id, func.sum(newest_months.c.spent_amount))
-            .group_by(newest_months.c.app_id),
+            select(months.c.app_id, func.sum(months.c.spent_amount)).group_by(months.c.app_id),
         )
 
     rows = []
