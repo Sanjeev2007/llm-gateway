@@ -6,6 +6,7 @@ import {
   approvePerson,
   bringBackPerson,
   changeRole,
+  GatewayError,
   getPerson,
   rejectPerson,
   removePerson,
@@ -23,7 +24,7 @@ import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
 import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
-import { popUp } from "../shared/PopUp";
+import { popUp, popUpRefusal } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
@@ -285,6 +286,9 @@ function PasswordDialog({ username, open, onOpenChange, onStale, onSaved }: Pass
     try {
       await setPassword(username, password);
     } catch (refusal) {
+      if (refusal instanceof GatewayError && refusal.type === "not_allowed") {
+        popUpRefusal(refusal); // no longer an admin: the page goes, and this dialog with it
+      }
       if (isStale(refusal)) {
         onStale();
       }

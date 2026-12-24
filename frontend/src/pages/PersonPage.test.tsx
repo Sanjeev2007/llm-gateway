@@ -375,6 +375,23 @@ describe("Reset password", () => {
     expect(buttons()).toEqual(["Approve again (as Viewer)"]);
   });
 
+  it("still says it was refused when the page goes, because the admin isn't one any more", async () => {
+    const notAllowed = refused(403, "not_allowed", "Only admins can do this");
+    gateway({
+      "/api/me": [answer(ADMIN), answer(VIEWER)],
+      [RAJ]: [answer(person("approved")), notAllowed],
+      "/api/people/password": [notAllowed],
+    });
+    await open(PAGE);
+
+    await typePassword("test-password");
+    await pass(500);
+
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+    expect(box()).not.toBeInTheDocument();
+    expect(popUps()).toHaveTextContent("Only admins can do this");
+  });
+
   it("can't be closed while saving, so the refusal is seen", async () => {
     const slow = held();
     gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("approved"))], "/api/people/password": [slow.reply] });

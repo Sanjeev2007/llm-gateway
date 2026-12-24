@@ -174,6 +174,7 @@ describe("Dashboard frame", () => {
 
   it.each([
     ["/people", "People", "Only admins can see people"],
+    ["/People", "People", "Only admins can see people"],
     ["/people/person?username=raj", "People", "Only admins can see people"],
     ["/audit", "Audit", "Only admins can see the audit"],
   ])("tells a viewer who types %s that it's for admins", (address, name, text) => {
