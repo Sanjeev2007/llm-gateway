@@ -8,7 +8,7 @@ from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
 from app.models import Request, RequestAttempt
-from app.services.request_queries import request_rows
+from app.services.request_queries import matches_search, request_rows
 from tests.helpers import make_settings, running_gateway, save_provider, send, sign_up
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
@@ -374,6 +374,19 @@ async def test_a_search_looks_at_every_request_and_gives_50_at_a_time_newest_fir
     ids = [row["request_id"] for row in first["requests"] + second["requests"]]
     assert ids == [f"r{number:03}" for number in reversed(range(1, 120, 2))]
     assert await found(client, "needle") == ["oldest"]
+
+
+async def test_a_search_of_the_messages_may_use_helper_processes_and_nothing_after_it_does_by_that(engine):
+    async def cost_of_helpers(session):
+        return await session.scalar(text("SHOW parallel_setup_cost"))
+
+    sessions = create_session_factory(engine)
+    async with sessions() as session:
+        usual = await cost_of_helpers(session)
+        await matches_search(session, "zebra")
+        assert await cost_of_helpers(session) == "0" != usual
+    async with sessions() as session:  # the same connection again
+        assert await cost_of_helpers(session) == usual
 
 
 async def test_a_search_that_matches_nothing_gives_an_empty_list(client, engine):
