@@ -51,7 +51,7 @@ Rules: never print a key. Run each server in the background and leave it running
    MODEL=claude-haiku-5-5 uv run python -c "import server; server.PORT = 8103; server.main()"
    ```
 
-7. **Fill the Live map,** which only counts the last hour. It sends free requests to Northwind for the other demo apps, and takes about a minute. Some are refused on purpose (over budget, a cancelled key, a made-up key).
+7. **Fill the Live map,** which only counts the last hour. It sends free requests to Northwind for the other demo apps, and takes about a minute. Some are refused on purpose (over budget, a cancelled key, a made-up key). **The map is empty again an hour later.** Always run this for the demo, even if it was done earlier that day, and again if the demo starts more than about 45 minutes after it.
 
    ```bash
    cd /Users/sanjeev/projects/llm-gateway/backend
