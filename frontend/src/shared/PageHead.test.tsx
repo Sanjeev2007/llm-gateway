@@ -24,7 +24,7 @@ describe("the page's head", () => {
   it("puts a list's title where you are, then its description, and its buttons and demo tag at the end", () => {
     const { afterList, middle, side } = draw(
       <>
-        <DemoTag top />
+        <DemoTag />
         <PageHead title="Apps" description="Apps that call the AI.">
           <button>New app</button>
         </PageHead>
@@ -56,12 +56,5 @@ describe("the page's head", () => {
 
     expect(middle).toContainElement(screen.getByRole("heading", { level: 1, name: "App" }));
     expect(afterList).toBeEmptyDOMElement();
-  });
-
-  it("leaves a demo tag that isn't for the top line where it is", () => {
-    const { side } = draw(<DemoTag />);
-
-    expect(screen.getByRole("main")).toContainElement(screen.getByText("Demo prices"));
-    expect(side).toBeEmptyDOMElement();
   });
 });

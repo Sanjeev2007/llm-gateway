@@ -21,7 +21,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
         description="Which apps are calling, and which provider is answering. Shows the last hour, as of when you opened this page."
       />
       {page.state === "loading" && <LoadingCards />}
-      {page.state === "failed" && <Unreachable onTryAgain={reload} />}
+      {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
         (page.data.apps.length ? <Traffic {...page.data} /> : <NoApps isAdmin={role === "admin"} />)}
     </div>

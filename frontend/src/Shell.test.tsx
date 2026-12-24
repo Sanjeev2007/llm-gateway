@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "./api";
 import Shell from "./Shell";
-import { ADMIN, answer, follow, gateway, held, open as openApp, whereAmI } from "./test-gateway";
+import { ADMIN, answer, follow, gateway, held, open as openApp, refused, unreachable, whereAmI } from "./test-gateway";
 
 const admin: Me = {
   username: "raj",
@@ -108,6 +108,59 @@ describe("Dashboard frame", () => {
       expect(titles()).toEqual([name === "Audit" ? "Audit 1 entry" : name]);
       expect(whereAmI()).toHaveTextContent(name);
     }
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["can't be loaded", () => unreachable],
+    ["is empty", (data: object) => answer(data)],
+  ])("has one title on each page when what's asked for %s", async (how, reply) => {
+    vi.useFakeTimers();
+    const nothing = { price_list: "real", total: 0, more: false };
+    const pages: [name: string, address: string, data: object, box: string][] = [
+      ["Live map", "/api/live-map", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
+      ["Usage", "/api/usage", { ...nothing, total: {}, apps: [] }, "No usage yet"],
+      ["Requests", "/api/requests", { ...nothing, requests: [] }, "No requests yet"],
+      ["Apps", "/api/apps", { ...nothing, apps: [] }, "No apps yet"],
+      ["Providers", "/api/providers", { providers: [] }, "Can't reach the gateway"],
+      ["People", "/api/people", { waiting: [], people: [ADMIN], blocked: [] }, "Only you so far"],
+      ["Audit", "/api/audit", { total: 0, records: [] }, "Nothing has changed yet"],
+    ];
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
+      ...Object.fromEntries(pages.map(([, address, data]) => [address, [reply(data)]])),
+    });
+    await openApp("/");
+
+    for (const [name, , , box] of pages) {
+      await follow(name);
+
+      expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent!.trim())).toEqual([name]);
+      const said = how === "is empty" ? box : "Can't reach the gateway";
+      expect(screen.getByRole("heading", { level: 2, name: said })).toBeInTheDocument();
+    }
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["/apps/3", "App not found", refused(404, "not_found", "no such app")],
+    ["/requests/abc", "Request not found", refused(404, "not_found", "no such request")],
+    ["/requests/abc", "Can't reach the gateway", unreachable],
+    ["/people/person?username=raj", "Person not found", refused(404, "not_found", "Nobody has this username")],
+    ["/people/person?username=raj", "Can't reach the gateway", unreachable],
+  ])("has the box's heading as the one title of %s: %s", async (address, name, reply) => {
+    vi.useFakeTimers();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps/3": [reply],
+      "/api/requests/abc": [reply],
+      "/api/people/person?username=raj": [reply],
+    });
+
+    await openApp(address);
+
+    expect(screen.getAllByRole("heading", { level: 1 })).toEqual([screen.getByRole("heading", { name })]);
     vi.useRealTimers();
   });
 

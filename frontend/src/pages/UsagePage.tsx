@@ -16,13 +16,13 @@ export default function UsagePage() {
 
   return (
     <>
-      {page.state === "loaded" && page.data.price_list === "demo" && <DemoTag top />}
+      {page.state === "loaded" && page.data.price_list === "demo" && <DemoTag />}
       <PageHead title="Usage" description="The last 7 days, added up from the request log." />
       {page.state === "loading" && <LoadingCards count={2} />}
-      {page.state === "failed" && <Unreachable onTryAgain={reload} />}
+      {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
         (page.data.apps.length === 0 ? (
-          <div className="state-box usage-empty">
+          <div className="state-box">
             <h2>No usage yet</h2>
             <p>No app has sent a request in the last 7 days.</p>
           </div>

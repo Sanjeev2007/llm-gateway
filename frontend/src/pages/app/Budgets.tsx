@@ -1,9 +1,8 @@
 import { Button } from "@ui-sdk/react/button";
-import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { setBudgets, type AppBudget, type BudgetChange, type Provider } from "../../api";
 import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
+import { CheckedBox } from "../../shared/CheckedBox";
 import { formatMoney } from "../../shared/formatMoney";
 import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
 import type { PartProps } from "../AppPage";
@@ -41,6 +40,8 @@ function drop(typed: Typed, provider: Provider, box: Box): Typed {
 export default function Budgets({ app, canChange, act }: PartProps) {
   const [typed, setTyped] = useState<Typed>({});
   const [problems, setProblems] = useState<Problems>({});
+  // Kept apart from `typed`, which forgets a box that's emptied again where nothing is saved.
+  const [typedIn, setTypedIn] = useState(new Set<string>());
   const rows = PROVIDERS.map((provider) => {
     const budget = app.budgets.find((one) => one.provider === provider);
     const saved = asSaved(budget);
@@ -48,9 +49,13 @@ export default function Budgets({ app, canChange, act }: PartProps) {
     return { provider, budget, saved, boxes, changed: BOXES.filter((box) => !isSame(boxes[box], saved[box])) };
   });
   const changes = rows.filter((row) => row.changed.length);
+  const found = findProblems();
+  // Before Save, only the boxes that were typed in say what's wrong with them.
+  const typing: Problems = Object.fromEntries(Object.entries(found).filter(([name]) => typedIn.has(name)));
 
   function edit(provider: Provider, box: Box, text: string, saved: string) {
     setProblems((now) => ({ ...now, [`${provider}-${box}`]: undefined }));
+    setTypedIn((before) => new Set(before).add(`${provider}-${box}`));
     setTyped((now) =>
       text === saved ? drop(now, provider, box) : { ...now, [provider]: { ...now[provider], [box]: text } }
     );
@@ -79,7 +84,6 @@ export default function Budgets({ app, canChange, act }: PartProps) {
   }
 
   async function save() {
-    const found = findProblems();
     setProblems(found);
     const [first] = Object.keys(found);
     if (first) {
@@ -126,7 +130,8 @@ export default function Budgets({ app, canChange, act }: PartProps) {
                 <AmountBoxes
                   provider={provider}
                   boxes={boxes}
-                  problems={problems}
+                  refused={problems}
+                  typing={typing}
                   onChange={(box, text) => edit(provider, box, text, saved[box])}
                   onLeave={(box) => leave(provider, box, saved[box])}
                 />
@@ -159,32 +164,30 @@ export default function Budgets({ app, canChange, act }: PartProps) {
 interface AmountBoxesProps {
   provider: Provider;
   boxes: Boxes;
-  problems: Problems;
+  refused: Problems; // what Save found
+  typing: Problems; // what's wrong with the boxes typed in
   onChange: (box: Box, text: string) => void;
   onLeave: (box: Box) => void;
 }
 
-function AmountBoxes({ provider, boxes, problems, onChange, onLeave }: AmountBoxesProps) {
+function AmountBoxes({ provider, boxes, refused, typing, onChange, onLeave }: AmountBoxesProps) {
   return (
     <div className="amounts">
-      {BOXES.map((box) => {
-        const problem = problems[`${provider}-${box}`];
-        return (
-          <Field key={box} invalid={!!problem}>
-            <FieldLabel className="help">{LABELS[box]}</FieldLabel>
-            <Input
-              id={`${provider}-${box}`}
-              aria-label={`${PROVIDER_LABELS[provider]} ${LABELS[box].toLowerCase()}`}
-              autoComplete="off"
-              inputMode="decimal"
-              value={boxes[box]}
-              onChange={(event) => onChange(box, event.currentTarget.value)}
-              onBlur={() => onLeave(box)}
-            />
-            {problem && <FieldError match>{problem}</FieldError>}
-          </Field>
-        );
-      })}
+      {BOXES.map((box) => (
+        <CheckedBox
+          key={box}
+          label={LABELS[box]}
+          labelClass="help"
+          id={`${provider}-${box}`}
+          aria-label={`${PROVIDER_LABELS[provider]} ${LABELS[box].toLowerCase()}`}
+          inputMode="decimal"
+          value={boxes[box]}
+          onChange={(event) => onChange(box, event.currentTarget.value)}
+          onBlur={() => onLeave(box)}
+          refused={refused[`${provider}-${box}`]}
+          problem={typing[`${provider}-${box}`]}
+        />
+      ))}
     </div>
   );
 }

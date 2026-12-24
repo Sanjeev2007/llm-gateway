@@ -25,7 +25,7 @@ export default function PeoplePage({ role }: { role: Me["role"] }) {
         }
       />
       {page.state === "loading" && <LoadingCards count={3} />}
-      {page.state === "failed" && <Unreachable onTryAgain={reload} />}
+      {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" && <Lists {...page.data} />}
     </>
   );
@@ -36,7 +36,7 @@ function Lists({ waiting, people, blocked }: PeopleLists) {
   if (!waiting.length && people.length === 1 && !blocked.length) {
     return (
       <div className="state-box">
-        <h1>Only you so far</h1>
+        <h2>Only you so far</h2>
         <p>People who sign up will be listed here.</p>
       </div>
     );

@@ -22,6 +22,7 @@ import {
   type,
   unreachable,
   whereAmI,
+  messageAt,
 } from "../test-gateway";
 
 const RAJ = "/api/people/person?username=raj";
@@ -310,6 +311,22 @@ describe("Reset password", () => {
     type("Password", password);
     await press("Save");
   }
+
+  it("says after a second that a password is too short, and sends nothing", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("approved"))] });
+    await open(PAGE);
+    await press("Reset password");
+
+    type("Password", "seven77");
+    await pass(999);
+    expect(messageAt("Password")).toBeUndefined();
+    await pass(1);
+    expect(messageAt("Password")).toBe("must be at least 8 characters");
+
+    type("Password", "eight888");
+    expect(messageAt("Password")).toBeUndefined();
+    expect(callsTo(fetch, "/api/people/password")).toHaveLength(0);
+  });
 
   it("saves the new password, closes and says so, and is empty the next time", async () => {
     const fetch = gateway({

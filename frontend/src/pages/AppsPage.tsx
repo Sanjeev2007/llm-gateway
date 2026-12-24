@@ -33,7 +33,7 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
         {isAdmin && <NewAppForm />}
       </PageHead>
       {page.state === "loading" && <LoadingCards />}
-      {page.state === "failed" && <Unreachable onTryAgain={reload} />}
+      {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" && <Apps {...page.data} isAdmin={isAdmin} reload={reload} />}
     </>
   );
@@ -95,7 +95,7 @@ function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolea
   }
   return (
     <div className="card apps">
-      {price_list === "demo" && <DemoTag top />}
+      {price_list === "demo" && <DemoTag />}
       <form
         className="filters"
         onSubmit={(event) => {
