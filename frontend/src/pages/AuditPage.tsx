@@ -4,6 +4,7 @@ import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord } from "
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
 import PageHead from "../shared/PageHead";
+import { SearchBox } from "../shared/SearchBox";
 import { TableBox } from "../shared/TableBox";
 import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
@@ -17,7 +18,7 @@ const DESCRIPTION = "Who did what and when. Kept forever.";
 export default function AuditPage() {
   const [filters, setFilters] = useState<AuditFilters>({});
   const [timeframe, setTimeframe] = useTimeframe("week");
-  // Who and Kind come back with their records, so what the page says about an empty list fits the list shown.
+  // The filters come back with their records, so what the page says about an empty list fits the list shown.
   const load = useCallback(
     () => getAudit({ ...filters, ...timeframe }).then((list) => ({ ...list, filters })),
     [filters, timeframe]
@@ -33,7 +34,8 @@ export default function AuditPage() {
   const records = page?.records ?? [];
   // The first page's total. A later answer also counts records that arrived meanwhile, which "Load more" never reaches.
   const total = page?.total ?? 0;
-  const narrowed = page && (page.filters.who !== undefined || page.filters.kind !== undefined);
+  const narrowed =
+    page && (page.filters.who !== undefined || page.filters.kind !== undefined || Boolean(page.filters.search));
   const { who, kinds, gateway } = choices.state === "loaded" ? choices.data : { who: [], kinds: [], gateway: false };
 
   // An empty list can mean that nothing has ever changed, which only the choices say: they're from all of the audit.
@@ -86,6 +88,11 @@ export default function AuditPage() {
       />
       <div className="card section audit">
         <div className="filters">
+          <SearchBox
+            label="Search the audit"
+            placeholder="Search by what happened"
+            onSearch={(search) => narrow({ search })}
+          />
           <Pick
             label="Who"
             anything="Anyone"

@@ -5,6 +5,12 @@
     padding-bottom: 12px;
   }
 
+  /* Narrower where there's less room, so that the other filters stay beside it. */
+  & > .search {
+    flex: 1 1 240px;
+    max-width: 380px;
+  }
+
   & [data-slot="select-trigger"] {
     min-width: min(160px, 100%);
     max-width: 100%;

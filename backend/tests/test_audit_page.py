@@ -1,11 +1,12 @@
-"""Tasks 43 and 133: the two addresses the Audit page reads. Admins only, filtered, 50 at a time."""
+"""Tasks 43, 133 and 134: the two addresses the Audit page reads. Admins only, filtered and searched, 50 at a time."""
 from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
 
 from app.core.db import create_session_factory
-from app.models import provider_id
+from app.core.errors import provider_label
+from app.models import ACTIONS, provider_id
 from app.services.audit import add_audit_record
 from tests.helpers import another_browser, running_gateway, set_person, sign_up, user_id
 
@@ -185,6 +186,117 @@ async def test_50_come_first_and_the_rest_follow_while_new_records_arrive(client
     third, _ = await page(before=second[-1]["id"])
     listed = [record["what"].removeprefix("Removed ") for record in first + second + third]
     assert listed == [str(n) for n in reversed(range(130))]
+
+
+async def insert(engine, table, **values):
+    """A row written straight into a table, past the checks on what may be typed. Gives its id."""
+    columns, places = ", ".join(values), ", ".join(f":{column}" for column in values)
+    async with engine.begin() as conn:
+        return await conn.scalar(text(f"INSERT INTO {table} ({columns}) VALUES ({places}) RETURNING id"), values)
+
+
+async def add_about(engine, action, *, done_by_id=1, when=NOW, **about):
+    async with create_session_factory(engine)() as session, session.begin():
+        add_audit_record(session, done_by_id=done_by_id, action=action, when=when, **about)
+
+
+async def said(client, **asked):
+    """The sentences listed, newest first, and the total."""
+    answer = await client.get("/api/audit", params=asked)
+    assert answer.status_code == 200, answer.text
+    return [record["what"] for record in answer.json()["records"]], answer.json()["total"]
+
+
+async def test_every_sentence_is_its_template_filled_in_and_the_search_finds_it(client, engine):
+    """All 23 actions, about names that look like templates and like the signs of a search."""
+    person, app, developer = "{app}%_\\", "O'Neil's {bot} 100%_\\ {0}", "{email} Zoë }{"
+    email, made = "a_b%{}@example.com", datetime(2026, 12, 3, 9, 5).astimezone()
+    person_id = await insert(
+        engine, "dashboard_users", username=person, email="odd@example.com", password_hash="x", role="viewer",
+        status="approved",
+    )
+    app_id = await insert(engine, "apps", name=app)
+    about = {
+        "done_to_id": person_id,
+        "app_id": app_id,
+        "developer_id": await insert(engine, "developers", name=developer, email=email),
+        "gateway_key_id": await insert(engine, "gateway_keys", app_id=app_id, encrypted_key="x", created_at=made),
+    }
+    sentences = []
+    for number, (action, (_, template)) in enumerate(ACTIONS.items()):
+        provider = ("openai", "anthropic", "northwind")[number % 3]
+        await add_about(engine, action, ai_provider_id=provider_id(provider), **about)
+        sentences.insert(0, template.format(
+            person=person, app=app, provider=provider_label(provider), developer=developer, email=email,
+            made="3 Dec 2026, 09:05",
+        ))
+
+    assert await said(client) == (sentences, 23)
+    for sentence in sentences:
+        holding = [other for other in sentences if sentence.lower() in other.lower()]
+        assert await said(client, search=sentence.upper()) == (holding, len(holding)), sentence
+
+
+async def test_the_time_a_key_was_made_is_on_the_gateways_clock_in_summer_and_winter(client, engine, monkeypatch):
+    monkeypatch.setenv("TZ", "Europe/London")  # which the database's own time zone isn't
+    app_id = await insert(engine, "apps", name="Pilot")
+    for made in ("2026-07-02T23:05:00+00:00", "2026-01-03T09:05:00+00:00"):
+        key_id = await insert(
+            engine, "gateway_keys", app_id=app_id, encrypted_key="x", created_at=datetime.fromisoformat(made),
+            is_cancelled=True,
+        )
+        await add_about(engine, "key_looked_at", app_id=app_id, gateway_key_id=key_id)
+    summer, winter = "(made 3 Jul 2026, 00:05)", "(made 3 Jan 2026, 09:05)"
+    assert await said(client) == ([f"Pilot's key looked at {winter}", f"Pilot's key looked at {summer}"], 2)
+    assert await said(client, search=summer) == ([f"Pilot's key looked at {summer}"], 1)
+
+
+async def test_search_narrows_together_with_who_kind_and_the_timeframe(client, engine):
+    await add(engine, removed("tom", "Marked Downey", NOW))
+    openai, anthropic = provider_id("openai"), provider_id("anthropic")
+    await add_about(engine, "provider_marked_down", ai_provider_id=openai, when=NOW - timedelta(days=2))
+    await add_about(engine, "provider_marked_down", ai_provider_id=anthropic, done_by_id=user_id("tom"))
+    await add_about(engine, "provider_marked_up", ai_provider_id=anthropic)
+
+    down = ["Anthropic marked down", "OpenAI marked down"]
+    assert await said(client, search="  MARKED down ") == ([*down, "Removed Marked Downey"], 3)
+    assert await said(client, search="marked down", kind="Outage switch") == (down, 2)
+    assert await said(client, search="marked down", who="tom") == ([down[0], "Removed Marked Downey"], 2)
+    assert await said(client, search="marked down", timeframe="day", kind="Outage switch") == (down[:1], 1)
+    assert await said(client, search="openai") == (down[1:], 1)
+    assert await said(client, search="nothing like this") == ([], 0)
+    assert (await said(client, search="   "))[1] == 4  # only spaces: no search
+
+
+async def test_search_looks_only_in_the_sentence(client, engine):
+    """Not in who did it, the kind or the two values, which have their own columns."""
+    await add(engine, removed("tom", "mia", NOW))
+    await add_about(engine, "fake_mode_changed", old_value="slow", new_value="error")
+    for elsewhere in ("tom", "Raj", "Fake provider", "slow", "error", "fake_mode_changed"):
+        assert await said(client, search=elsewhere) == ([], 0), elsewhere
+
+
+@pytest.mark.parametrize("sign, name", [("%", "100% sure"), ("_", "a_b"), ("\\", "back\\slash"), ("{", "{person}")])
+async def test_a_sign_typed_into_the_search_is_only_itself(client, engine, sign, name):
+    for app in ("Plain", name):
+        await add_about(engine, "app_added", app_id=await insert(engine, "apps", name=app))
+    assert await said(client, search=sign) == ([f"Added {name}"], 1)
+
+
+async def test_search_finds_entries_past_the_first_50_and_load_more_follows_it(client, engine):
+    start = local(20, 8)
+    await add(engine, *[removed("Raj", f"sam{n}", start + timedelta(minutes=n)) for n in range(60)])
+    await add(engine, *[removed("Raj", f"tom{n}", start + timedelta(hours=2, minutes=n)) for n in range(50)])
+    first = (await client.get("/api/audit", params={"search": "sam"})).json()
+    assert (len(first["records"]), first["total"]) == (50, 60)
+    second, total = await said(client, search="sam", before=first["records"][-1]["id"])
+    assert (second, total) == ([f"Removed sam{n}" for n in reversed(range(10))], 60)
+
+
+async def test_a_search_of_over_254_characters_is_refused(client):
+    assert (await client.get("/api/audit", params={"search": "x" * 254})).status_code == 200
+    answer = await client.get("/api/audit", params={"search": "x" * 255})
+    assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
 
 
 async def test_filter_choices_are_the_names_in_the_audit_and_the_kinds(client, engine):

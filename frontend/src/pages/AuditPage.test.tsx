@@ -1,4 +1,4 @@
-// Tasks 43 and 133: the Audit page, inside the whole app with a stand-in gateway.
+// Tasks 43, 133 and 134: the Audit page, inside the whole app with a stand-in gateway.
 import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,6 +57,11 @@ async function pick(label: string, choice: string) {
   await pass(500);
 }
 
+async function search(words: string) {
+  fireEvent.change(screen.getByRole("textbox", { name: "Search the audit" }), { target: { value: words } });
+  await pass(500);
+}
+
 async function typeDate(label: string, value: string) {
   const input = screen.getByRole("textbox", { name: label });
   act(() => input.focus());
@@ -102,6 +107,45 @@ describe("Audit page", () => {
     expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 week");
     expect(screen.queryByRole("textbox", { name: "From date" })).not.toBeInTheDocument();
     expect(listed()).toEqual(["Removed person2", "Removed person1"]);
+  });
+
+  it("searches together with the filters, keeps the search in Load more, and goes back when it's emptied", async () => {
+    const found = "/api/audit?who=tom&search=marked+down&timeframe=week";
+    const fetch = audit({
+      "/api/audit?who=tom&timeframe=week": [list([6, 5], 9)],
+      [found]: [list([4, 3], 3)],
+      [`${found}&before=3`]: [list([1], 3)],
+    });
+    await open("/audit");
+    await pick("Who", "tom");
+    await search(" marked down ");
+    expect(listed()).toEqual(["Removed person4", "Removed person3"]);
+    expect(screen.getByText("2 of 3 entries")).toBeInTheDocument();
+    await press("Load more");
+    expect(listed()).toEqual([4, 3, 1].map((id) => `Removed person${id}`));
+    expect(screen.getByText("3 entries")).toBeInTheDocument();
+    await search("");
+    expect(listed()).toEqual(["Removed person6", "Removed person5"]);
+    expect(callsTo(fetch, "/api/audit?who=tom&timeframe=week")).toHaveLength(2);
+  });
+
+  it("says that nothing matches a search, and keeps what's typed while the list is asked and can't be reached", async () => {
+    const none = held();
+    audit({
+      "/api/audit?search=zebra&timeframe=week": [none.reply],
+      "/api/audit?search=zebras&timeframe=week": [unreachable],
+    });
+    await open("/audit");
+    const box = screen.getByRole("textbox", { name: "Search the audit" });
+    await search("zebra");
+    expect(listed()).toEqual(["Removed person2", "Removed person1"]); // the older list, until the answer
+    await none.release(list([]));
+    expect(screen.getByText("Nothing matches these filters")).toBeInTheDocument();
+    expect(screen.getByText("0 entries")).toBeInTheDocument();
+    await search("zebras");
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(box).toBeInTheDocument();
+    expect(box).toHaveValue("zebras");
   });
 
   it("sends each filter with the timeframe, and goes back to anyone", async () => {
