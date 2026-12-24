@@ -504,7 +504,8 @@ async def test_120_a_key_that_cannot_be_unlocked_is_kept_and_only_its_id_is_prin
     [(encrypted_key,)] = await _query(conn, "SELECT encrypted_key FROM gateway_keys WHERE id = 6")
     assert encrypted_key in str(before["keys"])
     assert printed == (
-        "These keys can't be unlocked, so they got no fingerprint and are refused, as before: [6]\n"
+        "These keys can't be unlocked with GATEWAY_KEY_SECRET: [6]. They got no fingerprint, so from now on they're"
+        " refused for good, also if another secret is put in .env. If you didn't expect this, go back to the backup.\n"
     )
 
 

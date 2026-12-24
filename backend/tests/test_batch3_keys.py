@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.dashboard_errors import DashboardError
-from app.core.key_lock import KeySecretError, fingerprint_of, lock_key, make_key, unlock_key
+from app.core.key_lock import KeySecretError, check_secret, fingerprint_of, lock_key, make_key, unlock_key
 from scripts.seed import seed
 
 
@@ -38,6 +38,22 @@ def test_a_key_always_has_the_same_fingerprint_and_another_key_or_secret_gives_a
     assert first["key_fingerprint"] == second["key_fingerprint"] == fingerprint_of(plain)
     assert fingerprint_of(make_key()) != fingerprint_of(plain)
     assert fingerprint_of(plain, Fernet.generate_key().decode()) != fingerprint_of(plain)
+
+
+@pytest.mark.parametrize("typed", ["{}", " {}\n", "{}\t"])
+@pytest.mark.parametrize("ending", ["=", ""])
+def test_a_secret_that_locks_keys_makes_the_same_fingerprint_however_it_is_typed(key_secret, typed, ending):
+    secret = typed.format(key_secret.removesuffix("=") + ending)
+    stored = lock_key("gw_example", secret)
+    assert unlock_key(stored["encrypted_key"], key_secret) == "gw_example"
+    assert stored["key_fingerprint"] == fingerprint_of("gw_example", key_secret)
+
+
+@pytest.mark.parametrize("ending", ["+/8=", "==", "!="])  # standard base64 letters, one "=" too many, another symbol
+def test_a_secret_in_another_form_is_refused_before_a_key_is_stored(monkeypatch, ending):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", "A" * 40 + ending)
+    with pytest.raises(KeySecretError, match="not a valid secret"):
+        check_secret()
 
 
 def test_the_way_a_fingerprint_is_made_never_changes():

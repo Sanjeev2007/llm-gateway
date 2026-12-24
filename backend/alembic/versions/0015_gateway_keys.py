@@ -90,7 +90,11 @@ def _add_fingerprints() -> None:
             " they were locked with. Nothing was changed."
         )
     if locked:
-        print(f"These keys can't be unlocked, so they got no fingerprint and are refused, as before: {locked}")
+        print(
+            f"These keys can't be unlocked with GATEWAY_KEY_SECRET: {locked}. They got no fingerprint, so from now on"
+            " they're refused for good, also if another secret is put in .env. If you didn't expect this, go back to"
+            " the backup."
+        )
 
     op.get_bind().execute(
         sa.text(

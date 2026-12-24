@@ -67,6 +67,12 @@ async def test_key_locked_with_another_secret_is_refused_and_does_not_break_othe
         assert (await send(client, app_key)).status_code == 200
 
 
+async def test_a_key_works_with_a_secret_whose_last_equals_sign_is_missing(app_key, key_secret, monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", key_secret.removesuffix("="))
+    async with running_gateway() as client:
+        assert (await send(client, app_key)).status_code == 200
+
+
 async def test_a_key_without_a_fingerprint_is_never_found(engine, app_key):
     await run_sql(engine, "UPDATE gateway_keys SET key_fingerprint = NULL")
     async with running_gateway() as client:

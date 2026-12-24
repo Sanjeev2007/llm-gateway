@@ -64,10 +64,10 @@ def lock_key(plain_key: str, secret: str | None = None) -> dict[str, str]:
 
 def fingerprint_of(plain_key: str, secret: str | None = None) -> str:
     """Always the same for the same key, unlike the encrypted text. It can't be turned back into the key."""
+    # Encrypting works with a secret whose last "=" got lost, so this must too. Extra ones don't matter.
+    secret_bytes = urlsafe_b64decode(_read_secret(secret) + "==")
     # A second secret made from the one in .env, so that no secret is used for two things.
-    derived = HKDF(SHA256(), length=32, salt=None, info=FINGERPRINT_PURPOSE).derive(
-        urlsafe_b64decode(_read_secret(secret))
-    )
+    derived = HKDF(SHA256(), length=32, salt=None, info=FINGERPRINT_PURPOSE).derive(secret_bytes)
     return hmac.digest(derived, plain_key.encode(), "sha256").hex()
 
 
