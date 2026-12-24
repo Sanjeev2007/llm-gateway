@@ -36,6 +36,7 @@
 | L | Checks on the whole thing | 96–100 | non-functional |
 | M | Demo: Veridian Insights | 101–106 | demo |
 | N | Finish | 107 | |
+| O | Added 24 Dec (done before 107) | 108–112 | new |
 
 ## Batches and modes
 
@@ -831,6 +832,44 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: README ("Nothing to run yet")
 - Model: Sonnet · Effort: medium
 
+## Stage O: Added 24 Dec
+
+> My additions to Phase 2, on top of tasks 67–107. **Not started, and only when I say so.** Built before 107, so the README covers them. No model or effort picked yet.
+> Lines marked "Assumed" are the AI's reading, for me to confirm.
+
+**108. Stop floods and break-in attempts**
+- Already in the list: an app that sends too much (1,000 requests, say) is refused by tasks 74–76, per app.
+- Build, new: limits for whoever has no working key or login. Too many wrong passwords or made-up keys in a short time → refused for a while. Assumed: counted per address they come from, and wrong passwords per username too.
+- Why it's needed: tasks 74–76 count per app, and a made-up key belongs to no app. Login has no limit on wrong passwords today.
+- Done when: 1,000 requests at once with a made-up key → most are refused before any key is looked up, and a real app still gets answers. Many wrong passwords in a row → login is refused for a while, also with the right one.
+- From: 24 Dec
+- Open Q12
+
+**109. Streaming**
+- Build: an app that asks for streaming gets the reply in pieces, as it's written. Today it's refused with "streaming is not supported". The budget, cost and log must still be right at the end, also when the app hangs up halfway.
+- Done when: Survey chat shows the reply word by word, and the saved request has the full reply, tokens and cost.
+- From: 24 Dec. It was "cut for now", first to bring back (17 Dec)
+- Goes after 67–73: once words have reached the app, the gateway can't quietly switch to the backup.
+
+**110. Email to admins when someone waits for approval**
+- Build: a sign-up emails every admin. **Only if it costs nothing.** A Gmail app password is free and is already an option for the alert emails (Q7), so both use the same sending code.
+- Done when: someone signs up → each admin gets one email. If the email can't be sent, the sign-up still works.
+- From: 24 Dec
+- Open Q7
+
+**111. Change the model in the dashboard**
+- Build: a dropdown to choose the model, like `notes/ui/ui-references/06-model-picker-dropdown.png`: a search box, then each model with its company's icon. It lists only the models in the gateway's settings file.
+- Done when: an admin picks another model, the app's next request uses it, and the audit shows the old and new model.
+- From: 24 Dec
+- Open Q13, Q14
+
+**112. Change the model in the app**
+- Build: the same kind of dropdown in the demo apps, starting with Survey chat. Its model is fixed in its settings today.
+- A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no company (`backend/app/chat_format.py`). New here: the app shows that message clearly.
+- Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no company is called.
+- From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings
+- Open Q13
+
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
 ---
@@ -844,6 +883,9 @@ None of these stop the list from being reviewed. Each names the tasks it holds u
 | Q7 | How are the alert emails sent? | A Gmail app password in `.env` / something else | 90 |
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
+| Q12 | How many wrong tries before a refusal, and for how long? | — | 108 |
+| Q13 | The model is picked in the dashboard and in the app: which one wins? | The dashboard sets the default, the app can pick another / the dashboard always wins / the dashboard sets which models the app may pick from | 111, 112 |
+| Q14 | One model or several? The picture ticks several and has Clear, Select all, Save and Load | One at a time, with only the search and the list / several, as in the picture | 111 |
 
 # Clashes and recommendations
 

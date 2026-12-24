@@ -41,6 +41,8 @@
 | 19 | Cap on simultaneous requests per app | S | Me, moved in from "maybe after" |
 | 20 | Budget alerts, on the dashboard and by email | S | Me, moved in from "maybe after" |
 
+**Added 24 Dec** (tasks 108–112 in `notes/work/tasks.md`, not started): limits against floods and break-in attempts, streaming, an email to admins when someone waits for approval (only if free), and changing the model in the dashboard and in the app.
+
 28-29 Dec: testing, fixes and the report.
 
 ## Demo: Veridian Insights, a pharma research company (decided 20 Dec)
@@ -60,7 +62,7 @@
 - **The outage is simulated:** the switch makes OpenAI fail, then the real Anthropic answers. Tell the mentor.
 
 ## Cut for now
-- **Streaming to the user:** first to bring back if there's time (the gateway still receives replies in pieces for 12)
+- **Streaming to the user:** (back in Phase 2 since 24 Dec, task 109) first to bring back if there's time (the gateway still receives replies in pieces for 12)
 - **Forgot password:** an admin resets passwords instead. Could be free with a Gmail app password
 
 ## Not in scope
