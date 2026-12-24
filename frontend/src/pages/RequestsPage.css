@@ -9,10 +9,12 @@
     margin-left: 4px;
   }
 
-  /* A reason can be long (it names the model that was asked for), so it wraps. */
+  /* A reason can be long (it names the model that was asked for), so it wraps, sooner in a narrow window. Its
+     column is made as wide as that: left to itself, the reason ran into the next column. */
   & .why {
     display: inline-block;
-    max-width: 280px;
+    width: max-content;
+    max-width: clamp(110px, calc(100vw - 1090px), 280px);
     margin-left: 8px;
     color: var(--faint);
     font-size: 13px;

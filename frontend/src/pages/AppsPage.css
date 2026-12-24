@@ -1,15 +1,17 @@
 /* v6's apps list. */
 .apps {
-  /* A very long name is cut, so that the other columns stay in view. */
+  /* A very long name is cut, and the "Key match" mark goes under it when there's no room beside it, so that the
+     other columns stay in view. */
   & .name b {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
 
   & .name b > span:first-child,
   & .name .sub {
-    max-width: min(320px, 15vw);
+    max-width: min(320px, 20vw);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
