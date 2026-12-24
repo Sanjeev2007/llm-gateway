@@ -36,7 +36,7 @@ function record(id: number, more: object = {}) {
 const WEEK = "/api/audit?timeframe=week";
 
 /** A list answer of the records with these ids. */
-const list = (ids: number[], total = ids.length, more = false) =>
+const list = (ids: number[], total = ids.length, more = total > ids.length) =>
   answer({ records: ids.map((id) => record(id)), total, more });
 
 function audit(replies: Record<string, Reply[]>) {
@@ -184,7 +184,7 @@ describe("Audit page", () => {
       "/api/audit?timeframe=week&before=4": [older.reply],
       "/api/audit?timeframe=day": [day.reply],
       "/api/audit?timeframe=month": [list([9, 8], 3)],
-      "/api/audit?timeframe=month&before=8": [list([7], 3)],
+      "/api/audit?timeframe=month&before=8": [list([7], 3, false)],
     });
     await open("/audit");
     await press("Load more");
@@ -243,7 +243,7 @@ describe("Audit page", () => {
   });
 
   it("takes Load more away when the older records have left the timeframe meanwhile", async () => {
-    audit({ [WEEK]: [list([3, 2], 3)], "/api/audit?timeframe=week&before=2": [list([], 2)] });
+    audit({ [WEEK]: [list([3, 2], 3)], "/api/audit?timeframe=week&before=2": [list([], 2, false)] });
     await open("/audit");
     await press("Load more");
     expect(screen.getByText("2 entries")).toBeInTheDocument();
@@ -251,10 +251,23 @@ describe("Audit page", () => {
   });
 
   it("counts what's there as soon as the last page comes, when some have left the timeframe meanwhile", async () => {
-    audit({ [WEEK]: [list([5, 4], 5)], "/api/audit?timeframe=week&before=4": [list([3], 5)] });
+    audit({ [WEEK]: [list([5, 4], 5)], "/api/audit?timeframe=week&before=4": [list([3], 5, false)] });
     await open("/audit");
     await press("Load more");
     expect(screen.getByText("3 entries")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("goes by the gateway for Load more, and counts no fewer than shown, when entries change between pages", async () => {
+    audit({
+      [WEEK]: [list([5, 4], 2, true)],
+      "/api/audit?timeframe=week&before=4": [list([3, 2], 2, true)],
+      "/api/audit?timeframe=week&before=2": [list([], 2, false)],
+    });
+    await open("/audit");
+    await press("Load more");
+    expect(screen.getByText("4 entries")).toBeInTheDocument();
+    await press("Load more");
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
@@ -270,7 +283,7 @@ describe("Audit page", () => {
     audit({
       [WEEK]: [list([5, 4], 5)],
       "/api/audit?timeframe=week&before=4": [list([3, 2], 5, true)],
-      "/api/audit?timeframe=week&before=2": [list([1], 5)],
+      "/api/audit?timeframe=week&before=2": [list([1], 5, false)],
     });
     await open("/audit");
     expect(screen.getByText("2 of 5 entries")).toBeInTheDocument();
@@ -283,7 +296,7 @@ describe("Audit page", () => {
   });
 
   it("takes Load more away at the end, also when a record arrived meanwhile", async () => {
-    audit({ [WEEK]: [list([3, 2], 3)], "/api/audit?timeframe=week&before=2": [list([1], 4)] });
+    audit({ [WEEK]: [list([3, 2], 3)], "/api/audit?timeframe=week&before=2": [list([1], 4, false)] });
     await open("/audit");
     await press("Load more");
     expect(screen.getByText("3 entries")).toBeInTheDocument();
@@ -337,7 +350,7 @@ describe("Audit page", () => {
       [WEEK]: [list([5, 4], 5)],
       "/api/audit?timeframe=week&before=4": [older.reply],
       "/api/audit?who=tom&timeframe=week": [list([9], 2)],
-      "/api/audit?who=tom&timeframe=week&before=9": [list([8], 2)],
+      "/api/audit?who=tom&timeframe=week&before=9": [list([8], 2, false)],
     });
     await open("/audit");
     await press("Load more");

@@ -32,8 +32,9 @@ export default function AuditPage() {
 
   const page = first.state === "loaded" ? first.data : undefined;
   const records = page?.records ?? [];
-  // The first page's total. A later answer also counts records that arrived meanwhile, which "Load more" never reaches.
-  const total = page?.total ?? 0;
+  // While more follow: the first page's total, as a later answer also counts records that arrived meanwhile, which
+  // "Load more" never reaches. But never fewer than shown, and at the end the list is all there is.
+  const total = page?.more ? Math.max(page.total, records.length) : records.length;
   const narrowed =
     page && (page.filters.who !== undefined || page.filters.kind !== undefined || Boolean(page.filters.search));
   const { who, kinds, gateway } = choices.state === "loaded" ? choices.data : { who: [], kinds: [], gateway: false };
@@ -51,12 +52,7 @@ export default function AuditPage() {
   const more = () =>
     loadMore(
       (shown) => getAudit({ ...filters, ...timeframe, before: shown.records[shown.records.length - 1].id }),
-      (shown, next) => {
-        const records = [...shown.records, ...next.records];
-        // The first page's total stays. But at the end the list is all there is, which is fewer than counted when
-        // the oldest have left the timeframe meanwhile.
-        return { ...shown, records, total: next.more ? shown.total : records.length };
-      }
+      (shown, next) => ({ ...shown, records: [...shown.records, ...next.records], more: next.more })
     );
 
   if (page && total === 0 && choices.state === "loaded" && !who.length && !gateway) {
@@ -113,7 +109,7 @@ export default function AuditPage() {
         {page && !loading && (
           <Records records={records} none={narrowed ? "Nothing matches these filters" : "Nothing changed in this timeframe"} />
         )}
-        {records.length < total && <LoadMore firstPage={firstPage} onPress={more} />}
+        {page?.more && <LoadMore firstPage={firstPage} onPress={more} />}
       </div>
       {loading && <LoadingCards />}
       {failure &&
