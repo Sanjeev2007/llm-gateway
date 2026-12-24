@@ -140,7 +140,7 @@ The page waits until typing stops, then asks the gateway. The gateway searches a
 | Page | Looks in | How |
 |---|---|---|
 | Requests | `request_code` exactly, or any part of `prompt` or `reply` | No index: about 0.24 s for 100,000 requests |
-| Audit | The "What" sentence | The database puts the sentence together from the same templates the page uses, also the provider's label ("OpenAI") and "(made 23 Dec 2026, 14:05)" for a key. A test compares the two for all 23 actions |
+| Audit | The "What" sentence | The database puts the sentence together from the one list of templates, also the provider's label ("OpenAI") and "(made 23 Dec 2026, 14:05)" for a key. The page shows that same sentence (25 Dec), so there aren't two that could differ. A test checks it for all 23 actions |
 | People | Any part of username or email, or the start of a role or status, as the page writes them ("blocked", not "rejected") | |
 | Apps | Any part of the app's name, or of a developer's name or email | |
 | Keys | Any part of a key | Unchanged: admins, Enter, at least 3 characters, each match is a look in the audit |
@@ -273,6 +273,7 @@ The look is [v6](../../ui/ui-prototype-v6.html), at 1440×900 and 1920×1080, li
 - Someone renames or deletes the last app shown before I press "Load more": apps in between can be missing until the page is opened again.
 - While the dummy data is in, Usage, Requests and the Live map count it too.
 - While it's in, anyone who knows the test password is an admin. The gateway only runs on my own computer.
+- A server whose time zone has a name PostgreSQL doesn't know (`TZ=:/etc/localtime`): the Audit page fails when it shows a looked-up key. Set `TZ` to a normal name, like `Asia/Kolkata`. On a Mac nothing has to be set.
 
 ## 9. Decisions that apply
 

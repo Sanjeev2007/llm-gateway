@@ -43,11 +43,11 @@ Change the existing database in place with new migrations, and keep the data. No
 
 ## B. Search and speed
 - [x] (Built 24 Dec, on `phase-1-review`) **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/services/key_check.py`). Explored, picked: a fingerprint column, `key_fingerprint`, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
-- [ ] **B2. Search requests by input and output messages.** Picked: any text inside them, in all requests, in the same box as the request ID. That box doesn't exist yet, so it's built here. The picks for app and status stay in Phase 2 (24 Dec).
+- [x] **B2. Search requests by input and output messages.** Picked: any text inside them, in all requests, in the same box as the request ID. That box doesn't exist yet, so it's built here. The picks for app and status stay in Phase 2 (24 Dec).
 - For B3, B4 and B5 too, the search looks through all rows, not only the loaded ones (24 Dec).
-- [ ] **B3. Search the audit by "What".** Picked: a text box that searches what the "What" column shows. That sentence is put together from the action and the names, not stored, so the search has to look in those.
+- [x] **B3. Search the audit by "What".** Picked: a text box that searches what the "What" column shows. That sentence is put together from the action and the names, not stored, so the search has to look in those.
 - [x] (Built 25 Dec, on `phase-1-review`) **B4. Search people.** Picked: by username, email, role and status, so typing "admin" or "waiting" works too.
-- [ ] **B5. Search apps by developer details,** on the Apps page. Picked: the developer's name and email, in the search box that's already there.
+- [x] **B5. Search apps by developer details,** on the Apps page. Picked: the developer's name and email, in the search box that's already there.
 
 ## C. Test data
 - [ ] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them. Each app has a developer, a key and budgets, some have requests, and the people are a mix of roles and statuses (24 Dec). Realistic names with a mark, one test password to log in as them, and all requests on Northwind AI (24 Dec).
@@ -64,7 +64,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [x] (Built 25 Dec, on `phase-1-review`) **D3. Live map timeframe.** Picked: last hour, 1 day, 3 days, 1 week, 1 month, and a custom one. The page opens on the last hour.
   - It's a dropdown (24 Dec). The four tiles don't exist yet and are built here, not in Phase 2 (24 Dec). "Needs attention" and the limits stay in Phase 2 (task 94).
   - It changes the map and the tiles. "Spent this month" stays monthly, and "Needs attention" and the limits stay live.
-- [ ] **D4. Audit timeframe.** The same choices, sharing the same code. Picked: it opens on 1 week. The From and To dates it has today become "custom".
+- [x] **D4. Audit timeframe.** The same choices, sharing the same code. Picked: it opens on 1 week. The From and To dates it has today become "custom".
 - [x] (Built 24 Dec, on `phase-1-review`) **D5. Viewers don't see People.** Picked: off their menu, and the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
 - [x] (Built 24 Dec, on `phase-1-review`) **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
   - Login can only show what's wrong with the boxes themselves, such as an empty one. Whether the password is right shows after pressing the button.
