@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import httpx
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 import yaml
 
@@ -221,9 +221,10 @@ class StandInProvider:
         return self.reply
 
 
-async def save_provider(session, name: str) -> None:
-    """Add a provider in the caller's transaction, if it isn't there."""
+async def save_provider(session, name: str) -> int:
+    """Add a provider in the caller's transaction, if it isn't there. Gives its id."""
     await session.execute(insert(AiProvider).values(name=name).on_conflict_do_nothing())
+    return await session.scalar(select(AiProvider.id).where(AiProvider.name == name))
 
 
 async def add_budget(engine, provider: str) -> None:
@@ -243,9 +244,13 @@ async def add_budget(engine, provider: str) -> None:
         )
 
 
-async def only_part(engine):
+# Every try at a provider, with the provider's name.
+ATTEMPTS = "SELECT p.name AS provider, a.* FROM request_attempts a JOIN ai_providers p ON p.id = a.ai_provider_id"
+
+
+async def only_attempt(engine):
     async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT * FROM parts"))).one()
+        return (await conn.execute(text(ATTEMPTS))).one()
 
 
 async def budget_money(engine, provider: str) -> tuple:

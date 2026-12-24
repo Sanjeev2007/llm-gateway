@@ -267,7 +267,7 @@ async def test_old_requests_still_lead_to_their_app_and_key(admin, app_key, engi
     new = (await send(admin, new_key)).json()["id"]
     sent_by = await query_rows(
         engine,
-        "SELECT r.request_id, a.name, k.id, k.is_cancelled FROM requests r"
-        " JOIN gateway_keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY k.id",
+        "SELECT r.request_code, a.name, k.id, k.is_cancelled FROM requests r"
+        " JOIN gateway_keys k ON k.id = r.gateway_key_id JOIN apps a ON a.id = k.app_id ORDER BY k.id",
     )
     assert sent_by == [(old, "Survey chat", 1, True), (new, "Survey chat", 2, False)]

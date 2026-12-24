@@ -85,7 +85,10 @@ async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_ke
     async with engine.connect() as conn:
         refused_row = (
             await conn.execute(
-                text("SELECT status, reason, reserved_amount, budget_month_id FROM requests WHERE request_id = :id"),
+                text(
+                    "SELECT status, status_reason, reserved_amount, budget_month_id FROM requests"
+                    " WHERE request_code = :id"
+                ),
                 {"id": refused["request_id"]},
             )
         ).one()
@@ -151,7 +154,10 @@ async def test_app_with_no_budget_gets_no_budget_error(engine, app_key):
     async with engine.connect() as conn:
         row = (
             await conn.execute(
-                text("SELECT status, reason, reserved_amount, budget_month_id FROM requests WHERE request_id = :id"),
+                text(
+                    "SELECT status, status_reason, reserved_amount, budget_month_id FROM requests"
+                    " WHERE request_code = :id"
+                ),
                 {"id": error["request_id"]},
             )
         ).one()

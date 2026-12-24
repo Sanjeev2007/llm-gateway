@@ -12,7 +12,7 @@ from app.services.keys import key_start
 from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months
 
 # "Used" means a request passed the budget check: a refused one doesn't count. An app's page goes by this too.
-LAST_USED = func.max(Request.sent_at).filter(Request.budget_month_id.is_not(None))
+LAST_USED = func.max(Request.created_at).filter(Request.budget_month_id.is_not(None))
 
 
 def _status(app: App, used_or_added_at: datetime | None, today: date) -> str:
@@ -53,10 +53,10 @@ async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[d
         for app_id, in_last_week, last_used in await session.execute(
             select(
                 GatewayKey.app_id,
-                func.count().filter(Request.sent_at >= now - timedelta(days=7)),
+                func.count().filter(Request.created_at >= now - timedelta(days=7)),
                 LAST_USED,
             )
-            .join(Request, Request.key_id == GatewayKey.id)
+            .join(Request, Request.gateway_key_id == GatewayKey.id)
             .group_by(GatewayKey.app_id)
         )
     }

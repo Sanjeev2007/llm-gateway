@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import Part, Request
+from app.models import Request, RequestAttempt
 from app.services.budgets import settle_request
 
 CRASH_REASON = "gateway crashed"
@@ -23,26 +23,26 @@ async def recover_crashed_requests(
     async with session_factory() as session, session.begin():
         query = select(Request).where(Request.status == "started")
         if started_before is not None:
-            query = query.where(Request.sent_at < started_before)
-        crashed = (await session.scalars(query.order_by(Request.request_id).with_for_update())).all()
+            query = query.where(Request.created_at < started_before)
+        crashed = (await session.scalars(query.order_by(Request.id).with_for_update())).all()
         if not crashed:
             return 0
 
-        crashed_ids = [req.request_id for req in crashed]
+        crashed_ids = [req.id for req in crashed]
         for req in crashed:
             req.status = "failed"
-            req.reason = CRASH_REASON
+            req.status_reason = CRASH_REASON
 
-        # Unfinished parts stay with empty tokens and cost (unknown, not zero).
+        # Unfinished attempts stay with empty tokens and cost (unknown, not zero).
         await session.execute(
-            update(Part)
-            .where(Part.request_id.in_(crashed_ids), Part.ended_at.is_(None))
+            update(RequestAttempt)
+            .where(RequestAttempt.request_id.in_(crashed_ids), RequestAttempt.ended_at.is_(None))
             .values(
                 ended_at=recovered_at,
-                failed=True,
-                error=CRASH_REASON,
-                tokens_in=None,
-                tokens_out=None,
+                is_failed=True,
+                error_message=CRASH_REASON,
+                input_tokens=None,
+                output_tokens=None,
                 real_cost=None,
                 demo_cost=None,
             )

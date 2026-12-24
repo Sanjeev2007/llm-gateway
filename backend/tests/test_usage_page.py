@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import event
 
 from app.core.db import create_session_factory
-from app.models import App, GatewayKey, Part, Request
+from app.models import App, GatewayKey, Request, RequestAttempt
 from tests.helpers import (
     another_browser,
     make_settings,
@@ -60,20 +60,23 @@ async def _add_app(engine, name, *, deleted=False):
     return app_id, await _add_key(engine, app_id, cancelled=deleted)
 
 
-def _part(tokens_in, tokens_out, real, demo=None):
+def _attempt(tokens_in, tokens_out, real, demo=None):
     costs = {"real_cost": Decimal(real), "demo_cost": demo and Decimal(demo)}
-    return Part(company="openai", started_at=NOW, tokens_in=tokens_in, tokens_out=tokens_out, **costs)
+    return RequestAttempt(created_at=NOW, input_tokens=tokens_in, output_tokens=tokens_out, **costs)
 
 
-async def _add_request(engine, key_id, status="done", *parts, sent_at=NOW):
-    request_id = str(uuid4())
+async def _add_request(engine, key_id, status="done", *attempts, sent_at=NOW):
+    """A request with these attempts, all at OpenAI."""
     async with create_session_factory(engine)() as session, session.begin():
-        await save_provider(session, "openai")
-        session.add(Request(request_id=request_id, key_id=key_id, status=status, prompt="Hi", sent_at=sent_at))
+        provider_id = await save_provider(session, "openai")
+        request = Request(
+            request_code=str(uuid4()), gateway_key_id=key_id, status=status, prompt="Hi", created_at=sent_at
+        )
+        session.add(request)
         await session.flush()
-        for part in parts:
-            part.request_id = request_id
-            session.add(part)
+        for attempt in attempts:
+            attempt.request_id, attempt.ai_provider_id = request.id, provider_id
+            session.add(attempt)
 
 
 async def _usage(browser):
@@ -94,14 +97,14 @@ async def test_no_requests_give_zeros_and_no_rows(admin, engine):
 
 async def test_an_apps_row_is_its_requests_added_up(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
-    failed_try = Part(company="openai", started_at=NOW, failed=True)  # nothing known about its tokens or cost
-    # Two parts with the same numbers, which mustn't be taken for one.
-    await _add_request(engine, key, "done", _part(100, 20, "0.25", "10"), _part(100, 20, "0.25", "10"))
-    await _add_request(engine, key, "done", failed_try, _part(7, 3, "0.10", "4"), sent_at=NOW - timedelta(days=2))
-    await _add_request(engine, key, "failed", _part(50, 0, "0.05", "2"))
+    failed_try = RequestAttempt(created_at=NOW, is_failed=True)  # nothing known about its tokens or cost
+    # Two attempts with the same numbers, which mustn't be taken for one.
+    await _add_request(engine, key, "done", _attempt(100, 20, "0.25", "10"), _attempt(100, 20, "0.25", "10"))
+    await _add_request(engine, key, "done", failed_try, _attempt(7, 3, "0.10", "4"), sent_at=NOW - timedelta(days=2))
+    await _add_request(engine, key, "failed", _attempt(50, 0, "0.05", "2"))
     await _add_request(engine, key, "refused")
     await _add_request(engine, key, "refused")
-    await _add_request(engine, key, "started", Part(company="openai", started_at=NOW))
+    await _add_request(engine, key, "started", RequestAttempt(created_at=NOW))
 
     usage = await _usage(admin)
 
@@ -124,9 +127,9 @@ async def test_a_request_from_exactly_7_days_ago_counts_and_an_older_one_does_no
     _, key = await _add_app(engine, "Pilot")
     _, old_key = await _add_app(engine, "Only older ones")
     just_outside = NOW - WEEK - timedelta(microseconds=1)
-    await _add_request(engine, key, "done", _part(1, 1, "1"), sent_at=NOW - WEEK)
-    await _add_request(engine, key, "done", _part(10, 10, "10"), sent_at=just_outside)
-    await _add_request(engine, old_key, "done", _part(10, 10, "10"), sent_at=just_outside)
+    await _add_request(engine, key, "done", _attempt(1, 1, "1"), sent_at=NOW - WEEK)
+    await _add_request(engine, key, "done", _attempt(10, 10, "10"), sent_at=just_outside)
+    await _add_request(engine, old_key, "done", _attempt(10, 10, "10"), sent_at=just_outside)
 
     usage = await _usage(admin)
 
@@ -138,8 +141,8 @@ async def test_a_request_from_exactly_7_days_ago_counts_and_an_older_one_does_no
 async def test_a_cancelled_key_counts_for_its_app(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
     old_key = await _add_key(engine, app_id, cancelled=True)
-    await _add_request(engine, key, "done", _part(1, 2, "1"))
-    await _add_request(engine, old_key, "done", _part(10, 20, "10"))
+    await _add_request(engine, key, "done", _attempt(1, 2, "1"))
+    await _add_request(engine, old_key, "done", _attempt(10, 20, "10"))
 
     [row] = (await _usage(admin))["apps"]
 
@@ -149,8 +152,8 @@ async def test_a_cancelled_key_counts_for_its_app(admin, engine):
 async def test_a_deleted_app_and_made_up_keys_count_and_the_total_is_the_sum_of_the_rows(admin, engine):
     _, key = await _add_app(engine, "Pilot")
     deleted_id, deleted_key = await _add_app(engine, "Old pilot", deleted=True)
-    await _add_request(engine, key, "done", _part(1, 2, "0.1", "3"))
-    await _add_request(engine, deleted_key, "done", _part(10, 20, "0.2", "5"))
+    await _add_request(engine, key, "done", _attempt(1, 2, "0.1", "3"))
+    await _add_request(engine, deleted_key, "done", _attempt(10, 20, "0.2", "5"))
     await _add_request(engine, None, "refused")
     await _add_request(engine, None, "refused")
 
@@ -173,7 +176,7 @@ async def test_the_highest_cost_on_the_list_in_use_comes_first_then_the_name(eng
         await _add_request(engine, None, "refused", sent_at=now)
         for name, real, demo in (("free", "0", "0"), ("C", "1", "9"), ("a", "1", "9"), ("b", "2", "8")):
             _, key = await _add_app(engine, name)
-            await _add_request(engine, key, "done", _part(1, 1, real, demo), sent_at=now)
+            await _add_request(engine, key, "done", _attempt(1, 1, real, demo), sent_at=now)
 
         usage = await _usage(running)
 
@@ -184,7 +187,7 @@ async def test_the_highest_cost_on_the_list_in_use_comes_first_then_the_name(eng
 async def test_tiny_costs_are_text_with_every_decimal(admin, engine):
     _, key = await _add_app(engine, "Pilot")
     for _ in range(2):
-        await _add_request(engine, key, "done", _part(1, 0, "0.0000001", "0.00005"))
+        await _add_request(engine, key, "done", _attempt(1, 0, "0.0000001", "0.00005"))
 
     usage = await _usage(admin)
 
@@ -216,7 +219,7 @@ async def test_requests_sent_through_the_gateway_show_up(engine, app_key):
 
 async def test_a_viewer_sees_the_same_and_others_are_refused(admin, engine):
     _, key = await _add_app(engine, "Pilot")
-    await _add_request(engine, key, "done", _part(1, 1, "1"))
+    await _add_request(engine, key, "done", _attempt(1, 1, "1"))
 
     async with viewer_of(admin, engine) as viewer:
         assert await _usage(viewer) == await _usage(admin)
@@ -242,6 +245,6 @@ async def test_more_apps_take_no_more_queries(admin, engine):
     for_none = await queries_to_open()
     for name in ("One", "Two", "Three"):
         _, key = await _add_app(engine, name)
-        await _add_request(engine, key, "done", _part(1, 1, "1"))
+        await _add_request(engine, key, "done", _attempt(1, 1, "1"))
 
     assert await queries_to_open() == for_none

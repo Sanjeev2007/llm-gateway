@@ -10,7 +10,7 @@ from app.core.dashboard_errors import bad_request, not_found
 from app.core.errors import provider_label
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
-from app.models import GatewayKey, Part
+from app.models import AiProvider, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
 from app.schemas.chat_format import text_of
 from app.services.keys import key_start
@@ -29,9 +29,9 @@ def _sent_body(prompt: str) -> object:
         return None
 
 
-def _could_exist(request_id: str) -> bool:
-    """No request's ID has a zero byte, and the database can't even look for one."""
-    return "\x00" not in request_id
+def _could_exist(request_code: str) -> bool:
+    """No request's code has a zero byte, and the database can't even look for one."""
+    return "\x00" not in request_code
 
 
 def _asked_provider(row: Row, settings: Settings) -> str | None:
@@ -46,18 +46,18 @@ def _asked_provider(row: Row, settings: Settings) -> str | None:
 
 def _summary(row: Row, settings: Settings) -> dict:
     """What the list and a request's page both show."""
-    took = row.received_at and row.received_at - row.sent_at
+    took = row.replied_at and row.replied_at - row.created_at
     return {
-        "request_id": row.request_id,
+        "request_id": row.request_code,
         "app": None if row.app_id is None else {"name": row.app_name, "deleted": row.app_deleted},
         "status": row.status,
-        "reason": row.reason,
+        "reason": row.status_reason,
         # The provider that answered isn't the one the app asked for.
         "backup": _asked_provider(row, settings) not in (None, row.provider),
         "real_cost": money_text(row.real_cost),
         "demo_cost": money_text(row.demo_cost),
         "took_ms": None if took is None else round(took / timedelta(milliseconds=1)),
-        "sent_at": row.sent_at,
+        "sent_at": row.created_at,
     }
 
 
@@ -65,15 +65,16 @@ def _summary(row: Row, settings: Settings) -> dict:
 async def list_requests(request: Request, before: str | None = None) -> dict:
     settings = request.app.state.settings
     # One more than a page, to say if there are more.
-    page = request_rows().order_by(SavedRequest.sent_at.desc(), SavedRequest.request_id.desc()).limit(PAGE_SIZE + 1)
+    newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
+    page = request_rows().order_by(*newest_first).limit(PAGE_SIZE + 1)
     async with request.app.state.session_factory() as session:
         if before is not None:
-            last_shown = select(SavedRequest.sent_at).where(SavedRequest.request_id == before)
+            last_shown = select(SavedRequest.created_at).where(SavedRequest.request_code == before)
             sent_at = await session.scalar(last_shown) if _could_exist(before) else None
             if sent_at is None:
                 raise bad_request("before: there is no such request")
-            # Older than the last row shown, or sent at the same moment with a smaller ID.
-            page = page.where(tuple_(SavedRequest.sent_at, SavedRequest.request_id) < (sent_at, before))
+            # Older than the last row shown, or sent at the same moment with a smaller code.
+            page = page.where(tuple_(SavedRequest.created_at, SavedRequest.request_code) < (sent_at, before))
         rows = (await session.execute(page)).all()
     return {
         "price_list": settings.price_list,
@@ -102,11 +103,13 @@ def _messages(prompt: str) -> list[dict[str, str]] | None:
     return messages or None
 
 
-def _split(price: ModelPrice | None, part: Part, cost: Decimal | None) -> tuple[Decimal | None, Decimal | None]:
-    """The input's and the output's share of a part's cost. None for both when this price doesn't give that cost."""
-    if price is None or cost is None or part.tokens_in is None:
+def _split(
+    price: ModelPrice | None, attempt: RequestAttempt, cost: Decimal | None
+) -> tuple[Decimal | None, Decimal | None]:
+    """The input's and the output's share of an attempt's cost. None for both when this price doesn't give that cost."""
+    if price is None or cost is None or attempt.input_tokens is None:
         return None, None
-    shares = price.cost(part.tokens_in, 0), price.cost(0, part.tokens_out)
+    shares = price.cost(attempt.input_tokens, 0), price.cost(0, attempt.output_tokens)
     return shares if sum(shares) == cost else (None, None)
 
 
@@ -114,44 +117,52 @@ def _amounts(tokens: int | None, real: Decimal | None, demo: Decimal | None) -> 
     return {"tokens": tokens, "real": money_text(real), "demo": money_text(demo)}
 
 
-def _part(part: Part, settings: Settings) -> dict:
-    # The real prices are on the part. Demo prices aren't, so they're the settings' of now.
-    real_price = None if part.input_price is None else ModelPrice(part.input_price, part.output_price)
-    model = settings.models.get(part.model)
-    real_in, real_out = _split(real_price, part, part.real_cost)
-    demo_in, demo_out = _split(model and model.demo_price, part, part.demo_cost)
-    tokens = None if part.tokens_in is None else part.tokens_in + part.tokens_out
+def _attempt(attempt: RequestAttempt, provider: str, settings: Settings) -> dict:
+    # The real prices are on the attempt. Demo prices aren't, so they're the settings' of now.
+    real_price = None
+    if attempt.input_price_per_million is not None:
+        real_price = ModelPrice(attempt.input_price_per_million, attempt.output_price_per_million)
+    model = settings.models.get(attempt.model_name)
+    real_in, real_out = _split(real_price, attempt, attempt.real_cost)
+    demo_in, demo_out = _split(model and model.demo_price, attempt, attempt.demo_cost)
+    tokens = None if attempt.input_tokens is None else attempt.input_tokens + attempt.output_tokens
     return {
-        "provider": part.company,
-        "model": part.model,
-        "failed": part.failed,
-        "error": part.error,
-        "running": part.ended_at is None,
-        "input": _amounts(part.tokens_in, real_in, demo_in),
-        "output": _amounts(part.tokens_out, real_out, demo_out),
-        "total": _amounts(tokens, part.real_cost, part.demo_cost),
+        "provider": provider,
+        "model": attempt.model_name,
+        "failed": attempt.is_failed,
+        "error": attempt.error_message,
+        "running": attempt.ended_at is None,
+        "input": _amounts(attempt.input_tokens, real_in, demo_in),
+        "output": _amounts(attempt.output_tokens, real_out, demo_out),
+        "total": _amounts(tokens, attempt.real_cost, attempt.demo_cost),
     }
 
 
-@router.get("/{request_id}")
-async def open_request(request_id: str, request: Request) -> dict:
+@router.get("/{request_code}")
+async def open_request(request_code: str, request: Request) -> dict:
     settings = request.app.state.settings
     one = (
         request_rows()
-        .add_columns(SavedRequest.prompt, SavedRequest.reply, GatewayKey)
-        .where(SavedRequest.request_id == request_id)
+        .add_columns(SavedRequest.id, SavedRequest.prompt, SavedRequest.reply, GatewayKey)
+        .where(SavedRequest.request_code == request_code)
     )
     async with request.app.state.session_factory() as session:
-        row = (await session.execute(one)).one_or_none() if _could_exist(request_id) else None
+        row = (await session.execute(one)).one_or_none() if _could_exist(request_code) else None
         if row is None:
             raise not_found("There is no such request")
-        parts = (await session.scalars(select(Part).where(Part.request_id == request_id).order_by(Part.id))).all()
+        tries = (
+            select(RequestAttempt, AiProvider.name)
+            .join(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
+            .where(RequestAttempt.request_id == row.id)
+            .order_by(RequestAttempt.id)
+        )
+        attempts = (await session.execute(tries)).all()
         summary = _summary(row, settings)
         backup_reason = None
         if summary["backup"]:
             asked = _asked_provider(row, settings)
             # As it was when the first try began: the gateway looks at the switch after the request has arrived.
-            if await was_marked_down(session, asked, parts[0].started_at):
+            if await was_marked_down(session, asked, attempts[0].RequestAttempt.created_at):
                 backup_reason = f"{provider_label(asked)} was marked down"
 
     key = row.GatewayKey  # None for a made-up key
@@ -164,5 +175,5 @@ async def open_request(request_id: str, request: Request) -> dict:
         "messages": messages,
         "prompt": row.prompt if messages is None else None,
         "reply": row.reply,
-        "parts": [_part(part, settings) for part in parts],
+        "parts": [_attempt(attempt, provider, settings) for attempt, provider in attempts],
     }

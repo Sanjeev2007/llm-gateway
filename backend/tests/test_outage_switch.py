@@ -21,7 +21,7 @@ from tests.helpers import (
     audit_saves_slowly,
     budget_money,
     make_settings,
-    only_part,
+    only_attempt,
     running_gateway,
     send,
     wait_for_blocked,
@@ -68,7 +68,8 @@ async def _spend_all(engine, provider_name: str) -> None:
 
 async def _saved_requests(engine) -> list[tuple]:
     async with engine.connect() as conn:
-        rows = await conn.execute(text("SELECT status, reason, reserved_amount FROM requests ORDER BY sent_at"))
+        query = "SELECT status, status_reason, reserved_amount FROM requests ORDER BY created_at"
+        rows = await conn.execute(text(query))
         return [tuple(row) for row in rows]
 
 
@@ -88,7 +89,7 @@ async def test_anthropic_answers_for_openai_until_it_is_up_again(engine, key, mo
     async with running_gateway(settings) as client:
         await _mark(client, "openai")
         while_down = await send(client, key, model=OPENAI_MODEL)
-        part = await only_part(engine)
+        attempt = await only_attempt(engine)
         money_while_down = await budget_money(engine, "openai"), await budget_money(engine, "anthropic")
 
         await _mark(client, "openai", down=False)
@@ -96,12 +97,12 @@ async def test_anthropic_answers_for_openai_until_it_is_up_again(engine, key, mo
         when_up = await send(client, key, model=OPENAI_MODEL)
 
     assert (while_down.status_code, while_down.json()["model"]) == (200, ANTHROPIC_MODEL)
-    assert (part.company, part.model, part.input_price) == ("anthropic", ANTHROPIC_MODEL, 1)
-    assert part.real_cost == Decimal("0.000026")  # 11 and 3 tokens at Anthropic's price
-    assert money_while_down == ((0, 0), (part.real_cost, 0))
+    assert (attempt.provider, attempt.model_name, attempt.input_price_per_million) == ("anthropic", ANTHROPIC_MODEL, 1)
+    assert attempt.real_cost == Decimal("0.000026")  # 11 and 3 tokens at Anthropic's price
+    assert money_while_down == ((0, 0), (attempt.real_cost, 0))
 
     assert (when_up.status_code, when_up.json()["model"]) == (200, OPENAI_MODEL)
-    assert await budget_money(engine, "anthropic") == (part.real_cost, 0)
+    assert await budget_money(engine, "anthropic") == (attempt.real_cost, 0)
     assert [(sent.url.host, json.loads(sent.content)["model"]) for sent in stand_in.sent] == [
         ("api.anthropic.com", ANTHROPIC_MODEL),
         ("api.openai.com", OPENAI_MODEL),
@@ -176,7 +177,7 @@ async def test_a_backup_that_fails_is_not_tried_again(engine, key, providers):
 
     assert (response.status_code, response.json()["error"]["message"]) == (502, "provider failed")
     assert providers["openai"].called is False
-    assert (await only_part(engine)).company == "anthropic"
+    assert (await only_attempt(engine)).provider == "anthropic"
     assert await budget_money(engine, "anthropic") == (0, 0)
 
 

@@ -28,7 +28,7 @@ async def test_modes_that_refuse(engine, app_key, mode, error):
         response = await send(client, app_key)
     assert response.status_code == 502
     async with engine.connect() as conn:
-        saved = await conn.scalar(text("SELECT error FROM parts"))
+        saved = await conn.scalar(text("SELECT error_message FROM request_attempts"))
     assert saved.startswith(error)
 
 

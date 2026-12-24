@@ -99,7 +99,8 @@ async def test_each_key_is_its_own_apps(engine, app_key):
         for key in keys.values():
             assert (await send(client, key)).status_code == 200
     sent = await query_rows(
-        engine, "SELECT k.key_fingerprint, r.request_id FROM requests r JOIN gateway_keys k ON k.id = r.key_id"
+        engine,
+        "SELECT k.key_fingerprint, r.request_code FROM requests r JOIN gateway_keys k ON k.id = r.gateway_key_id",
     )
-    names = {fingerprint: request_id.split("_")[0] for fingerprint, request_id in sent}
+    names = {fingerprint: request_code.split("_")[0] for fingerprint, request_code in sent}
     assert names == {fingerprint_of(key): name for name, key in keys.items()}

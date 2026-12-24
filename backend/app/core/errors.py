@@ -24,8 +24,8 @@ class GatewayError(Exception):
         self.http_status = http_status
         self.hint = hint
 
-    def to_response(self, request_id: str) -> JSONResponse:
-        error: dict[str, str] = {"type": self.type, "message": self.reason, "request_id": request_id}
+    def to_response(self, request_code: str) -> JSONResponse:
+        error: dict[str, str] = {"type": self.type, "message": self.reason, "request_id": request_code}
         if self.hint is not None:
             error["hint"] = self.hint
         return JSONResponse(status_code=self.http_status, content={"error": error})
@@ -52,7 +52,7 @@ def bad_request(detail: str) -> GatewayError:
 
 
 def provider_failed() -> GatewayError:
-    # Which provider failed and how is on the part, not in the reason: the app can't do anything with it.
+    # Which provider failed and how is on the attempt, not in the reason: the app can't do anything with it.
     return GatewayError("provider_failed", "provider failed", 502)
 
 

@@ -84,6 +84,7 @@ REQUESTS = """
         ('cafe_20261221_090000_dddd', 7, 'started', NULL, 'Hi', NULL, 0.1, 6, '2026-12-21 09:00+00', NULL)
 """
 
+# 3 and 8 are tries for the same request.
 PARTS = """
     INSERT INTO parts
         (id, request_id, company, started_at, ended_at, failed, error, model, tokens_in, tokens_out,
@@ -94,7 +95,9 @@ PARTS = """
         (3, 'survey-chat_20261221_090000_bbbb', 'openai', '2026-12-21 09:00:01+00', '2026-12-21 09:00:09+00',
             true, 'timed out', NULL, NULL, NULL, NULL, NULL, NULL, NULL),
         (4, 'cafe_20261221_090000_dddd', 'anthropic', '2026-12-21 09:00:01+00', NULL,
-            false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+            false, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+        (8, 'survey-chat_20261221_090000_bbbb', 'anthropic', '2026-12-21 09:00:09+00', '2026-12-21 09:00:09.000001+00',
+            false, NULL, 'claude-haiku-5-5', 2147483647, 0, 1.000, 5.0, 2147.483647000, 1.000000000000000000001)
 """
 
 # "App added" is missing for 9. An email in a record is as it was then, and its capitals can differ from today's.

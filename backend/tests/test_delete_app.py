@@ -129,8 +129,8 @@ async def test_the_next_request_is_refused_with_app_deleted_and_saved(admin, eng
     # The old request still shows the app's name, and that it's deleted.
     assert await query_rows(
         engine,
-        "SELECT r.status, r.reason, r.key_id, a.name, a.is_deleted FROM requests r"
-        " JOIN gateway_keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY r.sent_at",
+        "SELECT r.status, r.status_reason, r.gateway_key_id, a.name, a.is_deleted FROM requests r"
+        " JOIN gateway_keys k ON k.id = r.gateway_key_id JOIN apps a ON a.id = k.app_id ORDER BY r.created_at",
     ) == [("done", None, 1, "Survey chat", True), ("refused", "app deleted", 1, "Survey chat", True)]
 
 

@@ -46,7 +46,7 @@ async def test_request_without_max_tokens_stops_at_short_limit(engine, app_key):
     assert len(choice["message"]["content"].split()) == 500
     assert body["usage"]["completion_tokens"] == 500
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT tokens_out FROM parts")) == 500
+        assert await conn.scalar(text("SELECT output_tokens FROM request_attempts")) == 500
 
 
 async def test_short_reply_that_finishes_naturally_has_stop_finish_reason(app_key):
@@ -102,6 +102,6 @@ async def test_invalid_max_tokens_returns_400_without_calling_provider(engine, a
     assert response.json()["error"]["message"] == "bad request: max_tokens must be a whole number above 0"
     assert spy.called is False
     async with engine.connect() as conn:
-        status, reason = (await conn.execute(text("SELECT status, reason FROM requests"))).one()
+        status, reason = (await conn.execute(text("SELECT status, status_reason FROM requests"))).one()
         assert (status, reason) == ("refused", "bad request: max_tokens must be a whole number above 0")
-        assert await conn.scalar(text("SELECT count(*) FROM parts")) == 0
+        assert await conn.scalar(text("SELECT count(*) FROM request_attempts")) == 0

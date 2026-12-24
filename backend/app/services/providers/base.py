@@ -7,7 +7,7 @@ from app.core.text import clean_text
 
 
 class ProviderError(Exception):
-    """A try at a provider failed. The text says how, and is saved on the part."""
+    """A try at a provider failed. The text says how, and is saved on the attempt."""
 
     # What had arrived before it failed. Empty means nothing was written.
     words_received: str = ""

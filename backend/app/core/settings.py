@@ -41,8 +41,10 @@ class ModelConfig:
         """The price list that counts towards budgets."""
         return self.demo_price if price_list == DEMO_PRICE_LIST else self.real_price
 
-    def part_costs(self, tokens_in: int, tokens_out: int, price_list: str) -> tuple[Decimal, Decimal | None, Decimal]:
-        """(real_cost, demo_cost, charged_cost) for a finished part."""
+    def attempt_costs(
+        self, tokens_in: int, tokens_out: int, price_list: str
+    ) -> tuple[Decimal, Decimal | None, Decimal]:
+        """(real_cost, demo_cost, charged_cost) for a finished attempt."""
         real_cost = self.real_price.cost(tokens_in, tokens_out)
         demo_cost = self.demo_price.cost(tokens_in, tokens_out) if price_list == DEMO_PRICE_LIST else None
         charged_cost = demo_cost if demo_cost is not None else real_cost

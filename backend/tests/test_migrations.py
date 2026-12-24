@@ -665,3 +665,115 @@ async def test_121_a_new_row_gets_the_next_id_and_the_defaults(after_121, conn):
 async def test_121_each_rule_still_refuses(after_121, conn, change, rule):
     with pytest.raises(IntegrityError, match=rule):
         await conn.execute(text(change))
+
+
+# --- Task 122: requests, request_attempts ---
+
+STEP_122 = "0017_requests"
+
+
+def test_122_something_that_still_hangs_on_an_old_table_stops_it_and_changes_nothing(after_121):
+    _check_that_a_view_on_an_old_table_stops_it("parts", STEP_122)
+
+
+@pytest.fixture(scope="module")
+def after_122(after_121):
+    """The filled database after the step. Gives the rows of every table before it, and the requests and attempts."""
+
+    async def old_values(conn):
+        return (
+            await _query(
+                conn,
+                "SELECT ROW(request_id, key_id, budget_month_id, prompt, reply, reserved_amount, received_at, status,"
+                " reason, sent_at)::text FROM requests ORDER BY sent_at, request_id",
+            ),
+            await _query(
+                conn,
+                "SELECT ROW(id, request_id, company, model, tokens_in, tokens_out, input_price, output_price,"
+                " real_cost, demo_cost, error, ended_at, failed, started_at)::text FROM parts ORDER BY id",
+            ),
+        )
+
+    before = _run(_rows_of_every_table), *_run(old_values)
+    _migrate(STEP_122)
+    return before
+
+
+async def test_122_every_request_keeps_its_values_and_is_numbered_in_the_order_sent(after_122, conn):
+    _, old_requests, _ = after_122
+    assert old_requests == await _query(
+        conn,
+        "SELECT ROW(request_code, gateway_key_id, budget_month_id, prompt, reply, reserved_amount, replied_at, status,"
+        " status_reason, created_at)::text FROM requests ORDER BY id",
+    )
+    # The last two were sent at the same moment.
+    assert await _query(conn, "SELECT id, request_code FROM requests ORDER BY id") == [
+        (1, "invalid_20261219_090000_cccc"),
+        (2, "survey-chat_20261220_090000_aaaa"),
+        (3, "cafe_20261221_090000_dddd"),
+        (4, "survey-chat_20261221_090000_bbbb"),
+    ]
+
+
+async def test_122_every_attempt_keeps_its_request_and_its_costs_to_the_last_decimal(after_122, conn):
+    _, _, old_attempts = after_122
+    # As text, so that 1.000 and 1 would differ too.
+    assert old_attempts == await _query(
+        conn,
+        "SELECT ROW(a.id, request_code, name, model_name, input_tokens, output_tokens, input_price_per_million,"
+        " output_price_per_million, real_cost, demo_cost, error_message, ended_at, is_failed, a.created_at)::text"
+        " FROM request_attempts a JOIN requests r ON r.id = request_id JOIN ai_providers p ON p.id = ai_provider_id"
+        " ORDER BY a.id",
+    )
+    totals = "SELECT count(*), sum(real_cost)::text, sum(demo_cost)::text FROM request_attempts"
+    assert await _query(conn, totals) == [(4, "2147.483665200", "1.009100000000000000001")]
+
+
+async def test_122_the_columns_are_in_the_picked_order(after_122, conn):
+    for table, columns in {
+        "requests": [
+            "id", "gateway_key_id", "budget_month_id", "request_code", "prompt", "reply", "reserved_amount",
+            "replied_at", "status", "status_reason",
+        ],
+        "request_attempts": [
+            "id", "request_id", "ai_provider_id", "model_name", "input_tokens", "output_tokens",
+            "input_price_per_million", "output_price_per_million", "real_cost", "demo_cost", "error_message",
+            "ended_at", "is_failed",
+        ],
+    }.items():
+        rows = await conn.execute(text(f"SELECT * FROM {table}"))
+        assert list(rows.keys()) == [*columns, "created_at", "modified_at"]
+        assert await _query(conn, f"SELECT id FROM {table} WHERE modified_at <> created_at") == []
+
+
+async def test_122_the_other_tables_keep_every_row(after_122, conn):
+    now = await _rows_of_every_table(conn)
+    before = after_122[0]
+    others = before.keys() - {"requests", "parts", "alembic_version"}
+    assert now.keys() - {"alembic_version"} == others | {"requests", "request_attempts"}
+    assert {table: now[table] for table in others} == {table: before[table] for table in others}
+
+
+# Before the refusals below: a refused row uses up an id too.
+async def test_122_a_new_row_gets_the_next_id_and_the_defaults(after_122, conn):
+    new_request = "INSERT INTO requests (request_code, prompt, status) VALUES ('new', '', 'started') RETURNING id"
+    assert await _query(conn, new_request) == [(5,)]
+    new_attempt = "INSERT INTO request_attempts (request_id, ai_provider_id) VALUES (5, 1) RETURNING id, is_failed"
+    assert await _query(conn, new_attempt) == [(9, False)]
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("UPDATE requests SET request_code = 'cafe_20261221_090000_dddd' WHERE id = 1", "one_request_per_code"),
+        ("UPDATE requests SET request_code = NULL", "request_code"),
+        ("UPDATE requests SET gateway_key_id = 3 WHERE id = 1", "requests_gateway_key_id_fkey"),
+        ("UPDATE requests SET budget_month_id = 3 WHERE id = 1", "requests_budget_month_id_fkey"),
+        ("UPDATE requests SET status = 'Done'", "request_status"),
+        ("UPDATE request_attempts SET ai_provider_id = 4", "request_attempts_ai_provider_id_fkey"),
+        ("DELETE FROM requests WHERE id = 2", "request_attempts_request_id_fkey"),
+    ],
+)
+async def test_122_each_rule_still_refuses(after_122, conn, change, rule):
+    with pytest.raises(DBAPIError, match=rule):
+        await conn.execute(text(change))
