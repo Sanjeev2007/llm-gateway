@@ -185,7 +185,6 @@ describe("the Live map", () => {
   });
 
   const list = () => screen.getByRole("combobox", { name: "Timeframe" });
-  const description = () => screen.getByText(/^Which apps are calling/).textContent;
   async function choose(name: string) {
     fireEvent.click(list());
     await pass(50);
@@ -197,7 +196,7 @@ describe("the Live map", () => {
     await openMap(traffic([app(1, "Pilot")]));
 
     expect(list()).toHaveTextContent("Last hour");
-    expect(description()).toContain("Shows the last hour,");
+    expect(heading("Traffic, last hour")).toBeInTheDocument();
   });
 
   it.each([
@@ -211,7 +210,6 @@ describe("the Live map", () => {
     await open(`/?timeframe=${timeframe}`);
 
     const row = period.replace("last", "Last");
-    expect(description()).toContain(`Shows the ${period},`);
     expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
     expect(rows("Pilot")).toEqual([`${row}3 requests`]);
     expect(rows("Gateway")).toEqual(["Running now1", `Requests, ${period}1,284`, `Refused, ${period}2`]);
@@ -227,10 +225,9 @@ describe("the Live map", () => {
     gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
     await open(`/?timeframe=custom&from=${from}&to=${to}`);
 
-    expect(description()).toContain(`Shows ${dates},`);
     expect(heading(`Traffic, ${dates}`)).toBeInTheDocument();
-    expect(rows("Pilot")).toEqual(["These days3 requests"]);
-    expect(rows("OpenAI")).toEqual(["Failed, these days0"]);
+    expect(rows("Pilot")).toEqual(["This period3 requests"]);
+    expect(rows("OpenAI")).toEqual(["Failed, this period0"]);
   });
 
   it("keeps the old map and its words until the new timeframe's answer comes", async () => {

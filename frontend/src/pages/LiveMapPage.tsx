@@ -13,21 +13,20 @@ import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
 
-// How the page says each choice. A custom one says its dates in the title, and "these days" beside each number.
+// How the page says each choice. A custom one has its dates in the card's heading, and "this period" beside each number.
 const PERIODS = {
   hour: "last hour",
   day: "last 24 hours",
   "3-days": "last 3 days",
   week: "last 7 days",
   month: "last 30 days",
-  custom: "these days",
+  custom: "this period",
 };
 
 function periodWords({ timeframe, from, to }: Timeframe) {
   const period = PERIODS[timeframe];
   const dates = from && to && (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
   return {
-    title: dates || `the ${period}`,
     heading: dates || period,
     period,
     row: period[0].toUpperCase() + period.slice(1),
@@ -46,7 +45,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
     <div className="live-map">
       <PageHead
         title="Live map"
-        description={`Which apps are calling, and which provider is answering. Shows ${words.title}, as of when it was loaded.`}
+        description="Which apps are calling, and which provider is answering, as of when it was loaded."
       >
         <TimeframePicker value={timeframe} onPick={setTimeframe} />
       </PageHead>

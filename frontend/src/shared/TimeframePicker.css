@@ -16,12 +16,14 @@
     min-height: 32px;
   }
 
-  /* A date box, and the message about what's typed in it. */
+  /* A date box, with the message about what's typed in it under it. */
+  & [data-slot="field"] {
+    width: auto;
+    gap: 4px;
+  }
+
+  /* ui-sdk gives it a fixed width. */
   & [data-slot="date-picker"] {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
     width: auto;
   }
 
@@ -39,11 +41,6 @@
 
   & [role="alert"] {
     color: var(--red);
-  }
-
-  /* The message about the two dates is about the ones picked last, not about text that's no date. */
-  &:has([data-invalid]) > [role="alert"] {
-    display: none;
   }
 
   /* ui-sdk draws an arrow on the calendar's two buttons, and their text is an arrow too. */
