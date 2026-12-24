@@ -60,7 +60,7 @@ Change the existing database in place with new migrations, and keep the data. No
   - On the app page, Save shows only after a change, and Remove is grey until pointed at.
   - Repeated text on the app page is said once.
   - The Audit has one "Change" column (`$50.00 → $30.00`) instead of old and new value.
-- [ ] **D2. Live map with 1,000 apps.** Picked: the 20 busiest, a "+980 more" line, and a search for the others.
+- [x] **D2. Live map with 1,000 apps.** Picked: the 20 busiest, a "+980 more" line, and a search for the others.
 - [x] (Built 25 Dec, on `phase-1-review`) **D3. Live map timeframe.** Picked: last hour, 1 day, 3 days, 1 week, 1 month, and a custom one. The page opens on the last hour.
   - It's a dropdown (24 Dec). The four tiles don't exist yet and are built here, not in Phase 2 (24 Dec). "Needs attention" and the limits stay in Phase 2 (task 94).
   - It changes the map and the tiles. "Spent this month" stays monthly, and "Needs attention" and the limits stay live.
