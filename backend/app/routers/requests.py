@@ -68,9 +68,9 @@ async def list_requests(request: Request, search: Search = "", before: str | Non
     # One more than a page, to say if there are more.
     newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
     page = request_rows().order_by(*newest_first).limit(PAGE_SIZE + 1)
-    if search:
-        page = page.where(matches_search(search))
     async with request.app.state.session_factory() as session:
+        if search:
+            page = page.where(await matches_search(session, search))
         if before is not None:
             last_shown = select(SavedRequest.created_at).where(SavedRequest.request_code == before)
             sent_at = await session.scalar(last_shown) if _could_exist(before) else None

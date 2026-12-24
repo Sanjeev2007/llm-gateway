@@ -2,24 +2,24 @@
 from datetime import datetime
 import json
 
-from sqlalchemy import ColumnElement, Select, and_, case, cast, exists, func, or_, select, true
+from sqlalchemy import ColumnElement, Select, case, cast, func, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.core.search import contains
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt
 
 
-def matches_search(words: str) -> ColumnElement[bool]:
+async def matches_search(session: AsyncSession, words: str) -> ColumnElement[bool]:
     """The one request with this ID. If none has it, every request with these words in its input or its reply."""
-    code = words.lower()  # a code is made in small letters
-    other = aliased(Request)
+    # The ID is looked up on its own, so that the index on the codes finds it. A code is made in small letters.
+    by_id = Request.request_code == words.lower()
+    if await session.scalar(select(Request.id).where(by_id)):
+        return by_id
     # The input is the JSON the app sent. There a quote or a line break is kept as \" or \n, and some apps send
     # every é or ₹ as a code, like \u20b9. So the words are looked for in each way of writing them.
     written = {words, json.dumps(words, ensure_ascii=False)[1:-1], json.dumps(words)[1:-1]}
-    in_messages = or_(contains(Request.reply, words), *(contains(Request.prompt, text) for text in written))
-    return or_(Request.request_code == code, and_(~exists().where(other.request_code == code), in_messages))
+    return or_(contains(Request.reply, words), *(contains(Request.prompt, text) for text in written))
 
 
 def request_rows() -> Select:
