@@ -51,9 +51,11 @@
     margin: 12px 0 0;
 
     & :is(th, td) {
-      padding: 8px 12px;
+      padding: 8px;
       font-size: 13px;
       white-space: normal;
+      /* Only a word wider than its column is cut: the row around it would cut "sanjeev" in two. */
+      overflow-wrap: break-word;
     }
 
     & th {
