@@ -1,60 +1,31 @@
-/* v5's app page: titled boxes, each a column of labelled rows with its buttons under them. */
+/* v6's app page: details, key and developers on the left, budgets on the right. */
 .app-page {
-  & .page-head {
-    align-items: center;
-    gap: 10px;
+  & .section-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
 
-    /* So that a very long name can be cut. */
-    & > div:last-child {
-      min-width: 0;
-    }
-
-    & h1 {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-
-      & > span:first-child {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      & .pill {
-        margin: 0;
-        letter-spacing: 0;
-      }
+    & .note {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0;
     }
   }
 
-  & .app-initial {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--hover);
-    font-weight: 600;
-  }
-
-  /* v5 draws the icon in a button smaller than the menu's. */
+  /* v6 draws the icon in a button smaller than the menu's. */
   & button svg {
     width: 13px;
     height: 13px;
   }
 
-  & .section-title {
-    margin: 32px 0 12px;
-    font-size: 16px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-  }
-
   & .frow input {
     width: 100%;
-    max-width: 420px;
   }
 
   & .val {
@@ -65,7 +36,6 @@
     color: var(--muted);
   }
 
-  /* Also in the list of developers, which has no labelled rows. */
   & .help {
     margin: 4px 0 0;
     color: var(--muted);
@@ -74,26 +44,26 @@
 
   & .keybox {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-    max-width: 520px;
 
     & input {
-      flex: 1;
-      max-width: none;
+      flex: 1 1 140px;
+      width: auto;
       font-family: var(--mono);
       font-size: 12px;
     }
   }
 
-  /* A list inside a row: cancelled keys, past months. */
+  /* The cancelled keys, in the key's row. */
   & .frow .tbl {
-    max-width: 520px;
-    margin: 14px 0 0;
+    margin: 12px 0 0;
 
     & :is(th, td) {
       padding: 8px 12px;
       font-size: 13px;
+      white-space: normal;
     }
 
     & th {
@@ -101,61 +71,99 @@
       font-weight: 400;
     }
 
-    /* The last column, but not the line across that says there's nothing yet. */
-    & :is(th, td):last-child:not([colspan]) {
+    & :is(th, td):last-child {
       text-align: right;
+    }
+  }
+
+  /* On a phone the label goes above its value. */
+  @media (max-width: 500px) {
+    & .two-col .frow {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
     }
   }
 }
 
 .app-page .developers {
+  container-type: inline-size;
+
   & th:last-child {
-    width: 1%;
+    width: 62%;
   }
 
+  /* Narrower than this, the table scrolls inside its card. */
+  & table {
+    min-width: 360px;
+  }
+
+  /* A very long name wraps, so that the boxes stay in view. */
   & td {
-    vertical-align: middle;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
-  /* A very long name is cut, so that the boxes stay in view. */
-  & .name b {
-    max-width: min(320px, 20vw);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
+  /* The box takes the room, and gives some of it to Save once that's there. */
   & .dev-row {
     display: flex;
     gap: 8px;
     align-items: center;
 
     & input {
-      width: 240px;
+      flex: 1;
+      min-width: 120px;
+    }
+
+    /* Remove is grey until it's pointed at, or the keyboard is on it. */
+    & [data-variant="destructive"]:not(:hover, :focus-visible) {
+      border-color: var(--border2);
+      background: var(--panel);
+      color: var(--muted);
+    }
+  }
+
+  /* No room for the box and both buttons in one line: Save and Remove go under the box. */
+  @container (max-width: 500px) {
+    & .dev-row:has([type="submit"]) {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+
+      & input {
+        flex-basis: 100%;
+      }
     }
   }
 
   & .add-developer {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    padding-top: 0;
+    border-top: 1px solid var(--border);
 
     & input {
-      width: 200px;
+      flex: 1 1 120px;
+      width: 0;
     }
   }
 }
 
 .app-page .budgets {
+  /* The provider's name above its boxes. */
+  & .frow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+
+    & > b {
+      padding: 0;
+    }
+  }
+
   & .frow > b .pill {
     margin: 0 0 0 8px;
   }
 
   & .amounts {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 200px));
+    /* One under the other when there's no room for both. */
+    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
     gap: 10px;
-    max-width: 420px;
     margin: 0;
     align-items: start;
 
@@ -173,9 +181,8 @@
   & .bar {
     display: flex;
     overflow: hidden;
-    max-width: 420px;
     height: 6px;
-    margin-top: 12px;
+    margin-top: 10px;
     border-radius: 99px;
     background: var(--hover);
 
@@ -192,8 +199,14 @@
   & .help b {
     color: var(--text);
   }
-}
 
-.app-page .section-title .demo-tag {
-  margin-left: 8px;
+  /* As tall as with Save in it, so nothing moves when Save appears. */
+  & .form-foot {
+    min-height: 53px;
+
+    & .help {
+      flex: 1 1 200px;
+      margin: 0;
+    }
+  }
 }

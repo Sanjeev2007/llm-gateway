@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { getApp, type AppDetails, type Me } from "../api";
-import { Crumb } from "../shared/Crumb";
 import { DemoTag } from "../shared/DemoTag";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
@@ -69,38 +68,35 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   }
 
   const part = { app, canChange: isAdmin && !app.deleted, act };
-  const [initial] = app.name; // the first whole character, also when it takes two code units
 
   return (
     <div className="app-page">
       {app.price_list === "demo" && <DemoTag top />}
-      <Crumb name={app.name} />
-      <div className="page-head">
-        <div className="app-initial" aria-hidden="true">
-          {initial.toUpperCase()}
+      <PageHead
+        inner
+        title={app.name}
+        mark={app.deleted && <span className="pill">Deleted</span>}
+        description={
+          app.last_used ? (
+            <>
+              Last used <TimeAgo iso={app.last_used} />
+            </>
+          ) : (
+            "Never used"
+          )
+        }
+      />
+
+      <div className="two-col">
+        <div>
+          <Details {...part} onDeleted={backToApps} />
+          <GatewayKey key={newKeys} {...part} />
+          <Developers {...part} onNewKey={() => setNewKeys((count) => count + 1)} />
         </div>
         <div>
-          {/* A long name is cut, so the whole of it shows on hover. */}
-          <h1 title={app.name}>
-            <span>{app.name}</span>
-            {app.deleted && <span className="pill">Deleted</span>}
-          </h1>
-          <p>
-            {app.last_used ? (
-              <>
-                Last used <TimeAgo iso={app.last_used} />
-              </>
-            ) : (
-              "Never used"
-            )}
-          </p>
+          <Budgets {...part} />
         </div>
       </div>
-
-      <Details {...part} onDeleted={backToApps} />
-      <GatewayKey key={newKeys} {...part} />
-      <Developers {...part} onNewKey={() => setNewKeys((count) => count + 1)} />
-      <Budgets {...part} />
     </div>
   );
 }

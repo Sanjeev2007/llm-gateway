@@ -50,9 +50,11 @@ export default function Details({ app, canChange, act, onDeleted }: PartProps & 
             <Button className="first" data-variant="destructive" onClick={remove}>
               Delete app
             </Button>
-            <Button type="submit" data-variant="solid" disabled={name.trim() === app.name} onClick={save}>
-              Save
-            </Button>
+            {name.trim() !== app.name && (
+              <Button type="submit" data-variant="solid" onClick={save}>
+                Save
+              </Button>
+            )}
           </div>
         )}
       </form>

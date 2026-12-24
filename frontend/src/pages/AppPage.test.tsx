@@ -54,9 +54,10 @@ const button = (name: string) => screen.queryByRole("button", { name });
 // Several boxes have a Save of their own, so it's asked for by the title above its box.
 const inSection = (title: string) =>
   within(screen.getByRole("heading", { level: 2, name: new RegExp(`^${title}`) }).nextElementSibling as HTMLElement);
-const save = (title = "Details") => inSection(title).getByRole("button", { name: "Save" });
+// Save is only there after a change.
+const save = (title = "Details") => inSection(title).queryByRole("button", { name: "Save" });
 async function pressSave(title = "Details") {
-  fireEvent.click(save(title));
+  fireEvent.click(save(title)!);
   await pass();
 }
 
@@ -125,7 +126,7 @@ describe("an app's page: details", () => {
       [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
     });
     await open(PAGE);
-    expect(save()).toBeDisabled();
+    expect(save()).not.toBeInTheDocument();
 
     type("App name", "Comet");
     await pressSave();
@@ -134,7 +135,7 @@ describe("an app's page: details", () => {
     expect(popUps()).toHaveTextContent("Saved · logged in the audit");
     expect(heading("Comet")).toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Comet");
-    expect(save()).toBeDisabled();
+    expect(save()).not.toBeInTheDocument();
   });
 
   it("says a taken name is taken, and keeps what was typed", async () => {
@@ -514,7 +515,7 @@ describe("an app's page: developers", () => {
     expect(screen.getByLabelText("Developer email")).toHaveValue("sam@example.com");
   });
 
-  it("saves one row's new email, and Save is off until it's changed", async () => {
+  it("saves one row's new email, and Save is only there once it's changed", async () => {
     const changed = { ...SAM, email: "sam@new.example" };
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
@@ -522,7 +523,7 @@ describe("an app's page: developers", () => {
       ["/api/developers/7/email"]: [answer(changed)],
     });
     await open(PAGE);
-    expect(inRow("Sam").getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(inRow("Sam").queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
 
     type("Sam's email", "sam@new.example");
     type("Lea's email", "lea@typed.example");
@@ -530,7 +531,7 @@ describe("an app's page: developers", () => {
 
     expect(bodyOf(fetch, "/api/developers/7/email")).toEqual({ email: "sam@new.example" });
     expect(popUps()).toHaveTextContent("Email saved · every app they are on shows it");
-    expect(inRow("Sam").getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(inRow("Sam").queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(emailBox("Lea")).toHaveValue("lea@typed.example"); // another row keeps what's typed in it
   });
 
@@ -662,11 +663,22 @@ describe("an app's page: budgets", () => {
     expect(box("Anthropic alert when left drops to")).toHaveValue("");
     expect(block("OpenAI").getByText("$72.15 left")).toBeInTheDocument();
     expect(block("OpenAI").getByText(/reserved by requests still waiting/)).toHaveTextContent(
-      "$72.15 left · $1.10 reserved by requests still waiting · unspent money carries into next month"
+      "$72.15 left · $1.10 reserved by requests still waiting"
     );
-    const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
-    expect(rows).toEqual(["Past monthsAddedSpent", "From 23 Nov 2026$50.00$24.35", "From 23 Oct 2026$40.00$0.0001"]);
+    expect(block("OpenAI").getByText(/^Past months/)).toHaveTextContent(
+      "Past months: From 23 Nov 2026 spent $24.35 of $50.00 · From 23 Oct 2026 spent $0.0001 of $40.00"
+    );
+    expect(screen.getAllByText("Unspent money carries into next month.")).toHaveLength(1);
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
+  });
+
+  it("says nothing of past months before the first one has ended", async () => {
+    const first = budget({ months: budget().months.slice(0, 1) });
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [first] }))] });
+
+    await open(PAGE);
+
+    expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
   });
 
   it("says once when a new monthly amount counts", async () => {
@@ -694,12 +706,12 @@ describe("an app's page: budgets", () => {
     expect(block("OpenAI").getByText("$10.10 left")).toBeInTheDocument();
   });
 
-  it("says when the prices are demo prices", async () => {
+  it("says once that the prices are demo prices", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ price_list: "demo", budgets: BUDGETS }))] });
 
     await open(PAGE);
 
-    expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
+    expect(screen.getAllByText("Demo prices")).toHaveLength(1); // at the top
   });
 
   it("drops a box typed back to its old amount during a save, so a later Save can't undo another's", async () => {
@@ -724,7 +736,7 @@ describe("an app's page: budgets", () => {
     await pass();
 
     expect(box("Anthropic monthly amount")).toHaveValue("80.00");
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
   });
 
   it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
@@ -769,10 +781,10 @@ describe("an app's page: budgets", () => {
       [`${APP}/budgets`]: [answer({ budgets: [] })],
     });
     await open(PAGE);
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
 
     type("Northwind AI monthly amount", "50"); // the same amount, written another way
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
     type("OpenAI monthly amount", "20");
     type("OpenAI alert when left drops to", " ");
     await pressSave("Budgets");
@@ -782,7 +794,7 @@ describe("an app's page: budgets", () => {
     });
     expect(popUps()).toHaveTextContent("Budgets saved · logged in the audit");
     expect(box("OpenAI monthly amount")).toHaveValue("20.00");
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
   });
 
   it("lists the newest month too once it has ended, as a stopped budget's has", async () => {
@@ -790,7 +802,7 @@ describe("an app's page: budgets", () => {
 
     await open(PAGE);
 
-    expect(block("OpenAI").getAllByRole("row")[1]).toHaveTextContent("From 23 Dec 2026$50.00$3.50");
+    expect(block("OpenAI").getByText(/^Past months/)).toHaveTextContent("From 23 Dec 2026 spent $3.50 of $50.00");
   });
 
   it("sends only the box that was changed, so another admin's change of the other stays", async () => {
@@ -829,7 +841,7 @@ describe("an app's page: budgets", () => {
     await pressSave();
 
     expect(box("OpenAI monthly amount")).toHaveValue("70.00");
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
   });
 
   it("says by the box what is wrong with an amount, and sends nothing", async () => {
@@ -953,8 +965,7 @@ describe("a deleted app's page", () => {
     expect(screen.getByText("gw_old1…")).toBeInTheDocument();
     expect(screen.getByText("No developers.")).toBeInTheDocument();
     // Its newest month has ended too: it gets no more.
-    const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
-    expect(rows.slice(0, 2)).toEqual(["Past monthsAddedSpent", "From 23 Dec 2026$50.00$3.50"]);
+    expect(block("OpenAI").getByText(/^Past months/)).toHaveTextContent("From 23 Dec 2026 spent $3.50 of $50.00");
     expect(screen.queryByText(/carries into next month/)).not.toBeInTheDocument();
     expect(screen.queryByText(WHEN_IT_COUNTS)).not.toBeInTheDocument();
     const page = within(document.querySelector<HTMLElement>(".app-page")!);
