@@ -42,7 +42,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A7. One table format,** with clear names for every table and column. Picked: the rules and all 12 tables, with old and new names, are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 
 ## B. Search and speed
-- [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/services/key_check.py`). Explored, picked: a fingerprint column, `key_fingerprint`, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
+- [x] (Built 24 Dec, on `phase-1-review`) **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/services/key_check.py`). Explored, picked: a fingerprint column, `key_fingerprint`, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
 - [ ] **B2. Search requests by input and output messages.** Picked: any text inside them, in all requests, in the same box as the request ID. That box doesn't exist yet, so it's built here. The picks for app and status stay in Phase 2 (24 Dec).
 - For B3, B4 and B5 too, the search looks through all rows, not only the loaded ones (24 Dec).
 - [ ] **B3. Search the audit by "What".** Picked: a text box that searches what the "What" column shows. That sentence is put together from the action and the names, not stored, so the search has to look in those.
@@ -54,7 +54,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today. Picked: "Load more", 50 at a time, as on Requests and Audit.
 
 ## D. Pages
-- [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked: tighten v5, same look, pages stay centred at 1280 px. **[[notes/ui/ui-prototype-v6.html|ui-prototype-v6]] is the final design (24 Dec).** To do: make the real app look like it. Also in v6:
+- [x] (Built 24 Dec, on `phase-1-review`) **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked: tighten v5, same look, pages stay centred at 1280 px. **[[notes/ui/ui-prototype-v6.html|ui-prototype-v6]] is the final design (24 Dec).** To do: make the real app look like it. Also in v6:
   - In lists, "done", "active" and "approved" are plain text. Colour is only for what needs a look.
   - The orange warning bar is hidden on the Live map, because "Needs attention" says the same.
   - On the app page, Save shows only after a change, and Remove is grey until pointed at.
@@ -65,8 +65,8 @@ Change the existing database in place with new migrations, and keep the data. No
   - It's a dropdown (24 Dec). The four tiles don't exist yet and are built here, not in Phase 2 (24 Dec). "Needs attention" and the limits stay in Phase 2 (task 94).
   - It changes the map and the tiles. "Spent this month" stays monthly, and "Needs attention" and the limits stay live.
 - [ ] **D4. Audit timeframe.** The same choices, sharing the same code. Picked: it opens on 1 week. The From and To dates it has today become "custom".
-- [ ] **D5. Viewers don't see People.** Picked: off their menu, and the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
-- [ ] **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
+- [x] (Built 24 Dec, on `phase-1-review`) **D5. Viewers don't see People.** Picked: off their menu, and the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
+- [x] (Built 24 Dec, on `phase-1-review`) **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
   - Login can only show what's wrong with the boxes themselves, such as an empty one. Whether the password is right shows after pressing the button.
 - [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6. It updates by itself every 30 seconds, which doesn't count as using the dashboard (24 Dec).
 - [ ] (Pages and code built 24 Dec, on `phase-1-review`. The database follows in 118 and 123) **D8. "Providers" instead of "companies", everywhere:** the pages, the menu, the code and the database. Prototype v6 still says Companies; this pick wins.
