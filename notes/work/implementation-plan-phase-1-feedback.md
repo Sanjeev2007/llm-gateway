@@ -1,6 +1,6 @@
 # Implementation plan: the Phase 1 feedback (tasks 114–144)
 
-> Written 24 Dec 2026 by AI from my picks, the design file and the code on `main`. **Nothing is built until I say so.**
+> Written 24 Dec 2026 by AI from my picks, the design file and the code on `main`. **Each round is built only when I say so.** Round 6 is done (24 Dec), on `phase-1-review`.
 > It says **in what order, by whom and in which files**. How each part works is in the [design file](../design/system/11-phase-1-feedback-tasks-114-144.md). The "Build" and "Done when" lines are in [tasks](tasks.md). How rounds run is in [building-workflow](building-workflow.md).
 > The plan for Phase 1 itself (rounds 0–5) is [implementation-plan](implementation-plan.md). Phase 2 gets its own plan later: its open questions come first.
 > If this plan and the [decisions log](../log/02-decisions-log.md) disagree, the log wins.

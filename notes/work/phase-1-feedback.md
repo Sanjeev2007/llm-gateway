@@ -34,7 +34,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A4. Boolean names start with `is_` or `has_`.** Picked: all of them. `apps.deleted`, `keys.cancelled`, `parts.failed` and `budget_months.alert_sent` change. `companies.is_down` is already right.
 - [ ] **A5. Enums wherever possible:** request status, person role, person status, audit action. Today they're text, and the audit action has no check in the database.
 - [ ] **A6. Better audit structure.** Picked: IDs only. Who, person, developer, app, company and key as IDs, the action as an enum, then old value, new value and time.
-  - **Unblock: back to "waiting"** (24 Dec). An admin approves them again. The person's row stays, so the audit can point to its ID, and they don't sign up again: they log in with the password they had. Today unblock deletes the row (`backend/app/people.py`, `unblock`), and the page's text and the tests say so too.
+  - **Unblock: back to "waiting"** (24 Dec). An admin approves them again. The person's row stays, so the audit can point to its ID, and they don't sign up again: they log in with the password they had. Today unblock deletes the row (`backend/app/services/people.py`, `unblock`), and the page's text and the tests say so too.
   - Old entries then show **today's** name, not the name at the time.
   - People are never really deleted. Today "unblock" deletes the row, so that has to change.
   - **Developers stay too** (24 Dec): someone taken off their last app stays in the database, on no app. Today the row is deleted.
@@ -42,7 +42,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A7. One table format,** with clear names for every table and column. Picked: the rules and all 12 tables, with old and new names, are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 
 ## B. Search and speed
-- [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/key_check.py`). Explored, picked: a fingerprint column, `key_fingerprint`, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
+- [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/services/key_check.py`). Explored, picked: a fingerprint column, `key_fingerprint`, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
 - [ ] **B2. Search requests by input and output messages.** Picked: any text inside them, in all requests, in the same box as the request ID. That box doesn't exist yet, so it's built here. The picks for app and status stay in Phase 2 (24 Dec).
 - For B3, B4 and B5 too, the search looks through all rows, not only the loaded ones (24 Dec).
 - [ ] **B3. Search the audit by "What".** Picked: a text box that searches what the "What" column shows. That sentence is put together from the action and the names, not stored, so the search has to look in those.
@@ -69,10 +69,10 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
   - Login can only show what's wrong with the boxes themselves, such as an empty one. Whether the password is right shows after pressing the button.
 - [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6. It updates by itself every 30 seconds, which doesn't count as using the dashboard (24 Dec).
-- [ ] **D8. "Providers" instead of "companies", everywhere:** the pages, the menu, the code and the database. Prototype v6 still says Companies; this pick wins.
+- [ ] (Pages and code built 24 Dec, on `phase-1-review`. The database follows in 118 and 123) **D8. "Providers" instead of "companies", everywhere:** the pages, the menu, the code and the database. Prototype v6 still says Companies; this pick wins.
 
 ## E. Code
-- [ ] **E1. Better folder structure.** Picked, for the backend: by type, `routers/`, `services/`, `models/`, `schemas/`, `core/`. Today 48 files sit in one folder, `backend/app/`. Only moves: no change in behaviour, and all tests still pass.
+- [x] (Built 24 Dec, on `phase-1-review`) **E1. Better folder structure.** Picked, for the backend: by type, `routers/`, `services/`, `models/`, `schemas/`, `core/`. Today 48 files sit in one folder, `backend/app/`. Only moves: no change in behaviour, and all tests still pass.
 - [ ] **E2. No duplicate code.** The exact same code isn't repeated anywhere, backend and frontend. Look for it after E1.
 
 ## Order (left to the AI, 24 Dec)

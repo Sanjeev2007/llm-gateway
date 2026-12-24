@@ -1170,7 +1170,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **112. Change the model in the app**
 - Build: the same kind of dropdown in Survey chat, the only demo app (24 Dec). What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
-- A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no company (`backend/app/chat_format.py`). New here: the app shows that message clearly.
+- A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no company (`backend/app/schemas/chat_format.py`). New here: the app shows that message clearly.
 - Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no company is called.
 - From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings
 - Model: Sonnet · Effort: medium
