@@ -74,6 +74,8 @@ const tableRows = () =>
     .slice(1)
     .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
 
+const titles = () => screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent);
+
 const reasons = () => [...document.querySelectorAll(".reason")].map((box) => box.textContent);
 
 const shownText = (selector: string) => [...document.querySelectorAll(selector)].map((box) => box.textContent);
@@ -335,11 +337,13 @@ describe("A request's page", () => {
     request({ [`/api/requests/${ID}`]: [first.reply, answer(details())] });
     await open(`/requests/${ID}`);
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(titles()).toEqual(["Request"]);
 
     await first.release(() => new Response("", { status: 502 }));
-    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(titles()).toEqual(["Can't reach the gateway"]);
 
     await press("Try again");
+    expect(titles()).toEqual([ID]);
     expect(fact("App")).toEqual(["Survey chat"]);
   });
 });

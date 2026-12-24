@@ -1,4 +1,4 @@
-/* v5's request page: a strip of facts, then the prompt and reply beside the tokens and cost. */
+/* v6's request page: a strip of facts, then the prompt, wide, beside the reply and the cost. */
 .request-page {
   /* 4 x 2, with thin lines between: the lines are the gaps. */
   & .facts {
@@ -10,7 +10,8 @@
 
     & > div {
       min-width: 0;
-      padding: 16px 20px;
+      padding: 10px 16px;
+      overflow-wrap: anywhere;
       background: var(--panel);
     }
 
@@ -26,7 +27,6 @@
       align-items: center;
       gap: 6px;
       min-height: 26px;
-      margin-top: 4px;
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
@@ -89,33 +89,21 @@
     }
   }
 
-  & .columns {
-    display: grid;
-    /* The table's four columns need 360px. */
-    grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
-    align-items: start;
-    gap: 24px;
+  /* The prompt gets more room. The cost table's four columns need 360px. */
+  & .two-col {
+    grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
   }
 
-  & .said {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-    gap: 24px;
-  }
-
-  & .columns > *,
-  & .said > * {
+  & .two-col > * {
     min-width: 0;
   }
 
-  & .card-b {
-    padding: 16px 20px 20px;
-  }
-
+  /* A long conversation scrolls inside its card. */
   & .messages {
     display: grid;
     gap: 12px;
+    max-height: calc(100vh - 120px);
+    overflow: auto;
   }
 
   & .role {
@@ -126,10 +114,7 @@
     text-transform: capitalize;
   }
 
-  /* A long prompt or reply scrolls inside its box. */
   & .codebox {
-    max-height: 320px;
-    overflow: auto;
     padding: 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -141,11 +126,13 @@
     overflow-wrap: anywhere;
   }
 
-  & .tokens {
-    & :is(th, td) {
-      padding: 12px;
-    }
+  /* A long reply scrolls inside its box, so that the cost stays in sight under it. */
+  & .reply {
+    max-height: 320px;
+    overflow: auto;
+  }
 
+  & .tokens {
     & td.part {
       white-space: normal;
       overflow-wrap: anywhere;
@@ -170,13 +157,34 @@
     }
   }
 
+  @media (max-width: 1100px) {
+    & .two-col {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
   @media (max-width: 1000px) {
     & .facts {
       grid-template-columns: 1fr 1fr;
     }
+  }
 
-    & :is(.columns, .said) {
-      grid-template-columns: 1fr;
+  /* Beside the sidebar there's room for one narrow column: less space around, and the copy button under the ID. */
+  @media (max-width: 600px) {
+    & .facts {
+      grid-template-columns: minmax(0, 1fr);
+
+      & > div {
+        padding-inline: 8px;
+      }
+
+      & .v:has(.rid) {
+        flex-wrap: wrap;
+      }
+    }
+
+    & :is(.card-h, .card-b) {
+      padding-inline: 8px;
     }
   }
 }

@@ -17,12 +17,12 @@ import {
 import { useGatewayAction } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
-import { Crumb } from "../shared/Crumb";
 import { ErrorMessage } from "../shared/ErrorMessage";
 import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
+import PageHead from "../shared/PageHead";
 import { popUp } from "../shared/PopUp";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
@@ -40,7 +40,12 @@ export default function PersonPage({ role }: { role: Me["role"] }) {
   const [page, reload] = useLoad(load);
 
   if (page.state === "loading") {
-    return <LoadingCards count={2} />;
+    return (
+      <>
+        <PageHead title="Person" />
+        <LoadingCards count={2} />
+      </>
+    );
   }
   if (page.state === "failed") {
     if (page.error.type !== "not_found") {
@@ -78,7 +83,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
   async function reject() {
     const sure = await areYouSure(
       `Reject and block ${username}?`,
-      "Their username and email can't sign up again until an admin removes them from the blocked list."
+      "They can't log in, and their username and email can't be used for another sign-up. An admin can unblock them later."
     );
     if (sure) {
       await act(() => rejectPerson(username), "Rejected and blocked");
@@ -115,92 +120,88 @@ function Person({ person, isAdmin, reload }: PersonProps) {
 
   return (
     <div className="person">
-      <Crumb name={username} />
-      <div className="page-head">
-        <div className="avatar" aria-hidden="true">
-          {username.slice(0, 2).toUpperCase()}
-        </div>
-        <div>
-          <h1>
-            {username} <StatusPill status={status} />
-          </h1>
-          <p>{email}</p>
-        </div>
-      </div>
+      <PageHead
+        inner
+        title={username}
+        mark={
+          <>
+            {" "}
+            <StatusPill status={status} />
+          </>
+        }
+        description={email}
+      />
 
-      <div className="card section">
-        <dl>
-          <div>
-            <dt>Username</dt>
-            <dd>{username}</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd>
-              {email}
-              <small>Budget and 3-month alerts go here (admins only).</small>
-            </dd>
-          </div>
-          <div>
-            <dt>Role</dt>
-            <dd>{status === "waiting" || status === "rejected" ? "—" : person.role === "admin" ? "Admin" : "Viewer"}</dd>
-          </div>
-        </dl>
-        {isAdmin && (
-          <div className="person-actions">
-            {status === "waiting" && (
-              <>
-                <Button data-variant="destructive" onClick={reject}>
-                  Reject and block
-                </Button>
+      <div className="two-col">
+        <div className="card section">
+          <dl>
+            <div className="frow">
+              <dt>Email</dt>
+              <dd>
+                {email}
+                <p className="help">Budget and 3-month alerts go here (admins only).</p>
+              </dd>
+            </div>
+            <div className="frow">
+              <dt>Role</dt>
+              <dd>
+                {status === "waiting" || status === "rejected" ? "—" : person.role === "admin" ? "Admin" : "Viewer"}
+              </dd>
+            </div>
+          </dl>
+          {isAdmin && (
+            <div className="form-foot person-actions">
+              {status === "waiting" && (
+                <>
+                  <Button className="first" data-variant="destructive" onClick={reject}>
+                    Reject and block
+                  </Button>
+                  <Button data-variant="solid" onClick={() => act(() => approvePerson(username), "Approved as Viewer")}>
+                    Approve as Viewer
+                  </Button>
+                </>
+              )}
+              {status === "approved" && (
+                <>
+                  <Button data-variant="destructive" onClick={remove}>
+                    Remove
+                  </Button>
+                  <Button className="first" onClick={() => setResetting(true)}>
+                    Reset password
+                  </Button>
+                  <Button
+                    data-variant="solid"
+                    onClick={() =>
+                      act(
+                        () => changeRole(username, newRole),
+                        `${username} is now ${newRole === "admin" ? "an Admin" : "a Viewer"}`
+                      )
+                    }
+                  >
+                    {newRole === "admin" ? "Make Admin" : "Make Viewer"}
+                  </Button>
+                </>
+              )}
+              {status === "removed" && (
                 <Button
-                  className="last"
                   data-variant="solid"
-                  onClick={() => act(() => approvePerson(username), "Approved as Viewer")}
+                  onClick={() => act(() => bringBackPerson(username), "Approved again, as a Viewer")}
                 >
-                  Approve as Viewer
+                  Approve again (as Viewer)
                 </Button>
-              </>
-            )}
-            {status === "approved" && (
-              <>
-                <Button data-variant="destructive" onClick={remove}>
-                  Remove
-                </Button>
-                <Button onClick={() => setResetting(true)}>Reset password</Button>
-                <Button
-                  className="last"
-                  data-variant="solid"
-                  onClick={() =>
-                    act(
-                      () => changeRole(username, newRole),
-                      `${username} is now ${newRole === "admin" ? "an Admin" : "a Viewer"}`
-                    )
-                  }
-                >
-                  {newRole === "admin" ? "Make Admin" : "Make Viewer"}
-                </Button>
-              </>
-            )}
-            {status === "removed" && (
-              <Button
-                className="last"
-                data-variant="solid"
-                onClick={() => act(() => bringBackPerson(username), "Approved again, as a Viewer")}
-              >
-                Approve again (as Viewer)
-              </Button>
-            )}
-            {status === "rejected" && (
-              <>
-                <span>Blocked people can't sign up again with this username or email.</span>
-                <Button className="last" onClick={unblock}>
-                  Remove from blocked list
-                </Button>
-              </>
-            )}
-          </div>
-        )}
+              )}
+              {status === "rejected" && (
+                <>
+                  <span className="first">Blocked people can't sign up again with this username or email.</span>
+                  <Button onClick={unblock}>Remove from blocked list</Button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* The role too: it may have changed while the page, loaded as an admin, couldn't be loaded again. */}
+        {isAdmin && person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
       </div>
 
       {/* Outside the buttons above, so a refusal stays readable while the page behind it loads again. */}
@@ -215,9 +216,6 @@ function Person({ person, isAdmin, reload }: PersonProps) {
           showNewState("Password changed");
         }}
       />
-
-      {/* The role too: it may have changed while the page, loaded as an admin, couldn't be loaded again. */}
-      {isAdmin && person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
     </div>
   );
 }

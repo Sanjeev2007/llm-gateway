@@ -3,7 +3,6 @@ import { useCallback, type ReactNode } from "react";
 import { useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
-import { Crumb } from "../shared/Crumb";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
 import { formatAgo, formatFullTime } from "../shared/formatWhen";
@@ -30,8 +29,12 @@ export default function RequestPage() {
   }
   return (
     <div className="request-page">
-      <PageHead title="Request" description="What was asked, what came back and what it cost." />
-      {page.state === "loading" && <LoadingCards count={2} />}
+      {page.state === "loading" && (
+        <>
+          <PageHead title="Request" description="What was asked, what came back and what it cost." />
+          <LoadingCards count={2} />
+        </>
+      )}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
       {page.state === "loaded" && <Details request={page.data} />}
     </div>
@@ -41,29 +44,29 @@ export default function RequestPage() {
 function Details({ request }: { request: RequestDetails }) {
   return (
     <>
+      <PageHead inner title={request.request_id} />
       {request.demo_cost !== null && <DemoTag top />}
-      <Crumb name={request.request_id} />
       <Facts request={request} />
-      <div className="columns">
-        <div className="said">
-          <div className="card">
-            <div className="card-h">
-              <h2>Prompt</h2>
-            </div>
-            <Prompt request={request} />
+      <div className="two-col">
+        <div className="card section">
+          <div className="card-h">
+            <h2>Prompt</h2>
           </div>
-          <div className="card">
+          <Prompt request={request} />
+        </div>
+        <div>
+          <div className="card section">
             <div className="card-h">
               <h2>Reply</h2>
             </div>
             <div className="card-b">
-              <div className="codebox">
+              <div className="codebox reply">
                 {request.reply ?? <span className="faint">No reply: {request.reason ?? "still running"}</span>}
               </div>
             </div>
           </div>
+          <TokensAndCost request={request} />
         </div>
-        <TokensAndCost request={request} />
       </div>
     </>
   );
