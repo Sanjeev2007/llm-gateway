@@ -5,7 +5,7 @@
 > "Picked" = I chose it on 24 Dec. If a gap turns up, the AI asks me and doesn't assume (my rule, 24 Dec).
 
 **What happens next, in this order** (my plan, 24 Dec):
-- [ ] 1. I review this file
+- [x] 1. I review this file (done 24 Dec)
 - [ ] 2. I create the tasks for it in [[notes/work/tasks|tasks]]
 - [ ] 3. An implementation plan for those tasks
 - [ ] 4. Only then we build
