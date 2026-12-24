@@ -107,11 +107,16 @@
   & .dev-row {
     display: flex;
     gap: 8px;
-    align-items: center;
+    /* The buttons stay level with the box when a message shows under it. */
+    align-items: flex-start;
 
-    & input {
+    & [data-slot="field"] {
       flex: 1;
       min-width: 120px;
+    }
+
+    & input {
+      width: 100%;
     }
 
     /* Remove is grey until it's pointed at, or the keyboard is on it. */
@@ -128,7 +133,7 @@
       flex-wrap: wrap;
       justify-content: flex-end;
 
-      & input {
+      & [data-slot="field"] {
         flex-basis: 100%;
       }
     }
@@ -137,9 +142,16 @@
   & .add-developer {
     border-top: 1px solid var(--border);
 
-    & input {
+    /* The button stays level with the boxes when a message shows under one. */
+    align-items: flex-start;
+
+    & [data-slot="field"] {
       flex: 1 1 120px;
       width: 0;
+    }
+
+    & input {
+      width: 100%;
     }
   }
 }

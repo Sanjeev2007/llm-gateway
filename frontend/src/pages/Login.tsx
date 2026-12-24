@@ -12,7 +12,7 @@ export default function Login({ message, onSignedIn }: { message?: string; onSig
         send={(typed) => logIn(typed("username"), typed("password"))}
         onDone={onSignedIn}
       >
-        <TextField name="username" label="Username" />
+        <TextField name="username" label="Username" check={(typed) => (typed.trim() ? undefined : "username needed")} />
         <PasswordField />
       </AuthForm>
       <p className="auth-alt">

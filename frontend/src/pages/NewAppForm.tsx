@@ -1,13 +1,13 @@
 import { Button } from "@ui-sdk/react/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@ui-sdk/react/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
 import { useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
 import { createApp, GatewayError, type NewApp, type Provider } from "../api";
 import Icon, { PLUS_SHAPE } from "../Icon";
 import { AMOUNT_RULE, isAmount } from "../shared/amounts";
+import { appNameProblem, emailProblem, textProblem } from "../shared/boxChecks";
+import { CheckedBox } from "../shared/CheckedBox";
 import { areYouSure } from "../shared/ConfirmBox";
 import { ErrorMessage } from "../shared/ErrorMessage";
 import { popUp } from "../shared/PopUp";
@@ -20,12 +20,8 @@ const LIMITS = [
   ["tokens_per_minute", "Tokens per minute"],
   ["max_running", "Most running at once"],
 ] as const;
-// The gateway's own largest limit and longest text.
+// The gateway's own largest limit.
 const MAX_LIMIT = 2_147_483_647;
-const MAX_LENGTH = 254;
-const LENGTH_RULE = `must be at most ${MAX_LENGTH} characters`;
-// The gateway's own rule for an email: change both together.
-const EMAIL_SHAPE = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 const TWICE = "the same email is there twice";
 
 const EMPTY = {
@@ -59,29 +55,24 @@ function asSent({ name, developers, budgets, limits }: Typed): NewApp {
   };
 }
 
-// Counted as the gateway counts: an emoji is one character, not two.
-const isTooLong = (text: string) => [...text].length > MAX_LENGTH;
-
 // What can be checked here, so that the message shows next to its box: the gateway's doesn't say which row or provider.
 function findProblems(typed: Typed) {
   const problems: Problems = {};
+  // A box with nothing wrong has no entry.
+  const check = (box: string, problem: string | undefined) => {
+    if (problem) problems[box] = problem;
+  };
   const { name, developers, budgets } = asSent(typed);
 
-  if (!name) problems.name = "name needed";
-  else if (!/[\p{L}\p{N}]/u.test(name)) problems.name = "an app name needs at least one letter or number";
-  else if (isTooLong(name)) problems.name = LENGTH_RULE;
+  check("name", appNameProblem(name));
 
   if (!developers.length) problems["developer-0-name"] = "at least one developer is needed";
   const emails: string[] = [];
   typed.developers.forEach((developer, row) => {
     const [person, email] = [developer.name.trim(), developer.email.trim().toLowerCase()];
     if (!person && !email) return;
-    if (!person) problems[`developer-${row}-name`] = "name needed";
-    else if (isTooLong(person)) problems[`developer-${row}-name`] = LENGTH_RULE;
-    if (!email) problems[`developer-${row}-email`] = "email needed";
-    else if (isTooLong(email)) problems[`developer-${row}-email`] = LENGTH_RULE;
-    else if (!EMAIL_SHAPE.test(email)) problems[`developer-${row}-email`] = "must look like name@company.com";
-    else if (emails.includes(email)) problems[`developer-${row}-email`] = TWICE;
+    check(`developer-${row}-name`, textProblem(person));
+    check(`developer-${row}-email`, emailProblem(email) ?? (emails.includes(email) ? TWICE : undefined));
     emails.push(email);
   });
 
@@ -119,9 +110,16 @@ export default function NewAppForm() {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(EMPTY);
   const [problems, setProblems] = useState<Problems>({});
+  // The boxes typed in since the form was opened. Only they are checked before Save.
+  const [typedIn, setTypedIn] = useState(new Set<string>());
   const [saving, setSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const filled = JSON.stringify(typed) !== JSON.stringify(EMPTY);
+  const found = findProblems(typed);
+  const boxes: Checked = {
+    refused: problems,
+    typing: Object.fromEntries(Object.entries(found).filter(([box]) => typedIn.has(box))),
+  };
 
   // For what Save app finds. The first box with a message gets the cursor, which also scrolls it into view.
   function showProblems(found: Problems) {
@@ -133,6 +131,7 @@ export default function NewAppForm() {
   function start() {
     setTyped(EMPTY);
     setProblems({});
+    setTypedIn(new Set());
     setOpen(true);
   }
 
@@ -144,7 +143,6 @@ export default function NewAppForm() {
   }
 
   async function save() {
-    const found = findProblems(typed);
     showProblems(found);
     if (Object.keys(found).length) {
       return;
@@ -187,7 +185,8 @@ export default function NewAppForm() {
             // Every box's change comes through here, under the name its message is kept by.
             onChange={(event) => {
               const box = (event.target as Element).getAttribute("name")!;
-              setProblems((found) => withoutTyped(found, box, typed));
+              setProblems((shown) => withoutTyped(shown, box, typed));
+              setTypedIn((before) => new Set(before).add(box));
             }}
             onSubmit={(event) => {
               event.preventDefault();
@@ -199,18 +198,18 @@ export default function NewAppForm() {
               placeholder="e.g. Survey chat"
               help="Must be unique. Old names of renamed apps stay taken."
               name="name"
-              problems={problems}
+              boxes={boxes}
               value={typed.name}
               onChange={(event) => setTyped({ ...typed, name: event.currentTarget.value })}
             />
 
             <Developers
               developers={typed.developers}
-              problems={problems}
+              boxes={boxes}
               onChange={(developers) => setTyped({ ...typed, developers })}
             />
-            <Budgets budgets={typed.budgets} problems={problems} onChange={(budgets) => setTyped({ ...typed, budgets })} />
-            <Limits limits={typed.limits} problems={problems} onChange={(limits) => setTyped({ ...typed, limits })} />
+            <Budgets budgets={typed.budgets} boxes={boxes} onChange={(budgets) => setTyped({ ...typed, budgets })} />
+            <Limits limits={typed.limits} boxes={boxes} onChange={(limits) => setTyped({ ...typed, limits })} />
 
             <div className="dialog-buttons">
               {/* Here, because these stay in view however far the form is scrolled. */}
@@ -227,13 +226,16 @@ export default function NewAppForm() {
   );
 }
 
-// One group of boxes: what's typed in it, and the messages of the whole form.
+// The messages of the whole form: what Save or the gateway found, and what's wrong with the boxes typed in.
+type Checked = Record<"refused" | "typing", Problems>;
+
+// One group of boxes: what's typed in it, and the form's messages.
 interface GroupProps<Value> {
-  problems: Problems;
+  boxes: Checked;
   onChange: (value: Value) => void;
 }
 
-function Developers({ developers, problems, onChange }: GroupProps<Typed["developers"]> & Pick<Typed, "developers">) {
+function Developers({ developers, boxes, onChange }: GroupProps<Typed["developers"]> & Pick<Typed, "developers">) {
   function change(row: number, typed: Partial<Typed["developers"][number]>) {
     onChange(developers.map((developer, i) => (i === row ? { ...developer, ...typed } : developer)));
   }
@@ -249,7 +251,7 @@ function Developers({ developers, problems, onChange }: GroupProps<Typed["develo
             // Only an added row takes the cursor: the first one is there from the start.
             autoFocus={row > 0}
             name={`developer-${row}-name`}
-            problems={problems}
+            boxes={boxes}
             value={developer.name}
             onChange={(event) => change(row, { name: event.currentTarget.value })}
           />
@@ -258,7 +260,7 @@ function Developers({ developers, problems, onChange }: GroupProps<Typed["develo
             type="email"
             placeholder="Email"
             name={`developer-${row}-email`}
-            problems={problems}
+            boxes={boxes}
             value={developer.email}
             onChange={(event) => change(row, { email: event.currentTarget.value })}
           />
@@ -271,7 +273,7 @@ function Developers({ developers, problems, onChange }: GroupProps<Typed["develo
   );
 }
 
-function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> & Pick<Typed, "budgets">) {
+function Budgets({ budgets, boxes, onChange }: GroupProps<Typed["budgets"]> & Pick<Typed, "budgets">) {
   function change(provider: Provider, typed: Partial<Typed["budgets"][Provider]>) {
     onChange({ ...budgets, [provider]: { ...budgets[provider], ...typed } });
   }
@@ -294,7 +296,7 @@ function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> &
             inputMode="decimal"
             placeholder="0.00"
             name={`${provider}-monthly`}
-            problems={problems}
+            boxes={boxes}
             value={budgets[provider].monthly}
             onChange={(event) => change(provider, { monthly: event.currentTarget.value })}
           />
@@ -304,7 +306,7 @@ function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> &
             inputMode="decimal"
             placeholder="0.00"
             name={`${provider}-alert`}
-            problems={problems}
+            boxes={boxes}
             value={budgets[provider].alert}
             onChange={(event) => change(provider, { alert: event.currentTarget.value })}
           />
@@ -314,7 +316,7 @@ function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> &
   );
 }
 
-function Limits({ limits, problems, onChange }: GroupProps<Typed["limits"]> & Pick<Typed, "limits">) {
+function Limits({ limits, boxes, onChange }: GroupProps<Typed["limits"]> & Pick<Typed, "limits">) {
   return (
     <>
       <h3>Limits</h3>
@@ -325,7 +327,7 @@ function Limits({ limits, problems, onChange }: GroupProps<Typed["limits"]> & Pi
             label={label}
             inputMode="numeric"
             name={limit}
-            problems={problems}
+            boxes={boxes}
             value={limits[limit]}
             onChange={(event) => onChange({ ...limits, [limit]: event.currentTarget.value })}
           />
@@ -335,17 +337,9 @@ function Limits({ limits, problems, onChange }: GroupProps<Typed["limits"]> & Pi
   );
 }
 
-type BoxProps = ComponentProps<typeof Input> & { label: string; help?: string; name: string; problems: Problems };
+type BoxProps = Omit<ComponentProps<typeof CheckedBox>, "problem" | "refused"> & { name: string; boxes: Checked };
 
-// One labelled box, with its help and its message under it.
-function Box({ label, help, problems, ...input }: BoxProps) {
-  const problem = problems[input.name];
-  return (
-    <Field invalid={!!problem}>
-      <FieldLabel>{label}</FieldLabel>
-      <Input autoComplete="off" {...input} />
-      {help && <FieldDescription>{help}</FieldDescription>}
-      {problem && <FieldError match>{problem}</FieldError>}
-    </Field>
-  );
+// A box of this form, with the messages kept under its name.
+function Box({ boxes, ...box }: BoxProps) {
+  return <CheckedBox {...box} refused={boxes.refused[box.name]} problem={boxes.typing[box.name]} />;
 }

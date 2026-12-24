@@ -1,7 +1,8 @@
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { deleteApp, renameApp } from "../../api";
+import { appNameProblem } from "../../shared/boxChecks";
+import { CheckedBox } from "../../shared/CheckedBox";
 import { areYouSure } from "../../shared/ConfirmBox";
 import type { PartProps } from "../AppPage";
 
@@ -38,7 +39,13 @@ export default function Details({ app, canChange, act, onDeleted }: PartProps & 
           <label htmlFor="app-name">App name</label>
           {canChange ? (
             <div>
-              <Input id="app-name" autoComplete="off" value={name} onChange={(event) => setTyped(event.currentTarget.value)} />
+              <CheckedBox
+                id="app-name"
+                value={name}
+                onChange={(event) => setTyped(event.currentTarget.value)}
+                // A name that's saved, or typed back, has nothing to say.
+                problem={name.trim() === app.name ? undefined : appNameProblem(name)}
+              />
               <p className="help">Renaming keeps old request IDs as they were.</p>
             </div>
           ) : (

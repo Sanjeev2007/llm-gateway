@@ -1,8 +1,9 @@
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
 import Icon, { PLUS_SHAPE } from "../../Icon";
+import { emailProblem, textProblem } from "../../shared/boxChecks";
+import { CheckedBox } from "../../shared/CheckedBox";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
 import { TableBox } from "../../shared/TableBox";
@@ -94,12 +95,12 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
         {canChange ? (
           // Enter in the box presses Save.
           <form className="dev-row" noValidate onSubmit={(event) => event.preventDefault()}>
-            <Input
+            <CheckedBox
               type="email"
-              autoComplete="off"
               aria-label={`${name}'s email`}
               value={email}
               onChange={(event) => setTyped(event.currentTarget.value)}
+              problem={email.trim() === developer.email ? undefined : emailProblem(email)}
             />
             {email.trim() !== developer.email && (
               <Button type="submit" onClick={save}>
@@ -118,34 +119,37 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   );
 }
 
-const NOBODY = { name: "", email: "" };
+// Only the boxes that were typed in are there: the others are empty and quiet.
+const NOBODY: { name?: string; email?: string } = {};
 
 function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
   const [typed, setTyped] = useState(NOBODY);
+  const { name, email } = typed;
 
   async function add() {
     const sent = typed;
-    if (await act(() => addDeveloper(app.id, sent.name.trim(), sent.email.trim()), "Developer added")) {
+    const send = () => addDeveloper(app.id, (sent.name ?? "").trim(), (sent.email ?? "").trim());
+    if (await act(send, "Developer added")) {
       setTyped((now) => (now === sent ? NOBODY : now));
     }
   }
 
   return (
     <form className="form-foot add-developer" noValidate onSubmit={(event) => event.preventDefault()}>
-      <Input
-        autoComplete="off"
+      <CheckedBox
         aria-label="Developer name"
         placeholder="Name"
-        value={typed.name}
+        value={name ?? ""}
         onChange={(event) => setTyped({ ...typed, name: event.currentTarget.value })}
+        problem={name === undefined ? undefined : textProblem(name)}
       />
-      <Input
+      <CheckedBox
         type="email"
-        autoComplete="off"
         aria-label="Developer email"
         placeholder="Email"
-        value={typed.email}
+        value={email ?? ""}
         onChange={(event) => setTyped({ ...typed, email: event.currentTarget.value })}
+        problem={email === undefined ? undefined : emailProblem(email)}
       />
       <Button type="submit" onClick={add}>
         <Icon>{PLUS_SHAPE}</Icon>

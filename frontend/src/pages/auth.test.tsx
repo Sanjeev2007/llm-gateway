@@ -10,6 +10,7 @@ import {
   heading,
   held,
   loggedOut,
+  messageAt,
   notLoggedIn,
   open,
   pass,
@@ -123,6 +124,61 @@ describe("Login", () => {
     await pass();
 
     expect(dashboard()).toBeInTheDocument();
+  });
+});
+
+describe("Login's boxes while typing", () => {
+  it("say only that they're empty, a second after typing stops, and send nothing", async () => {
+    const fetch = gateway({ "/api/me": [notLoggedIn] });
+    await open();
+
+    type("Username", "r");
+    type("Username", "");
+    await pass(999);
+    expect(messageAt("Username")).toBeUndefined();
+    await pass(1);
+    expect(messageAt("Username")).toBe("username needed");
+    expect(screen.getByLabelText("Username")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Username")).toHaveAccessibleDescription("username needed");
+    expect(messageAt("Password")).toBeUndefined();
+
+    type("Username", "r");
+    expect(messageAt("Username")).toBeUndefined();
+    // Sign-up's rule for a password isn't Login's to tell.
+    type("Password", "short");
+    await pass(1000);
+
+    expect(messageAt("Password")).toBeUndefined();
+    type("Password", "");
+    await pass(1000);
+    expect(messageAt("Password")).toBe("password needed");
+    expect(fetch).toHaveBeenCalledOnce(); // only "who am I"
+  });
+});
+
+describe("Sign up's boxes while typing", () => {
+  it.each([
+    ["Username", "  ", "username needed"],
+    ["Username", "a".repeat(255), "must be at most 254 characters"],
+    ["Password", "seven77", "must be at least 8 characters"],
+    ["Email", "abc", "must look like name@company.com"],
+  ])("say after a second what's wrong with %s %j, until it's typed in again", async (label, typed, message) => {
+    gateway({ "/api/me": [notLoggedIn] });
+    await open();
+    await follow("Sign up");
+
+    type(label, typed);
+    await pass(999);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+    expect(messageAt(label)).toBe(message);
+    expect(screen.getByLabelText(label, { selector: "input" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByRole("textbox").filter((box) => box.getAttribute("aria-invalid") === "true").length).toBeLessThan(2);
+
+    type(label, "raj@example.test");
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1000);
+    expect(messageAt(label)).toBeUndefined();
   });
 });
 

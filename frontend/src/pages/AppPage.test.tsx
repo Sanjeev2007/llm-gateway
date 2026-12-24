@@ -15,6 +15,7 @@ import {
   heading,
   held,
   loggedOut,
+  messageAt,
   open,
   pass,
   popUps,
@@ -899,6 +900,84 @@ describe("an app's page: budgets", () => {
     await pressSave("Budgets");
 
     expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "0" }] });
+  });
+});
+
+describe("an app's page: what's invalid shows while typing", () => {
+  async function openApp(changes: Partial<AppDetails>) {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app(changes))],
+      [`${APP}/developers`]: [answer({ developers: [SAM] })],
+    });
+    await open(PAGE);
+    return fetch;
+  }
+  // Nothing before the pause, then the message at the box.
+  async function saysAfterASecond(label: string, message: string) {
+    await pass(999);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+    expect(messageAt(label)).toBe(message);
+    expect(screen.getByLabelText(label, { selector: "input" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(label, { selector: "input" })).toHaveAccessibleDescription(message);
+  }
+
+  it("says it of the app's name, and not once the saved name is back", async () => {
+    await openApp({});
+
+    type("App name", "!!");
+    await saysAfterASecond("App name", "an app name needs at least one letter or number");
+    type("App name", "Survey chat");
+
+    expect(messageAt("App name")).toBeUndefined();
+  });
+
+  it("says it of a developer's new email", async () => {
+    await openApp({ developers: [SAM] });
+
+    type("Sam's email", "abc");
+    await saysAfterASecond("Sam's email", "must look like name@company.com");
+    type("Sam's email", SAM.email);
+    await pass();
+
+    expect(messageAt("Sam's email")).toBeUndefined();
+  });
+
+  it("says it of a new developer's boxes, only those typed in, and nothing once they're added", async () => {
+    await openApp({});
+
+    type("Developer email", "abc");
+    await saysAfterASecond("Developer email", "must look like name@company.com");
+    expect(messageAt("Developer name")).toBeUndefined();
+
+    type("Developer name", "Sam");
+    type("Developer email", SAM.email);
+    await press("Add developer");
+    await pass(1000);
+
+    expect(screen.getByLabelText("Developer name")).toHaveValue("");
+    expect(messageAt("Developer name")).toBeUndefined();
+    expect(messageAt("Developer email")).toBeUndefined();
+  });
+
+  it("says it of an amount", async () => {
+    await openApp({ budgets: BUDGETS });
+
+    type("OpenAI monthly amount", "abc");
+    await saysAfterASecond("OpenAI monthly amount", RULE);
+    expect(messageAt("OpenAI alert when left drops to")).toBeUndefined();
+    type("OpenAI monthly amount", "");
+    await saysAfterASecond("OpenAI monthly amount", "amount needed");
+  });
+
+  it("doesn't ask for a monthly amount before its box is reached", async () => {
+    await openApp({});
+
+    type("OpenAI alert when left drops to", "5");
+    await pass(1000);
+
+    expect(messageAt("OpenAI monthly amount")).toBeUndefined();
   });
 });
 

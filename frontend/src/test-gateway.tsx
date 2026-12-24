@@ -63,6 +63,11 @@ export function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label, { selector: "input" }), { target: { value } });
 }
 
+// The message under a box, or nothing.
+export const messageAt = (label: string) =>
+  screen.getByLabelText(label, { selector: "input" }).closest('[data-slot="field"]')!.querySelector('[data-slot="field-error"]')
+    ?.textContent;
+
 export async function press(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
   await pass();

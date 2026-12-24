@@ -353,6 +353,71 @@ describe("the New app form", () => {
     expect(window.location.pathname).toBe("/apps/7");
   });
 
+  // Each box with a message, and the message.
+  const messages = () =>
+    within(form())
+      .queryAllByRole<HTMLInputElement>("textbox")
+      .filter((element) => element.getAttribute("aria-invalid") === "true")
+      .map((element) => [element.name, element.closest('[data-slot="field"]')!.querySelector('[data-slot="field-error"]')!.textContent]);
+
+  it.each([
+    ["Name", "!", "name", "an app name needs at least one letter or number"],
+    ["Developer name", "a".repeat(255), "developer-0-name", "must be at most 254 characters"],
+    ["Developer email", "abc", "developer-0-email", "must look like name@company.com"],
+    ["OpenAI monthly amount", "abc", "openai-monthly", "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00"],
+    ["Requests per minute", "0", "requests_per_minute", "must be a whole number, 1 or more"],
+  ])("says at %s a second after typing %j, and only there", async (label, typed, name, message) => {
+    await openForm();
+
+    fill(box(label), typed);
+    await pass(999);
+    expect(messages()).toEqual([]);
+    await pass(1);
+    expect(messages()).toEqual([[name, message]]);
+
+    fill(box(label), "7");
+    expect(messages()).toEqual([]);
+  });
+
+  it("says an emptied box is needed, and an email that's there twice, at the second row", async () => {
+    await openForm();
+    fireEvent.click(screen.getByRole("button", { name: "+ Add another developer" }));
+
+    fill(box("Name"), "P");
+    fill(box("Name"), "");
+    fill(box("Developer email"), "sam@example.com");
+    fill(boxes("Developer email")[1], "SAM@example.com");
+    await pass(1000);
+
+    expect(messages()).toEqual([
+      ["name", "name needed"],
+      ["developer-1-email", "the same email is there twice"],
+    ]);
+  });
+
+  it("keeps the gateway's refusal while another box is typed in", async () => {
+    await openForm({ "POST /api/apps": [refused(409, "already_taken", "already taken")] });
+    fillIn();
+    await save();
+
+    fill(box("Developer name"), "Kim");
+    await pass(1000);
+
+    expect(messages()).toEqual([["name", "already taken"]]);
+  });
+
+  it("says nothing of an earlier try when it's opened again", async () => {
+    await openForm();
+    fill(box("Developer email"), "abc");
+
+    await press("Cancel");
+    await pass(500);
+    await pressNewApp();
+    await pass(1000);
+
+    expect(messages()).toEqual([]);
+  });
+
   it("starts empty again after Cancel", async () => {
     await openForm();
     fillIn();
