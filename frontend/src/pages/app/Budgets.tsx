@@ -4,7 +4,6 @@ import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { setBudgets, type AppBudget, type BudgetChange, type Provider } from "../../api";
 import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
-import { DemoTag } from "../../shared/DemoTag";
 import { formatMoney } from "../../shared/formatMoney";
 import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
 import type { PartProps } from "../AppPage";
@@ -112,7 +111,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
   return (
     <>
       <h2 className="section-title">
-        Budgets {app.price_list === "demo" && <DemoTag />}
+        Budgets {!app.deleted && <span className="note">Unspent money carries into next month.</span>}
       </h2>
       {/* Enter in a box presses Save. */}
       <form className="card section budgets" noValidate onSubmit={(event) => event.preventDefault()}>
@@ -135,7 +134,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
                 budget && <Amounts budget={budget} />
               )}
               {budget ? (
-                <BudgetMoney budget={budget} deleted={app.deleted} />
+                <BudgetMoney budget={budget} />
               ) : (
                 <p className="help">No budget, so the app can't use {PROVIDER_LABELS[provider]}.</p>
               )}
@@ -145,9 +144,11 @@ export default function Budgets({ app, canChange, act }: PartProps) {
         {canChange && (
           <div className="form-foot">
             <p className="help first">A higher monthly amount counts right away. A lower one counts from the next month.</p>
-            <Button type="submit" data-variant="solid" disabled={!changes.length} onClick={save}>
-              Save
-            </Button>
+            {changes.length > 0 && (
+              <Button type="submit" data-variant="solid" onClick={save}>
+                Save
+              </Button>
+            )}
           </div>
         )}
       </form>

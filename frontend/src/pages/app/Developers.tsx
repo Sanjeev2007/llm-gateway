@@ -101,9 +101,11 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
               value={email}
               onChange={(event) => setTyped(event.currentTarget.value)}
             />
-            <Button type="submit" disabled={email.trim() === developer.email} onClick={save}>
-              Save
-            </Button>
+            {email.trim() !== developer.email && (
+              <Button type="submit" onClick={save}>
+                Save
+              </Button>
+            )}
             <Button data-variant="destructive" onClick={remove}>
               Remove
             </Button>
