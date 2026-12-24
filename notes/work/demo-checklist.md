@@ -69,7 +69,7 @@ Rules: never print a key. Run each server in the background and leave it running
 
    "no budget" or "over budget" means Survey Chat's budgets are used up: ask me to raise them on its page.
 9. **Check that no company is marked down:** `psql -d llm_gateway_phase1 -c "select name, is_down from companies"`. If one is, tell me, so that I mark it up on the Companies page.
-10. **Show me the links.** End with the table of four addresses from the top of this file, as links I can click, with whether each one works and what it answered.
+10. **Show me the links.** End with the table of four addresses from the top of this file, as links I can click, with whether each one works and what it answered. Under it, show the commands from part 5.
 
 ## 3. Me, during the demo
 
@@ -95,3 +95,31 @@ Rules: never print a key. Run each server in the background and leave it running
 ## 4. After the demo
 
 Say **"stop the demo"**. The AI stops only the servers it started in part 2.
+
+## 5. Commands, if I want to run something myself
+
+Each one needs its own terminal tab, which stays open. **Ctrl + C** in that tab stops it. If the AI started it, ask the AI to stop it first, or the port is taken.
+
+**Gateway** (port 8000). Step 3 of part 2 makes its settings file.
+
+```bash
+cd /Users/sanjeev/projects/llm-gateway/backend && SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml uv run python -m app.main
+```
+
+**Dashboard** (http://localhost:5173). It needs the gateway.
+
+```bash
+cd /Users/sanjeev/projects/llm-gateway/frontend && npm run dev -- --strictPort
+```
+
+`--strictPort`: use exactly this port, or stop with an error. Without it, Vite quietly takes the next free port, and I could be looking at an old copy.
+
+**Survey chat with another model** (http://127.0.0.1:8101). Stop it, start it with the model I want, and reload the page. Only Survey chat restarts, not the gateway or the dashboard.
+
+```bash
+cd /Users/sanjeev/projects/llm-gateway/demo/survey_chat && MODEL=claude-haiku-5-5 uv run python server.py
+```
+
+- Models: `gpt-6-luna` (OpenAI), `claude-haiku-5-5` (Anthropic), `northwind-1` (fake). The first two cost a tiny bit of real money.
+- Without `MODEL=...` it uses the one in `demo/survey_chat/.env`.
+- To check: answer one question, then open Requests. The newest one shows which company answered.
