@@ -14,7 +14,7 @@
 6. **Fixed choices** (status, role, action) are enums.
 7. **Money** ends in `_amount`. Prices and costs keep `_price` and `_cost`.
 8. **Dates:** a moment ends in `_at`, a day ends in `_on`.
-9. **`created_at` and `modified_at`** are in every table.
+9. **`created_at` and `modified_at`** are in every table. The database sets `modified_at` itself, so a change typed by hand counts too (24 Dec).
 
 To get this order, the migration rebuilds each table inside the same database and copies the rows over. PostgreSQL can only add new columns at the end.
 

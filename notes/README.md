@@ -40,6 +40,7 @@
 - [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]: research on finding keys and on the empty space in the UI, with measurements, my picks and sources (24 Dec)
 - [[notes/work/building-workflow|building-workflow]]: how the rest of Phase 1 is built: orchestrator, subagents, rounds, models and how I stay in the loop (22 Dec)
 - [[notes/work/implementation-plan|implementation-plan]]: the plan for the rest of Phase 1: each round's tasks, files, table changes, tests and branches, the demo steps for 24 Dec, and what gets cut first (22 Dec)
+- [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]]: the plan for the Phase 1 feedback, tasks 114–144: rounds 6 to 9, who changes which files, how the real database is changed in place, and what I do at the end (24 Dec)
 - [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)
 - [[notes/work/code-rules|code-rules]]: how the code has to be written: simple, readable, fast enough. With a check before each commit, and the sources (22 Dec)
 - [[notes/work/11-test-cases|11-test-cases]]: test cases

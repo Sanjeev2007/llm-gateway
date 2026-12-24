@@ -136,7 +136,8 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 ## Rounds: what can run side by side (tasks 114–144 and Phase 2)
 
 > Asked for on 24 Dec, for the orchestrator and subagents in [[notes/work/building-workflow|building-workflow]]. The numbers go on from its rounds 0 to 5. **No round starts until I say so.**
-> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 144 is done and tested. No Phase 2 task is pulled forward to fill a gap.
+> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 144 is done and tested, and I've gone through the code and my own part of the feedback file. No Phase 2 task is pulled forward to fill a gap.
+> For rounds 6–9, the files, tests and stops are in [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]].
 > Each **lane** is one line of work, built in the order shown. Lanes in the same round run at the same time, because they change different files.
 > When the model changes inside a lane, the next task gets a new subagent.
 
@@ -146,7 +147,7 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 |---|---|---|---|
 | 6. Names | Backend | 114 → 115 | `backend/` |
 | | Pages | 116 | `frontend/` |
-| 7. Tables and look | Database | 117 → 118 → 119 → 120 → 121 → 122 → 123 | tables, `backend/` |
+| 7. Tables and look | Database | 117 → 118 → 119 → 120 → 121 → 122 → 123, **then 124 when I say so** | tables, `backend/`, then the real database |
 | | Look | 125, then 126, 127 and 128 side by side, then 129 | `frontend/` |
 | | Timeframe | 132 | new files only |
 | 8. Search and pages | Dummy data | 130 | a script |
@@ -154,16 +155,17 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 | | Audit | 133 → 134 | Audit page |
 | | People | 135 → 136 → 137 | People page, menu |
 | | Apps | 138 | Apps page |
-| | Live map | 139 → 140 → 141 | Live map |
-| | Demo database | 124, when I say so | the real database |
+| | Live map | 139, then 140 → 141 after 138 | Live map |
 | 9. Clean-up | Backend | 142 | `backend/` |
 | | Pages | 143 | `frontend/` |
 | | Last check | 144, after both | everything |
 
 - **The database lane is the longest part and can't be split:** each migration follows the one before, and they all change the same models. That's why all the frontend-only work runs next to it.
+- **124 ends round 7, and is the one stop** (24 Dec): round 8 works on the new tables, so the real database gets them first.
 - 127 waits for 117, because both change the person page.
 - 130 is short and its data is what 136, 138 and 140 are checked with, so it's joined first in round 8.
-- Round 8 starts with one small commit that fixes the new addresses and field names, because all its lanes use `frontend/src/api.ts`.
+- 140 and 141 wait for 138, because the map finds apps and adds up the spending with the Apps page's code.
+- Round 8 starts with one small commit: the new addresses and field names, because all its lanes use `frontend/src/api.ts`, and the pieces four of them share (searching after a pause, "Load more", and `%` and `_` as plain characters).
 
 **Then: Phase 2 (rounds 10–13), only when rounds 6–9 are all done**
 
@@ -174,10 +176,9 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 | | Requests search | 79 → 81 → 82 | Requests page |
 | | Usage | 83 → 84 → 85 → 86 → 87 | Usage page |
 | | Emails | 110 → 113 | sign-up, login |
-| | Survey chat | 112 | `demo/survey_chat/` |
 | 11 | Steps | 78 → 80 | the path of a request, request page |
-| | App page | 77 → 111 | app page |
-| | Alerts | 88 → 89 → 90 | budgets, the bar on every page |
+| | Default model | 77 → 111 → 112 | app page, then Survey chat |
+| | Alerts | 88, then 89 → 90 after 111 | budgets, app page, the bar on every page |
 | | Live map | 91 → 93 → 95 → 92 | Live map |
 | 12 | Streaming | 109 | the path of a request, Survey chat |
 | | Live map | 94 | Live map |
@@ -189,6 +190,7 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 
 - Failures and Limits both hook into the path of a request. The round's first commit adds the place where the limits are called, so that the two lanes don't change the same file.
 - Only one lane at a time adds a table change (rule 5 of the workflow). In Phase 2 that can be 69, 78, 108, 111 and 113.
+- 112 comes after 111, because the app's pick has to win over the default that 111 adds. 89 comes after 77 and 111: all three change the app page.
 - In round 11, 90 starts after 78 is joined: both change what happens when a request is settled.
 - 78 comes after 67–76, because it saves the limits check and each switch. 94 comes after 74–76 and 88, which it shows. 109 comes after 73 and 78.
 - The open questions (Q7, Q8, Q9, Q12 and G1–G15 in `notes/design/system/README.md`) have to be answered before their lane starts.
@@ -650,7 +652,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 **115. "Providers" in the backend**
 - Build: "company" becomes "provider" in the code, the settings file and the dashboard's addresses and field names. The table names follow in 118, and the audit's stored actions in 123.
 - Stays "company": the company that runs the gateway (`company_name: Veridian Insights`).
-- Done when: a search for "company" in the backend finds only that one, table and column names, and stored audit actions. All tests pass.
+- Done when: a search for "company" in `backend/app` and the settings file finds only that one, table and column names, stored audit actions, and names like "Company" for the tables until 118. Old migrations keep the word. All tests pass.
 - From: D8
 - Model: Sonnet · Effort: medium
 
@@ -663,9 +665,10 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage R: Database
 
-> Each task changes the existing tables with a new migration and keeps the data. It's tried on a **copy** of `llm_gateway_phase1`. The real one is only changed in 124.
+> Each task changes the existing tables with a new migration and keeps the data. **The real database, `llm_gateway_phase1`, is changed in place** (24 Dec), in 124: the same database, no new one next to it. Before that, 118–123 are tried on a throwaway copy, called "the copy" below. It's only a rehearsal.
 > Every table in 118–123 gets: a number `id`, the new names and column order, links by ID, `created_at` and `modified_at`, `is_`/`has_` names, and its unique rules and indexes.
-> **`created_at` on old rows** (24 Dec): from the audit where it knows (apps, keys, developers). A budget gets its app's date. Where nothing is known, like the providers: the moment of the change.
+> **`created_at` on old rows** (24 Dec): from the audit where it knows (apps, keys, developers). A budget gets its app's date. Where nothing is known, like the providers: the moment of the change. A budget month: the day it starts.
+> **`modified_at`** is set by the database, also for a change typed by hand (24 Dec). On old rows it equals `created_at`.
 
 **117. People and developers are never deleted**
 - Build: unblocking puts someone back to "waiting", and an admin approves them again. They log in with the password they had. A developer taken off their last app stays in the database, on no app (24 Dec). The page's text and the tests that say otherwise change too.
@@ -675,7 +678,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **118. Tables: providers, apps, developers**
-- Build: `ai_providers`, `apps`, `developers` and `app_developers`.
+- Build: `ai_providers`, `apps`, `developers` and `app_developers`. Also the rule in the database that sets `modified_at`, which every later table reuses.
 - Done when: on the copy, every row is still there with the same values, "survey-chat" is refused when "Survey chat" exists, and a developer can't be on the same app twice. All tests pass.
 - From: A1–A5, A7
 - Model: Opus · Effort: high
@@ -706,7 +709,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **123. Table: audit with IDs only**
-- Build: `audit_records` with who, person, developer, app, provider and key as IDs, the action as an enum, then old value, new value and time. With the new index on `done_to_id`. The rule that refuses changes to records is lifted only while the old ones are converted, then put back.
+- Build: `audit_records` with who, person, developer, app, provider and key as IDs, the action as an enum, then old value, new value and time. With the new index on `done_to_id`. An old record finds its developer also when their email changed later. The rule that refuses changes to records is lifted only while the old ones are converted, then put back.
 - If an old record is about someone who isn't in the database, the migration stops and names the record. In `llm_gateway_phase1` there are none (checked 24 Dec).
 - Done when: on the copy, the Audit page shows the same entries as before, with today's names. Changing or deleting a record in the database is refused.
 - From: A6, A1–A3, A5, A7
@@ -714,7 +717,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **124. Change the real demo database**
-- Build: a backup of `llm_gateway_phase1`, then all the new migrations on it. **Only when I say so.**
+- Build: a rehearsal on a copy, a backup of `llm_gateway_phase1`, then all the new migrations on it, in place. My demo files in `notes/review/` and the demo checklist get the new names. **Only when I say so.**
+- From then on the demo runs from the feedback's branch, not from `main`, until that branch is merged: the code on `main` doesn't know the new tables.
 - Done when: every table has as many rows as before, the total cost and every budget match the backup, and I can log in and send a request.
 - From: section A of the feedback, 24 Dec (not touched until I say)
 - After 123
@@ -764,6 +768,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **130. 1,000 dummy apps and 1,000 dummy people**
 - Build: a script that adds them to the current database and removes them again. Each app has a developer, a key and budgets, and 100 of them share about 10,000 requests, spread over the last month. The people are a mix of roles and statuses (24 Dec). No audit entries.
+- Realistic names with a mark, like "Invoice helper (dummy 0001)". All requests went to Northwind AI. Approved dummies can log in with one test password from `.env` (24 Dec).
 - Done when: after adding, there are 1,000 more of each and the audit has no new entries. After removing, every table has as many rows as before, and my own data is unchanged.
 - From: C1, 24 Dec
 - Model: Sonnet · Effort: medium
@@ -776,7 +781,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **132. One timeframe picker**
 - Build: a dropdown with last hour, 1 day, 3 days, 1 week, 1 month and custom, where I set From and To myself. One piece of code for the pages and one for the gateway. The choice is kept in the page's address, so a reload keeps it.
-- Done when: each choice gives the right start and end, and a custom one where To is before From is refused with a clear message.
+- Done when: each choice gives the right start and end, and a custom one where To is before From is refused with a clear message. A custom one that includes today ends now.
 - From: D3, D4, 24 Dec (a dropdown)
 - Model: Sonnet · Effort: medium
 
@@ -788,7 +793,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **134. Audit: search by "What"**
-- Build: a text box that searches what the "What" column shows. That sentence isn't stored, so the search looks in the action and the names it's made from.
+- Build: a text box that searches what the "What" column shows. That sentence isn't stored, so the search looks in the action and the names it's made from, and in the date a key was made when the sentence shows it.
 - Done when: typing an app's name, a person's name or "marked down" gives the entries whose "What" shows it, together with the timeframe and the other filters.
 - From: B3
 - After 123
@@ -807,8 +812,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **137. How many people are waiting, in the menu**
-- Build: a small number next to People, for admins.
-- Done when: someone signs up → the number goes up. I approve them → it goes down. At 0 there's no number.
+- Build: a small number next to People, for admins. It's asked for every 30 seconds, which doesn't count as using the dashboard (24 Dec).
+- Done when: someone signs up → within 30 seconds the number goes up. An open tab nobody uses is still logged out after a day. I approve them → it goes down. At 0 there's no number.
 - From: D7
 - After 135, because both change the menu
 - Model: Sonnet · Effort: medium
@@ -827,10 +832,10 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **140. Live map: the 20 busiest apps**
-- Build: the map draws the 20 apps with the most requests in the chosen timeframe (24 Dec), one line each as in v6, then "+980 more", and a search that adds another app to the map.
+- Build: the map draws the 20 apps with the most requests in the chosen timeframe (24 Dec), one line each as in v6, then "+980 more", and a search that adds another app to the map. With fewer than 20 busy apps, others fill it up by name. The added app is kept in the page's address (24 Dec).
 - Done when: with the dummy apps, 20 are drawn, the number of the others is right, and searching for one of them shows it on the map with its requests.
 - From: D2, D1, 24 Dec
-- After 139
+- After 138 and 139
 - Model: Sonnet · Effort: high
 
 **141. Live map: the four tiles**
@@ -1034,7 +1039,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: medium
 
 **91. Live map: the picture**
-> Since the feedback: the 20 busiest apps, a search, the timeframe and the tiles are there (139–141).
+> Since the feedback: the 20 busiest apps, a search, the timeframe and the tiles are there (139–141). So "each app" and "my apps" below mean the ones on the map. Whether a blocked app always gets on it is open (Q18).
 > A small version is in Phase 1 (23 Dec): my real apps and the three companies, up or down, with the requests of the last hour. It's loaded when the page opens. Blocked apps and Q9 stay here.
 - Build: the Live map page, replacing the preview from task 33 (22 Dec): each app on one side, the gateway in the middle, OpenAI, Anthropic and Northwind AI (labelled "fake") on the other, joined by lines as in v5. Deleted apps aren't shown. A company marked down shows as down. A blocked app shows as blocked, with the reason.
 - Done when: the map shows my apps and all three companies. I mark OpenAI down → it shows as down. An app that's over budget shows as blocked, with the reason.
@@ -1046,7 +1051,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Build: new requests show moving from the app to the gateway to the company that answers, and a switch to the backup shows moving to the other company. Clicking a request opens its page.
 - Done when: I send a request from the terminal and see it on the open map without reloading. A switched request shows on the backup's line. Clicking it opens its request page.
 - From: US-21
-- Open Q9
+- Open Q9, Q18
 - Model: Opus · Effort: high
 
 **93. Live map: the company box**
@@ -1191,6 +1196,7 @@ None of these stop the list from being reviewed. Each names the tasks it holds u
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
 | Q12 | How many wrong tries before a refusal, and for how long? | — | 108 |
+| Q18 | Live map: an app outside the 20 gets blocked, or sends a request. Is it put on the map? | Yes, while it's blocked or sending / no, only by search | 91, 92 |
 
 # Clashes and recommendations
 

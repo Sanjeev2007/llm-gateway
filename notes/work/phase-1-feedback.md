@@ -9,7 +9,7 @@
 - [x] 2. The tasks for it: 114–144 in [[notes/work/tasks|tasks]], written by the AI (24 Dec)
   - [ ] I look through them
 - [x] 3a. The design file: [[notes/design/system/11-phase-1-feedback-tasks-114-144|11-phase-1-feedback]] (24 Dec)
-- [ ] 3b. The implementation plan
+- [x] 3b. The implementation plan: [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]] (24 Dec)
 - [ ] 4. Only then we build
 
 ## General, from now on: I can explain every flow
@@ -20,7 +20,7 @@ I should know exactly how something works and how it gets onto the page. In the 
 - [ ] **Learn basic PostgreSQL queries (me, not the AI),** so I can check the database part of a flow myself, in TablePlus (database `llm_gateway_phase1`, the one with the demo data): `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, `COUNT` with `GROUP BY`, and `JOIN`.
 
 ## A. Database
-Change the existing database in place with new migrations, and keep the data. No new database. The one with the data is `llm_gateway_phase1`; `llm_gateway`, which `settings.yaml` points at, is still on an early version of the tables.
+Change the existing database in place with new migrations, and keep the data. No new database. (Said again 24 Dec: not a new one next to it. A throwaway copy is only used for a rehearsal.) The one with the data is `llm_gateway_phase1`; `llm_gateway`, which `settings.yaml` points at, is still on an early version of the tables.
 
 - [ ] **A1. Number IDs.** Every table has a number `id` as its primary key, called just `id` (so `apps.id`, not `apps.app_id`). Picked: everywhere.
   - Companies and people use their name as the key today, so they get an `id`.
@@ -29,6 +29,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A2. Foreign keys point at `id`** and store only the ID, no names. Today `parts`, `budgets` and `audit_records` store the company's name, and `logins` stores the username.
 - [ ] **A3. `created_at` and `modified_at`.** Picked: both on every table, the audit too. Dates that already mean "created" are renamed to `created_at`, so nothing is stored twice: `signed_up_at` (people), `sent_at` (requests), `logged_in_at` (logins), `started_at` (parts) and `when` (audit).
   - Rows that are there already (24 Dec): the date comes from the audit where it's known, else it's the moment of the change.
+  - The database sets `modified_at`, so a change by hand in TablePlus counts too (24 Dec).
   - On the audit, `modified_at` always equals `created_at`, because its rows never change.
 - [ ] **A4. Boolean names start with `is_` or `has_`.** Picked: all of them. `apps.deleted`, `keys.cancelled`, `parts.failed` and `budget_months.alert_sent` change. `companies.is_down` is already right.
 - [ ] **A5. Enums wherever possible:** request status, person role, person status, audit action. Today they're text, and the audit action has no check in the database.
@@ -49,7 +50,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **B5. Search apps by developer details,** on the Apps page. Picked: the developer's name and email, in the search box that's already there.
 
 ## C. Test data
-- [ ] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them. Each app has a developer, a key and budgets, some have requests, and the people are a mix of roles and statuses (24 Dec).
+- [ ] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them. Each app has a developer, a key and budgets, some have requests, and the people are a mix of roles and statuses (24 Dec). Realistic names with a mark, one test password to log in as them, and all requests on Northwind AI (24 Dec).
 - [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today. Picked: "Load more", 50 at a time, as on Requests and Audit.
 
 ## D. Pages
@@ -67,7 +68,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **D5. Viewers don't see People.** Picked: off their menu, and the gateway refuses it too, also for a typed address. Replaces the rule that viewers see the same lists as admins.
 - [ ] **D6. Show what's invalid right away,** not only on Save. Picked: about a second after typing stops, on every form: New app, login, sign-up, a person's new password, app details, developers, budgets, limits.
   - Login can only show what's wrong with the boxes themselves, such as an empty one. Whether the password is right shows after pressing the button.
-- [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6.
+- [ ] **D7. Show how many people are waiting,** as a small number next to People in the menu, for admins. Needs a small backend change. Not in v6. It updates by itself every 30 seconds, which doesn't count as using the dashboard (24 Dec).
 - [ ] **D8. "Providers" instead of "companies", everywhere:** the pages, the menu, the code and the database. Prototype v6 still says Companies; this pick wins.
 
 ## E. Code
