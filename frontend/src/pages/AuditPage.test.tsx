@@ -73,17 +73,25 @@ afterEach(() => {
 });
 
 describe("Audit page", () => {
-  it("shows the six columns, and the gateway where nobody did it", async () => {
+  it("shows the five columns, and the gateway where nobody did it", async () => {
     audit({ "/api/audit": [answer({ records: [record(2), record(1, { who: null, from: null, to: null })], total: 2 })] });
     await open("/audit");
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      "When", "Who", "Kind", "What", "Old value", "New value",
+      "When", "Who", "Kind", "What", "Change",
     ]);
     const cells = screen.getAllByRole("row").slice(1).map((row) => [...row.querySelectorAll("td")].map((td) => td.textContent));
-    expect(cells[0]?.slice(1)).toEqual(["asha", "Person", "Removed person2", "approved", "removed"]);
+    expect(cells[0]?.slice(1)).toEqual(["asha", "Person", "Removed person2", "approved → removed"]);
     expect(cells[0]?.[0]).toMatch(/^20 Dec \d\d:\d\d$/);
-    expect(cells[1]?.slice(1)).toEqual(["gateway", "Person", "Removed person1", "—", "—"]);
+    expect(cells[1]?.slice(1)).toEqual(["gateway", "Person", "Removed person1", ""]);
     expect(screen.getByText("2 entries")).toBeInTheDocument();
+  });
+
+  it("shows a change that has only a new value, or only an old one", async () => {
+    const records = [record(2, { from: null, to: "$30.00" }), record(1, { from: "$50.00", to: null })];
+    audit({ "/api/audit": [answer({ records, total: 2 })] });
+    await open("/audit");
+    const changes = screen.getAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[4]?.textContent);
+    expect(changes).toEqual(["— → $30.00", "$50.00 → —"]);
   });
 
   it("sends each filter, and goes back to anyone", async () => {
@@ -222,6 +230,7 @@ describe("Audit page", () => {
     audit({ "/api/audit": [list([])] });
     await open("/audit");
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent)).toEqual(["Audit"]);
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 

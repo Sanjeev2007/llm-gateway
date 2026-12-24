@@ -1,16 +1,24 @@
-/* v5's tiles: a label, the number and a quieter line under it. */
+/* Under the page's title, so not an h1: it looks like the other boxes with nothing to show. */
+.usage-empty h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* The tiles: a label, the number and a quieter line under it. */
 .usage-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 24px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
   font-variant-numeric: tabular-nums;
 
   & .tile {
     display: grid;
     align-content: start;
-    gap: 4px;
-    padding: 20px;
+    gap: 2px;
+    padding: 12px 16px;
+    overflow-wrap: anywhere;
   }
 
   & .label {
@@ -19,7 +27,7 @@
   }
 
   & .value {
-    font-size: 28px;
+    font-size: 24px;
     font-weight: 500;
     line-height: 1.1;
     letter-spacing: -0.01em;
