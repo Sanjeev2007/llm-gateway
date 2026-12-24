@@ -1,6 +1,6 @@
 """Task 44: an admin adds an app with its developers, budgets and limits."""
 import asyncio
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -119,6 +119,10 @@ async def test_each_row_was_created_when_the_audit_says_it_was_added(admin, engi
     for table in ("apps", "developers", "app_developers", "budgets"):
         dates = await query_rows(engine, f"SELECT DISTINCT created_at, modified_at FROM {table}")
         assert dates == [(when, when)], table
+    # A budget's month is as old as its first day.
+    day_began = datetime(TODAY.year, TODAY.month, TODAY.day).astimezone()
+    dates = await query_rows(engine, "SELECT DISTINCT created_at, modified_at FROM budget_months")
+    assert dates == [(day_began, day_began)]
 
 
 async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
