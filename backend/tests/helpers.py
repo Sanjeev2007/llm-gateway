@@ -231,11 +231,14 @@ async def add_budget(engine, provider: str) -> None:
     async with engine.begin() as conn:
         await conn.execute(text("INSERT INTO ai_providers (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
         budget_id = await conn.scalar(
-            text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, :c, 50 FROM apps RETURNING id"),
+            text(
+                "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount)"
+                " SELECT id, (SELECT id FROM ai_providers WHERE name = :c), 50 FROM apps RETURNING id"
+            ),
             {"c": provider},
         )
         await conn.execute(
-            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
+            text("INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (:b, CURRENT_DATE, 50)"),
             {"b": budget_id},
         )
 
@@ -247,6 +250,9 @@ async def only_part(engine):
 
 async def budget_money(engine, provider: str) -> tuple:
     """(spent, reserved) of the budget at this provider."""
-    query = "SELECT spent, reserved FROM budget_months m JOIN budgets b ON b.id = m.budget_id WHERE b.company = :c"
+    query = (
+        "SELECT spent_amount, reserved_amount FROM budget_months m JOIN budgets b ON b.id = m.budget_id"
+        " JOIN ai_providers p ON p.id = b.ai_provider_id WHERE p.name = :c"
+    )
     async with engine.connect() as conn:
         return tuple((await conn.execute(text(query), {"c": provider})).one())

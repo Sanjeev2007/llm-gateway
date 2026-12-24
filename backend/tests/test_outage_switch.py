@@ -58,7 +58,10 @@ async def _mark(client, provider_name: str, down: bool = True) -> None:
 async def _spend_all(engine, provider_name: str) -> None:
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE budget_months SET added = 0 WHERE budget_id = (SELECT id FROM budgets WHERE company = :c)"),
+            text(
+                "UPDATE budget_months SET added_amount = 0 WHERE budget_id ="
+                " (SELECT b.id FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id WHERE p.name = :c)"
+            ),
             {"c": provider_name},
         )
 

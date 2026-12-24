@@ -38,16 +38,21 @@ KEYS = """
         (1, :first, 2, true), (4, :second, 2, false), (6, :third, 5, true), (7, :fourth, 9, false)
 """
 
+# 5 is the deleted app's. The apps have no budget at the other providers.
 BUDGETS = """
     INSERT INTO budgets (id, app_id, company, monthly_amount, alert_amount) VALUES
-        (1, 2, 'openai', 50, 10.50), (2, 2, 'northwind', 0, NULL), (5, 9, 'anthropic', 19.99, 0)
+        (1, 2, 'openai', 50, 10.50), (2, 2, 'northwind', 0, NULL), (5, 9, 'anthropic', 19.99, 0),
+        (6, 5, 'openai', 0.000000000000000000001, 5)
 """
 
+# 6 spent more than it had, while a request still holds money. 4 is older than 1, but was added later.
 BUDGET_MONTHS = """
     INSERT INTO budget_months (id, budget_id, starts_on, added, carried_over, spent, reserved, alert_sent) VALUES
         (1, 1, '2026-11-30', 50, 0, 12.3456789, 0, false),
         (2, 1, '2026-12-30', 50, 37.6543211, 0.0000008, 0.25, true),
-        (6, 5, '2026-12-15', 19.99, 0, 0, 0, false)
+        (4, 1, '2026-07-31', 50, 0.10, 49.999999999999999, 0, true),
+        (6, 5, '2026-12-15', 19.99, 0, 25.000000223456789, 0.1, false),
+        (9, 6, '2026-08-01', 1000000, -0.5, 0, 0, false)
 """
 
 PEOPLE = """

@@ -37,7 +37,7 @@ async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
         app = await save_app(session, app_name, now)
         session.add(GatewayKey(**locked, app_id=app.id, created_at=now))
         amounts = {FAKE_PROVIDER: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
-        await add_budgets(session, app.id, amounts, now.date())
+        await add_budgets(session, app.id, amounts, now)
     return plain_key
 
 

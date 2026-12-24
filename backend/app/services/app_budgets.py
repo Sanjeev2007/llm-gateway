@@ -8,30 +8,51 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.dashboard_errors import bad_request
 from app.core.errors import PROVIDER_LABELS
 from app.core.text import money_text
-from app.models import Budget, BudgetMonth
+from app.models import AiProvider, Budget, BudgetMonth
 from app.services.app_lookup import lock_app
 from app.services.audit import add_audit_record
 from app.services.budgets import has_no_budget
-from app.services.top_ups import bring_budget_up_to_date, month_left, next_top_up_date, restart_stopped_budget
+from app.services.top_ups import (
+    bring_budget_up_to_date,
+    day_start,
+    month_left,
+    next_top_up_date,
+    restart_stopped_budget,
+)
 
 KEEP = object()  # in a change of budgets: the saved alert level stays (None there means no alert)
 
 
 async def add_budgets(
-    session: AsyncSession, app_id: int, amounts: dict[str, tuple[Decimal, Decimal | None]], today: date
+    session: AsyncSession, app_id: int, amounts: dict[str, tuple[Decimal, Decimal | None]], now: datetime
 ) -> None:
     """Give an app a budget at each of these providers, with a first month starting today.
 
     `amounts` has the monthly amount and the alert level (None is no alert) by provider.
     """
+    ids = await session.execute(select(AiProvider.name, AiProvider.id).where(AiProvider.name.in_(amounts)))
+    provider_ids = dict(ids.all())
     budgets = [
-        Budget(app_id=app_id, company=provider, monthly_amount=monthly_amount, alert_amount=alert_amount)
+        Budget(
+            app_id=app_id,
+            ai_provider_id=provider_ids[provider],
+            monthly_amount=monthly_amount,
+            alert_below_amount=alert_amount,
+            created_at=now,
+        )
         for provider, (monthly_amount, alert_amount) in amounts.items()
     ]
     session.add_all(budgets)
     await session.flush()  # gives the budgets their ids
+    today = now.date()
     session.add_all(
-        BudgetMonth(budget_id=budget.id, starts_on=today, added=budget.monthly_amount) for budget in budgets
+        BudgetMonth(
+            budget_id=budget.id,
+            month_starts_on=today,
+            added_amount=budget.monthly_amount,
+            created_at=day_start(today),
+        )
+        for budget in budgets
     )
 
 
@@ -48,13 +69,13 @@ async def _change_monthly_amount(session: AsyncSession, budget: Budget, monthly_
     month = state.current_month
 
     budget.monthly_amount = monthly_amount
-    if starts_today and month.starts_on != today:  # a budget has one month per start date
+    if starts_today and month.month_starts_on != today:  # a budget has one month per start date
         await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
     elif not state.stopped:
         # Up to the new amount, not by the difference: raising it twice in a month can't add more. Never taken back.
         # A stopped budget's newest month is long over, and the request that restarts it brings the whole new amount.
         # Adding to that month too would give the money twice.
-        month.added = max(month.added, monthly_amount)
+        month.added_amount = max(month.added_amount, monthly_amount)
 
 
 async def set_budgets(
@@ -72,40 +93,45 @@ async def set_budgets(
     today = now.date()
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
-        budgets = (
-            await session.scalars(
-                select(Budget)
-                .where(Budget.app_id == app_id, Budget.company.in_(changes))
-                .order_by(Budget.id)
-                .with_for_update()
-            )
-        ).all()
+        rows = await session.execute(
+            select(AiProvider.name, Budget)
+            .join(Budget, Budget.ai_provider_id == AiProvider.id)
+            .where(Budget.app_id == app_id, AiProvider.name.in_(changes))
+            .order_by(Budget.id)
+            .with_for_update(of=Budget)
+        )
+        budgets = dict(rows.all())  # by provider
         # All their months at once and by id, like crash recovery. Budget by budget, the two could wait for each other.
         await session.execute(
             select(BudgetMonth.id)
-            .where(BudgetMonth.budget_id.in_([budget.id for budget in budgets]))
+            .where(BudgetMonth.budget_id.in_([budget.id for budget in budgets.values()]))
             .order_by(BudgetMonth.id)
             .with_for_update()
         )
-        old_amounts = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets}
+        old_amounts = _amounts_of(budgets)
 
-        for budget in budgets:
-            monthly_amount, alert_amount = changes[budget.company]
+        for provider, budget in budgets.items():
+            monthly_amount, alert_amount = changes[provider]
             if alert_amount is not KEEP:
-                budget.alert_amount = alert_amount
+                budget.alert_below_amount = alert_amount
             if monthly_amount is not None and monthly_amount != budget.monthly_amount:
                 await _change_monthly_amount(session, budget, monthly_amount, today)
         missing = {}
         for provider, (monthly_amount, alert_amount) in changes.items():
-            if provider not in old_amounts:
+            if provider not in budgets:
                 if monthly_amount is None:
                     raise bad_request("monthly_amount needed")
                 missing[provider] = (monthly_amount, None if alert_amount is KEEP else alert_amount)
-        await add_budgets(session, app_id, missing, today)
-        saved = {budget.company: (budget.monthly_amount, budget.alert_amount) for budget in budgets} | missing
+        if missing:
+            await add_budgets(session, app_id, missing, now)
+        saved = _amounts_of(budgets) | missing
 
         _record_changes(session, app_id, changes, old_amounts, saved, admin, now)
     return {provider: saved[provider] for provider in changes}
+
+
+def _amounts_of(budgets: dict[str, Budget]) -> dict[str, tuple[Decimal, Decimal | None]]:
+    return {provider: (budget.monthly_amount, budget.alert_below_amount) for provider, budget in budgets.items()}
 
 
 def _record_changes(
@@ -149,33 +175,34 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
     gets no newer one), or when the app is `deleted`.
     """
     rows = await session.execute(
-        select(Budget, BudgetMonth)
+        select(AiProvider.name, Budget, BudgetMonth)
+        .join(Budget, Budget.ai_provider_id == AiProvider.id)
         .join(BudgetMonth, BudgetMonth.budget_id == Budget.id)
         .where(Budget.app_id == app_id)
-        .order_by(BudgetMonth.starts_on.desc(), BudgetMonth.id.desc())
+        .order_by(BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
     )
-    months_of: dict[Budget, list[BudgetMonth]] = {}
-    for budget, month in rows:
-        months_of.setdefault(budget, []).append(month)
+    months_of: dict[tuple[str, Budget], list[BudgetMonth]] = {}
+    for provider, budget, month in rows:
+        months_of.setdefault((provider, budget), []).append(month)
 
     shown = []
     providers = list(PROVIDER_LABELS)
-    for budget, months in sorted(months_of.items(), key=lambda item: providers.index(item[0].company)):
+    for (provider, budget), months in sorted(months_of.items(), key=lambda item: providers.index(item[0][0])):
         current, *older = months
-        held = sum(month.reserved for month in older)
+        held = sum(month.reserved_amount for month in older)
         over = deleted or next_top_up_date(months[::-1]) <= today
         shown.append(
             {
-                "provider": budget.company,
+                "provider": provider,
                 "monthly_amount": money_text(budget.monthly_amount),
-                "alert_amount": money_text(budget.alert_amount),
+                "alert_amount": money_text(budget.alert_below_amount),
                 "left": money_text(month_left(current) + held),
-                "reserved": money_text(current.reserved + held),
+                "reserved": money_text(current.reserved_amount + held),
                 "months": [
                     {
-                        "starts_on": month.starts_on,
-                        "added": money_text(month.added),
-                        "spent": money_text(month.spent),
+                        "starts_on": month.month_starts_on,
+                        "added": money_text(month.added_amount),
+                        "spent": money_text(month.spent_amount),
                         "ended": over or month is not current,
                     }
                     for month in months

@@ -84,8 +84,10 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
     ]
     assert await query_rows(
         engine,
-        "SELECT company, monthly_amount, alert_amount, starts_on, added, carried_over, spent, reserved"
-        " FROM budgets b JOIN budget_months m ON m.budget_id = b.id ORDER BY b.id",
+        "SELECT p.name, monthly_amount, alert_below_amount,"
+        " month_starts_on, added_amount, carried_over_amount, spent_amount, reserved_amount"
+        " FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id JOIN budget_months m ON m.budget_id = b.id"
+        " ORDER BY b.id",
     ) == [
         ("openai", 50, Decimal("10.50"), TODAY, 50, 0, 0, 0),
         ("anthropic", 20, None, TODAY, 20, 0, 0, 0),
@@ -114,8 +116,9 @@ async def test_audit_records_the_app_and_each_developer(admin, engine):
 async def test_each_row_was_created_when_the_audit_says_it_was_added(admin, engine):
     await _add(admin)
     [(when,)] = await query_rows(engine, "SELECT DISTINCT \"when\" FROM audit_records")
-    for table in ("apps", "developers", "app_developers"):
-        assert await query_rows(engine, f"SELECT created_at, modified_at FROM {table}") == [(when, when)], table
+    for table in ("apps", "developers", "app_developers", "budgets"):
+        dates = await query_rows(engine, f"SELECT DISTINCT created_at, modified_at FROM {table}")
+        assert dates == [(when, when)], table
 
 
 async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):

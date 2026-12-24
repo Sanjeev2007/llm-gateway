@@ -7,6 +7,7 @@ import asyncio
 from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
 import io
+import time
 
 from alembic import command
 from cryptography.fernet import Fernet
@@ -540,5 +541,127 @@ async def test_120_a_new_row_gets_the_next_id(after_120, conn):
     ],
 )
 async def test_120_each_rule_still_refuses(after_120, conn, change, rule):
+    with pytest.raises(IntegrityError, match=rule):
+        await conn.execute(text(change))
+
+
+# --- Task 121: budgets, budget_months ---
+
+STEP_121 = "0016_budgets"
+
+
+def test_121_something_that_still_hangs_on_an_old_table_stops_it_and_changes_nothing(after_120):
+    _check_that_a_view_on_an_old_table_stops_it("budget_months", STEP_121)
+
+
+@pytest.fixture(scope="module")
+def after_121(after_120):
+    """Migrated on a computer in Berlin, where the day begins at another time than in the database's own time zone.
+
+    Gives the rows of every table before the step, and the budgets and months as they were.
+    """
+
+    async def old_values(conn):
+        return [
+            await _query(conn, f"SELECT ROW({columns})::text FROM {table} ORDER BY id")
+            for table, columns in (
+                ("budgets", "id, app_id, company, monthly_amount, alert_amount"),
+                ("budget_months", "id, budget_id, starts_on, added, carried_over, spent, reserved, alert_sent"),
+            )
+        ]
+
+    before = _run(_rows_of_every_table), *_run(old_values)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "Europe/Berlin")
+        time.tzset()
+        _migrate(STEP_121)
+    time.tzset()
+    return before
+
+
+async def test_121_every_budget_has_its_ids_and_amounts_to_the_last_decimal(after_121, conn):
+    _, old_budgets, old_months = after_121
+    assert (len(old_budgets), len(old_months)) == (4, 5)
+    # As text, so that 10.50 and 10.5 would differ too.
+    assert old_budgets == await _query(
+        conn,
+        "SELECT ROW(b.id, app_id, p.name, monthly_amount, alert_below_amount)::text"
+        " FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id ORDER BY b.id",
+    )
+    assert old_months == await _query(
+        conn,
+        "SELECT ROW(id, budget_id, month_starts_on, added_amount, carried_over_amount, spent_amount, reserved_amount,"
+        " is_alert_sent)::text FROM budget_months ORDER BY id",
+    )
+
+
+async def test_121_the_columns_are_in_the_picked_order(after_121, conn):
+    for table, columns in {
+        "budgets": ["id", "app_id", "ai_provider_id", "monthly_amount", "alert_below_amount"],
+        "budget_months": [
+            "id", "budget_id", "month_starts_on", "added_amount", "carried_over_amount", "spent_amount",
+            "reserved_amount", "is_alert_sent",
+        ],
+    }.items():
+        rows = await conn.execute(text(f"SELECT * FROM {table}"))
+        assert list(rows.keys()) == [*columns, "created_at", "modified_at"]
+
+
+async def test_121_a_budget_is_as_old_as_its_app_and_a_month_as_its_first_day(after_121, conn):
+    assert await _query(
+        conn,
+        "SELECT b.id FROM budgets b JOIN apps a ON a.id = b.app_id"
+        " WHERE b.created_at = a.created_at AND b.modified_at = a.created_at ORDER BY 1",
+    ) == [(1,), (2,), (5,), (6,)]
+    # In Berlin, the day begins at 22:00 UTC in summer and at 23:00 UTC in winter.
+    assert await _query(conn, "SELECT id, created_at FROM budget_months ORDER BY id") == [
+        (1, _december(29, 23) - timedelta(days=30)),
+        (2, _december(29, 23)),
+        (4, datetime(2026, 7, 30, 22, tzinfo=UTC)),
+        (6, _december(14, 23)),
+        (9, datetime(2026, 7, 31, 22, tzinfo=UTC)),
+    ]
+    assert await _query(conn, "SELECT id FROM budget_months WHERE modified_at <> created_at") == []
+
+
+async def test_121_the_other_tables_keep_every_row_and_requests_point_at_the_new_months(after_121, conn):
+    now = await _rows_of_every_table(conn)
+    before = after_121[0]
+    others = before.keys() - {"budgets", "budget_months", "alembic_version"}
+    assert now.keys() == before.keys()
+    assert {table: now[table] for table in others} == {table: before[table] for table in others}
+    assert await _query(
+        conn,
+        "SELECT conrelid::regclass::text, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'f'"
+        " AND 'budgets budget_months' LIKE '%' || confrelid::regclass::text || '%' ORDER BY 1",
+    ) == [
+        ("budget_months", "FOREIGN KEY (budget_id) REFERENCES budgets(id)"),
+        ("requests", "FOREIGN KEY (budget_month_id) REFERENCES budget_months(id)"),
+    ]
+
+
+# Before the refusals below: a refused row uses up an id too.
+async def test_121_a_new_row_gets_the_next_id_and_the_defaults(after_121, conn):
+    new_budget = "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount) VALUES (9, 2, 1) RETURNING id"
+    assert await _query(conn, new_budget) == [(7,)]
+    new_month = (
+        "INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (7, '2026-12-01', 1)"
+        " RETURNING id, carried_over_amount, spent_amount, reserved_amount, is_alert_sent"
+    )
+    assert await _query(conn, new_month) == [(10, 0, 0, 0, False)]
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("UPDATE budgets SET ai_provider_id = 3 WHERE id = 2", "one_budget_per_app_provider"),
+        ("UPDATE budgets SET ai_provider_id = 4 WHERE id = 1", "budgets_ai_provider_id_fkey"),
+        ("UPDATE budgets SET app_id = 3 WHERE id = 1", "budgets_app_id_fkey"),
+        ("UPDATE budget_months SET month_starts_on = '2026-12-30' WHERE id = 1", "one_month_per_budget_start"),
+        ("UPDATE budget_months SET budget_id = 3", "budget_months_budget_id_fkey"),
+        ("DELETE FROM budget_months WHERE id = 1", "requests_budget_month_id_fkey"),
+    ],
+)
+async def test_121_each_rule_still_refuses(after_121, conn, change, rule):
     with pytest.raises(IntegrityError, match=rule):
         await conn.execute(text(change))

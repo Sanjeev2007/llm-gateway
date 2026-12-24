@@ -93,7 +93,8 @@ async def _set_month(engine, starts_on, *, spent=0):
     """Give the app's Northwind budget another month, with $50 added."""
     await run_sql(
         engine,
-        "INSERT INTO budget_months (budget_id, starts_on, added, spent) SELECT id, :d, 50, :s FROM budgets",
+        "INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount)"
+        " SELECT id, :d, 50, :s FROM budgets",
         d=starts_on,
         s=Decimal(spent),
     )
@@ -131,14 +132,15 @@ async def test_each_provider_is_shown_with_its_money_and_months_newest_first(adm
     today = date.today()
     await run_sql(
         engine,
-        "UPDATE budget_months SET starts_on = :d, spent = 1.25 WHERE budget_id ="
-        " (SELECT id FROM budgets WHERE company = 'northwind')",
+        "UPDATE budget_months SET month_starts_on = :d, spent_amount = 1.25 WHERE budget_id ="
+        " (SELECT b.id FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id WHERE name = 'northwind')",
         d=add_months(today, -1),
     )
     await run_sql(
         engine,
-        "INSERT INTO budget_months (budget_id, starts_on, carried_over, added, spent)"
-        " SELECT id, :d, 48.75, 50, 0.0001024 FROM budgets WHERE company = 'northwind'",
+        "INSERT INTO budget_months (budget_id, month_starts_on, carried_over_amount, added_amount, spent_amount)"
+        " SELECT b.id, :d, 48.75, 50, 0.0001024 FROM budgets b"
+        " JOIN ai_providers p ON p.id = ai_provider_id WHERE name = 'northwind'",
         d=today,
     )
 

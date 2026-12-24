@@ -17,7 +17,7 @@ async def _insert_started_request(
         key_id = await conn.scalar(text("SELECT id FROM gateway_keys LIMIT 1"))
         month_id = await conn.scalar(text("SELECT id FROM budget_months LIMIT 1"))
         await conn.execute(
-            text("UPDATE budget_months SET reserved = reserved + :r WHERE id = :m"),
+            text("UPDATE budget_months SET reserved_amount = reserved_amount + :r WHERE id = :m"),
             {"r": reserved_amount, "m": month_id},
         )
         await conn.execute(
@@ -55,7 +55,7 @@ async def test_startup_fails_started_requests_and_releases_money(engine, app_key
                 text("SELECT failed, error, ended_at, tokens_in, tokens_out, real_cost FROM parts ORDER BY id")
             )
         ).all()
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
 
     assert reqs == [("failed", "gateway crashed"), ("failed", "gateway crashed")]
     assert len(parts) == 2
@@ -83,7 +83,7 @@ async def test_running_recovery_twice_changes_nothing(engine, app_key):
         pass
     async with engine.connect() as conn:
         second_ended_at = await conn.scalar(text("SELECT ended_at FROM parts"))
-        spent, reserved = (await conn.execute(text("SELECT spent, reserved FROM budget_months"))).one()
+        spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
 
     assert second_ended_at == first_ended_at
     assert (spent, reserved) == (0, 0)
@@ -158,7 +158,7 @@ async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(
             live_rows = (
                 await conn.execute(text("SELECT status, reserved_amount FROM requests WHERE status = 'started'"))
             ).all()
-            month_reserved = await conn.scalar(text("SELECT reserved FROM budget_months"))
+            month_reserved = await conn.scalar(text("SELECT reserved_amount FROM budget_months"))
 
         assert old_row == ("failed", "gateway crashed")
         assert len(live_rows) == 1
@@ -170,4 +170,4 @@ async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(
     door.close()
 
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT reserved FROM budget_months")) == 0
+        assert await conn.scalar(text("SELECT reserved_amount FROM budget_months")) == 0
