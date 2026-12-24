@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import text
 
-from app import apps
+from app.services import apps
 from tests.helpers import at_once, make_settings, query_rows, running_gateway, sign_up, viewer_of, wait_for_blocked
 
 TODAY = date(2026, 12, 23)

@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import event
 
-from app.db import create_session_factory
+from app.core.db import create_session_factory
 from app.models import App, Company, Key, Part, Request
 from tests.helpers import another_browser, make_settings, refusal_of, running_gateway, send, sign_up, viewer_of
 

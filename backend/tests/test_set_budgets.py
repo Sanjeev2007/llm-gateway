@@ -6,11 +6,11 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import text
 
-from app import app_budgets
-from app.clock import Clock
-from app.crash_recovery import recover_crashed_requests
-from app.providers.base import ProviderChunk
-from app.top_ups import bring_all_budgets_up_to_date
+from app.core.clock import Clock
+from app.services import app_budgets
+from app.services.crash_recovery import recover_crashed_requests
+from app.services.providers.base import ProviderChunk
+from app.services.top_ups import bring_all_budgets_up_to_date
 from tests.helpers import (
     FakeProvider,
     at_once,

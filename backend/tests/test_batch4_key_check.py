@@ -3,7 +3,7 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text
 
-from app.key_lock import lock_key, make_key
+from app.core.key_lock import lock_key, make_key
 from tests.helpers import FakeProvider, running_gateway, send
 
 

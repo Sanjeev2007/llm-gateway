@@ -6,32 +6,31 @@ import sys
 from fastapi import APIRouter, Depends, FastAPI, Request
 import uvicorn
 
-from app import (
-    companies,
-    crash_recovery,
-    dashboard_app_list,
-    dashboard_app_page,
-    dashboard_apps,
-    dashboard_audit,
-    dashboard_budgets,
-    dashboard_companies,
-    dashboard_errors,
-    dashboard_keys,
-    dashboard_live_map,
-    dashboard_login,
-    dashboard_people,
-    dashboard_requests,
-    dashboard_usage,
+from app.core import dashboard_errors
+from app.core.clock import Clock
+from app.core.db import check_database, create_engine_for_url, create_session_factory
+from app.core.key_lock import KeySecretError, check_secret
+from app.core.settings import Settings, SettingsError, load_settings
+from app.routers import (
+    app_list,
+    app_page,
+    apps,
+    audit,
+    budgets,
+    keys,
+    live_map,
+    login,
+    people,
+    requests,
+    usage,
 )
-from app.clock import Clock
-from app.db import check_database, create_engine_for_url, create_session_factory
-from app.gateway import handle_chat
-from app.key_lock import KeySecretError, check_secret
-from app.providers import build_providers
-from app.providers.base import Provider
-from app.role_check import check_role
-from app.settings import Settings, SettingsError, load_settings
-from app.top_ups import bring_all_budgets_up_to_date
+from app.routers import companies as companies_router
+from app.services import companies, crash_recovery
+from app.services.gateway import handle_chat
+from app.services.providers import build_providers
+from app.services.providers.base import Provider
+from app.services.role_check import check_role
+from app.services.top_ups import bring_all_budgets_up_to_date
 
 
 def format_loaded_models(settings: Settings) -> str:
@@ -134,20 +133,20 @@ def create_app(
         return await handle_chat(app, await request.body(), request.headers.get("authorization"))
 
     dashboard_errors.add_error_answers(app)
-    app.include_router(dashboard_login.router)
+    app.include_router(login.router)
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
-    dashboard.include_router(dashboard_companies.router)
-    dashboard.include_router(dashboard_people.router)
-    dashboard.include_router(dashboard_audit.router)
-    dashboard.include_router(dashboard_apps.router)
-    dashboard.include_router(dashboard_keys.router)
-    dashboard.include_router(dashboard_budgets.router)
-    dashboard.include_router(dashboard_app_list.router)
-    dashboard.include_router(dashboard_app_page.router)
-    dashboard.include_router(dashboard_requests.router)
-    dashboard.include_router(dashboard_live_map.router)
-    dashboard.include_router(dashboard_usage.router)
+    dashboard.include_router(companies_router.router)
+    dashboard.include_router(people.router)
+    dashboard.include_router(audit.router)
+    dashboard.include_router(apps.router)
+    dashboard.include_router(keys.router)
+    dashboard.include_router(budgets.router)
+    dashboard.include_router(app_list.router)
+    dashboard.include_router(app_page.router)
+    dashboard.include_router(requests.router)
+    dashboard.include_router(live_map.router)
+    dashboard.include_router(usage.router)
     app.include_router(dashboard)
     return app
 

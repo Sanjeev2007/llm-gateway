@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from app.providers.northwind import NorthwindProvider
-from app.settings import DEFAULT_SETTINGS_PATH, SettingsError, load_settings
+from app.core.settings import DEFAULT_SETTINGS_PATH, SettingsError, load_settings
+from app.services.providers.northwind import NorthwindProvider
 from tests.helpers import FakeProvider, post_chat, running_gateway, send, write_settings_file
 
 

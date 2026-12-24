@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from sqlalchemy import make_url, text
 
-from app.providers.base import Provider, ProviderChunk
+from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import make_settings, running_gateway, send
 
@@ -106,8 +106,8 @@ async def _start_database_door(port: int = 0) -> asyncio.Server:
 
 
 async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(engine, app_key, monkeypatch):
-    monkeypatch.setattr("app.companies.RETRY_SECONDS", 0.05)
-    monkeypatch.setattr("app.crash_recovery.RETRY_SECONDS", 0.05)
+    monkeypatch.setattr("app.services.companies.RETRY_SECONDS", 0.05)
+    monkeypatch.setattr("app.services.crash_recovery.RETRY_SECONDS", 0.05)
 
     # One crashed request from before this gateway starts.
     old_time = datetime.now(UTC) - timedelta(minutes=10)

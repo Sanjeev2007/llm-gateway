@@ -6,9 +6,9 @@ import json
 import pytest
 from sqlalchemy import text
 
-from app.audit import add_audit_record
-from app.db import create_session_factory
+from app.core.db import create_session_factory
 from app.models import Company
+from app.services.audit import add_audit_record
 from tests.helpers import make_settings, post_chat, running_gateway, send, sign_up
 from tests.test_requests_page import SENT_AT, add_request, listed, part, prompt_for
 

@@ -6,12 +6,12 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select, text
 
-from app import apps
-from app.clock import Clock
-from app.db import create_session_factory
+from app.core.clock import Clock
+from app.core.db import create_session_factory
 from app.models import Budget
-from app.providers.base import Provider, ProviderChunk
-from app.top_ups import bring_budget_up_to_date
+from app.services import apps
+from app.services.providers.base import Provider, ProviderChunk
+from app.services.top_ups import bring_budget_up_to_date
 from tests.helpers import (
     at_once,
     budget_money,

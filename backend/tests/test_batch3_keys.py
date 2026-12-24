@@ -3,8 +3,8 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text
 
-from app.dashboard_errors import DashboardError
-from app.key_lock import KeySecretError, lock_key, make_key, unlock_key
+from app.core.dashboard_errors import DashboardError
+from app.core.key_lock import KeySecretError, lock_key, make_key, unlock_key
 from scripts.seed import seed
 
 

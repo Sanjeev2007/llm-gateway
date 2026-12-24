@@ -5,7 +5,7 @@ import re
 import pytest
 from sqlalchemy import text
 
-from app.settings import DEFAULT_SETTINGS_PATH, SettingsError, load_settings
+from app.core.settings import DEFAULT_SETTINGS_PATH, SettingsError, load_settings
 from tests.helpers import FakeProvider, running_gateway, send, write_settings_file
 
 

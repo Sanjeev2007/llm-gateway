@@ -9,9 +9,9 @@ import httpx
 from sqlalchemy import text
 import yaml
 
+from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from app.main import create_app
-from app.providers.base import Provider, ProviderChunk
-from app.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
+from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 
 NORTHWIND_PRICE = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))

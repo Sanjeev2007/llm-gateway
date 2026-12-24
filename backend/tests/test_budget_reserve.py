@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from sqlalchemy import text
 
-from app.budgets import max_request_cost
-from app.providers.base import Provider, ProviderChunk
+from app.services.budgets import max_request_cost
+from app.services.providers.base import Provider, ProviderChunk
 from scripts.seed import seed
 from tests.helpers import FakeProvider, make_settings, running_gateway, send
 

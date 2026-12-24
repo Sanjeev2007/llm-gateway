@@ -6,9 +6,9 @@ import json
 import pytest
 from sqlalchemy import event, text
 
-from app.db import create_session_factory
+from app.core.db import create_session_factory
 from app.models import Company, Part, Request
-from app.request_queries import request_rows
+from app.services.request_queries import request_rows
 from tests.helpers import make_settings, running_gateway, send, sign_up
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)

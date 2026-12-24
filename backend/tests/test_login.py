@@ -149,7 +149,7 @@ async def test_signing_up_logs_in_also_while_waiting(client):
 
 
 async def test_sign_up_whose_login_cannot_be_saved_leaves_no_person(client, engine, monkeypatch):
-    monkeypatch.setattr("app.logins.secrets.token_urlsafe", lambda: "same id")
+    monkeypatch.setattr("app.services.logins.secrets.token_urlsafe", lambda: "same id")
     await _log_in(client)
     with pytest.raises(IntegrityError):
         await sign_up(client, "Mia", "mia@example.com")

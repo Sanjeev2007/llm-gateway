@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.text import money_text
+from app.core.text import money_text
 
 
 @pytest.mark.parametrize(

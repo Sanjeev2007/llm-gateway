@@ -8,10 +8,10 @@ import json
 import pytest
 from sqlalchemy import text
 
-from app.budgets import max_request_cost
-from app.outages import set_company_down
-from app.providers.base import ProviderChunk, ProviderError
-from app.settings import ModelPrice
+from app.core.settings import ModelPrice
+from app.services.budgets import max_request_cost
+from app.services.outages import set_company_down
+from app.services.providers.base import ProviderChunk, ProviderError
 from tests import test_anthropic, test_openai
 from tests.helpers import (
     FakeProvider,

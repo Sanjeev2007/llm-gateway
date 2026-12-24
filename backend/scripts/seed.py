@@ -10,14 +10,14 @@ import sys
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.app_budgets import add_budgets
-from app.apps import save_app
-from app.clock import Clock
-from app.dashboard_errors import DashboardError
-from app.db import create_engine_for_url, create_session_factory
-from app.key_lock import KeySecretError, lock_key, make_key
+from app.core.clock import Clock
+from app.core.dashboard_errors import DashboardError
+from app.core.db import create_engine_for_url, create_session_factory
+from app.core.key_lock import KeySecretError, lock_key, make_key
+from app.core.settings import FAKE_COMPANY, SettingsError, load_settings
 from app.models import Company, Key
-from app.settings import FAKE_COMPANY, SettingsError, load_settings
+from app.services.app_budgets import add_budgets
+from app.services.apps import save_app
 
 DEFAULT_APP_NAME = "App 1"
 SEED_MONTHLY_AMOUNT = Decimal(50)

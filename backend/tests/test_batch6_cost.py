@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from sqlalchemy import text
 
-from app.providers.base import ProviderChunk, ProviderError
-from app.settings import ModelPrice
+from app.core.settings import ModelPrice
+from app.services.providers.base import ProviderChunk, ProviderError
 from tests.helpers import FakeProvider, make_settings, running_gateway, send
 
 

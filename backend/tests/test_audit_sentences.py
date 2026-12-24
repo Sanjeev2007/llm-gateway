@@ -4,8 +4,8 @@ from datetime import datetime
 import pytest
 from sqlalchemy import text
 
-from app.audit import add_audit_record
-from app.db import create_session_factory
+from app.core.db import create_session_factory
+from app.services.audit import add_audit_record
 from tests.helpers import running_gateway, sign_up
 
 # A day below 10, to see that no 0 is put in front of it. On the gateway's own clock.
