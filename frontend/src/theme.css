@@ -1,4 +1,4 @@
-/* The v5 design (notes/ui/ui-prototype-v5.html): colours, radii and fonts, then ui-sdk's tokens pointed at them.
+/* The v6 design (notes/ui/ui-prototype-v6.html): colours, radii and fonts, then ui-sdk's tokens pointed at them.
    index.html starts with class="dark"; without that class the light values apply.
    The base styles of every screen are at the end. */
 @import "@fontsource-variable/inter/opsz.css";

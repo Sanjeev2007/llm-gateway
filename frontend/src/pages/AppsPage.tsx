@@ -97,25 +97,27 @@ function Apps({ apps, price_list, isAdmin, reload }: AppList & { isAdmin: boolea
     <div className="card apps">
       {price_list === "demo" && <DemoTag top />}
       <form
-        className="search"
+        className="filters"
         onSubmit={(event) => {
           event.preventDefault();
           findKeys(apps);
         }}
       >
-        <Icon>
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </Icon>
-        <Input
-          aria-label="Search apps"
-          placeholder={isAdmin ? "Search apps by name, or any part of a key" : "Search apps by name"}
-          value={search}
-          // It may be a part of a key, which the browser mustn't keep or send to a spelling service.
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => changeSearch(event.currentTarget.value)}
-        />
+        <div className="search">
+          <Icon>
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </Icon>
+          <Input
+            aria-label="Search apps"
+            placeholder={isAdmin ? "Search apps by name, or any part of a key" : "Search apps by name"}
+            value={search}
+            // It may be a part of a key, which the browser mustn't keep or send to a spelling service.
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => changeSearch(event.currentTarget.value)}
+          />
+        </div>
       </form>
       <TableBox>
         <thead>

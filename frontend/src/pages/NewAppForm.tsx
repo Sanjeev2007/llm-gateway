@@ -171,7 +171,7 @@ export default function NewAppForm() {
 
   return (
     <>
-      <Button className="new-app-button" data-variant="solid" onClick={start}>
+      <Button data-variant="solid" onClick={start}>
         <Icon>{PLUS_SHAPE}</Icon>
         New app
       </Button>

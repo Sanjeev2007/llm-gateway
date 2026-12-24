@@ -105,13 +105,6 @@
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0;
-
-  /* The frame's <main> is what this is placed in. */
-  &.top {
-    position: absolute;
-    top: 10px;
-    right: 20px;
-  }
 }
 
 /* A refusal (ErrorMessage.tsx), and Login's news, which isn't one. */

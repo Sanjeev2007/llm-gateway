@@ -52,27 +52,9 @@
     letter-spacing: -0.01em;
   }
 
-  & .frow {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr);
-    gap: 16px;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
-    overflow-wrap: anywhere;
-
-    &:last-child {
-      border-bottom: 0;
-    }
-
-    & > :first-child {
-      padding-top: 4px;
-      font-weight: 500;
-    }
-
-    & input {
-      width: 100%;
-      max-width: 420px;
-    }
+  & .frow input {
+    width: 100%;
+    max-width: 420px;
   }
 
   & .val {
@@ -83,6 +65,7 @@
     color: var(--muted);
   }
 
+  /* Also in the list of developers, which has no labelled rows. */
   & .help {
     margin: 4px 0 0;
     color: var(--muted);
@@ -121,18 +104,6 @@
     /* The last column, but not the line across that says there's nothing yet. */
     & :is(th, td):last-child:not([colspan]) {
       text-align: right;
-    }
-  }
-
-  & .form-foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 16px 20px;
-
-    /* The button that sits at the left end. */
-    & > .first {
-      margin-right: auto;
     }
   }
 }

@@ -1,9 +1,4 @@
 /* v5's audit page: the filters above the table, in the same card. */
-.page-head h1 > .count {
-  margin-left: 8px;
-  vertical-align: middle;
-}
-
 .audit-filters {
   display: flex;
   flex-wrap: wrap;
