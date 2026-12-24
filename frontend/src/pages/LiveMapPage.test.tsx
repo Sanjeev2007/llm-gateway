@@ -21,8 +21,17 @@ const anthropic = (changes = {}) =>
 const northwind = (changes = {}) =>
   openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", requests: 0, ...changes });
 const GATEWAY = { running: 1, requests: 1284, refused: 2 };
-const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()], notShown = 0) =>
-  answer({ apps, apps_not_shown: notShown, gateway: GATEWAY, providers });
+const SPENT = { amount: "79.15", budget: "260.00" };
+const NO_REQUESTS = { requests_per_minute: null, answered: null, reply_time: null, spent: SPENT };
+const trend = (...values: (number | null)[]) => [...Array<null>(12 - values.length).fill(null), ...values];
+const TILES = {
+  requests_per_minute: { value: 184.2, before: 161.6, trend: trend(150, 170, 184) },
+  answered: { value: 0.984, before: 0.988, refused: 2, failed: 1, trend: trend(0.99, 0.984) },
+  reply_time: { p95_ms: 3200, before_p95_ms: 2900, median_ms: 1500, trend: trend(2900, 3200) },
+  spent: SPENT,
+};
+const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()], notShown = 0, tiles: object = TILES) =>
+  answer({ price_list: "real", tiles, apps, apps_not_shown: notShown, gateway: GATEWAY, providers });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
@@ -535,5 +544,135 @@ describe("the Live map's search for an app", () => {
     await slow.release(found([7, "Invoice bot"]));
 
     expect(options()).toEqual(["Invoice helper"]);
+  });
+});
+
+// Task 141: the four tiles.
+const tile = (label: string) => screen.getByText(label, { selector: ".tile-label" }).closest<HTMLElement>(".tile")!;
+// A tile's number, the line under it and its note.
+const says = (label: string) => [...tile(label).children].slice(1).map((line) => line.textContent);
+const smallLine = (label: string) => tile(label).querySelector(".small-line");
+const toneOf = (label: string) => tile(label).querySelector(".tile-under > span")!.className;
+const LABELS = ["Requests per minute", "Answered", "Reply time, p95", "Spent this month"];
+const openTiles = (tiles: object) => openMap(traffic([app(1, "Pilot")], undefined, 0, tiles));
+
+describe("the Live map's tiles", () => {
+  it("show each number, how far it is from the period before, and what belongs under it", async () => {
+    await openTiles(TILES);
+
+    expect(LABELS.map(says)).toEqual([
+      ["184", "▲ 14% vs the hour before", ""],
+      ["98.4%", "▼ 0.4 pts vs the hour before", "refused 2 · failed 1"],
+      ["3.2 s", "▲ 0.3 s vs the hour before", "median 1.5 s"],
+      ["$79.15", "30% of $260.00 budget", ""],
+    ]);
+  });
+
+  it("colour a change for the better or the worse, and say with an arrow which way it went", async () => {
+    await openTiles(TILES);
+
+    // More requests are good. Fewer answered and a longer reply are bad.
+    expect(LABELS.slice(0, 3).map(toneOf)).toEqual(["good", "bad", "bad"]);
+    expect(LABELS.slice(0, 3).map((label) => within(tile(label)).getByRole("img").getAttribute("aria-label"))).toEqual([
+      "up",
+      "down",
+      "up",
+    ]);
+    expect(smallLine("Requests per minute")).toHaveClass("good");
+    expect(smallLine("Answered")).toHaveClass("bad");
+    // Only the parts with something to say have a point, and the line is decoration.
+    expect(smallLine("Requests per minute")).toHaveAttribute("aria-hidden", "true");
+    expect(smallLine("Requests per minute")!.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(3);
+    expect(smallLine("Spent this month")).toBeNull();
+  });
+
+  it("turn a shorter reply and fewer requests the other way round", async () => {
+    await openTiles({
+      ...TILES,
+      requests_per_minute: { ...TILES.requests_per_minute, value: 0.5, before: 1 },
+      reply_time: { ...TILES.reply_time, p95_ms: 800 },
+    });
+
+    expect(says("Requests per minute").slice(0, 2)).toEqual(["0.5", "▼ 50% vs the hour before"]);
+    expect(toneOf("Requests per minute")).toBe("bad");
+    expect(says("Reply time, p95").slice(0, 2)).toEqual(["800 ms", "▼ 2.1 s vs the hour before"]);
+    expect(toneOf("Reply time, p95")).toBe("good");
+  });
+
+  it("show no arrow and no colour where nothing changed", async () => {
+    await openTiles({ ...TILES, answered: { ...TILES.answered, before: 0.984 } });
+
+    expect(says("Answered")[1]).toBe("0.0 pts vs the hour before");
+    expect(within(tile("Answered")).queryByRole("img")).toBeNull();
+    expect(toneOf("Answered")).toBe("");
+    expect(smallLine("Answered")).toHaveClass("small-line", { exact: true });
+  });
+
+  it("show no change without a period before", async () => {
+    await openTiles({
+      ...TILES,
+      requests_per_minute: { ...TILES.requests_per_minute, before: null },
+      answered: { ...TILES.answered, before: null },
+      reply_time: { ...TILES.reply_time, before_p95_ms: null },
+    });
+
+    expect(LABELS.slice(0, 3).map((label) => says(label)[1])).toEqual(["", "", ""]);
+    expect(smallLine("Requests per minute")).toHaveClass("small-line", { exact: true });
+  });
+
+  it("show a dash, no line and no change without requests in the timeframe", async () => {
+    await openTiles(NO_REQUESTS);
+
+    expect(LABELS.slice(0, 3).map(says)).toEqual(Array(3).fill(["–", "", ""]));
+    expect(document.querySelector(".small-line")).toBeNull();
+    expect(says("Spent this month")[0]).toBe("$79.15");
+  });
+
+  it("don't show one failure in thousands as 100%, and say when there's no budget", async () => {
+    await openTiles({
+      ...TILES,
+      answered: { ...TILES.answered, value: 1999 / 2000 },
+      spent: { amount: "0.00", budget: "0.00" },
+    });
+
+    expect(says("Answered")[0]).toBe("99.9%");
+    expect(says("Spent this month")).toEqual(["$0.00", "no monthly budget", ""]);
+  });
+
+  it("don't call a little spending 0% of the budget", async () => {
+    await openTiles({ ...TILES, spent: { amount: "13.74", budget: "63915.00" } });
+
+    expect(says("Spent this month")[1]).toBe("<1% of $63915.00 budget");
+  });
+
+  it.each([
+    ["day", "vs the 24 hours before"],
+    ["3-days", "vs the 3 days before"],
+    ["week", "vs the 7 days before"],
+    ["month", "vs the 30 days before"],
+    ["custom&from=2026-12-01&to=2026-12-02", "vs the period before"],
+  ])("name the period before of %s", async (timeframe, words) => {
+    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?timeframe=${timeframe}`]: [traffic([app(1, "Pilot")])] });
+    await open(`/?timeframe=${timeframe}`);
+
+    expect(says("Requests per minute")[1]).toBe(`▲ 14% ${words}`);
+  });
+
+  it("aren't shown before there are apps", async () => {
+    await openMap(traffic([]));
+
+    expect(document.querySelector(".tile")).toBeNull();
+  });
+
+  it("come with the Demo prices tag when that list is in use", async () => {
+    await openMap(answer({ price_list: "demo", tiles: TILES, apps: [app(1, "Pilot")], apps_not_shown: 0, gateway: GATEWAY, providers: [] }));
+
+    expect(screen.getByText("Demo prices")).toBeInTheDocument();
+  });
+
+  it("come without it at real prices", async () => {
+    await openTiles(TILES);
+
+    expect(screen.queryByText("Demo prices")).toBeNull();
   });
 });

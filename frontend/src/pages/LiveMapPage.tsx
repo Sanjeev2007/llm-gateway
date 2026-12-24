@@ -17,27 +17,30 @@ import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
 import { MODE_WORDS } from "../shared/providers";
 import { ProviderIcon } from "../shared/ProviderIcon";
+import { DemoTag } from "../shared/DemoTag";
 import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useList } from "../shared/useList";
+import { Tiles } from "./LiveMapTiles";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
 
-// How the page says each choice. A custom one has its dates in the card's heading, and "this period" beside each number.
+// How the page says each choice, and the period just as long before it, which the tiles compare with. A custom one
+// has its dates in the card's heading, and "this period" beside each number.
 const PERIODS = {
-  hour: "last hour",
-  day: "last 24 hours",
-  "3-days": "last 3 days",
-  week: "last 7 days",
-  month: "last 30 days",
-  custom: "this period",
+  hour: ["last hour", "hour"],
+  day: ["last 24 hours", "24 hours"],
+  "3-days": ["last 3 days", "3 days"],
+  week: ["last 7 days", "7 days"],
+  month: ["last 30 days", "30 days"],
+  custom: ["this period", "period"],
 };
 
 function periodWords({ timeframe, from, to }: Timeframe) {
-  const period = PERIODS[timeframe];
+  const [period, length] = PERIODS[timeframe];
   const dates = from && to && (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
-  return { heading: dates || period, period };
+  return { heading: dates || period, period, before: `vs the ${length} before` };
 }
 
 // The app the search added to the map, kept in the page's address (?also=…) beside the timeframe.
@@ -94,7 +97,11 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
         (page.data.apps.length ? (
-          <Traffic {...page.data} words={words} search={<AppSearch added={added} onPick={add} />} />
+          <>
+            {page.data.price_list === "demo" && <DemoTag />}
+            <Tiles tiles={page.data.tiles} before={words.before} />
+            <Traffic {...page.data} words={words} search={<AppSearch added={added} onPick={add} />} />
+          </>
         ) : (
           <NoApps isAdmin={role === "admin"} />
         ))}

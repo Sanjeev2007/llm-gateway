@@ -2,6 +2,96 @@
 .live-map {
   font-variant-numeric: tabular-nums;
 
+  /* Four tiles side by side, or two by two where there's less room. */
+  .tiles-box {
+    container-type: inline-size;
+    margin-bottom: 16px;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+
+    @container (min-width: 1056px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .tile {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: 12px 16px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .tile-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+
+    & b {
+      color: var(--text);
+      font-size: 24px;
+      font-weight: 500;
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+  }
+
+  .tile-under,
+  .tile-note {
+    min-height: 1.5em;
+    line-height: 1.5;
+  }
+
+  /* The change, and not the arrow inside it. */
+  .tile-under > span {
+    color: var(--text);
+  }
+
+  .tile-under > .good {
+    color: var(--ok);
+  }
+
+  .tile-under > .bad {
+    color: var(--red);
+  }
+
+  .small-line {
+    flex: none;
+    min-width: 0;
+    margin-bottom: 4px;
+    fill: var(--text);
+    stroke: var(--muted);
+
+    & polyline {
+      fill: none;
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
+    & circle {
+      stroke: none;
+    }
+
+    &.good {
+      fill: var(--ok);
+      stroke: var(--ok);
+    }
+
+    &.bad {
+      fill: var(--red);
+      stroke: var(--red);
+    }
+  }
+
   .traffic {
     overflow-x: auto;
   }

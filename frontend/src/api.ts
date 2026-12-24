@@ -151,8 +151,23 @@ export interface ProviderState {
   mode: FakeMode | null; // null for a real provider
 }
 
+// A tile's twelve numbers, one for each equal part of the timeframe, oldest first. null: nothing to say.
+export type Trend = (number | null)[];
+
+// The first three follow the timeframe, and "before" is the period just as long before it. A tile is null without
+// a request to say anything about.
+export interface LiveMapTiles {
+  requests_per_minute: { value: number; before: number | null; trend: Trend } | null;
+  // value and before go from 0 to 1.
+  answered: { value: number; before: number | null; refused: number; failed: number; trend: Trend } | null;
+  reply_time: { p95_ms: number; before_p95_ms: number | null; median_ms: number; trend: Trend } | null;
+  spent: { amount: string; budget: string }; // this month's, whatever the timeframe
+}
+
 // Counted over the timeframe asked for, as of when it was asked. `running` is what runs at that moment.
 export interface LiveMap {
+  price_list: PriceList;
+  tiles: LiveMapTiles;
   // The 20 busiest apps, equal ones by name, and before them the one asked for with `also`. Never a deleted one.
   apps: (AppName & { developers: number; requests: number; refused: number })[];
   apps_not_shown: number; // the other apps that aren't deleted
