@@ -25,7 +25,8 @@ async def add_developers(
 ) -> None:
     """Link developers, typed as (name, email), to an app. The caller's transaction already holds the app's row.
 
-    An email that is already a developer's links that developer, and their name becomes the typed one.
+    An email that is already a developer's, also one who is on no app, links that developer, and their name
+    becomes the typed one.
     Someone who is already on the app is refused.
     """
     await _lock_developers(session)
@@ -96,7 +97,7 @@ async def add_developer(
 async def take_developers_off(session: AsyncSession, app_id: int, developer_ids: list[int] | None) -> list[Developer]:
     """Unlink these developers, or everyone (None), from an app. The caller's transaction already holds its row.
 
-    Gives the ones who were on it, as they were. Those now on no app are dropped: only the audit keeps them.
+    Gives the ones who were on it. Someone now on no app stays a developer, so the same email finds them again.
     """
     await _lock_developers(session)
     on_the_app = select(Developer).join(DeveloperApp).where(DeveloperApp.app_id == app_id)
@@ -107,8 +108,6 @@ async def take_developers_off(session: AsyncSession, app_id: int, developer_ids:
     await session.execute(
         delete(DeveloperApp).where(DeveloperApp.app_id == app_id, DeveloperApp.developer_id.in_(ids))
     )
-    on_another_app = select(DeveloperApp.developer_id).where(DeveloperApp.developer_id == Developer.id).exists()
-    await session.execute(delete(Developer).where(Developer.id.in_(ids), ~on_another_app))
     return taken_off
 
 

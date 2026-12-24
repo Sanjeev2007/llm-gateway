@@ -146,7 +146,7 @@ describe("the Person page", () => {
 
     await press("Remove from blocked list");
     expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
-      "Their old sign-up is deleted, and they can sign up again."
+      "They go back to waiting, and an admin has to approve them again."
     );
     await confirmWith("Cancel");
     expect(callsTo(fetch, "/api/people/unblock")).toHaveLength(0);

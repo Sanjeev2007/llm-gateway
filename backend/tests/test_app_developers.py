@@ -159,6 +159,13 @@ async def test_another_developers_email_is_refused(admin, engine):
     assert len(await _records(engine)) == 1  # only that Lea was added
 
 
+async def test_the_email_of_a_developer_on_no_app_is_refused(admin, engine):
+    await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('Lea', 'lea@example.com')")
+    answer = await _email(admin, "lea@example.com")
+    assert (answer.status_code, answer.json()) == (409, EMAIL_TAKEN)
+    assert await _developers(engine) == [("Sam", "sam@example.com"), ("Lea", "lea@example.com")]
+
+
 async def test_of_two_developers_taking_one_email_at_once_one_gets_it(admin, engine):
     await _add(admin, "Lea", "lea@example.com")
     async with engine.connect() as other, engine.connect() as watcher:

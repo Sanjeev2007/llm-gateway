@@ -95,10 +95,10 @@ function Person({ person, isAdmin, reload }: PersonProps) {
   async function unblock() {
     const sure = await areYouSure(
       `Remove ${username} from the blocked list?`,
-      "Their old sign-up is deleted, and they can sign up again."
+      "They go back to waiting, and an admin has to approve them again."
     );
     if (sure) {
-      // There's no person left to show.
+      // The People page shows them under "Waiting for approval".
       await act(
         () => unblockPerson(username),
         "Removed from the blocked list",

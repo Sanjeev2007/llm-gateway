@@ -5,7 +5,15 @@ from datetime import datetime
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import PASSWORD, another_browser, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import (
+    PASSWORD,
+    another_browser,
+    refusal_of,
+    running_gateway,
+    set_person,
+    sign_up,
+    wait_for_blocked,
+)
 
 MIA = {"username": "Mia", "email": "mia@example.com", "role": "viewer"}
 
@@ -157,11 +165,26 @@ async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine)
 # --- Task 38: remove from the blocked list ---
 
 
-async def test_unblocked_person_who_was_logged_in_while_waiting_can_sign_up_again(admin, mia, engine):
+async def test_unblocked_person_waits_again_and_once_approved_logs_in_with_the_old_password(admin, mia):
     await _act(admin, "reject")
     assert (await _act(admin, "unblock")).status_code == 204
+    assert (await _log_in(mia)).json()["error"]["type"] == "waiting"
+    answer = await _act(admin, "approve")
+    assert (answer.status_code, answer.json()) == (200, MIA | {"status": "approved"})
+    assert (await _log_in(mia)).status_code == 200
+
+
+async def test_a_login_from_before_the_rejection_does_not_work_again_after_the_unblock(admin, mia):
+    await _act(admin, "reject")
+    await _act(admin, "unblock")
+    assert (await mia.get("/api/me")).status_code == 401
+
+
+async def test_unblocked_person_who_signs_up_again_is_already_taken(admin, mia, engine):
+    await _act(admin, "reject")
+    await _act(admin, "unblock")
     answer = await sign_up(mia, "Mia", "mia@example.com")
-    assert answer.status_code == 200
+    assert refusal_of(answer) == (409, "already_taken", "already taken")
     assert await _status(engine) == "waiting"
 
 
@@ -172,7 +195,7 @@ async def test_audit_records_the_unblock_and_keeps_the_rejection(admin, mia, eng
     await _act(admin, "unblock")
     assert await _records(engine) == [
         ("Raj", "person rejected", "Mia", "waiting", "rejected", now),
-        ("Raj", "person unblocked", "Mia", "rejected", None, now),
+        ("Raj", "person unblocked", "Mia", "rejected", "waiting", now),
     ]
 
 
