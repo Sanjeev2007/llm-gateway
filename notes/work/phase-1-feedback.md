@@ -4,6 +4,12 @@
 > **Phase 2 starts only when everything here is done** (my rule, 24 Dec).
 > "Picked" = I chose it on 24 Dec. If a gap turns up, the AI asks me and doesn't assume (my rule, 24 Dec).
 
+**What happens next, in this order** (my plan, 24 Dec):
+- [ ] 1. I review this file
+- [ ] 2. I create the tasks for it in [[notes/work/tasks|tasks]]
+- [ ] 3. An implementation plan for those tasks
+- [ ] 4. Only then we build
+
 ## General, from now on: I can explain every flow
 I should know exactly how something works and how it gets onto the page. In the review I couldn't answer how the waiting page opens right after an admin approves someone.
 
