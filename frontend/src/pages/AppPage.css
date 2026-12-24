@@ -86,13 +86,15 @@
 }
 
 .app-page .developers {
+  container-type: inline-size;
+
   & th:last-child {
     width: 62%;
   }
 
   /* Narrower than this, the table scrolls inside its card. */
   & table {
-    min-width: 440px;
+    min-width: 360px;
   }
 
   /* A very long name wraps, so that the boxes stay in view. */
@@ -117,6 +119,18 @@
       border-color: var(--border2);
       background: var(--panel);
       color: var(--muted);
+    }
+  }
+
+  /* No room for the box and both buttons in one line: Save and Remove go under the box. */
+  @container (max-width: 500px) {
+    & .dev-row:has([type="submit"]) {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+
+      & input {
+        flex-basis: 100%;
+      }
     }
   }
 
