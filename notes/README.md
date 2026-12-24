@@ -28,6 +28,7 @@
 
 ### `ui/`: how it looks
 - [[notes/ui/ui-prototype-v5.html|ui-prototype-v5]]: the final UI design (locked 22 Dec), with every screen and both roles. The older ones (v1 to v4) are only on my computer, in `notes/ui/old/`
+- [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: v5 with less empty space, same look. A trial, v5 is still the final design (24 Dec)
 - [[notes/ui/12-dashboard-research|12-dashboard-research]]: what went into v4, which v5 is built on
 - `ui-references/`: screenshots I liked
 
@@ -35,6 +36,7 @@
 - [[notes/work/todo|todo]]: everything still to do, kept up to date
 - [[notes/work/tasks|tasks]]: the task list, in stages
 - [[notes/work/phase-1-feedback|phase-1-feedback]]: what to add, fix and change after the Phase 1 review, with my picks and what's still open. Not started (24 Dec)
+- [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]: research on finding keys and on the empty space in the UI, with measurements, my picks and sources (24 Dec)
 - [[notes/work/building-workflow|building-workflow]]: how the rest of Phase 1 is built: orchestrator, subagents, rounds, models and how I stay in the loop (22 Dec)
 - [[notes/work/implementation-plan|implementation-plan]]: the plan for the rest of Phase 1: each round's tasks, files, table changes, tests and branches, the demo steps for 24 Dec, and what gets cut first (22 Dec)
 - [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)

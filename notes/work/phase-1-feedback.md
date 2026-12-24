@@ -9,7 +9,7 @@ I should know exactly how something works and how it gets onto the page. In the 
 
 - For any operation, I can explain the complete flow: the UI, the backend and the database, down to which file and which function.
 - For that I need to look at the code myself and have a minimal understanding of it. Reading a summary isn't enough.
-- [ ] **Learn basic PostgreSQL queries (me, not the AI),** so I can check the database part of a flow myself, in DBeaver (database `llm_gateway_phase1`, the one with the demo data): `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, `COUNT` with `GROUP BY`, and `JOIN`.
+- [ ] **Learn basic PostgreSQL queries (me, not the AI),** so I can check the database part of a flow myself, in TablePlus (database `llm_gateway_phase1`, the one with the demo data): `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, `COUNT` with `GROUP BY`, and `JOIN`.
 
 ## A. Database
 Change the existing database in place with new migrations, and keep the data. No new database. The one with the data is `llm_gateway_phase1`; `llm_gateway`, which `settings.yaml` points at, is still on an early version of the tables.
@@ -29,9 +29,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A7. One table format:** the same column order and naming in every table, and no names where an ID will do.
 
 ## B. Search and speed
-- [ ] **B1. Find a key without loading and decrypting all of them. Explore first.** Today every app request does this (`backend/app/key_check.py`), and so does the admin's key search (`backend/app/keys.py`).
-  - Idea for app requests: a column with a hash of the key, so it's one lookup.
-  - A hash can't find "any part of a key", which the admin's search allows today. Options: search by the full key or its start, or keep "any part" and decrypt only for that search. **I decide after exploring.**
+- [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/key_check.py`). Explored, picked: a fingerprint column, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
 - [ ] **B2. Search requests by input and output messages.** Assumed: finds any text inside them, in all requests and not only the loaded page.
 - [ ] **B3. Search the audit by "What".** Assumed: a text box next to the filters. The sentence is put together from the action and the names, not stored, so the search has to look in those.
 - [ ] **B4. Search people.** Assumed: by username and email.
@@ -42,7 +40,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today, so they probably need paging.
 
 ## D. Pages
-- [ ] **D1. Better UI and use of space.** Picked: there's too much empty space. The rest comes later: subagents research it first, then I choose. Not decided: whether the v5 look stays.
+- [ ] **D1. Better UI and use of space.** Too much empty space. Researched: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]]. Picked as a trial: tighten v5, same look, pages stay centred at 1280 px. Shown in [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]].
 - [ ] **D2. Live map with 1,000 apps.** Picked: the 20 busiest, a "+980 more" line, and a search for the others.
 - [ ] **D3. Live map timeframe.** 1 day, 3 days, 1 week, 1 month, and a custom one. Assumed: today's "last hour" stays as a choice too.
 - [ ] **D4. Audit timeframe.** The same choices, sharing the same code. The From and To dates it has today become "custom".
@@ -56,14 +54,13 @@ Change the existing database in place with new migrations, and keep the data. No
 ## Suggested order (AI, not decided)
 1. E1, so later work lands in the right folders
 2. A1 to A7 together, because they change the same tables
-3. B1, after exploring
+3. B1
 4. C1, so the searches and pages are built against real amounts
 5. B2 to B5 and D2 to D6
-6. D1 (research first), then E2 and C2 as the last check
+6. D1, then E2 and C2 as the last check
 
 ## Open
-- [ ] B1: what the admin's key search should do
-- [ ] D1: what else to change, and whether the v5 look stays
+- [ ] D1: look at v6 and say if it's final
 - [ ] A6: "unblock" deletes the person today so that they can sign up again. If the row stays, what should happen when they do?
 - [ ] The "Assumed" points above: confirm or change
 
