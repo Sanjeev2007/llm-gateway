@@ -1,18 +1,11 @@
 /* v6's person page: the details and the buttons on the left, the recent changes on the right. */
 .person {
-  /* A column is never wider than its share, however long what's in it. */
-  & .two-col > * {
-    min-width: 0;
-  }
-
   & dl {
     margin: 0;
   }
 
-  /* In line with the label beside it. */
   & dd {
     margin: 0;
-    padding-top: 4px;
   }
 
   & .card-h h2 {

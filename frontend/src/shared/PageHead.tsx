@@ -1,10 +1,10 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
-import { CRUMB_END } from "./Crumb";
 
-// The other two empty parts of the top line in Shell.tsx: the title with what the page is, and, at the right
-// end, the page's buttons and the demo tag.
+// The empty parts of the top line in Shell.tsx: the end of "Where you are", the title with what the page is,
+// and, at the right end, the page's buttons and the demo tag.
+export const CRUMB_END = "crumb-end";
 export const PAGE_TITLE = "page-title";
 export const PAGE_SIDE = "page-side";
 

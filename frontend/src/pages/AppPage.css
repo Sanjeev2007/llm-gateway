@@ -24,22 +24,12 @@
     height: 13px;
   }
 
-  & .frow input {
+  & input {
     width: 100%;
-  }
-
-  & .val {
-    padding-top: 4px;
   }
 
   & .muted {
     color: var(--muted);
-  }
-
-  & .help {
-    margin: 4px 0 0;
-    color: var(--muted);
-    font-size: 12px;
   }
 
   & .keybox {
@@ -115,10 +105,6 @@
       min-width: 120px;
     }
 
-    & input {
-      width: 100%;
-    }
-
     /* Remove is grey until it's pointed at, or the keyboard is on it. */
     & [data-variant="destructive"]:not(:hover, :focus-visible) {
       border-color: var(--border2);
@@ -148,10 +134,6 @@
     & [data-slot="field"] {
       flex: 1 1 120px;
       width: 0;
-    }
-
-    & input {
-      width: 100%;
     }
   }
 }
@@ -219,6 +201,8 @@
     & .help {
       flex: 1 1 200px;
       margin: 0;
+      color: var(--muted);
+      font-size: 12px;
     }
   }
 }

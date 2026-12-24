@@ -1,4 +1,4 @@
-/* The same column widths in all three lists, as in v5. */
+/* The same column widths in all three lists. */
 .people table {
   table-layout: fixed;
   min-width: 640px;
@@ -10,10 +10,6 @@
   /* A long username or email wraps and doesn't run into the next column. */
   & td:first-child {
     overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  & .name .sub {
     white-space: normal;
   }
 }

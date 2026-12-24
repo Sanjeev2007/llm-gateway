@@ -2,9 +2,8 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
-import { CRUMB_END } from "./Crumb";
 import { DemoTag } from "./DemoTag";
-import PageHead, { PAGE_SIDE, PAGE_TITLE } from "./PageHead";
+import PageHead, { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./PageHead";
 
 // The top line's three empty parts, as Shell.tsx has them.
 function draw(page: React.ReactNode, address = "/apps") {

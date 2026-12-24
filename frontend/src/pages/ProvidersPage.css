@@ -62,12 +62,6 @@
   grid-template-columns: 120px minmax(0, 1fr);
 }
 
-/* A viewer's mode is plain text: level with its label, as the list is for an admin. */
-.fake-row > div > span {
-  display: block;
-  padding-top: 4px;
-}
-
 /* On a narrow window the label goes above the list, and the button's words can wrap. */
 @media (max-width: 700px) {
   .providers li {

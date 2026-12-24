@@ -309,6 +309,11 @@ aside nav a.active {
     color: var(--muted);
     font-size: 12px;
   }
+
+  /* Text that stands where a box would, level with its label. */
+  & .val {
+    padding-top: 4px;
+  }
 }
 
 .form-foot {
