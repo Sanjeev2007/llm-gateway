@@ -858,17 +858,17 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Open Q7
 
 **111. Change the model in the dashboard**
-- Build: a dropdown to choose the model, like `notes/ui/ui-references/06-model-picker-dropdown.png`: a search box, then each model with its company's icon. It lists only the models in the gateway's settings file.
-- Done when: an admin picks another model, the app's next request uses it, and the audit shows the old and new model.
+- Build: a dropdown to choose an app's **default** model, used when its request names none. The app can pick another (24 Dec). It looks like `notes/ui/ui-references/06-model-picker-dropdown.png`: a search box, then each model with its company's icon. It lists only the models in the gateway's settings file.
+- Changes the 20 Dec rule that every request must name a model: without one, the default is used instead of "bad request".
+- Done when: an admin picks another default → the app's next request without a model uses it, a request that names a model still gets that one, and the audit shows the old and new default.
 - From: 24 Dec
-- Open Q13, Q14
+- Open Q14
 
 **112. Change the model in the app**
-- Build: the same kind of dropdown in the demo apps, starting with Survey chat. Its model is fixed in its settings today.
+- Build: the same kind of dropdown in the demo apps, starting with Survey chat. What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
 - A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no company (`backend/app/chat_format.py`). New here: the app shows that message clearly.
 - Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no company is called.
 - From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings
-- Open Q13
 
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
@@ -876,7 +876,7 @@ After 107, mine to do, not tasks for AI: re-run every test, my own code review p
 
 # Open questions
 
-None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
+None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q13 (which model pick wins) was answered on 24 Dec: the dashboard sets the default, the app can pick another (tasks 111, 112). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
 
 | # | Question | Quick picks | Holds up |
 |---|---|---|---|
@@ -884,7 +884,6 @@ None of these stop the list from being reviewed. Each names the tasks it holds u
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
 | Q12 | How many wrong tries before a refusal, and for how long? | — | 108 |
-| Q13 | The model is picked in the dashboard and in the app: which one wins? | The dashboard sets the default, the app can pick another / the dashboard always wins / the dashboard sets which models the app may pick from | 111, 112 |
 | Q14 | One model or several? The picture ticks several and has Clear, Select all, Save and Load | One at a time, with only the search and the list / several, as in the picture | 111 |
 
 # Clashes and recommendations
