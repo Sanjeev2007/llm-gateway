@@ -9,6 +9,7 @@ I should know exactly how something works and how it gets onto the page. In the 
 
 - For any operation, I can explain the complete flow: the UI, the backend and the database, down to which file and which function.
 - For that I need to look at the code myself and have a minimal understanding of it. Reading a summary isn't enough.
+- [ ] **Learn basic PostgreSQL queries (me, not the AI),** so I can check the database part of a flow myself, in DBeaver: `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`, `COUNT` with `GROUP BY`, and `JOIN`.
 
 ## A. Database
 Change the existing database in place with new migrations, and keep the data. No new database.
