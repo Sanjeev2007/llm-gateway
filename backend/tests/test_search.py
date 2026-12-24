@@ -3,7 +3,7 @@ from fastapi import FastAPI
 import httpx
 from pydantic import BaseModel
 import pytest
-from sqlalchemy import Text, column, select, values
+from sqlalchemy import Text, column, select, text, values
 
 from app.core.dashboard_errors import add_error_answers
 from app.core.db import create_engine_for_url
@@ -63,6 +63,13 @@ async def test_a_column_contains_the_words_as_plain_characters_whatever_the_capi
 )
 async def test_a_column_starts_with_the_words(words, expected):
     assert await found(starts_with, words) == expected
+
+
+async def test_the_database_plans_each_statement_for_its_own_values_or_a_repeated_search_gets_slow():
+    engine = create_engine_for_url(TEST_DATABASE_URL)
+    async with engine.connect() as conn:
+        assert await conn.scalar(text("SHOW plan_cache_mode")) == "force_custom_plan"
+    await engine.dispose()
 
 
 class Body(BaseModel):

@@ -12,6 +12,10 @@ def create_engine_for_url(database_url: str) -> AsyncEngine:
         pool_pre_ping=True,
         # Or a failed statement's text in the log would hold password hashes and people's prompts.
         hide_parameters=True,
+        # Plan each statement for its own values. Otherwise, from about its 6th use on a connection, PostgreSQL
+        # may keep one plan for any value: a search then reads the whole table by index, in one process, and
+        # takes 3 times as long.
+        connect_args={"server_settings": {"plan_cache_mode": "force_custom_plan"}},
     )
 
 
