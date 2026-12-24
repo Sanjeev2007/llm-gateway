@@ -1,10 +1,5 @@
 /* v6's requests list. */
 .requests {
-  /* The search box is alone in the card while there's no table. */
-  & > .filters:last-child {
-    padding-bottom: 12px;
-  }
-
   /* The whole app's name, but the ID under it stays on one line. */
   & .name b {
     white-space: normal;

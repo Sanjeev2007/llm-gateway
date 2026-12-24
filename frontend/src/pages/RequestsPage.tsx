@@ -9,7 +9,7 @@ import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { formatTook, StatusPills } from "../shared/requestLooks";
 import { SearchBox } from "../shared/SearchBox";
-import { TableBox } from "../shared/TableBox";
+import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useList } from "../shared/useList";
@@ -76,13 +76,7 @@ function Requests({ requests, priceList, noMatch }: RequestsProps) {
         </tr>
       </thead>
       <tbody>
-        {noMatch && !requests.length && (
-          <tr>
-            <td className="muted none" colSpan={7}>
-              No requests match
-            </td>
-          </tr>
-        )}
+        {noMatch && !requests.length && <NoneRow columns={7}>No requests match</NoneRow>}
         {requests.map((request) => (
           <LinkRow
             key={request.request_id}

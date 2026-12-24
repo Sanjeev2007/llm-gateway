@@ -9,7 +9,7 @@ import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
 import { SearchBox } from "../shared/SearchBox";
 import { StatusPill } from "../shared/StatusPill";
-import { TableBox } from "../shared/TableBox";
+import { NoneRow, TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
 import { useList } from "../shared/useList";
 import "./PeoplePage.css";
@@ -154,13 +154,7 @@ function List({ title, columns, part, noMatch, loadMore, children }: ListProps) 
           </tr>
         </thead>
         <tbody>
-          {noMatch && !part.total && (
-            <tr>
-              <td className="muted none" colSpan={columns.length + 1}>
-                No one matches
-              </td>
-            </tr>
-          )}
+          {noMatch && !part.total && <NoneRow columns={columns.length + 1}>No one matches</NoneRow>}
           {children}
         </tbody>
       </TableBox>

@@ -5,7 +5,7 @@ import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
 import PageHead from "../shared/PageHead";
 import { SearchBox } from "../shared/SearchBox";
-import { TableBox } from "../shared/TableBox";
+import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { formatWhen } from "../shared/formatWhen";
@@ -182,13 +182,7 @@ function Records({ records, none }: { records: AuditRecord[]; none: string }) {
             </td>
           </tr>
         ))}
-        {records.length === 0 && (
-          <tr>
-            <td colSpan={5} className="muted none">
-              {none}
-            </td>
-          </tr>
-        )}
+        {records.length === 0 && <NoneRow columns={5}>{none}</NoneRow>}
       </tbody>
     </TableBox>
   );

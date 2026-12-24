@@ -13,6 +13,7 @@ import {
   pass,
   press,
   refused,
+  type,
   unreachable,
   type Reply,
 } from "../test-gateway";
@@ -59,7 +60,7 @@ async function pick(label: string, choice: string) {
 }
 
 async function search(words: string) {
-  fireEvent.change(screen.getByRole("textbox", { name: "Search the audit" }), { target: { value: words } });
+  type("Search the audit", words);
   await pass(500);
 }
 
