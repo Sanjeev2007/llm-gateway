@@ -6,7 +6,7 @@ from sqlalchemy import text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.core.db import create_session_factory
-from app.models import Person
+from app.models import DashboardUser
 from app.services.audit import add_audit_record
 
 NOW = datetime(2026, 12, 23, 10, 15, tzinfo=UTC)
@@ -18,16 +18,16 @@ async def session_factory(engine):
     factory = create_session_factory(engine)
     async with factory() as session, session.begin():
         session.add(
-            Person(
-                username="raj", email="raj@example.com", password="a hash", role="viewer", status="waiting",
-                signed_up_at=NOW,
+            DashboardUser(
+                username="raj", email="raj@example.com", password_hash="a hash", role="viewer", status="waiting",
+                created_at=NOW,
             )
         )
     return factory
 
 
 async def _set_status(session, status):
-    await session.execute(update(Person).where(Person.username == "raj").values(status=status))
+    await session.execute(update(DashboardUser).where(DashboardUser.username == "raj").values(status=status))
 
 
 def _record_approval(session, what="person approved"):
@@ -44,7 +44,7 @@ async def _approve(session_factory):
 
 async def _status(engine):
     async with engine.connect() as conn:
-        return await conn.scalar(text("SELECT status FROM people WHERE username = 'raj'"))
+        return await conn.scalar(text("SELECT status FROM dashboard_users WHERE username = 'raj'"))
 
 
 async def _records(engine):
@@ -74,7 +74,7 @@ async def test_the_change_is_not_saved_when_its_record_fails(session_factory, en
 
 
 async def test_there_is_no_record_when_the_change_fails(session_factory, engine):
-    with pytest.raises(IntegrityError, match="known_person_status"):
+    with pytest.raises(DBAPIError, match="invalid input value for enum dashboard_user_status"):
         async with session_factory() as session, session.begin():
             _record_approval(session)
             await session.flush()  # the record is already in the database when the change fails

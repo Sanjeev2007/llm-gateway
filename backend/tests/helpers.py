@@ -109,10 +109,13 @@ async def run_sql(engine, query, **values):
 
 
 async def set_person(engine, username, column, value):
-    """Change one column of a person directly in the database."""
+    """Change a person's role or status directly in the database."""
     async with engine.begin() as conn:
         await conn.execute(
-            text(f"UPDATE people SET {column} = :value WHERE username = :username"),
+            text(
+                f"UPDATE dashboard_users SET {column} = CAST(:value AS dashboard_user_{column})"
+                " WHERE username = :username"
+            ),
             {"value": value, "username": username},
         )
 

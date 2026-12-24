@@ -12,35 +12,35 @@ from fastapi import Depends, Request
 
 from app.core.dashboard_errors import not_allowed, not_from_the_dashboard, still_waiting
 from app.core.login_cookie import read_login_cookie
-from app.models import Person
+from app.models import DashboardUser
 from app.services import logins
 
 
-async def _logged_in(request: Request) -> Person:
+async def _logged_in(request: Request) -> DashboardUser:
     state = request.app.state
     return await logins.use_login(state.session_factory, read_login_cookie(request), state.clock.now())
 
 
 # FastAPI works each of these out once per request, so asking for the person costs no second lookup.
-LoggedIn = Annotated[Person, Depends(_logged_in)]
+LoggedIn = Annotated[DashboardUser, Depends(_logged_in)]
 
 
-async def _approved(person: LoggedIn) -> Person:
+async def _approved(person: LoggedIn) -> DashboardUser:
     if person.status == "waiting":
         raise still_waiting()
     return person
 
 
-async def _admin(person: Annotated[Person, Depends(_approved)]) -> Person:
+async def _admin(person: Annotated[DashboardUser, Depends(_approved)]) -> DashboardUser:
     if person.role != "admin":
         raise not_allowed()
     return person
 
 
-Admin = Annotated[Person, Depends(_admin)]
+Admin = Annotated[DashboardUser, Depends(_admin)]
 
 
-async def check_role(request: Request, person: Annotated[Person, Depends(_approved)]) -> None:
+async def check_role(request: Request, person: Annotated[DashboardUser, Depends(_approved)]) -> None:
     """Everyone approved can look (GET). Only an admin can change something (every other method)."""
     if request.method != "GET":
         # A page on another localhost port brings the login cookie too, because SameSite ignores ports.

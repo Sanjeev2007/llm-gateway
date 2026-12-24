@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Request
 from sqlalchemy import Row
 
-from app.models import Person
+from app.models import DashboardUser
 from app.schemas.login import Username
 from app.schemas.people import NewPassword, NewRole, WhichPerson
 from app.services import people
@@ -12,7 +12,7 @@ from app.services.role_check import Admin, LoggedIn
 router = APIRouter(prefix="/people")
 
 
-def _describe(person: Person | Row) -> dict[str, str]:
+def _describe(person: DashboardUser | Row) -> dict[str, str]:
     return {"username": person.username, "email": person.email, "role": person.role, "status": person.status}
 
 
