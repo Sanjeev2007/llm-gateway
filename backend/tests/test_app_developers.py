@@ -4,7 +4,17 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import AUDIT, query_rows, refusal_of, run_sql, running_gateway, sign_up, viewer_of, wait_for_blocked
+from tests.helpers import (
+    AUDIT,
+    developer_links,
+    query_rows,
+    refusal_of,
+    run_sql,
+    running_gateway,
+    sign_up,
+    viewer_of,
+    wait_for_blocked,
+)
 
 SAM = {"id": 1, "name": "Sam", "email": "sam@example.com"}
 LEA = {"id": 2, "name": "Lea", "email": "lea@example.com"}
@@ -33,10 +43,6 @@ async def _developers(engine):
     return await query_rows(engine, "SELECT name, email FROM developers ORDER BY id")
 
 
-async def _links(engine):
-    return await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2")
-
-
 async def _records(engine):
     """What happened after the fixture added Sam."""
     return await query_rows(
@@ -60,7 +66,7 @@ async def test_the_same_email_on_a_second_app_is_the_same_developer(admin, engin
     answer = await _add(admin, "Sam", "SAM@example.com", app_id=2)
     assert answer.json() == {"developers": [SAM]}  # the saved spelling stays
     assert await _developers(engine) == [("Sam", "sam@example.com")]
-    assert await _links(engine) == [(1, 1), (2, 1)]
+    assert await developer_links(engine) == [(1, 1), (2, 1)]
     assert await _records(engine) == [("Raj", "developer_added", 2, "Sam", "sam@example.com", None, None)]
 
 
@@ -78,7 +84,7 @@ async def test_someone_already_on_the_app_is_refused_and_nothing_changes(admin, 
     answer = await _add(admin, "Samuel", "SAM@example.com")
     assert refusal_of(answer) == (409, "already_taken", "Sam is already on this app")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
     assert await _records(engine) == []
 
 
@@ -112,7 +118,7 @@ async def test_an_email_that_is_not_one_is_refused_and_nothing_changes(admin, en
     answer = await admin.post(address, json=body)
     assert refusal_of(answer) == (400, "bad_request", "email: must look like name@company.com")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]
     assert await _records(engine) == []
 
 
@@ -197,4 +203,4 @@ async def test_a_viewer_is_refused(admin, engine, address, body):
         answer = await viewer.post(address, json=body)
     assert (answer.status_code, answer.json()["error"]["type"]) == (403, "not_allowed")
     assert await _developers(engine) == [("Sam", "sam@example.com")]
-    assert await _links(engine) == [(1, 1)]
+    assert await developer_links(engine) == [(1, 1)]

@@ -23,6 +23,7 @@ from tests.helpers import (
     budget_money,
     make_settings,
     only_attempt,
+    query_rows,
     running_gateway,
     send,
     wait_for_blocked,
@@ -68,10 +69,7 @@ async def _spend_all(engine, provider_name: str) -> None:
 
 
 async def _saved_requests(engine) -> list[tuple]:
-    async with engine.connect() as conn:
-        query = "SELECT status, status_reason, reserved_amount FROM requests ORDER BY created_at"
-        rows = await conn.execute(text(query))
-        return [tuple(row) for row in rows]
+    return await query_rows(engine, "SELECT status, status_reason, reserved_amount FROM requests ORDER BY created_at")
 
 
 def _reply_text(response) -> str:

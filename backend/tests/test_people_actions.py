@@ -12,6 +12,7 @@ from tests.helpers import (
     at_once,
     audit_saves_slowly,
     log_in,
+    query_rows,
     refusal_of,
     running_gateway,
     set_person,
@@ -57,8 +58,7 @@ _log_in = partial(log_in, username="Mia")
 
 async def _records(engine):
     query = f"SELECT done_by, action, done_to, old_value, new_value, created_at FROM {AUDIT} ORDER BY id"
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
+    return await query_rows(engine, query)
 
 
 async def _status(engine, username="Mia"):
@@ -217,8 +217,7 @@ LAST_ADMIN = {"error": {"type": "last_admin", "message": "there must always be a
 
 
 async def _roles(engine):
-    async with engine.connect() as conn:
-        return dict((await conn.execute(text("SELECT username, role FROM dashboard_users"))).all())
+    return dict(await query_rows(engine, "SELECT username, role FROM dashboard_users"))
 
 
 async def test_role_changes_both_ways_and_is_in_the_audit(admin, mia, engine):

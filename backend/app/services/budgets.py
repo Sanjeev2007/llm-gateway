@@ -11,9 +11,10 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import no_budget, over_budget
+from app.core.errors import PROVIDER_LABELS, no_budget, over_budget
 from app.core.settings import FAKE_PROVIDER, REAL_PRICE_LIST, ModelConfig, Settings
 from app.models import Budget, BudgetMonth, provider_id
+from app.services.ai_providers import providers_in_settings
 from app.services.outages import providers_down
 from app.services.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
@@ -42,9 +43,8 @@ def max_request_cost(
 
 def other_real_providers(settings: Settings, current_provider: str) -> list[str]:
     """Other real providers from settings.yaml that an app can choose instead (never Northwind)."""
-    providers = {cfg.provider for cfg in settings.models.values()} - {current_provider, FAKE_PROVIDER}
-    preferred_order = ("openai", "anthropic")
-    ordered = [name for name in preferred_order if name in providers]
+    providers = set(providers_in_settings(settings)) - {current_provider, FAKE_PROVIDER}
+    ordered = [name for name in PROVIDER_LABELS if name in providers]  # in the pages' order
     ordered.extend(sorted(providers - set(ordered)))
     return ordered
 
@@ -78,10 +78,7 @@ async def reserve_for_request(
 
     budget_state = await bring_budget_up_to_date(session, budget, today)
     month = budget_state.current_month
-    if month is None:
-        raise no_budget(model.provider)
-
-    if has_no_budget(budget, month):
+    if month is None or has_no_budget(budget, month):
         raise no_budget(model.provider)
 
     needed = max_request_cost(model, messages, max_tokens, settings.price_list)

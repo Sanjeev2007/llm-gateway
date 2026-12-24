@@ -1,12 +1,11 @@
 """Task 28: signing up."""
-import asyncio
 from collections import Counter
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from tests.helpers import PASSWORD, refusal_of, running_gateway, sign_up, wait_for_blocked
+from tests.helpers import PASSWORD, at_once, refusal_of, running_gateway, sign_up
 
 ALREADY_TAKEN = {"error": {"type": "already_taken", "message": "already taken"}}
 
@@ -24,12 +23,8 @@ async def _people(engine):
 
 async def _sign_up_at_the_same_moment(client, engine, people):
     """Hold every sign-up at the people's table until all have got there, then let them go together."""
-    async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("LOCK TABLE dashboard_users IN ACCESS EXCLUSIVE MODE"))
-        sign_ups = [asyncio.create_task(sign_up(client, **person)) for person in people]
-        await wait_for_blocked(watcher, sign_ups)
-        await gate.rollback()
-        return await asyncio.gather(*sign_ups)
+    hold = "LOCK TABLE dashboard_users IN ACCESS EXCLUSIVE MODE"
+    return await at_once(engine, hold, *(sign_up(client, **person) for person in people))
 
 
 async def test_first_person_is_admin_and_the_next_ones_wait(client):

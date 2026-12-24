@@ -9,6 +9,7 @@ from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
 from app.models import App, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
+from app.services.request_queries import ATTEMPT_SUMS
 
 router = APIRouter()
 
@@ -19,16 +20,7 @@ COSTS = ("real_cost", "demo_cost")
 def _usage_by_app(since: datetime, price_list: str) -> Select:
     """One row per app with a request since then, and one without an app, the last, for all made-up keys."""
     # Each request's attempts are added up first: joined as they are, a request with two attempts would count twice.
-    attempts = (
-        select(
-            func.sum(RequestAttempt.input_tokens).label("tokens_in"),
-            func.sum(RequestAttempt.output_tokens).label("tokens_out"),
-            func.sum(RequestAttempt.real_cost).label("real_cost"),
-            func.sum(RequestAttempt.demo_cost).label("demo_cost"),
-        )
-        .where(RequestAttempt.request_id == SavedRequest.id)
-        .lateral()
-    )
+    attempts = select(*ATTEMPT_SUMS).where(RequestAttempt.request_id == SavedRequest.id).lateral()
     totals = {column.name: func.coalesce(func.sum(column), 0) for column in attempts.c}
     cost = totals["demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"]
     return (

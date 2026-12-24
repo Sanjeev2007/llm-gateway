@@ -4,13 +4,13 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event
 
 from app.core.db import create_session_factory
 from app.models import App, GatewayKey, Request, RequestAttempt
 from tests.helpers import (
     another_browser,
     make_settings,
+    queries_of,
     refusal_of,
     running_gateway,
     save_provider,
@@ -230,21 +230,9 @@ async def test_a_viewer_sees_the_same_and_others_are_refused(admin, engine):
 
 
 async def test_more_apps_take_no_more_queries(admin, engine):
-    async def queries_to_open():
-        seen = []
-
-        def keep(_conn, _cursor, statement, *_):
-            seen.append(statement)
-
-        database = admin.app.state.engine.sync_engine
-        event.listen(database, "before_cursor_execute", keep)
-        await _usage(admin)
-        event.remove(database, "before_cursor_execute", keep)
-        return len(seen)
-
-    for_none = await queries_to_open()
+    for_none = len(await queries_of(admin, _usage))
     for name in ("One", "Two", "Three"):
         _, key = await _add_app(engine, name)
         await _add_request(engine, key, "done", _attempt(1, 1, "1"))
 
-    assert await queries_to_open() == for_none
+    assert len(await queries_of(admin, _usage)) == for_none

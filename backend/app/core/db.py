@@ -1,9 +1,13 @@
 import asyncio
+from typing import Annotated
 
+from pydantic import Field
 from sqlalchemy import Select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold, so also the largest id there can be
+# A whole number from 1 that the database can hold: an id, or one of an app's limits.
+PositiveInteger = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
 
 
 def create_engine_for_url(database_url: str) -> AsyncEngine:

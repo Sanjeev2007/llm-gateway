@@ -1,3 +1,4 @@
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -171,14 +172,10 @@ def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
         return raw_value
     if isinstance(raw_value, str):
         cleaned = raw_value.strip()
-        try:
+        with suppress(ValueError):
             parsed = date.fromisoformat(cleaned)
-        except ValueError as exc:
-            raise SettingsError(
-                f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}."
-            ) from exc
-        if cleaned == parsed.isoformat():
-            return parsed
+            if cleaned == parsed.isoformat():
+                return parsed
     raise SettingsError(f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}.")
 
 

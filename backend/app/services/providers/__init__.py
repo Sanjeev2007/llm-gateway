@@ -2,6 +2,7 @@ import os
 import sys
 
 from app.core.key_cleaning import REAL_KEY_NAMES
+from app.core.settings import FAKE_PROVIDER
 from app.services.providers.anthropic import AnthropicProvider
 from app.services.providers.base import Provider
 from app.services.providers.northwind import NorthwindProvider
@@ -20,7 +21,7 @@ def _real_key(provider_name: str) -> str:
 
 def build_providers() -> dict[str, Provider]:
     return {
-        "northwind": NorthwindProvider(),
+        FAKE_PROVIDER: NorthwindProvider(),
         "openai": OpenAIProvider(_real_key("OpenAI")),
         "anthropic": AnthropicProvider(_real_key("Anthropic")),
     }

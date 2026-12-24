@@ -1,12 +1,11 @@
 """Dashboard addresses for the Audit page. Admins only, and they only read."""
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 
 from app.core.dashboard_errors import bad_request
-from app.core.db import LARGEST_INTEGER
+from app.core.db import PositiveInteger
 from app.core.paging import ROWS_TO_READ, first_page
 from app.core.search import Search, contains
 from app.core.timeframe import timeframe_or
@@ -25,7 +24,7 @@ async def list_records(
     kind: str | None = None,
     search: Search = "",  # any part of the sentence shown as "What"
     span: tuple[datetime, datetime] = timeframe_or("week"),
-    before: Annotated[int | None, Query(ge=1, le=LARGEST_INTEGER)] = None,
+    before: PositiveInteger | None = None,
 ) -> dict:
     start, end = span
     matches = [AuditRecord.created_at >= start, AuditRecord.created_at <= end]

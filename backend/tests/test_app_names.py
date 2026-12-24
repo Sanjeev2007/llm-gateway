@@ -5,13 +5,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.dashboard_errors import DashboardError
 from scripts.seed import seed
+from tests.helpers import add_named_app
 
 SAME_NAME = ["Survey chat", "survey-chat", "SURVEY CHAT!", "survey_chat"]
-
-
-async def _add_app(engine, name: str) -> None:
-    async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO apps (name) VALUES (:n)"), {"n": name})
 
 
 @pytest.mark.parametrize("name", SAME_NAME)
@@ -40,9 +36,9 @@ async def test_a_name_that_is_never_allowed(engine, key_secret, name, reason):
 
 @pytest.mark.parametrize("name", [*SAME_NAME, "!!!", "", "Invalid"])
 async def test_the_database_refuses_it_too(engine, name):
-    await _add_app(engine, "Survey chat")
+    await add_named_app(engine, "Survey chat")
     with pytest.raises(IntegrityError):
-        await _add_app(engine, name)
+        await add_named_app(engine, name)
 
 
 @pytest.mark.parametrize(

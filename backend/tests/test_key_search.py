@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.key_lock import lock_key
-from tests.helpers import AUDIT, refusal_of, running_gateway, save_key, sign_up, viewer_of
+from tests.helpers import AUDIT, query_rows, refusal_of, running_gateway, save_key, sign_up, viewer_of
 
 OLD_KEY = "gw_oldAAAAsharedBBBB"
 KEY = "gw_newCCCCsharedDDDD"
@@ -38,9 +38,7 @@ async def _matches(browser, part):
 
 
 async def _looks(engine):
-    async with engine.connect() as conn:
-        rows = await conn.execute(text(f"SELECT done_by, action, app_id, gateway_key_id FROM {AUDIT} ORDER BY id"))
-        return [tuple(row) for row in rows]
+    return await query_rows(engine, f"SELECT done_by, action, app_id, gateway_key_id FROM {AUDIT} ORDER BY id")
 
 
 @pytest.mark.parametrize("part", ["CCsh", "gw_new", "DDD", KEY, f"  {KEY}\n", "w_newC", "_newC"])

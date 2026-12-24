@@ -1,14 +1,11 @@
 """Finding the app that a dashboard address is about."""
-from typing import Annotated
-
-from fastapi import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dashboard_errors import not_found, out_of_date
-from app.core.db import LARGEST_INTEGER
+from app.core.db import PositiveInteger
 from app.models import App
 
-AppId = Annotated[int, Path(ge=1, le=LARGEST_INTEGER)]
+AppId = PositiveInteger
 
 
 async def find_app(session: AsyncSession, app_id: int, lock: bool = False) -> App:

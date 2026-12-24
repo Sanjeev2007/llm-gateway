@@ -1,7 +1,6 @@
 """Dashboard addresses that change an app's budgets."""
 from fastapi import APIRouter, Request
 
-from app.core.text import money_text
 from app.schemas.budgets import ChangedBudgets
 from app.services import app_budgets
 from app.services.app_lookup import AppId
@@ -26,13 +25,4 @@ async def set_budgets(app_id: AppId, changed: ChangedBudgets, admin: Admin, requ
         admin.id,
         state.clock.now(),
     )
-    return {
-        "budgets": [
-            {
-                "provider": provider,
-                "monthly_amount": money_text(monthly_amount),
-                "alert_amount": money_text(alert_amount),
-            }
-            for provider, (monthly_amount, alert_amount) in saved.items()
-        ]
-    }
+    return {"budgets": [app_budgets.describe_amounts(provider, *amounts) for provider, amounts in saved.items()]}

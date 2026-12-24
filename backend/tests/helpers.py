@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import httpx
-from sqlalchemy import select, text
+from sqlalchemy import event, make_url, select, text
 from sqlalchemy.dialects.postgresql import insert
 import yaml
 
@@ -71,8 +71,7 @@ def another_browser(client) -> httpx.AsyncClient:
 async def viewer_of(admin, engine):
     """Mia's browser on the admin's gateway. She's a viewer."""
     async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+        await sign_up_viewer(viewer, engine)
         yield viewer
 
 
@@ -209,6 +208,70 @@ async def sign_up(client, username="Raj", email="raj@example.com", password=PASS
 
 async def log_in(browser, username, password=PASSWORD):
     return await browser.post("/api/login", json={"username": username, "password": password})
+
+
+async def sign_up_viewer(browser, engine):
+    """Mia signs up on this browser, which logs her in, and is approved. She's a viewer."""
+    await sign_up(browser, "Mia", "mia@example.com")
+    await set_person(engine, "Mia", "status", "approved")
+
+
+async def queries_of(browser, ask) -> list[str]:
+    """The queries that one `ask` of the gateway takes."""
+    seen = []
+
+    def keep(_conn, _cursor, statement, *_):
+        seen.append(statement)
+
+    database = browser.app.state.engine.sync_engine
+    event.listen(database, "before_cursor_execute", keep)
+    try:
+        await ask(browser)
+    finally:
+        event.remove(database, "before_cursor_execute", keep)
+    return seen
+
+
+async def start_database_door(port: int = 0) -> asyncio.Server:
+    """A port that leads to the test database. Closed, the database looks stopped."""
+    database = make_url(TEST_DATABASE_URL)
+
+    async def copy(reader, writer):
+        while block := await reader.read(65536):
+            writer.write(block)
+        writer.close()
+
+    async def connect(reader, writer):
+        to_database = await asyncio.open_connection(database.host, database.port)
+        await asyncio.gather(copy(reader, to_database[1]), copy(to_database[0], writer))
+
+    return await asyncio.start_server(connect, "127.0.0.1", port)
+
+
+async def add_named_app(engine, name):
+    await run_sql(engine, "INSERT INTO apps (name) VALUES (:n)", n=name)
+
+
+async def add_request(engine, key_id, sent_at, *, month_id=None):
+    """A request. With a budget month it passed the budget check, without one it was refused."""
+    await run_sql(
+        engine,
+        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, budget_month_id, created_at)"
+        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
+        k=key_id,
+        st="done" if month_id else "refused",
+        m=month_id,
+        s=sent_at,
+    )
+
+
+async def developer_links(engine) -> list[tuple]:
+    """Who is on which app, as (app id, developer id)."""
+    return await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2")
+
+
+def answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
+    return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
 
 
 async def _in_small_blocks(body: bytes):

@@ -1,9 +1,7 @@
 """Dashboard addresses for the Apps page: the list of apps, its search box, and the search by key."""
-from typing import Annotated
+from fastapi import APIRouter, Request
 
-from fastapi import APIRouter, Query, Request
-
-from app.core.db import LARGEST_INTEGER
+from app.core.db import PositiveInteger
 from app.schemas.apps import AppSearch
 from app.schemas.keys import KeySearch
 from app.services import app_list, keys
@@ -20,7 +18,7 @@ async def _page(request: Request, search: str = "", after: int | None = None) ->
 
 # Never a search here: what's typed may be a part of a key, and an address is kept, as in a browser's history.
 @router.get("/apps")
-async def list_apps(request: Request, after: Annotated[int | None, Query(ge=1, le=LARGEST_INTEGER)] = None) -> dict:
+async def list_apps(request: Request, after: PositiveInteger | None = None) -> dict:
     return await _page(request, after=after)
 
 

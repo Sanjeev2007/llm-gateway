@@ -8,7 +8,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.services.providers.northwind import MODES, mode_words
-from tests.helpers import AUDIT, at_once, audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import (
+    AUDIT,
+    at_once,
+    audit_saves_slowly,
+    query_rows,
+    running_gateway,
+    sign_up,
+    sign_up_viewer,
+    wait_for_blocked,
+)
 
 PICK_WORDS = (
     "Normal",
@@ -32,14 +41,12 @@ async def client(engine):
 
 async def _become_viewer(client, engine):
     client.cookies.clear()
-    await sign_up(client, "Mia", "mia@example.com")
-    await set_person(engine, "Mia", "status", "approved")
+    await sign_up_viewer(client, engine)
 
 
 async def _records(engine) -> list[tuple]:
     query = f"SELECT done_by, action, provider, old_value, new_value FROM {AUDIT} ORDER BY id"
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
+    return await query_rows(engine, query)
 
 
 @asynccontextmanager

@@ -1,17 +1,13 @@
 """Dashboard addresses that change apps and their developers."""
-from typing import Annotated
+from fastapi import APIRouter, Request
 
-from fastapi import APIRouter, Path, Request
-
-from app.core.db import LARGEST_INTEGER
+from app.core.db import PositiveInteger
 from app.schemas.apps import NewApp, NewDeveloper, NewEmail, NewName, SeenKey
 from app.services import apps, developers
 from app.services.app_lookup import AppId
 from app.services.role_check import Admin
 
 router = APIRouter()
-
-DeveloperId = Annotated[int, Path(ge=1, le=LARGEST_INTEGER)]
 
 
 @router.post("/apps")
@@ -62,7 +58,7 @@ async def add_developer(app_id: AppId, new: NewDeveloper, admin: Admin, request:
 
 @router.post("/apps/{app_id}/developers/{developer_id}/remove")
 async def remove_developer(
-    app_id: AppId, developer_id: DeveloperId, seen: SeenKey, admin: Admin, request: Request
+    app_id: AppId, developer_id: PositiveInteger, seen: SeenKey, admin: Admin, request: Request
 ) -> dict:
     state = request.app.state
     still_on_it, new_key_made = await developers.remove_developer(
@@ -73,9 +69,9 @@ async def remove_developer(
 
 
 @router.post("/developers/{developer_id}/email")
-async def change_email(developer_id: DeveloperId, new: NewEmail, admin: Admin, request: Request) -> dict:
+async def change_email(developer_id: PositiveInteger, new: NewEmail, admin: Admin, request: Request) -> dict:
     state = request.app.state
     developer = await developers.change_email(
         state.session_factory, developer_id, new.email, admin.id, state.clock.now()
     )
-    return {"id": developer.id, "name": developer.name, "email": developer.email}
+    return developers.describe_developer(developer)

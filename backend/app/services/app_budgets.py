@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.clock import day_start
 from app.core.dashboard_errors import bad_request
 from app.core.errors import PROVIDER_LABELS
 from app.core.text import money_text
@@ -14,7 +15,6 @@ from app.services.audit import add_audit_record
 from app.services.budgets import has_no_budget
 from app.services.top_ups import (
     bring_budget_up_to_date,
-    day_start,
     month_left,
     next_top_up_date,
     restart_stopped_budget,
@@ -162,6 +162,15 @@ def _dollars(amount: Decimal | None) -> str | None:
     return None if amount is None else f"${money_text(amount)}"
 
 
+def describe_amounts(provider: str, monthly_amount: Decimal, alert_amount: Decimal | None) -> dict:
+    """A budget's two amounts as the dashboard reads them."""
+    return {
+        "provider": provider,
+        "monthly_amount": money_text(monthly_amount),
+        "alert_amount": money_text(alert_amount),
+    }
+
+
 async def describe_budgets(session: AsyncSession, app_id: int, today: date, deleted: bool) -> list[dict]:
     """The app's budgets as its page shows them. They must already be up to date.
 
@@ -191,10 +200,8 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
         held = sum(month.reserved_amount for month in older)
         over = deleted or next_top_up_date(months[::-1]) <= today
         shown.append(
-            {
-                "provider": provider,
-                "monthly_amount": money_text(budget.monthly_amount),
-                "alert_amount": money_text(budget.alert_below_amount),
+            describe_amounts(provider, budget.monthly_amount, budget.alert_below_amount)
+            | {
                 "left": money_text(month_left(current) + held),
                 "reserved": money_text(current.reserved_amount + held),
                 "months": [

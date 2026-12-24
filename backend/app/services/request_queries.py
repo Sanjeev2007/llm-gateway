@@ -9,6 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.search import contains
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
 
+# A request's attempts added up. The Requests and Usage pages both go by these.
+ATTEMPT_SUMS = (
+    func.sum(RequestAttempt.input_tokens).label("tokens_in"),
+    func.sum(RequestAttempt.output_tokens).label("tokens_out"),
+    func.sum(RequestAttempt.real_cost).label("real_cost"),
+    func.sum(RequestAttempt.demo_cost).label("demo_cost"),
+)
+
 
 async def matches_search(session: AsyncSession, words: str) -> ColumnElement[bool]:
     """The one request with this ID. If none has it, every request with these words in its input or its reply."""
@@ -31,10 +39,7 @@ def request_rows() -> Select:
     The model is `asked_model`, unless PostgreSQL can't read the prompt: then the prompt comes as `unread_prompt`."""
     attempts = (
         select(
-            func.sum(RequestAttempt.input_tokens).label("tokens_in"),
-            func.sum(RequestAttempt.output_tokens).label("tokens_out"),
-            func.sum(RequestAttempt.real_cost).label("real_cost"),
-            func.sum(RequestAttempt.demo_cost).label("demo_cost"),
+            *ATTEMPT_SUMS,
             # The provider tried last: the one that answered, or the one being waited for.
             array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id.desc()))[1].label("provider"),
         )

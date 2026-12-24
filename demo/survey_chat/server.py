@@ -75,6 +75,11 @@ def load_settings(env_file: Path | None = DEFAULT_ENV_PATH) -> Settings:
     )
 
 
+def _text_in(value: object) -> str | None:
+    """The text without the spaces around it. None if it isn't text, or nothing but spaces."""
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
 def parse_turns(raw_body: bytes) -> list[SurveyTurn]:
     try:
         body = json.loads(raw_body)
@@ -93,15 +98,15 @@ def parse_turns(raw_body: bytes) -> list[SurveyTurn]:
     for item in raw_turns:
         if not isinstance(item, dict):
             raise BadRequestError("each turn must be an object with question and answer")
-        question = item.get("question")
+        question = _text_in(item.get("question"))
         answer = item.get("answer")
-        if not isinstance(question, str) or not question.strip():
+        if question is None:
             raise BadRequestError("question must not be empty")
-        if not isinstance(answer, str) or not answer.strip():
+        if _text_in(answer) is None:
             raise BadRequestError("answer must not be empty")
         if len(answer) > MAX_ANSWER_LENGTH:
             raise BadRequestError(f"answer must be at most {MAX_ANSWER_LENGTH} characters")
-        turns.append(SurveyTurn(question=question.strip(), answer=answer.strip()))
+        turns.append(SurveyTurn(question=question, answer=answer.strip()))
     return turns
 
 
@@ -150,16 +155,8 @@ def _parse_gateway_error(response: httpx.Response) -> tuple[str | None, str | No
 
     err = payload.get("error")
     if isinstance(err, dict):
-        raw_reason = err.get("message")
-        raw_id = err.get("request_id")
-        reason = raw_reason.strip() if isinstance(raw_reason, str) and raw_reason.strip() else None
-        request_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else None
-        return (reason, request_id)
-
-    detail = payload.get("detail")
-    if isinstance(detail, str) and detail.strip():
-        return (detail.strip(), None)
-    return (None, None)
+        return (_text_in(err.get("message")), _text_in(err.get("request_id")))
+    return (_text_in(payload.get("detail")), None)
 
 
 def _parse_gateway_question(response: httpx.Response) -> str | None:
@@ -175,10 +172,7 @@ def _parse_gateway_question(response: httpx.Response) -> str | None:
     message = choices[0].get("message")
     if not isinstance(message, dict):
         return None
-    content = message.get("content")
-    if not isinstance(content, str) or not content.strip():
-        return None
-    return content.strip()
+    return _text_in(message.get("content"))
 
 
 def create_app(

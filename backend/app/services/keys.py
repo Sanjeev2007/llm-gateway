@@ -3,7 +3,7 @@ from datetime import datetime
 import logging
 import re
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.dashboard_errors import DashboardError, bad_request, key_unreadable, not_found, out_of_date
@@ -21,10 +21,12 @@ def _no_working_key() -> DashboardError:
     return not_found("This app has no working key")
 
 
+def _is_working_key_of(app_id: int) -> ColumnElement[bool]:
+    return and_(GatewayKey.app_id == app_id, GatewayKey.is_cancelled.is_(False))
+
+
 async def _working_key(session: AsyncSession, app_id: int) -> GatewayKey | None:
-    return await session.scalar(
-        select(GatewayKey).where(GatewayKey.app_id == app_id, GatewayKey.is_cancelled.is_(False))
-    )
+    return await session.scalar(select(GatewayKey).where(_is_working_key_of(app_id)))
 
 
 async def add_key(session: AsyncSession, app_id: int, admin_id: int, now: datetime) -> str:
@@ -106,7 +108,7 @@ async def cancel_working_key(session: AsyncSession, app_id: int, admin_id: int, 
     # Sent to the database at once, so that the caller can add a new key next: there can't be two working ones.
     key_id = await session.scalar(
         update(GatewayKey)
-        .where(GatewayKey.app_id == app_id, GatewayKey.is_cancelled.is_(False))
+        .where(_is_working_key_of(app_id))
         .values(is_cancelled=True)
         .returning(GatewayKey.id)
     )

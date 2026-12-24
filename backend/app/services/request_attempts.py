@@ -10,6 +10,15 @@ from app.models import RequestAttempt, provider_id
 from app.services.providers.base import ProviderError, ProviderResult
 
 
+def model_and_prices(model: ModelConfig) -> dict:
+    """What a try saves of the model that answers: its name and its real prices."""
+    return {
+        "model_name": model.name,
+        "input_price_per_million": model.real_price.input_per_1m,
+        "output_price_per_million": model.real_price.output_per_1m,
+    }
+
+
 async def start_attempt(session: AsyncSession, request_id: int, model: ModelConfig, started_at: datetime) -> int:
     """Save the try before the provider is called. The prices are copied here, so a
     later price change in the settings file never changes an old request."""
@@ -18,9 +27,7 @@ async def start_attempt(session: AsyncSession, request_id: int, model: ModelConf
         .values(
             request_id=request_id,
             ai_provider_id=provider_id(model.provider),
-            model_name=model.name,
-            input_price_per_million=model.real_price.input_per_1m,
-            output_price_per_million=model.real_price.output_per_1m,
+            **model_and_prices(model),
             created_at=started_at,
         )
         .returning(RequestAttempt.id)

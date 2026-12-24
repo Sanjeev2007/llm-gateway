@@ -7,7 +7,7 @@ from sqlalchemy import make_url, text
 
 from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import make_settings, running_gateway, send
+from tests.helpers import make_settings, running_gateway, send, start_database_door
 
 
 async def _insert_started_request(
@@ -93,22 +93,6 @@ async def test_running_recovery_twice_changes_nothing(engine, app_key):
     assert (spent, reserved) == (0, 0)
 
 
-async def _start_database_door(port: int = 0) -> asyncio.Server:
-    """A port forwarding to PostgreSQL; closed, the database looks down."""
-    database = make_url(TEST_DATABASE_URL)
-
-    async def copy(reader, writer):
-        while block := await reader.read(65536):
-            writer.write(block)
-        writer.close()
-
-    async def connect(reader, writer):
-        to_database = await asyncio.open_connection(database.host, database.port)
-        await asyncio.gather(copy(reader, to_database[1]), copy(to_database[0], writer))
-
-    return await asyncio.start_server(connect, "127.0.0.1", port)
-
-
 async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(engine, app_key, monkeypatch):
     monkeypatch.setattr("app.services.ai_providers.RETRY_SECONDS", 0.05)
     monkeypatch.setattr("app.services.crash_recovery.RETRY_SECONDS", 0.05)
@@ -119,7 +103,7 @@ async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(
         engine, request_code="survey-chat_20261222_090000_old1", reserved_amount=Decimal("0.05"), sent_at=old_time
     )
 
-    door = await _start_database_door()
+    door = await start_database_door()
     port = door.sockets[0].getsockname()[1]
     door.close()
     url = make_url(TEST_DATABASE_URL).set(host="127.0.0.1", port=port).render_as_string(hide_password=False)
@@ -137,7 +121,7 @@ async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(
         assert (await client.get("/health")).json()["database"] == "down"
 
         # Bring the database back AND immediately send a live request in this run.
-        door = await _start_database_door(port)
+        door = await start_database_door(port)
         live_task = asyncio.create_task(send(client, app_key, "Hi"))
         await asyncio.wait_for(holding_started.wait(), timeout=5)
 

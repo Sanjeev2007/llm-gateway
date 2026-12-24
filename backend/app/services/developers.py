@@ -66,6 +66,11 @@ async def add_developers(
         )
 
 
+def describe_developer(developer: Developer) -> dict:
+    """A developer as the dashboard reads them."""
+    return {"id": developer.id, "name": developer.name, "email": developer.email}
+
+
 async def list_developers(session: AsyncSession, app_id: int) -> list[dict]:
     """Who works on the app now, as the dashboard shows them."""
     developers = await session.scalars(
@@ -74,7 +79,7 @@ async def list_developers(session: AsyncSession, app_id: int) -> list[dict]:
         .where(AppDeveloper.app_id == app_id)
         .order_by(Developer.name, Developer.id)
     )
-    return [{"id": d.id, "name": d.name, "email": d.email} for d in developers]
+    return [describe_developer(developer) for developer in developers]
 
 
 async def add_developer(

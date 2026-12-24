@@ -7,13 +7,13 @@ from app.services.providers.base import Provider, ProviderChunk, ProviderError
 DEFAULT_MODE = "normal"
 
 # Modes that refuse straight away, and what the provider would say.
-_REFUSALS = {
+REFUSALS = {
     "error": "500 server error",
     "too_many_requests": "429 too many requests",
     "out_of_money": "402 out of money: this account has no credit left",
     "written_wrong": "400 written wrong: the provider can't read this request",
 }
-MODES = (DEFAULT_MODE, "slow", "never_starts", "stops_halfway", *_REFUSALS)
+MODES = (DEFAULT_MODE, "slow", "never_starts", "stops_halfway", *REFUSALS)
 
 # Slow mode: this long before each word, but a long reply isn't slower than the total.
 SLOW_SECONDS_PER_WORD = 2.0
@@ -46,8 +46,8 @@ class NorthwindProvider(Provider):
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> AsyncIterator[ProviderChunk]:
         mode = self.mode  # a change while this reply is being written doesn't affect it
-        if mode in _REFUSALS:
-            raise ProviderError(_REFUSALS[mode])
+        if mode in REFUSALS:
+            raise ProviderError(REFUSALS[mode])
         if mode == "never_starts":
             await _silence()
 
