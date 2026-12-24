@@ -24,7 +24,7 @@ export interface PeoplePart<Row> {
 export interface PeopleLists {
   waiting: PeoplePart<{ username: string; email: string; signed_up_at: string }>;
   people: PeoplePart<PersonDetails>;
-  blocked: PeoplePart<{ username: string; email: string; blocked_by: string; blocked_at: string }>;
+  blocked: PeoplePart<{ username: string; email: string; blocked_by: string | null; blocked_at: string | null }>;
 }
 
 export interface AuditRecord {

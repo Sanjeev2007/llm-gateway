@@ -50,6 +50,15 @@ describe("the People page", () => {
     );
   });
 
+  it("shows a dash for a blocked person the audit says nothing about", async () => {
+    const dummy = { username: "amy", email: "amy@example.com", blocked_by: null, blocked_at: null };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer({ ...LISTS, blocked: part([dummy]) })] });
+
+    await open("/people");
+
+    expect(row("Blocked", /amy/)).toHaveTextContent("amy@example.comBlocked——");
+  });
+
   const raj = { username: "raj", email: "raj@example.com", role: "viewer", status: "waiting", recent_changes: [] };
 
   it.each([

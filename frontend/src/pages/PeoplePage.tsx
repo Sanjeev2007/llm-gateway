@@ -119,8 +119,8 @@ function Lists({ waiting, people, blocked, search, firstPage, more }: ListsProps
             <td>
               <StatusPill status="rejected" />
             </td>
-            <td className="muted">{person.blocked_by}</td>
-            <td className="muted">{formatWhen(person.blocked_at)}</td>
+            <td className="muted">{person.blocked_by ?? "—"}</td>
+            <td className="muted">{person.blocked_at ? formatWhen(person.blocked_at) : "—"}</td>
           </Row>
         ))}
       </List>

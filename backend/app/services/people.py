@@ -37,7 +37,7 @@ def _matches(words: str) -> ColumnElement[bool]:
 
 
 def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None]:
-    """The blocked people, with who blocked each one and when. Like _people_list."""
+    """The blocked people, with who blocked each one and when, if the audit says. Like _people_list."""
     # Someone can be blocked, unblocked and blocked again: only the newest block counts.
     last_block = (
         select(AuditRecord.id, AuditRecord.done_to_id, AuditRecord.done_by_id, AuditRecord.created_at)
@@ -47,6 +47,8 @@ def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None
         .subquery()
     )
     blocked_by = aliased(DashboardUser)
+    # Newest block first. Someone without a block in the audit (a dummy, task 130) comes after, by their own id.
+    order = func.coalesce(last_block.c.id, -DashboardUser.id)
     query = (
         select(
             DashboardUser.username,
@@ -54,18 +56,23 @@ def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None
             blocked_by.username.label("blocked_by"),
             last_block.c.created_at.label("blocked_at"),
         )
-        .join(last_block, last_block.c.done_to_id == DashboardUser.id)
-        .join(blocked_by, blocked_by.id == last_block.c.done_by_id)
+        .outerjoin(last_block, last_block.c.done_to_id == DashboardUser.id)
+        .outerjoin(blocked_by, blocked_by.id == last_block.c.done_by_id)
         .where(DashboardUser.status == "rejected")
-        .order_by(last_block.c.id.desc())  # newest block first
+        .order_by(order.desc())
     )
     # Their block stays in the audit after they're unblocked.
-    block = (
-        select(func.max(AuditRecord.id))
-        .join(DashboardUser, DashboardUser.id == AuditRecord.done_to_id)
-        .where(AuditRecord.action == "person_rejected", DashboardUser.username == after)
+    its_order = (
+        select(func.coalesce(func.max(AuditRecord.id), -DashboardUser.id))
+        .select_from(DashboardUser)
+        .outerjoin(
+            AuditRecord,
+            and_(AuditRecord.done_to_id == DashboardUser.id, AuditRecord.action == "person_rejected"),
+        )
+        .where(DashboardUser.username == after)
+        .group_by(DashboardUser.id)
     )
-    return query, None if after is None else last_block.c.id < block.scalar_subquery()
+    return query, None if after is None else order < its_order.scalar_subquery()
 
 
 def _people_list(name: str, after: str | None) -> tuple[Select, ColumnElement[bool] | None]:
