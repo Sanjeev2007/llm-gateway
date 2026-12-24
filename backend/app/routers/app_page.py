@@ -30,17 +30,17 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
         return {
             "id": app.id,
             "name": app.name,
-            "deleted": app.deleted,
+            "deleted": app.is_deleted,
             "last_used": last_used,
             "price_list": state.settings.price_list,
             # Only an admin sees who looked at the key, so for a viewer the audit isn't even read.
             "key": await describe_working_key(session, app_id, with_last_look=asker.role == "admin"),
             "cancelled_keys": await list_cancelled_keys(session, app_id),
             "developers": await list_developers(session, app_id),
-            "budgets": await describe_budgets(session, app_id, today, app.deleted),
+            "budgets": await describe_budgets(session, app_id, today, app.is_deleted),
             "limits": {
-                "requests_per_minute": app.requests_per_minute,
-                "tokens_per_minute": app.tokens_per_minute,
-                "max_running": app.max_running,
+                "requests_per_minute": app.max_requests_per_minute,
+                "tokens_per_minute": app.max_tokens_per_minute,
+                "max_running": app.max_running_requests,
             },
         }

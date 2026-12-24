@@ -7,9 +7,9 @@ import pytest
 from sqlalchemy import event, text
 
 from app.core.db import create_session_factory
-from app.models import Company, Part, Request
+from app.models import Part, Request
 from app.services.request_queries import request_rows
-from tests.helpers import make_settings, running_gateway, send, sign_up
+from tests.helpers import make_settings, running_gateway, save_provider, send, sign_up
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
 
@@ -46,7 +46,7 @@ async def add_request(engine, request_id, *parts, **fields):
     values = {"status": "done", "prompt": prompt_for("northwind-1"), "sent_at": SENT_AT} | fields
     async with create_session_factory(engine)() as session, session.begin():
         for fields_of_part in parts:
-            await session.merge(Company(name=fields_of_part["company"]))
+            await save_provider(session, fields_of_part["company"])
         session.add(Request(request_id=request_id, **values))
         await session.flush()
         for fields_of_part in parts:
@@ -62,7 +62,7 @@ async def listed(client, **query):
 
 # Each request and its app, with its parts added up: what the list must show.
 IN_DATABASE = """
-    SELECT r.request_id, r.status, r.reason, r.sent_at, r.received_at, a.name, a.deleted,
+    SELECT r.request_id, r.status, r.reason, r.sent_at, r.received_at, a.name, a.is_deleted,
            sum(p.tokens_in) AS tokens_in, sum(p.tokens_out) AS tokens_out,
            sum(p.real_cost) AS real_cost, sum(p.demo_cost) AS demo_cost
     FROM requests r
@@ -99,7 +99,7 @@ async def test_ten_mixed_requests_give_ten_rows_that_match_the_database(client, 
     for row, record in zip(body["requests"], saved):
         assert row["request_id"] == record.request_id
         assert (row["status"], row["reason"]) == (record.status, record.reason)
-        assert row["app"] == (None if record.name is None else {"name": record.name, "deleted": record.deleted})
+        assert row["app"] == (None if record.name is None else {"name": record.name, "deleted": record.is_deleted})
         assert (row["tokens_in"], row["tokens_out"]) == (record.tokens_in, record.tokens_out)
         assert row["demo_cost"] is record.demo_cost is None
         assert row["real_cost"] is None if record.real_cost is None else Decimal(row["real_cost"]) == record.real_cost
@@ -126,7 +126,7 @@ async def test_a_renamed_and_deleted_apps_old_request_shows_its_name_now_and_tha
 ):
     await send(client, app_key)
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET name = 'Old survey', deleted = true"))
+        await conn.execute(text("UPDATE apps SET name = 'Old survey', is_deleted = true"))
     [row] = (await listed(client))["requests"]
     assert row["app"] == {"name": "Old survey", "deleted": True}
 

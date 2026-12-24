@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.text import money_text
-from app.models import App, AuditRecord, Budget, BudgetMonth, DeveloperApp, Key, Request
+from app.models import App, AppDeveloper, AuditRecord, Budget, BudgetMonth, Key, Request
 from app.services.keys import key_start
 from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months
 
@@ -16,7 +16,7 @@ LAST_USED = func.max(Request.sent_at).filter(Request.budget_month_id.is_not(None
 
 
 def _status(app: App, used_or_added_at: datetime | None, today: date) -> str:
-    if app.deleted:
+    if app.is_deleted:
         return "deleted"
     # None: never used, and added before the audit recorded it, so there is no day to count from.
     if used_or_added_at is None:
@@ -35,10 +35,10 @@ def _describe_key(key: Key | None) -> dict:
 
 async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[dict]:
     """Every app by name, deleted ones last. The budgets must already be up to date."""
-    apps = await session.scalars(select(App).order_by(App.deleted, func.lower(App.name)))
+    apps = await session.scalars(select(App).order_by(App.is_deleted, func.lower(App.name)))
 
     developers = dict(
-        (await session.execute(select(DeveloperApp.app_id, func.count()).group_by(DeveloperApp.app_id))).all()
+        (await session.execute(select(AppDeveloper.app_id, func.count()).group_by(AppDeveloper.app_id))).all()
     )
     # One key per app: the working one if there is one, because false sorts before true.
     keys = {

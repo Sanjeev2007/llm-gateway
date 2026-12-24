@@ -31,7 +31,9 @@ async def admin(engine, key_secret):
 
 async def _add_app(engine, name, *, added=NOW, deleted=False):
     """An app as task 44 leaves it. `added=None` is one from before the audit, without an "app added" record."""
-    app_id = await run_sql(engine, "INSERT INTO apps (name, deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted)
+    app_id = await run_sql(
+        engine, "INSERT INTO apps (name, is_deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted
+    )
     if added:
         await run_sql(
             engine,
@@ -115,7 +117,9 @@ async def test_an_app_shows_its_key_developers_requests_spending_and_last_use(ad
     app_id = await _add_app(engine, "Pilot")
     for email in ("sam@example.com", "lea@example.com"):
         developer = await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('X', :e) RETURNING id", e=email)
-        await run_sql(engine, "INSERT INTO developer_app VALUES (:d, :a)", d=developer, a=app_id)
+        await run_sql(
+            engine, "INSERT INTO app_developers (app_id, developer_id) VALUES (:a, :d)", a=app_id, d=developer
+        )
     old_key = await _add_key(engine, app_id, "gw_oldkAAAAAAAA", cancelled=True)
     key = await _add_key(engine, app_id)
     last_month = TODAY - timedelta(days=40)

@@ -51,10 +51,10 @@ async def _records(engine):
 async def _state(engine):
     """The apps with their names, the keys, developers, links, budget amounts and new records."""
     return [
-        await query_rows(engine, "SELECT id, name, deleted FROM apps ORDER BY id"),
+        await query_rows(engine, "SELECT id, name, is_deleted FROM apps ORDER BY id"),
         await query_rows(engine, "SELECT id, cancelled FROM keys ORDER BY id"),
         await query_rows(engine, "SELECT name FROM developers ORDER BY id"),
-        await query_rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2"),
+        await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2"),
         await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY id"),
         await _records(engine),
     ]
@@ -99,7 +99,8 @@ async def test_a_developer_who_is_also_on_another_app_stays_there(admin, engine)
     await admin.post("/api/apps/1/developers", json=LEA)
     await admin.post("/api/apps/2/developers", json=SAM)
     await _delete(admin)
-    assert await query_rows(engine, "SELECT app_id, developer_id FROM developer_app") == [(2, 1)]
+    assert await query_rows(engine, "SELECT name FROM developers ORDER BY id") == [("Sam",), ("Lea",)]
+    assert await query_rows(engine, "SELECT app_id, developer_id FROM app_developers") == [(2, 1)]
 
 
 async def test_its_names_stay_taken(admin):
@@ -124,7 +125,7 @@ async def test_the_next_request_is_refused_with_app_deleted_and_saved(admin, eng
     # The old request still shows the app's name, and that it's deleted.
     assert await query_rows(
         engine,
-        "SELECT r.status, r.reason, r.key_id, a.name, a.deleted FROM requests r"
+        "SELECT r.status, r.reason, r.key_id, a.name, a.is_deleted FROM requests r"
         " JOIN keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY r.sent_at",
     ) == [("done", None, 1, "Survey chat", True), ("refused", "app deleted", 1, "Survey chat", True)]
 

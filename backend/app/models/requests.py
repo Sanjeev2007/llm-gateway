@@ -45,7 +45,7 @@ class Part(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     request_id: Mapped[str] = mapped_column(ForeignKey("requests.request_id"), nullable=False)
-    company: Mapped[str] = mapped_column(ForeignKey("companies.name"), nullable=False)
+    company: Mapped[str] = mapped_column(ForeignKey("ai_providers.name"), nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     failed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())

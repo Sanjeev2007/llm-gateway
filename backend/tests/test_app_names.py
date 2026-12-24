@@ -24,7 +24,7 @@ async def test_a_name_that_differs_only_in_symbols_or_capitals_is_taken(engine, 
 async def test_a_deleted_apps_name_stays_taken(engine, key_secret):
     await seed(engine, "Survey chat")
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
+        await conn.execute(text("UPDATE apps SET is_deleted = true"))
     with pytest.raises(DashboardError, match="app name already taken"):
         await seed(engine, "survey-chat")
 

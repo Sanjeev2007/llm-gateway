@@ -170,7 +170,7 @@ async def test_the_switch_stays_when_its_record_cannot_be_saved(client, engine):
 
 
 async def test_two_admins_marking_down_at_once_give_one_record(client, engine):
-    hold = "SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"
+    hold = "SELECT 1 FROM ai_providers WHERE name = 'openai' FOR UPDATE"
     answers = await at_once(engine, hold, _switch(client, "openai", "down"), _switch(client, "openai", "down"))
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert len(await _records(engine)) == 1
@@ -178,7 +178,7 @@ async def test_two_admins_marking_down_at_once_give_one_record(client, engine):
 
 async def test_a_switch_that_had_to_wait_is_recorded_with_the_time_it_happened(client, engine):
     async with engine.connect() as holder, engine.connect() as watcher:
-        await holder.execute(text("SELECT 1 FROM companies WHERE name = 'openai' FOR UPDATE"))
+        await holder.execute(text("SELECT 1 FROM ai_providers WHERE name = 'openai' FOR UPDATE"))
         press = asyncio.create_task(_switch(client, "openai", "down"))
         await wait_for_blocked(watcher, [press])
         its_turn = datetime.now(UTC)

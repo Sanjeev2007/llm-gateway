@@ -6,7 +6,7 @@ from app.core.clock import Clock
 from app.core.dashboard_errors import bad_request, not_found, out_of_date
 from app.core.errors import PROVIDER_LABELS, both_providers_down, provider_label
 from app.core.settings import FAKE_PROVIDER, ModelConfig, Settings
-from app.models import AuditRecord, Company
+from app.models import AiProvider, AuditRecord
 from app.services.audit import add_audit_record
 
 # The first shows that a provider is down, the second confirms it. More would only fill the audit.
@@ -15,15 +15,17 @@ RECORDS_PER_OUTAGE = 2
 
 async def providers_down(session: AsyncSession) -> dict[str, bool]:
     """Every provider in the database, and whether it's marked down."""
-    return dict((await session.execute(select(Company.name, Company.is_down))).all())
+    return dict((await session.execute(select(AiProvider.name, AiProvider.is_down))).all())
 
 
-async def _lock_provider(session: AsyncSession, name: str) -> Company | None:
+async def _lock_provider(session: AsyncSession, name: str) -> AiProvider | None:
     """Lock the provider's row, so that its switch and its "found down" records go one at a time.
 
     With "key_share", requests can still save rows that point at the provider meanwhile.
     """
-    return await session.get(Company, name, with_for_update={"key_share": True})
+    return await session.scalar(
+        select(AiProvider).where(AiProvider.name == name).with_for_update(key_share=True)
+    )
 
 
 async def _outage_is_recorded(session: AsyncSession, name: str) -> bool:

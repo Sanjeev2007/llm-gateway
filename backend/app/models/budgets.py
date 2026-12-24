@@ -15,7 +15,7 @@ class Budget(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     app_id: Mapped[int] = mapped_column(ForeignKey("apps.id"), nullable=False)
-    company: Mapped[str] = mapped_column(ForeignKey("companies.name"), nullable=False)
+    company: Mapped[str] = mapped_column(ForeignKey("ai_providers.name"), nullable=False)
     monthly_amount: Mapped[Decimal] = mapped_column(Numeric, nullable=False)
     alert_amount: Mapped[Decimal | None] = mapped_column(Numeric)
 

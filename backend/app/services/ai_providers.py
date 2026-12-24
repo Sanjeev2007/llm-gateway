@@ -1,10 +1,12 @@
 """The providers: fill their table from settings.yaml, and describe them for the dashboard."""
+from datetime import datetime
+
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.errors import PROVIDER_LABELS, provider_label
 from app.core.settings import FAKE_PROVIDER, Settings
-from app.models import Company
+from app.models import AiProvider
 from app.services.outages import providers_down
 from app.services.providers.base import Provider
 
@@ -15,7 +17,7 @@ def providers_in_settings(settings: Settings) -> list[str]:
     return sorted({cfg.provider for cfg in settings.models.values()})
 
 
-async def fill_providers(engine: AsyncEngine, settings: Settings) -> None:
+async def fill_providers(engine: AsyncEngine, settings: Settings, now: datetime) -> None:
     """Add any provider named in settings.yaml that isn't in the table yet.
 
     Existing rows are left alone, so an admin's outage switch survives a restart.
@@ -23,7 +25,7 @@ async def fill_providers(engine: AsyncEngine, settings: Settings) -> None:
     names = providers_in_settings(settings)
     if not names:
         return
-    stmt = insert(Company).values([{"name": n} for n in names]).on_conflict_do_nothing()
+    stmt = insert(AiProvider).values([{"name": n, "created_at": now} for n in names]).on_conflict_do_nothing()
     async with engine.begin() as conn:
         await conn.execute(stmt)
 

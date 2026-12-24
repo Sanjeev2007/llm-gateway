@@ -51,7 +51,7 @@ async def test_new_app_and_key_start_not_deleted_and_not_cancelled(engine):
     async with engine.begin() as conn:
         app_id = await _add_app(conn, "App 1")
         await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('a', :a)"), {"a": app_id})
-        deleted = await conn.scalar(text("SELECT deleted FROM apps WHERE id = :a"), {"a": app_id})
+        deleted = await conn.scalar(text("SELECT is_deleted FROM apps WHERE id = :a"), {"a": app_id})
         cancelled = await conn.scalar(text("SELECT cancelled FROM keys WHERE app_id = :a"), {"a": app_id})
     assert deleted is False
     assert cancelled is False
@@ -65,18 +65,18 @@ async def _start_once():
 async def test_providers_are_filled_from_settings_on_startup(engine):
     await _start_once()
     async with engine.connect() as conn:
-        rows = (await conn.execute(text("SELECT name, is_down FROM companies ORDER BY name"))).all()
+        rows = (await conn.execute(text("SELECT name, is_down FROM ai_providers ORDER BY name"))).all()
     assert [tuple(r) for r in rows] == [("anthropic", False), ("northwind", False), ("openai", False)]
 
 
 async def test_restart_does_not_duplicate_providers_or_reset_outage_switch(engine):
     await _start_once()
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE companies SET is_down = true WHERE name = 'openai'"))
+        await conn.execute(text("UPDATE ai_providers SET is_down = true WHERE name = 'openai'"))
     await _start_once()
     async with engine.connect() as conn:
-        count = await conn.scalar(text("SELECT count(*) FROM companies"))
-        down = await conn.scalar(text("SELECT is_down FROM companies WHERE name = 'openai'"))
+        count = await conn.scalar(text("SELECT count(*) FROM ai_providers"))
+        down = await conn.scalar(text("SELECT is_down FROM ai_providers WHERE name = 'openai'"))
     assert count == 3
     assert down is True
 
@@ -109,7 +109,7 @@ async def test_providers_are_filled_once_the_database_is_back(engine, monkeypatc
         door = await _start_database_door(port)
         async with asyncio.timeout(5):
             async with engine.connect() as conn:
-                while await conn.scalar(text("SELECT count(*) FROM companies")) < 3:
+                while await conn.scalar(text("SELECT count(*) FROM ai_providers")) < 3:
                     await asyncio.sleep(0.05)
         assert (await client.get("/health")).json()["database"] == "ok"
     door.close()

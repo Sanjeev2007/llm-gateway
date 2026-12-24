@@ -28,11 +28,15 @@ async def admin(engine, key_secret):
 
 
 async def _add_app(engine, name, *, deleted=False, developers=0):
-    app_id = await run_sql(engine, "INSERT INTO apps (name, deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted)
+    app_id = await run_sql(
+        engine, "INSERT INTO apps (name, is_deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted
+    )
     for number in range(developers):
         email = f"{app_id}-{number}@example.com"
         developer = await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('X', :e) RETURNING id", e=email)
-        await run_sql(engine, "INSERT INTO developer_app VALUES (:d, :a)", d=developer, a=app_id)
+        await run_sql(
+            engine, "INSERT INTO app_developers (app_id, developer_id) VALUES (:a, :d)", a=app_id, d=developer
+        )
     return app_id
 
 

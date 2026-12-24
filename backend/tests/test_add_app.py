@@ -17,7 +17,7 @@ BUDGETS = [
     {"provider": "anthropic", "monthly_amount": "20", "alert_amount": None},
     {"provider": "northwind", "monthly_amount": "0", "alert_amount": None},
 ]
-TABLES = ["apps", "developers", "developer_app", "budgets", "budget_months", "audit_records"]
+TABLES = ["apps", "developers", "app_developers", "budgets", "budget_months", "audit_records"]
 TAKEN = {"error": {"type": "already_taken", "message": "app name already taken"}}
 
 
@@ -45,7 +45,7 @@ async def _assert_nothing_saved(engine):
 async def _developers(engine):
     return await query_rows(
         engine,
-        "SELECT a.name, d.name, d.email FROM developer_app JOIN developers d ON d.id = developer_id"
+        "SELECT a.name, d.name, d.email FROM app_developers JOIN developers d ON d.id = developer_id"
         " JOIN apps a ON a.id = app_id ORDER BY a.id, d.id",
     )
 
@@ -76,7 +76,8 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
     )
     assert (answer.status_code, answer.json()) == (200, {"id": 1, "name": "Pilot"})
     assert await query_rows(
-        engine, "SELECT name, deleted, requests_per_minute, tokens_per_minute, max_running FROM apps"
+        engine,
+        "SELECT name, is_deleted, max_requests_per_minute, max_tokens_per_minute, max_running_requests FROM apps",
     ) == [("Pilot", False, 10, 2000, 1)]
     assert sorted(await _developers(engine)) == [
         ("Pilot", "Lea", "lea@example.com"), ("Pilot", "Sam", "sam@example.com"),
@@ -95,9 +96,9 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
 
 async def test_limits_that_are_left_out_start_at_60_60000_and_5(admin, engine):
     await _add(admin)
-    assert await query_rows(engine, "SELECT requests_per_minute, tokens_per_minute, max_running FROM apps") == [
-        (60, 60000, 5)
-    ]
+    assert await query_rows(
+        engine, "SELECT max_requests_per_minute, max_tokens_per_minute, max_running_requests FROM apps"
+    ) == [(60, 60000, 5)]
 
 
 async def test_audit_records_the_app_and_each_developer(admin, engine):
@@ -108,6 +109,13 @@ async def test_audit_records_the_app_and_each_developer(admin, engine):
         ("Raj", "developer added", 1, "Lea", "lea@example.com"),
         ("Raj", "developer added", 1, "Sam", "sam@example.com"),
     ]
+
+
+async def test_each_row_was_created_when_the_audit_says_it_was_added(admin, engine):
+    await _add(admin)
+    [(when,)] = await query_rows(engine, "SELECT DISTINCT \"when\" FROM audit_records")
+    for table in ("apps", "developers", "app_developers"):
+        assert await query_rows(engine, f"SELECT created_at, modified_at FROM {table}") == [(when, when)], table
 
 
 async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
@@ -213,7 +221,7 @@ async def test_a_name_another_app_used_before_stays_taken(admin, engine):
 async def test_of_two_admins_adding_one_name_at_once_one_gets_it(admin, engine):
     # Both wait for a provider's row, or for the other one's app name.
     answers = await _add_at_once(
-        admin, _form(), _form("PILOT", developers=[LEA]), hold="SELECT 1 FROM companies FOR UPDATE"
+        admin, _form(), _form("PILOT", developers=[LEA]), hold="SELECT 1 FROM ai_providers FOR UPDATE"
     )
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert next(answer.json() for answer in answers if answer.status_code == 409) == TAKEN

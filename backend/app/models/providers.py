@@ -1,16 +1,19 @@
 """The providers that answer requests."""
-from sqlalchemy import Boolean, Text, false
+from sqlalchemy import Boolean, Integer, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base
+from app.models.base import Base, HasDates
 
 
-class Company(Base):
+class AiProvider(HasDates, Base):
     """OpenAI, Anthropic and the fake provider. Filled from settings.yaml."""
 
-    __tablename__ = "companies"
+    __tablename__ = "ai_providers"
 
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # The name used in settings.yaml (e.g. "openai"), so the two can be matched.
-    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     # Outage switch: whether an admin has marked it down right now.
     is_down: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+
+    __table_args__ = (UniqueConstraint("name", name="one_provider_per_name"),)

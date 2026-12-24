@@ -17,7 +17,9 @@ TOO_SHORT = (400, "bad_request", "Type at least 3 characters of the key, not cou
 async def admin(engine, key_secret):
     """Raj's browser. App 1 has a cancelled key (1) and a working one (2). App 2 is deleted, with key 3."""
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO apps (name, deleted) VALUES ('Survey chat', false), ('Old pilot', true)"))
+        await conn.execute(
+            text("INSERT INTO apps (name, is_deleted) VALUES ('Survey chat', false), ('Old pilot', true)")
+        )
         for key, app_id, cancelled in ((OLD_KEY, 1, True), (KEY, 1, False), (DELETED_APPS_KEY, 2, True)):
             await conn.execute(
                 text("INSERT INTO keys (key, app_id, cancelled) VALUES (:k, :a, :c)"),

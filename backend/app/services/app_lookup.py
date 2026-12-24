@@ -25,6 +25,6 @@ async def lock_app(session: AsyncSession, app_id: int) -> App:
     So of two admins changing one app at once, the second sees what the first did.
     """
     app = await find_app(session, app_id, lock=True)
-    if app.deleted:
+    if app.is_deleted:
         raise out_of_date("This app was deleted")
     return app

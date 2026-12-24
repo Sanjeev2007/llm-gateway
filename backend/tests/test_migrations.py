@@ -1,0 +1,335 @@
+"""Tasks 118 to 123: each migration to the new table format, on a filled database in the old one.
+
+The tests follow the database from step to step, so their order in this file matters: first a migration that fails
+and has to leave everything as it was, then the same one for real, then what it made.
+"""
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+from alembic import command
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+from app.core.db import create_engine_for_url
+from tests.conftest import TEST_DATABASE_URL, alembic_config, build_tables
+from tests.old_database import LAST_OLD_MIGRATION, fill_old_database
+
+# Its own database, because the other tests need the newest tables.
+DATABASE_URL = f"{TEST_DATABASE_URL}_migrations"
+
+MOMENT_OF_THE_CHANGE = "the moment of the change"
+
+
+def _run(action):
+    """Do this with a connection to the migrations' database, and save it."""
+
+    async def connected():
+        engine = create_engine_for_url(DATABASE_URL)
+        try:
+            async with engine.begin() as conn:
+                return await action(conn)
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(connected())
+
+
+def _migrate(revision):
+    command.upgrade(alembic_config(DATABASE_URL), revision)
+
+
+async def _query(conn, query) -> list[tuple]:
+    return [tuple(row) for row in await conn.execute(text(query))]
+
+
+async def _rows_of_every_table(conn) -> dict[str, list]:
+    tables = await _query(conn, "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")
+    return {table: await _query(conn, f'SELECT t::text FROM "{table}" t ORDER BY 1') for (table,) in tables}
+
+
+async def _whole_database(conn) -> list:
+    """Every row, and how every table is built."""
+    return [await _rows_of_every_table(conn)] + [
+        await _query(conn, query)
+        for query in (
+            "SELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' ORDER BY 1",
+            "SELECT to_jsonb(c)::text FROM information_schema.columns c WHERE table_schema = 'public' ORDER BY 1",
+            "SELECT conrelid::regclass::text, conname::text, pg_get_constraintdef(oid) FROM pg_constraint ORDER BY 1, 2",
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY 1",
+            "SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal ORDER BY 1",
+            "SELECT proname::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace ORDER BY 1",
+            "SELECT sequencename::text, last_value FROM pg_sequences ORDER BY 1",
+        )
+    ]
+
+
+@pytest.fixture
+async def conn():
+    """A connection whose changes aren't saved."""
+    engine = create_engine_for_url(DATABASE_URL)
+    async with engine.connect() as connection:
+        yield connection
+    await engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def old_database():
+    """The filled old database. Gives the rows of every table, as text."""
+    build_tables(DATABASE_URL, LAST_OLD_MIGRATION)
+    _run(fill_old_database)
+    return _run(_rows_of_every_table)
+
+
+# --- What holds for every migration ---
+
+
+def test_a_database_without_test_in_its_name_is_never_emptied():
+    with pytest.raises(RuntimeError, match="must name a test database, not 'llm_gateway_unknown'"):
+        build_tables("postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_unknown")
+
+
+def test_the_models_are_what_the_migrations_build():
+    command.check(alembic_config(TEST_DATABASE_URL))  # raises if a table, column, link or index differs
+
+
+async def test_the_database_sets_modified_at_in_every_table_that_has_it(engine):
+    async with engine.connect() as conn:
+        with_the_column = await _query(
+            conn, "SELECT table_name::text FROM information_schema.columns WHERE column_name = 'modified_at'"
+        )
+        with_the_rule = await _query(
+            conn, "SELECT tgrelid::regclass::text FROM pg_trigger WHERE tgname = 'set_modified_at'"
+        )
+    assert with_the_column and sorted(with_the_column) == sorted(with_the_rule)
+
+
+# --- Task 118: ai_providers, apps, developers, app_developers ---
+
+STEP_118 = "0013_providers_apps_developers"
+NEW_COLUMNS = {
+    "ai_providers": ["id", "name", "is_down"],
+    "apps": [
+        "id", "name", "max_requests_per_minute", "max_tokens_per_minute", "max_running_requests", "is_deleted",
+    ],
+    "developers": ["id", "name", "email"],
+    "app_developers": ["id", "app_id", "developer_id"],
+}
+
+
+def test_118_the_first_row_of_an_empty_table_gets_id_1():
+    build_tables(DATABASE_URL, STEP_118)
+
+    async def add_app(conn):
+        return await conn.scalar(text("INSERT INTO apps (name) VALUES ('Pilot') RETURNING id"))
+
+    assert _run(add_app) == 1
+
+
+def test_118_a_row_that_is_lost_while_copying_stops_it_and_changes_nothing(old_database, monkeypatch):
+    # The migrations' shared steps. Alembic puts them on the path, so they can't be imported at the top.
+    import table_rebuild
+
+    create_table = table_rebuild.create_table
+
+    def create_a_table_that_loses_a_row(name, *columns):
+        create_table(name, *columns)
+        if name == "app_developers":  # the last one, so the others are done by then
+            table_rebuild.op.execute(
+                "CREATE FUNCTION lose() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'"
+            )
+            table_rebuild.op.execute(
+                "CREATE TRIGGER lose BEFORE INSERT ON app_developers"
+                " FOR EACH ROW WHEN (NEW.id = 3) EXECUTE FUNCTION lose()"
+            )
+
+    monkeypatch.setattr(table_rebuild, "create_table", create_a_table_that_loses_a_row)
+    before = _run(_whole_database)
+
+    with pytest.raises(RuntimeError, match="developer_app has 5 rows, but 4 were copied to app_developers"):
+        _migrate(STEP_118)
+
+    assert _run(_whole_database) == before
+
+
+def test_118_something_that_still_hangs_on_an_old_table_stops_it_and_changes_nothing(old_database):
+    _run(lambda conn: conn.execute(text("CREATE VIEW made_by_hand AS SELECT name FROM companies")))
+    try:
+        before = _run(_whole_database)
+        with pytest.raises(DBAPIError, match="other objects depend on them"):
+            _migrate(STEP_118)
+        assert _run(_whole_database) == before
+    finally:
+        _run(lambda conn: conn.execute(text("DROP VIEW made_by_hand")))
+
+
+@pytest.fixture(scope="module")
+def after_118(old_database):
+    """The filled database after the step. Gives when it began and ended."""
+    began = datetime.now(UTC)
+    _migrate(STEP_118)
+    return began, datetime.now(UTC)
+
+
+def _december(day, hour=10, minute=0):
+    return datetime(2026, 12, day, hour, minute, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    [
+        (
+            "ai_providers",
+            [
+                (1, "anthropic", True, MOMENT_OF_THE_CHANGE),
+                (2, "northwind", False, MOMENT_OF_THE_CHANGE),
+                (3, "openai", False, MOMENT_OF_THE_CHANGE),
+            ],
+        ),
+        (
+            "apps",
+            [
+                (2, "Survey chat", 60, 60000, 5, False, _december(5)),
+                (5, 'Old: "pilot" (50%)', 1, 2147483647, 7, True, _december(6)),
+                (9, "Café & Söhne's {bot}", 10, 2000, 1, False, MOMENT_OF_THE_CHANGE),
+            ],
+        ),
+        (
+            "developers",
+            [
+                (3, "Sam", "Sam.New@Example.com", _december(5, 10, 1)),  # two emails ago
+                (4, "Sam", "sam@example.com", _december(8)),  # not when the other Sam had this email
+                (7, "Zoë O'Neil", "zoe@example.com", _december(5, 10, 2)),  # the first time, under another name
+                (8, "Lea", "lea@example.com", MOMENT_OF_THE_CHANGE),
+                (12, "Ann", "ann@example.com", MOMENT_OF_THE_CHANGE),
+            ],
+        ),
+        (
+            "app_developers",
+            [
+                (1, 2, 3, _december(5, 10, 1)),
+                (2, 9, 3, _december(7, 11)),
+                (3, 2, 4, _december(8)),
+                (4, 2, 7, _december(11)),  # the last time she was added
+                (5, 9, 8, MOMENT_OF_THE_CHANGE),
+            ],
+        ),
+    ],
+)
+async def test_118_every_row_has_its_values_and_dates(after_118, conn, table, expected):
+    began, ended = after_118
+    rows = []
+    for *values, created_at, modified_at in await _query(conn, f"SELECT * FROM {table} ORDER BY id"):
+        assert modified_at == created_at
+        rows.append((*values, MOMENT_OF_THE_CHANGE if began <= created_at <= ended else created_at))
+    assert rows == expected
+
+
+async def test_118_the_columns_are_in_the_picked_order_and_nothing_old_is_left(after_118, conn):
+    for table, columns in NEW_COLUMNS.items():
+        rows = await conn.execute(text(f"SELECT * FROM {table}"))
+        assert list(rows.keys()) == [*columns, "created_at", "modified_at"]
+    assert await _query(conn, "SELECT nspname FROM pg_namespace WHERE nspname = 'old_tables'") == []
+    old_names = "relname LIKE '%companies%' OR relname LIKE '%developer_app%'"
+    assert await _query(conn, f"SELECT relname FROM pg_class WHERE {old_names}") == []
+
+
+async def test_118_the_other_tables_keep_every_row(old_database, after_118, conn):
+    rebuilt = {"companies", "apps", "developers", "developer_app", "alembic_version"}
+    now = await _rows_of_every_table(conn)
+    others = old_database.keys() - rebuilt
+    assert len(others) == 8
+    assert {table: now[table] for table in others} == {table: old_database[table] for table in others}
+
+
+async def test_118_all_links_point_at_the_new_tables(after_118, conn):
+    links = await _query(
+        conn,
+        "SELECT conrelid::regclass::text, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'f'"
+        " AND confrelid::regclass::text IN ('ai_providers', 'apps', 'developers') ORDER BY 1, 2",
+    )
+    assert links == [
+        ("app_developers", "FOREIGN KEY (app_id) REFERENCES apps(id)"),
+        ("app_developers", "FOREIGN KEY (developer_id) REFERENCES developers(id)"),
+        ("audit_records", "FOREIGN KEY (app_id) REFERENCES apps(id)"),
+        ("audit_records", "FOREIGN KEY (company) REFERENCES ai_providers(name)"),
+        ("budgets", "FOREIGN KEY (app_id) REFERENCES apps(id)"),
+        ("budgets", "FOREIGN KEY (company) REFERENCES ai_providers(name)"),
+        ("keys", "FOREIGN KEY (app_id) REFERENCES apps(id)"),
+        ("parts", "FOREIGN KEY (company) REFERENCES ai_providers(name)"),
+    ]
+
+
+# Before the refusals below: a refused row uses up an id too.
+@pytest.mark.parametrize(
+    ("new_row", "expected"),
+    [
+        ("INSERT INTO ai_providers (name) VALUES ('new')", (4, "new", False)),
+        ("INSERT INTO apps (name) VALUES ('New')", (10, "New", 60, 60000, 5, False)),
+        ("INSERT INTO developers (name, email) VALUES ('Sam', 'new@example.com')", (13, "Sam", "new@example.com")),
+        ("INSERT INTO app_developers (app_id, developer_id) VALUES (2, 12)", (6, 2, 12)),
+    ],
+)
+async def test_118_a_new_row_gets_the_next_id_and_the_defaults(after_118, conn, new_row, expected):
+    *values, created_at, modified_at = (await conn.execute(text(f"{new_row} RETURNING *"))).one()
+    assert tuple(values) == expected
+    assert created_at == modified_at == await conn.scalar(text("SELECT now()"))
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("INSERT INTO ai_providers (name) VALUES ('openai')", "one_provider_per_name"),
+        ("INSERT INTO apps (name) VALUES ('survey-chat')", "one_app_per_simple_name"),
+        ("INSERT INTO apps (name) VALUES ('old pilot 50')", "one_app_per_simple_name"),  # a deleted app's
+        ("INSERT INTO apps (name) VALUES ('In-valid')", "app_name_allowed"),
+        ("INSERT INTO apps (name) VALUES ('!?')", "app_name_allowed"),
+        ("UPDATE apps SET max_requests_per_minute = 0", "app_limits_above_zero"),
+        ("UPDATE apps SET max_tokens_per_minute = 0", "app_limits_above_zero"),
+        ("UPDATE apps SET max_running_requests = 0", "app_limits_above_zero"),
+        ("INSERT INTO developers (name, email) VALUES ('X', 'SAM@example.com')", "one_developer_per_email"),
+        ("INSERT INTO app_developers (app_id, developer_id) VALUES (2, 7)", "developer_once_per_app"),
+        ("INSERT INTO app_developers (app_id, developer_id) VALUES (3, 7)", "app_developers_app_id_fkey"),
+        ("INSERT INTO app_developers (app_id, developer_id) VALUES (2, 5)", "app_developers_developer_id_fkey"),
+    ],
+)
+async def test_118_each_rule_still_refuses(after_118, conn, change, rule):
+    with pytest.raises(IntegrityError, match=rule):
+        await conn.execute(text(change))
+
+
+async def test_118_modified_at_is_the_moment_of_the_last_change_whatever_is_typed(after_118, conn):
+    added = "INSERT INTO apps (name, created_at, modified_at) VALUES ('New', '2020-01-01', '2021-01-01')"
+    created_at, modified_at = (await conn.execute(text(f"{added} RETURNING created_at, modified_at"))).one()
+    assert modified_at == created_at
+
+    for change in ("name = 'Newer'", "modified_at = '2021-01-01'"):
+        started = await conn.scalar(text("SELECT clock_timestamp()"))
+        changed = f"UPDATE apps SET {change} WHERE created_at = '2020-01-01' RETURNING created_at, modified_at"
+        row = (await conn.execute(text(changed))).one()
+        assert row.created_at == created_at
+        assert started < row.modified_at < started + timedelta(minutes=1)
+
+
+async def test_118_an_old_record_about_someone_who_is_gone_is_nobodys(after_118, conn):
+    """Kim was dropped with her last app, as it was before task 117. Then Lea had Kim's email for a while."""
+    from table_rebuild import developers_in_audit
+
+    await conn.execute(
+        text(
+            """
+            INSERT INTO audit_records (id, what, developer_name, developer_email, "from", "to", "when") VALUES
+                (101, 'developer added', 'Kim', 'kim@example.com', NULL, NULL, now()),
+                (102, 'developer email changed', 'Lea', 'l@example.com', 'l@example.com', 'KIM@example.com', now()),
+                (103, 'developer added', 'Lea', 'kim@example.com', NULL, NULL, now()),
+                (104, 'developer email changed', 'Lea', 'kim@example.com', 'kim@example.com', 'Lea@example.com', now()),
+                (105, 'developer removed', 'Kim', 'gone@example.com', NULL, NULL, now())
+            """
+        )
+    )
+    found = await _query(conn, developers_in_audit("audit_records", "developers"))
+    lea, nobody = 8, None
+    assert sorted(found) == [
+        (2, 3), (3, 7), (6, 3), (7, 3), (8, 4), (9, 3), (11, 7), (14, 7), (15, 7),
+        (101, nobody), (102, lea), (103, lea), (104, lea), (105, nobody),
+    ]

@@ -42,7 +42,7 @@ def request_rows() -> Select:
             Request.received_at,
             App.id.label("app_id"),
             App.name.label("app_name"),
-            App.deleted.label("app_deleted"),
+            App.is_deleted.label("app_deleted"),
             *parts.c,
             asked_model.label("asked_model"),
             unread_prompt.label("unread_prompt"),

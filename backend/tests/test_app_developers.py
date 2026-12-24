@@ -34,7 +34,7 @@ async def _developers(engine):
 
 
 async def _links(engine):
-    return await query_rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2")
+    return await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2")
 
 
 async def _records(engine):
@@ -132,7 +132,7 @@ async def test_a_changed_email_shows_on_every_app(admin, engine):
     assert (answer.status_code, answer.json()) == (200, SAM | {"email": "new@example.com"})
     assert await query_rows(
         engine,
-        "SELECT app_id, email FROM developer_app JOIN developers ON id = developer_id ORDER BY app_id",
+        "SELECT app_id, email FROM app_developers JOIN developers d ON d.id = developer_id ORDER BY app_id",
     ) == [(1, "new@example.com"), (2, "new@example.com")]
     assert (await _records(engine))[1:] == [
         ("Raj", "developer email changed", None, "Sam", "sam@example.com", "sam@example.com", "new@example.com")
