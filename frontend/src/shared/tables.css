@@ -1,7 +1,7 @@
-/* v5's lists: cards with a table in a thin box, pills, name cells and the grey loading look.
-   The card itself (.card, .card-h) is in Shell.css. */
+/* v6's lists: tables with one-line rows, pills, name cells and the grey loading look.
+   The card itself, and how a table fills it (.card > .tbl), is in Shell.css. */
 .card.section {
-  margin-bottom: 24px;
+  margin-bottom: 16px;
 }
 
 /* A count stays next to the card's title. */
@@ -24,9 +24,18 @@
   white-space: nowrap;
 }
 
+/* In a title. */
+h1 .count {
+  height: 24px;
+  margin-left: 8px;
+  padding: 0 10px;
+  vertical-align: middle;
+}
+
+/* A table that isn't a card's own content (Shell.css) keeps a thin box. */
 .tbl {
   overflow: auto;
-  margin: 16px 20px 20px;
+  margin: 12px 16px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-in);
 
@@ -36,9 +45,10 @@
   }
 
   & th {
-    padding: 10px 16px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--border);
     color: var(--faint);
+    font-size: 13px;
     font-weight: 400;
     text-align: left;
     white-space: nowrap;
@@ -55,15 +65,24 @@
   }
 
   & td {
-    padding: 14px 16px;
+    padding: 7px 16px;
     border-bottom: 1px solid var(--border);
     font-variant-numeric: tabular-nums;
-    vertical-align: top;
+    vertical-align: middle;
     white-space: nowrap;
   }
 
   & td.muted {
     color: var(--faint);
+  }
+
+  /* In a list, what's fine is plain text: colour is only for what needs a look. */
+  & td > .pill.ok {
+    height: auto;
+    padding: 0;
+    background: none;
+    color: var(--faint);
+    font-weight: 400;
   }
 
   & tr:last-child td {
@@ -86,6 +105,10 @@
     color: var(--faint);
   }
 
+  & td.go svg {
+    vertical-align: -3px;
+  }
+
   & tr.click:hover td.go {
     color: var(--text);
   }
@@ -101,14 +124,15 @@
 .more {
   display: flex;
   justify-content: center;
-  padding: 0 20px 20px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  margin: -3px 0;
+  height: 22px;
+  margin: -2px 0;
   padding: 0 9px;
   border-radius: var(--radius-chip);
   background: var(--chip);
@@ -135,8 +159,17 @@
 
 .name {
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
+  gap: 10px;
+  align-items: center;
+
+  /* The name, and the quieter line beside it, or under it when there's no room. */
+  & > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+    min-width: 0;
+  }
 
   & .ini {
     display: grid;
@@ -152,15 +185,14 @@
     line-height: 1;
   }
 
-  & b {
-    display: block;
-  }
-
   & .sub {
-    display: block;
-    margin-top: 2px;
     color: var(--faint);
     font-size: 13px;
+    white-space: nowrap;
+
+    &:empty {
+      display: none;
+    }
   }
 }
 

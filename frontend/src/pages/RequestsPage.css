@@ -1,4 +1,4 @@
-/* v5's requests list. */
+/* v6's requests list. */
 .requests {
   /* The whole app's name, but the ID under it stays on one line. */
   & .name b {
@@ -14,10 +14,10 @@
     display: inline-block;
     max-width: 280px;
     margin-left: 8px;
-    color: var(--muted);
+    color: var(--faint);
     font-size: 13px;
     white-space: normal;
     overflow-wrap: break-word;
-    vertical-align: top;
+    vertical-align: middle;
   }
 }

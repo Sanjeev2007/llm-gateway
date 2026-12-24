@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./tables.css";
 
-// The thin box a table sits in, inside a card. `children` are the <thead> and <tbody>.
+// A list's table. As a card's own child it fills the card (Shell.css). `children` are the <thead> and <tbody>.
 export function TableBox({ children }: { children: ReactNode }) {
   return (
     <div className="tbl">

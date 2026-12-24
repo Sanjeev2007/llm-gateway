@@ -1,19 +1,14 @@
-.page-head > .new-app-button {
-  margin-left: auto;
-}
-
-/* v5's apps list: the search box above the table, in the same card. */
+/* v6's apps list: the search box above the table, in the same card. */
 .apps {
   & .search {
     position: relative;
-    width: 360px;
+    width: 380px;
     max-width: 100%;
-    padding: 20px 20px 0;
 
     & svg {
       position: absolute;
       bottom: 9px;
-      left: 30px;
+      left: 10px;
       width: 14px;
       height: 14px;
       color: var(--faint);

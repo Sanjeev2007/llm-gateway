@@ -13,6 +13,7 @@ import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { CRUMB_END } from "./shared/Crumb";
+import { PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { Unreachable } from "./shared/Unreachable";
 import "./Shell.css";
 import ThemeSwitch from "./ThemeSwitch";
@@ -142,10 +143,16 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
         </div>
       </aside>
       <main>
-        <nav className="topbar" aria-label="Where you are">
-          {inner ? <Link to={`/${section}`}>{list}</Link> : list}
-          <span id={CRUMB_END} />
-        </nav>
+        {/* One line: where you are, then what the page puts there (PageHead.tsx). */}
+        <div className="topbar">
+          <nav aria-label="Where you are">
+            {/* The list's name shows until there's a title, which says it too. */}
+            {inner ? <Link to={`/${section}`}>{list}</Link> : <span className="here">{list}</span>}
+            <span id={CRUMB_END} />
+          </nav>
+          <div id={PAGE_TITLE} />
+          <div id={PAGE_SIDE} />
+        </div>
         <div className="content">
           {tryAgain ? (
             <Unreachable onTryAgain={tryAgain} />
