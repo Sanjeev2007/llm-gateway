@@ -1,4 +1,4 @@
-"""Tasks 91 (the small part) and 139: what the Live map counts over its timeframe."""
+"""Tasks 91 (the small part), 139 and 140: what the Live map counts over its timeframe, and which apps it draws."""
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -83,7 +83,7 @@ async def _counts(browser, **asked):
     return {place["name"]: place["requests"] for place in places if place["requests"]}
 
 
-async def test_apps_show_by_name_with_their_developers_and_requests(admin, engine):
+async def test_apps_show_busiest_first_with_their_developers_and_requests(admin, engine):
     beta = await _add_app(engine, "beta", developers=2)
     alpha = await _add_app(engine, "Alpha", developers=1)
     quiet = await _add_app(engine, "Quiet")
@@ -93,8 +93,8 @@ async def test_apps_show_by_name_with_their_developers_and_requests(admin, engin
     await _add_request(engine, await _add_key(engine, alpha))
 
     assert (await _map(admin))["apps"] == [
-        {"id": alpha, "name": "Alpha", "developers": 1, "requests": 1, "refused": 0},
         {"id": beta, "name": "beta", "developers": 2, "requests": 5, "refused": 2},
+        {"id": alpha, "name": "Alpha", "developers": 1, "requests": 1, "refused": 0},
         {"id": quiet, "name": "Quiet", "developers": 0, "requests": 0, "refused": 0},
     ]
 
@@ -257,7 +257,7 @@ async def test_a_request_the_backup_answered_counts_at_the_backup(engine, app_ke
 async def test_no_apps(admin):
     shown = await _map(admin)
 
-    assert shown["apps"] == []
+    assert (shown["apps"], shown["apps_not_shown"]) == ([], 0)
     assert shown["gateway"] == {"running": 0, "requests": 0, "refused": 0}
     assert len(shown["providers"]) == 3
 
@@ -275,13 +275,120 @@ async def test_not_for_someone_waiting_or_not_logged_in(admin, engine):
     assert (await admin.get("/api/live-map")).status_code == 401
 
 
+async def _busy_app(engine, name, requests, *, ago=MINUTE, deleted=False):
+    app_id = await _add_app(engine, name, deleted=deleted)
+    if requests:
+        key = await _add_key(engine, app_id)
+        for _ in range(requests):
+            await _add_request(engine, key, ago=ago)
+    return app_id
+
+
+async def _drawn(browser, **asked):
+    """The names of the apps on the map, in their order, and how many apps aren't on it."""
+    shown = await _map(browser, **asked)
+    return [app["name"] for app in shown["apps"]], shown["apps_not_shown"]
+
+
+async def _24_apps(engine):
+    """"busy 01" sent the most, then "busy 02" and so on to "busy 22", which sent one. Two sent nothing."""
+    ids = {}
+    for number in range(1, 23):
+        ids[f"busy {number:02}"] = await _busy_app(engine, f"busy {number:02}", 23 - number)
+    for name in ("Idle b", "idle a"):
+        ids[name] = await _busy_app(engine, name, 0)
+    return ids
+
+
+THE_20 = [f"busy {number:02}" for number in range(1, 21)]
+
+
+async def test_only_the_20_busiest_apps_are_drawn_and_the_others_are_counted(admin, engine):
+    await _24_apps(engine)
+
+    assert await _drawn(admin) == (THE_20, 4)
+
+
+async def test_equally_busy_apps_go_by_name_and_capitals_do_not_count(admin, engine):
+    for name, requests in [("beta", 1), ("Gamma", 2), ("Alpha", 1), ("delta", 2)]:
+        await _busy_app(engine, name, requests)
+
+    assert await _drawn(admin) == (["delta", "Gamma", "Alpha", "beta"], 0)
+
+
+async def test_with_fewer_than_20_busy_apps_others_fill_the_map_by_name(admin, engine):
+    await _busy_app(engine, "Zulu", 1)
+    for number in range(25, 0, -1):
+        await _busy_app(engine, f"quiet {number:02}", 0)
+
+    assert await _drawn(admin) == (["Zulu", *(f"quiet {number:02}" for number in range(1, 20))], 6)
+
+
+async def test_the_busiest_are_those_of_the_timeframe(admin, engine):
+    for number in range(20):
+        await _busy_app(engine, f"now {number:02}", 1)
+    await _busy_app(engine, "yesterday", 3, ago=timedelta(hours=20))
+
+    assert "yesterday" not in (await _drawn(admin))[0]
+    assert (await _drawn(admin, timeframe="day"))[0][0] == "yesterday"
+
+
+async def test_a_deleted_app_is_never_drawn_or_counted_however_busy(admin, engine):
+    gone = await _busy_app(engine, "Gone", 5, deleted=True)
+    await _busy_app(engine, "Pilot", 1)
+
+    assert await _drawn(admin) == (["Pilot"], 0)
+    assert await _drawn(admin, also=gone) == (["Pilot"], 0)
+
+
+async def test_an_added_app_beyond_the_20_comes_first_with_its_own_numbers(admin, engine):
+    ids = await _24_apps(engine)
+
+    shown = await _map(admin, also=ids["busy 22"])
+
+    assert [app["name"] for app in shown["apps"]] == ["busy 22", *THE_20]
+    assert shown["apps"][0] == {"id": ids["busy 22"], "name": "busy 22", "developers": 0, "requests": 1, "refused": 0}
+    assert shown["apps_not_shown"] == 3
+
+
+async def test_an_added_app_among_the_20_moves_first_and_is_drawn_once(admin, engine):
+    ids = await _24_apps(engine)
+
+    others = [name for name in THE_20 if name != "busy 05"]
+    assert await _drawn(admin, also=ids["busy 05"]) == (["busy 05", *others], 4)
+
+
+async def test_an_added_app_follows_the_timeframe(admin, engine):
+    ids = await _24_apps(engine)
+    key = await _add_key(engine, ids["idle a"])
+    await _add_request(engine, key, "refused", ago=timedelta(hours=20))
+
+    added = (await _map(admin, also=ids["idle a"]))["apps"][0]
+    assert (added["name"], added["requests"], added["refused"]) == ("idle a", 0, 0)
+    added = (await _map(admin, also=ids["idle a"], timeframe="day"))["apps"][0]
+    assert (added["name"], added["requests"], added["refused"]) == ("idle a", 1, 1)
+
+
+async def test_adding_an_app_that_does_not_exist_changes_nothing(admin, engine):
+    await _24_apps(engine)
+
+    assert await _drawn(admin, also=999_999) == (THE_20, 4)
+
+
+@pytest.mark.parametrize("also", ["Pilot", "", 0, -1, 2**31])
+async def test_what_cannot_be_an_app_id_is_refused(admin, also):
+    status, kind, _ = refusal_of(await admin.get("/api/live-map", params={"also": also}))
+
+    assert (status, kind) == (400, "bad_request")
+
+
 async def test_more_apps_take_no_more_queries(admin, engine):
     queries = []
     event.listen(admin.app.state.engine.sync_engine, "before_cursor_execute", lambda *args: queries.append(args[2]))
 
-    async def queries_to_open():
+    async def queries_to_open(**asked):
         queries.clear()
-        await _map(admin)
+        await _map(admin, **asked)
         return len(queries)
 
     async def add_used_app(name):
@@ -290,7 +397,9 @@ async def test_more_apps_take_no_more_queries(admin, engine):
 
     await add_used_app("One")
     for_one = await queries_to_open()
-    for name in ("Two", "Three", "Four"):
-        await add_used_app(name)
+    for number in range(2, 23):
+        await add_used_app(f"App {number:02}")
+    last = await _add_app(engine, "Zulu")
 
     assert await queries_to_open() == for_one
+    assert await queries_to_open(also=last) == for_one

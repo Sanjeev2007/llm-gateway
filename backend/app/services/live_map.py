@@ -1,7 +1,7 @@
 """What the Live map shows: the apps, the gateway and the providers over a timeframe."""
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -10,10 +10,13 @@ from app.services.ai_providers import describe_providers
 from app.services.providers.base import Provider
 
 REFUSED = func.count().filter(models.Request.status == "refused")
+BUSIEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
 
 
-async def _apps(session: AsyncSession, start: datetime, end: datetime) -> list[dict]:
-    """Every app that isn't deleted, by name, with what it sent. The same query however many apps there are."""
+async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int | None) -> dict:
+    """The 20 apps that sent the most, busiest first and then by name, and before them the app `also`, whether or
+    not it's one of the 20. Deleted apps are never among them. "apps_not_shown" counts the others that aren't
+    deleted. It's one query however many apps there are."""
     developers = (
         select(models.AppDeveloper.app_id, func.count().label("count"))
         .group_by(models.AppDeveloper.app_id)
@@ -27,20 +30,36 @@ async def _apps(session: AsyncSession, start: datetime, end: datetime) -> list[d
         .group_by(models.GatewayKey.app_id)
         .subquery()
     )
-    apps = await session.execute(
+    requests = func.coalesce(sent.c.requests, 0)
+    # Every app with its place, and how many there are: both are worked out before any is left out.
+    ranked = (
         select(
             models.App.id,
             models.App.name,
             func.coalesce(developers.c.count, 0).label("developers"),
-            func.coalesce(sent.c.requests, 0).label("requests"),
+            requests.label("requests"),
             func.coalesce(sent.c.refused, 0).label("refused"),
+            func.row_number().over(order_by=(requests.desc(), func.lower(models.App.name))).label("place"),
+            func.count().over().label("total"),
         )
         .outerjoin(developers, developers.c.app_id == models.App.id)
         .outerjoin(sent, sent.c.app_id == models.App.id)
         .where(~models.App.is_deleted)
-        .order_by(func.lower(models.App.name))
+        .subquery()
     )
-    return [dict(app) for app in apps.mappings()]
+    wanted = ranked.c.place <= BUSIEST
+    order = [ranked.c.place]
+    if also is not None:
+        wanted = or_(wanted, ranked.c.id == also)
+        # The added one comes first, so that it's seen beside the gateway without scrolling.
+        order.insert(0, ranked.c.id != also)
+    shown = select(ranked).where(wanted).order_by(*order)
+    rows = (await session.execute(shown)).mappings().all()
+    fields = ("id", "name", "developers", "requests", "refused")
+    return {
+        "apps": [{field: row[field] for field in fields} for row in rows],
+        "apps_not_shown": rows[0]["total"] - len(rows) if rows else 0,
+    }
 
 
 async def _gateway(session: AsyncSession, start: datetime, end: datetime) -> dict:
@@ -64,12 +83,17 @@ async def _tries(session: AsyncSession, start: datetime, end: datetime) -> dict[
 
 
 async def describe_live_map(
-    session: AsyncSession, settings: Settings, providers: dict[str, Provider], start: datetime, end: datetime
+    session: AsyncSession,
+    settings: Settings,
+    providers: dict[str, Provider],
+    start: datetime,
+    end: datetime,
+    also: int | None,
 ) -> dict:
     """Counts what happened from `start` to `end`, both moments included."""
     tries = await _tries(session, start, end)
     return {
-        "apps": await _apps(session, start, end),
+        **await _apps(session, start, end, also),
         "gateway": await _gateway(session, start, end),
         "providers": [
             provider | tries.get(provider["name"], {"requests": 0, "failed": 0})

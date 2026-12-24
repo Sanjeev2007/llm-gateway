@@ -21,8 +21,8 @@ const anthropic = (changes = {}) =>
 const northwind = (changes = {}) =>
   openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", requests: 0, ...changes });
 const GATEWAY = { running: 1, requests: 1284, refused: 2 };
-const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()]) =>
-  answer({ apps, gateway: GATEWAY, providers });
+const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()], notShown = 0) =>
+  answer({ apps, apps_not_shown: notShown, gateway: GATEWAY, providers });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
@@ -32,6 +32,8 @@ const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
 const nodes = () => [...document.querySelectorAll<HTMLElement>(".node")];
 const node = (name: string) => nodes().find((card) => card.querySelector("b")?.textContent === name)!;
 const rows = (name: string) => [...node(name).querySelectorAll(".node-row")].map((row) => row.textContent);
+const sub = (name: string) => node(name).querySelector(".sub")!.textContent;
+const end = (name: string) => [...node(name).querySelectorAll(".node-end span")].map((part) => part.textContent);
 const labels = () => [...document.querySelectorAll(".line-label")].map((label) => label.textContent);
 // The lines in the order of the cards: the apps, then the providers.
 const lines = () => [...document.querySelectorAll(".lines g")];
@@ -39,6 +41,7 @@ const looks = () => lines().map((line) => line.querySelector("path")!.classList[
 const dots = () => lines().map((line) => line.querySelector(".dot") !== null);
 const middle = (card: HTMLElement) => parseFloat(card.style.top);
 const mapHeight = () => parseFloat(document.querySelector<HTMLElement>(".map-wrap")!.style.height);
+const appCards = () => nodes().filter((card) => card.querySelector("a"));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -56,11 +59,9 @@ describe("the Live map", () => {
     );
 
     expect(heading("Traffic, last hour")).toBeInTheDocument();
-    expect(within(node("Survey chat")).getByText("2 developers")).toBeInTheDocument();
-    expect(rows("Survey chat")).toEqual(["Last hour3 requests"]);
-    expect(within(node("Pilot")).getByText("1 developer")).toBeInTheDocument();
-    expect(rows("Pilot")).toEqual(["Last hour1 request"]);
-    expect(rows("Quiet")).toEqual(["Last hournone"]);
+    expect(sub("Survey chat")).toBe("2 developers · 3 requests");
+    expect(sub("Pilot")).toBe("1 developer · 1 request");
+    expect(sub("Quiet")).toBe("2 developers · no requests");
     expect(screen.getByRole("link", { name: "Pilot" })).toHaveAttribute("href", "/apps/7");
   });
 
@@ -79,11 +80,11 @@ describe("the Live map", () => {
     );
 
     expect(within(node("OpenAI")).getByText("Down")).toHaveClass("bad");
-    expect(rows("OpenAI")).toEqual(["Failed, last hour2"]);
+    expect(end("OpenAI")).toEqual(["Down", "2 failed"]);
     expect(within(node("Anthropic")).getByText("Up")).toHaveClass("ok");
-    expect(within(node("Anthropic")).getByText("a, b")).toBeInTheDocument();
-    expect(within(node("Northwind AI")).getByText("Fake")).toBeInTheDocument();
-    expect(rows("Northwind AI")).toEqual(["ModeNever starts", "Failed, last hour5"]);
+    expect(sub("Anthropic")).toBe("a, b");
+    expect(sub("Northwind AI")).toBe("northwind-1 · Never starts");
+    expect(end("Northwind AI")).toEqual(["Fake", "5 failed"]);
   });
 
   it("labels an app's line only when some were refused, and a provider's with its requests", async () => {
@@ -114,16 +115,19 @@ describe("the Live map", () => {
     expect(dots()[1]).toBe(false);
   });
 
-  it.each([1, 2, 3, 8, 30])("fits %i apps, with the gateway and the providers halfway down", async (count) => {
+  it.each([1, 2, 3, 8, 21])("fits %i apps, with the gateway and the providers beside the first", async (count) => {
     await openMap(traffic(Array.from({ length: count }, (_, i) => app(i + 1, `App ${i + 1}`))));
 
-    const apps = nodes().slice(0, count).map(middle);
+    const apps = appCards().map(middle);
     const between = apps.slice(1).map((top, i) => top - apps[i]);
-    expect(Math.min(120, ...between)).toBe(120); // a card is lower than that, so none overlap
+    expect(Math.min(72, ...between)).toBe(72); // a card is lower than that, so none overlap
     expect(apps[0]).toBeGreaterThan(60);
-    expect(apps[count - 1]).toBeLessThan(mapHeight() - 60);
-    expect(middle(node("Gateway"))).toBeCloseTo((apps[0] + apps[count - 1]) / 2);
-    expect(middle(node("Anthropic"))).toBeCloseTo(middle(node("Gateway")));
+    expect(apps[count - 1]).toBeLessThan(mapHeight() - 30);
+    // The same place however many apps there are, so it's in sight when the page opens.
+    expect(middle(node("Gateway"))).toBe(160);
+    expect(middle(node("Anthropic"))).toBe(160);
+    // Up to three apps are centred on the gateway, and more of them start at the top.
+    expect(count > 3 ? apps[0] : (apps[0] + apps[count - 1]) / 2).toBe(count > 3 ? 76 : 160);
 
     // Each app's line ends at a height of its own, on the gateway's card.
     const ends = lines()
@@ -133,6 +137,23 @@ describe("the Live map", () => {
     for (const end of ends) {
       expect(Math.abs(end - middle(node("Gateway")))).toBeLessThanOrEqual(50);
     }
+  });
+
+  it.each([
+    [980, "+980 more"],
+    [1234, "+1,234 more"],
+  ])("counts the %i apps that aren't drawn under the apps", async (notShown, words) => {
+    await openMap(traffic([app(1, "Pilot")], undefined, notShown));
+
+    const line = screen.getByText(words);
+    expect(parseFloat(line.style.top)).toBeGreaterThan(middle(node("Pilot")) + 30);
+    expect(parseFloat(line.style.top)).toBeLessThan(mapHeight());
+  });
+
+  it("says nothing of more apps when all are drawn", async () => {
+    await openMap(traffic([app(1, "Pilot")]));
+
+    expect(document.body).not.toHaveTextContent(/more/);
   });
 
   it("gives a long name whole on hover", async () => {
@@ -209,11 +230,9 @@ describe("the Live map", () => {
     gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
     await open(`/?timeframe=${timeframe}`);
 
-    const row = period.replace("last", "Last");
     expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
-    expect(rows("Pilot")).toEqual([`${row}3 requests`]);
+    expect(sub("Pilot")).toBe("2 developers · 3 requests");
     expect(rows("Gateway")).toEqual(["Running now1", `Requests, ${period}1,284`, `Refused, ${period}2`]);
-    expect(rows("OpenAI")).toEqual([`Failed, ${period}0`]);
     expect(document.body).not.toHaveTextContent(/last hour/i);
   });
 
@@ -226,8 +245,7 @@ describe("the Live map", () => {
     await open(`/?timeframe=custom&from=${from}&to=${to}`);
 
     expect(heading(`Traffic, ${dates}`)).toBeInTheDocument();
-    expect(rows("Pilot")).toEqual(["This period3 requests"]);
-    expect(rows("OpenAI")).toEqual(["Failed, this period0"]);
+    expect(rows("Gateway")).toContain("Requests, this period1,284");
   });
 
   it("keeps the old map and its words until the new timeframe's answer comes", async () => {
@@ -240,13 +258,13 @@ describe("the Live map", () => {
     expect(window.location.search).toBe("?timeframe=day");
     expect(node("Pilot")).toBe(card); // not drawn anew
     expect(heading("Traffic, last hour")).toBeInTheDocument();
-    expect(rows("Pilot")).toEqual(["Last hour3 requests"]);
+    expect(sub("Pilot")).toBe("2 developers · 3 requests");
     expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
 
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
     expect(node("Pilot")).toBe(card);
     expect(heading("Traffic, last 24 hours")).toBeInTheDocument();
-    expect(rows("Pilot")).toEqual(["Last 24 hours40 requests"]);
+    expect(sub("Pilot")).toBe("2 developers · 40 requests");
   });
 
   it("drops an older timeframe's answer that comes late", async () => {
@@ -258,6 +276,264 @@ describe("the Live map", () => {
     await choose("Last hour");
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
 
-    expect(rows("Pilot")).toEqual(["Last hour3 requests"]);
+    expect(sub("Pilot")).toBe("2 developers · 3 requests");
+  });
+});
+
+describe("the Live map's search for an app", () => {
+  const SEARCH = "POST /api/apps/search";
+  const also = (id: number, timeframe = "hour") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
+  const found = (...names: [id: number, name: string, status?: string][]) =>
+    answer({
+      price_list: "real",
+      more: false,
+      apps: names.map(([id, name, status = "active"]) => ({ id, name, status })),
+    });
+  // The map with the busiest app, and with an added one before it.
+  const PILOT = app(1, "Pilot");
+  const BOT = app(7, "Invoice bot", { requests: 0 });
+  const HELPER = app(8, "Invoice helper", { requests: 1 });
+  const mapWith = (...apps: object[]) => traffic(apps, undefined, 981 - apps.length);
+
+  const box = () => screen.getByRole<HTMLInputElement>("combobox", { name: "Add an app to the map" });
+  const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
+  const status = () => document.querySelector('[data-slot="combobox-status"]')?.textContent;
+  const names = () => appCards().map((card) => card.querySelector("b")!.textContent);
+  const asked = () => window.location.search;
+
+  async function typeSearch(words: string, wait = 500) {
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: words } });
+    await pass(wait);
+  }
+  async function pick(name: string) {
+    fireEvent.click(screen.getByRole("option", { name }));
+    await pass(50);
+  }
+  const hit = async (key: string) => {
+    fireEvent.keyDown(box(), { key });
+    await pass(50);
+  };
+
+  const server = (more: Parameters<typeof gateway>[0] = {}) =>
+    gateway({
+      "/api/me": [answer(VIEWER)],
+      [MAP]: [mapWith(PILOT)],
+      [also(7)]: [mapWith(BOT, PILOT)],
+      [also(8)]: [mapWith(HELPER, PILOT)],
+      [SEARCH]: [found([7, "Invoice bot"], [8, "Invoice helper"])],
+      ...more,
+    });
+
+  const sent = (fetch: ReturnType<typeof gateway>) =>
+    callsTo(fetch, "/api/apps/search").map(([, init]) => JSON.parse(String(init!.body)).search);
+
+  it("asks half a second after typing stops, for the words without spaces around them", async () => {
+    const fetch = server();
+    await open();
+
+    await typeSearch("  inv", 300);
+    await typeSearch("  invoice ", 499);
+    expect(sent(fetch)).toEqual([]);
+    expect(status()).toBe("Searching…");
+    await pass(1);
+
+    expect(sent(fetch)).toEqual(["invoice"]);
+    expect(options()).toEqual(["Invoice bot", "Invoice helper"]);
+    expect(status()).toBe("2 apps");
+  });
+
+  it("asks at once on Enter", async () => {
+    const fetch = server();
+    await open();
+
+    await typeSearch("invoice", 100);
+    await hit("Enter");
+
+    expect(sent(fetch)).toEqual(["invoice"]);
+    await pass(1000);
+    expect(sent(fetch)).toEqual(["invoice"]);
+  });
+
+  it("asks nothing and offers nothing for only spaces", async () => {
+    const fetch = server();
+    await open();
+
+    await typeSearch("   ", 1000);
+
+    expect(sent(fetch)).toEqual([]);
+    expect(options()).toEqual([]);
+  });
+
+  it("adds the picked app first, with its own numbers, and keeps it in the address", async () => {
+    server();
+    await open();
+
+    await typeSearch("invoice");
+    await pick("Invoice bot");
+
+    expect(asked()).toBe("?also=7");
+    expect(names()).toEqual(["Invoice bot", "Pilot"]);
+    expect(sub("Invoice bot")).toBe("2 developers · no requests");
+    expect(within(node("Invoice bot")).getByText("Added")).toBeInTheDocument();
+    expect(within(node("Pilot")).queryByText("Added")).not.toBeInTheDocument();
+    expect(box().value).toBe("Invoice bot");
+    expect(screen.getByText("+979 more")).toBeInTheDocument();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("is used with the keyboard alone", async () => {
+    server();
+    await open();
+
+    await typeSearch("invoice");
+    await hit("ArrowDown");
+    await hit("ArrowDown");
+    await hit("Enter");
+
+    expect(asked()).toBe("?also=8");
+    expect(names()).toEqual(["Invoice helper", "Pilot"]);
+  });
+
+  it("names the picked app in the box while its map is on the way", async () => {
+    const slow = held();
+    server({ [also(7)]: [slow.reply] });
+    await open();
+
+    await typeSearch("invoice");
+    await pick("Invoice bot");
+
+    expect(box().value).toBe("Invoice bot");
+    expect(names()).toEqual(["Pilot"]);
+    await slow.release(mapWith(BOT, PILOT));
+    expect(names()).toEqual(["Invoice bot", "Pilot"]);
+    expect(box().value).toBe("Invoice bot");
+  });
+
+  it("replaces the added app with another", async () => {
+    server();
+    await open();
+    await typeSearch("invoice");
+    await pick("Invoice bot");
+
+    await typeSearch("helper");
+    await pick("Invoice helper");
+
+    expect(asked()).toBe("?also=8");
+    expect(names()).toEqual(["Invoice helper", "Pilot"]);
+    expect(box().value).toBe("Invoice helper");
+  });
+
+  it.each([
+    ["its button", async () => fireEvent.click(screen.getByRole("button", { name: "Take Invoice bot off the map" }))],
+    ["emptying the box", async () => fireEvent.change(box(), { target: { value: "" } })],
+  ])("takes the added app off again with %s", async (_, takeOff) => {
+    server();
+    await open("/?also=7");
+
+    await takeOff();
+    await pass(50);
+
+    expect(asked()).toBe("");
+    expect(names()).toEqual(["Pilot"]);
+    expect(box().value).toBe("");
+  });
+
+  it("opens with the app of the address, so that a reload keeps it", async () => {
+    server();
+    await open("/?also=7");
+
+    expect(names()).toEqual(["Invoice bot", "Pilot"]);
+    expect(box().value).toBe("Invoice bot");
+  });
+
+  it("keeps the added app under another timeframe, and the timeframe when an app is added", async () => {
+    server({
+      [DAY]: [mapWith(PILOT)],
+      [also(7, "day")]: [mapWith(app(7, "Invoice bot", { requests: 9 }), PILOT)],
+      [also(8, "day")]: [mapWith(HELPER, PILOT)],
+    });
+    await open("/?also=7");
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Timeframe" }));
+    await pass(50);
+    fireEvent.click(screen.getByRole("option", { name: "1 day" }));
+    await pass(500);
+    expect(new URLSearchParams(asked()).get("also")).toBe("7");
+    expect(new URLSearchParams(asked()).get("timeframe")).toBe("day");
+    expect(sub("Invoice bot")).toBe("2 developers · 9 requests");
+
+    await typeSearch("invoice");
+    await pick("Invoice helper");
+    expect(new URLSearchParams(asked()).get("timeframe")).toBe("day");
+    expect(names()).toEqual(["Invoice helper", "Pilot"]);
+  });
+
+  it.each(["pilot", "0", "-3", "1.5", "2147483648", ""])(
+    "shows the map without an app for also=%s in the address",
+    async (value) => {
+      const fetch = server();
+      await open(`/?also=${value}`);
+
+      expect(callsTo(fetch, MAP)).toHaveLength(1);
+      expect(names()).toEqual(["Pilot"]);
+      expect(box().value).toBe("");
+    }
+  );
+
+  it("shows the map without an app that doesn't exist or is deleted", async () => {
+    server({ [also(99)]: [mapWith(PILOT)] });
+    await open("/?also=99");
+
+    expect(names()).toEqual(["Pilot"]);
+    expect(box().value).toBe("");
+    expect(screen.queryByText("Added")).not.toBeInTheDocument();
+  });
+
+  it("doesn't offer deleted apps", async () => {
+    server({ [SEARCH]: [found([7, "Invoice bot"], [9, "Invoice old", "deleted"])] });
+    await open();
+
+    await typeSearch("invoice");
+
+    expect(options()).toEqual(["Invoice bot"]);
+    expect(status()).toBe("1 app");
+  });
+
+  it("offers ten apps at most, and asks for more letters", async () => {
+    server({ [SEARCH]: [found(...Array.from({ length: 11 }, (_, i): [number, string] => [i + 10, `App ${i + 10}`]))] });
+    await open();
+
+    await typeSearch("app");
+
+    expect(options()).toHaveLength(10);
+    expect(status()).toBe("The first 10 apps. Type more to narrow them down");
+  });
+
+  it.each([
+    ["nothing is found", found(), "No apps match"],
+    ["only deleted apps are found", found([9, "Old", "deleted"]), "No apps match"],
+    ["the gateway can't be reached", unreachable, "Couldn't search the apps"],
+  ])("says so when %s", async (_, reply, words) => {
+    server({ [SEARCH]: [reply] });
+    await open();
+
+    await typeSearch("x");
+
+    expect(options()).toEqual([]);
+    expect(status()).toBe(words);
+    expect(names()).toEqual(["Pilot"]);
+  });
+
+  it("drops an older search's answer that comes late", async () => {
+    const slow = held();
+    server({ [SEARCH]: [slow.reply, found([8, "Invoice helper"])] });
+    await open();
+
+    await typeSearch("inv");
+    await typeSearch("helper");
+    await slow.release(found([7, "Invoice bot"]));
+
+    expect(options()).toEqual(["Invoice helper"]);
   });
 });

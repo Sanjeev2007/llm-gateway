@@ -153,7 +153,9 @@ export interface ProviderState {
 
 // Counted over the timeframe asked for, as of when it was asked. `running` is what runs at that moment.
 export interface LiveMap {
-  apps: (AppName & { developers: number; requests: number; refused: number })[]; // by name, without deleted ones
+  // The 20 busiest apps, equal ones by name, and before them the one asked for with `also`. Never a deleted one.
+  apps: (AppName & { developers: number; requests: number; refused: number })[];
+  apps_not_shown: number; // the other apps that aren't deleted
   gateway: { running: number; requests: number; refused: number }; // made-up keys count too
   providers: (ProviderState & { requests: number; failed: number })[]; // every try at the provider counts
 }
@@ -464,8 +466,10 @@ export function setFakeMode(mode: FakeMode) {
   return callGateway<{ mode: FakeMode }>("PUT", "/api/providers/northwind/mode", { mode });
 }
 
-export function getLiveMap(timeframe: Timeframe) {
-  return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams({ ...timeframe })}`);
+// `also` is the app the search added to the map.
+export function getLiveMap(timeframe: Timeframe, also?: number) {
+  const query = new URLSearchParams({ ...timeframe, ...(also && { also: String(also) }) });
+  return callGateway<LiveMap>("GET", `/api/live-map?${query}`);
 }
 
 // `before` is the last row's request ID, for "Load more".
