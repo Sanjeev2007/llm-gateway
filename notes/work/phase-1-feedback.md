@@ -1,6 +1,7 @@
 # Phase 1 feedback: what to add, fix and change
 
 > From the Phase 1 review, 24 Dec 2026. **Nothing here is started. Build only when I say so.**
+> **Phase 2 starts only when everything here is done** (my rule, 24 Dec).
 > "Picked" = I chose it on 24 Dec. "Assumed" = the AI filled a gap and I haven't confirmed it.
 
 ## General, from now on: I can explain every flow

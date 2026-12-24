@@ -567,6 +567,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 # Phase 2: it survives and explains itself
 
+> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec).
+
 ## Stage H: Retry, backup, early timeout
 
 **67. Sort a company's errors into kinds**
