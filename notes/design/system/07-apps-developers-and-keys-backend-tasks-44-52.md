@@ -4,6 +4,13 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** built, reviewed and joined on the branch `phase-1` (23 Dec), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
+>
+> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> - A developer on no app stays in the database (117)
+> - The audit stores the developer's ID and shows today's name and email (123)
+> - A key is saved with a fingerprint (120)
+> - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
+> - The backend files move into folders by type (114)
 
 ## 1. Goal
 
@@ -78,7 +85,7 @@ An admin can add an app with its developers, budgets and limits, give it a key, 
 - **Given** a developer leaves or I remove them from an app, **when** it saves, **then** that app's key is cancelled, a new key is made straight away, and the audit records the removal.
 - **Given** a new key was made after a developer left, **when** I send it to the app's remaining developers, **then** the app works again only once they put the new key in. Until then its requests are refused (US-04b). The gateway doesn't send the key itself.
 - **Given** I remove an app's only developer, **when** it saves, **then** the old key is still cancelled and a new one made. The app and its new key stay unused until an admin adds a new developer and sends them the key, or the app is deleted. *(Changed 19 Dec: a new developer can be added later.)*
-- **Given** a developer is now on no apps, **when** they're removed from their last app, **then** they're dropped from the developer list, and the audit still has their name and email.
+- **Given** a developer is now on no apps, **when** they're removed from their last app, **then** they're dropped from the developer list, and the audit still has their name and email. *(Changed 24 Dec: they stay in the database, from task 117.)*
 - **Given** I'm a viewer, **when** I try to add, remove or change a developer, even by calling the backend directly, **then** I'm refused.
 
 *"When I change their email" isn't in v4. It's built in tasks 49 and 57 (22 Dec).*
@@ -174,7 +181,7 @@ The app has no key yet.
 | Known, other name | Linked, and the name changes to the typed one, in the audit |
 | Already on this app | Refused: they're already on it |
 
-**Remove**, in one step: unlink, cancel the app's key, make a new key, write the audit records. A developer left on no apps is dropped from the list. If the app had no working key, no new one is made.
+**Remove**, in one step: unlink, cancel the app's key, make a new key, write the audit records. A developer left on no apps is dropped from the list. If the app had no working key, no new one is made. **From task 117** they aren't dropped.
 
 **Change an email:** once, and every app shows it. An email another developer has is refused. The audit keeps the old and the new one.
 
@@ -310,8 +317,8 @@ A blank "Why" means none was recorded.
 | 18 Dec | For each developer the gateway keeps a name and email | Admin can see who they are and contact them |
 | 18 Dec | A developer on several apps is stored once, so a change of email is made in one place | Each fact in one place |
 | 18 Dec | When a developer was added to or removed from an app is kept only in the audit; the app lists only current developers | Each fact in one place |
-| 18 Dec | Audit records about a developer keep their name and email as they were at the time (a snapshot, like prices on a part) | The audit can't be edited, so it shows what was true then |
-| 18 Dec | A developer on no apps is removed from the developer list; the audit keeps their name and email | |
+| 18 Dec | Audit records about a developer keep their name and email as they were at the time (a snapshot, like prices on a part) (replaced 24 Dec: the developer's ID, today's name is shown, task 123) | The audit can't be edited, so it shows what was true then |
+| 18 Dec | A developer on no apps is removed from the developer list; the audit keeps their name and email (replaced 24 Dec: the row stays, task 117) | |
 | 18 Dec | An app has a name. Who added it, and when, is only in the audit | Each fact in one place |
 | 18 Dec | App names are unique, even after the app is deleted; adding an app with a taken name is refused | |
 | 18 Dec | A deleted app is kept and marked deleted, so its old requests still show its name and that it was deleted | Old requests stay readable |
@@ -325,7 +332,7 @@ A blank "Why" means none was recorded.
 | 19 Dec | A viewer sees only the start of an app's key (like `gw_8f3k…`), never the full key | |
 | 19 Dec | A deleted app's requests are refused with the reason "app deleted" | |
 | 19 Dec | Deleting an app is final; it can't be brought back | |
-| 19 Dec | Deleting an app takes its developers off it. A developer left on no apps is dropped from the developer list (the audit keeps them) | |
+| 19 Dec | Deleting an app takes its developers off it. A developer left on no apps is dropped from the developer list (the audit keeps them) (replaced 24 Dec: a developer left on no app stays, task 117) | |
 | 19 Dec | Adding an app still needs at least one developer (18 Dec decision kept) | |
 | 19 Dec | A developer's email is unique: a second developer with a taken email is refused | |
 | 19 Dec | To add a developer, the admin types a name and email. If the email belongs to an existing developer, it's linked to that developer, not stored again | |

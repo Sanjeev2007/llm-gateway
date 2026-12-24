@@ -1,6 +1,7 @@
 # User stories and acceptance criteria (reviewed 18 Dec 2026)
 
 > **Reviewed by me on 18 Dec. Updated 19 Dec** to match the 18 Dec decisions: locked keys (US-04a, new US-04d), carry-over budgets (US-06a), deleting an app (US-04b, US-06a, US-07), blocked email (US-09b), companies found down in the audit (US-11), fake provider on the live map (US-21). Later on 19 Dec: answers to the new questions (keys on the app page, deleted apps, 3-month alert, alert emails in US-20, fake provider always on the map) and a new US-04e for app developers. Later still on 19 Dec: audit details in US-11, the Companies page in US-08a and US-08b, and no new key when an app is deleted (US-07). Lines changed on 19 Dec are marked. A few questions at the bottom are still open. Written by AI from [[notes/design/03-requirements|03-requirements]], [[notes/design/01-scope|01-scope]] and the decisions in [[notes/log/02-decisions-log|02-decisions-log]].
+> **Changed 24 Dec** after the Phase 1 review: unblock, developers on no app, names in the audit, People for viewers, searching messages, the Live map. Each line says so. Where it says "company" for OpenAI or Anthropic, read "provider". New stories (US-22 to US-24) are in [file 11](system/11-phase-1-feedback-tasks-114-144.md).
 > **?** = AI wasn't sure. Listed again in "Questions for me" at the bottom.
 > **[DBMS]** = added 18 Dec for the DBMS topics in [[notes/design/03-requirements|03-requirements]]. They make sure the database prevents problems. Only topics you can see from the outside are here. Keys, functional dependencies, normalization and ER mapping go in the table design.
 
@@ -77,7 +78,7 @@
 **As an** admin, **I want** to record who develops each app, and add or remove them, **so that** I know who has the app's key, and a developer who leaves can't keep using it.
 
 - **Given** I'm an admin adding an app, **when** I save it without at least one developer (name and email), **then** it's refused. *(Decided 18 Dec, confirmed 19 Dec.)*
-- **Given** I'm an admin, **when** I add a developer to an app by typing their name and email, **then** they're listed on the app, and the audit records it with their name and email as they were at the time.
+- **Given** I'm an admin, **when** I add a developer to an app by typing their name and email, **then** they're listed on the app, and the audit records it. *(Changed 24 Dec: the audit points at the developer and shows today's name and email, was "as they were at the time". Built in task 123.)*
 - **Given** I open an app, **when** I look at its developers, **then** I see only the ones working on it now. When each was added or removed is read from the audit.
 - **[DBMS: candidate/alternate key]** **Given** the email I type already belongs to a developer (for example on another app), **when** I save, **then** that same developer is linked to this app, not saved a second time. Two developers can never have the same email. *(Decided 19 Dec.)*
 - **Given** the email I type belongs to a developer saved under a different name, **when** I save, **then** their name changes to the one I typed, and the audit records it. *(Decided 19 Dec.)*
@@ -86,7 +87,7 @@
 - **Given** a developer leaves or I remove them from an app, **when** it saves, **then** that app's key is cancelled, a new key is made straight away, and the audit records the removal.
 - **Given** a new key was made after a developer left, **when** I send it to the app's remaining developers, **then** the app works again only once they put the new key in. Until then its requests are refused (US-04b). The gateway doesn't send the key itself.
 - **Given** I remove an app's only developer, **when** it saves, **then** the old key is still cancelled and a new one made. The app and its new key stay unused until an admin adds a new developer and sends them the key, or the app is deleted. *(Changed 19 Dec: a new developer can be added later.)*
-- **Given** a developer is now on no apps, **when** they're removed from their last app, **then** they're dropped from the developer list, and the audit still has their name and email.
+- **Given** a developer is now on no apps, **when** they're removed from their last app, **then** they stay in the database, on no app, and adding their email to an app again uses the same developer. *(Changed 24 Dec: was "dropped from the developer list". Built in task 117.)*
 - **Given** I'm a viewer, **when** I try to add, remove or change a developer, even by calling the backend directly, **then** I'm refused.
 
 **US-04b: Cancel a leaked or lost key**
@@ -166,7 +167,7 @@
 - **Given** I delete an app, **when** the delete saves, **then** its key is cancelled (US-04b) and its budgets stop topping up (US-06a).
 - **[DBMS: candidate/alternate key]** **Given** an app was deleted, **when** someone adds a new app with its name, or with any old name it had before a rename, **then** it's refused with "app name already taken". An app's names stay taken for good.
 - **Given** an app has been deleted, **when** anyone looks for a way to bring it back, **then** there is none: deleting is final. *(Decided 19 Dec.)*
-- **Given** I delete an app, **when** the delete saves, **then** its developers are taken off it. A developer who is now on no apps is dropped from the developer list, and the audit still has their name and email (US-04e). *(Decided 19 Dec.)*
+- **Given** I delete an app, **when** the delete saves, **then** its developers are taken off it. A developer who is now on no apps stays in the database (US-04e). *(Decided 19 Dec, changed 24 Dec. Built in task 117.)*
 - **Given** I delete an app, **when** its developers are taken off it, **then** no new key is made: only the old key is cancelled. This is not like removing a developer (US-04e). *(Added 19 Dec, from the 18 Dec answer "Deleted app's key and budget: key cancelled, top-up stops", the 18 Dec answer that the new key "stays there until the app is removed", and the 19 Dec decision that a deleted app's page shows "its cancelled key".)*
 - **Given** an app has been deleted, **when** I open the Apps page, **then** it's still listed, marked deleted. *(Decided 19 Dec.)*
 - **Given** an app has been deleted, **when** I open the Usage page (US-17), **then** its past spending still counts in the totals. *(Decided 19 Dec.)*
@@ -214,7 +215,7 @@
 - **Given** someone is waiting, **when** I reject them, **then** they can't log in, their username and email go on a blocked list, and the audit records it. *(Changed 19 Dec: the email is blocked too, decided 18 Dec.)*
 - **Given** a username or an email is on the blocked list, **when** someone tries to sign up with either one, even with a new username and the same email, **then** it's refused.
 - **Given** I'm an admin, **when** I open the blocked list, **then** I see every blocked username with its email, and who blocked it and when.
-- **Given** I'm an admin, **when** I remove someone from the blocked list, **then** their old sign-up is deleted, their username and email can be used to sign up again, and the audit records it.
+- **Given** I'm an admin, **when** I remove someone from the blocked list, **then** they're back to "waiting", an admin can approve them again, they log in with the password they had, and the audit records it. *(Changed 24 Dec: was "their old sign-up is deleted". Built in task 117.)*
 - **Given** I'm a viewer, **when** I try to change the blocked list, **then** I'm refused.
 
 **US-09c: Log in**
@@ -233,6 +234,7 @@
 - **Given** I'm the only admin, **when** I try to become a viewer, or another admin tries to remove me, **then** it's refused (there must always be at least one admin).
 - **Given** someone is logged in, **when** an admin removes them, **then** they're logged out straight away and can't open another page.
 - **[DBMS: delete anomaly]** **Given** a person who made changes is removed, **when** I open the audit, **then** their past records are still there with their name.
+- **Given** I'm a viewer, **when** I look for People, even from the backend, **then** it isn't in my menu and I'm refused. *(Added 24 Dec: viewers could look at it before. Built in task 135.)*
 
 ## US-11 Audit (ACID)
 
@@ -240,7 +242,7 @@
 
 - **Given** an admin changes an app, key, budget, per-minute limit, cap, alert level, person, role, the blocked list, the outage switch or the fake provider's mode, **when** the change saves, **then** an audit record with who, what and when saves with it. *(Changed 19 Dec: fake provider's mode added, from the 19 Dec decision "the change goes in the audit".)*
 - **Given** an admin changes a value, **when** the audit record saves, **then** it shows the old and the new value, and which app and company, like "App 1's OpenAI budget changed from $50 to $20". *(Added 19 Dec, from the 18 Dec decision "An audit record of a change shows the old and new value and which app and company".)*
-- **Given** an admin does something to a person (for example approves or promotes them), **when** the audit record saves, **then** it shows that person's username. *(Added 19 Dec, from the 18 Dec decision "An audit record about a person shows that person's username".)*
+- **Given** an admin does something to a person (for example approves or promotes them), **when** the audit record saves, **then** it shows that person's username, as it is today. *(Added 19 Dec, from the 18 Dec decision "An audit record about a person shows that person's username".)*
 - **Given** an audit record from long ago, **when** I open the audit, **then** it's still there. Audit records are kept forever, never cleaned up. *(Added 19 Dec, from the 18 Dec decision "Audit records are kept forever, never deleted, even when old".)*
 - **Given** a change is made, **when** saving the audit record fails, **then** the change isn't saved either (both or neither).
 - **Given** a company is marked down with the outage switch, **when** a request finds it down, **then** an audit record saves what happened and when, with "who" left empty. An empty "who" means a company was found down, since no person did it. *(Added 19 Dec, decided 18 Dec.)*
@@ -308,6 +310,7 @@
 **As an** admin or viewer, **I want** to find requests by ID, app and status, **so that** I can find one request quickly when someone reports a problem.
 
 - **Given** a request ID, **when** I search for it, **then** I get exactly that request.
+- **Given** any text from a request's input or output, **when** I search for it, **then** I get the requests it's in. *(Added 24 Dec. This and the ID are built in task 131, app and status in 81 and 82.)*
 - **Given** I pick an app and the status "failed", **when** I search, **then** I see only that app's failed requests.
 - **[DBMS: indexing]** **Given** 100,000 requests in the log, **when** I search by ID, or by app and status, **then** results show in under 1 second.
 
@@ -338,8 +341,9 @@
 
 **As an** admin or viewer, **I want** a live picture of the apps, the gateway and the companies, with requests moving between them, **so that** I can see at a glance what's happening and where something is going wrong.
 
-- **Given** I open the Live map, **when** the page loads, **then** I see each app on one side, the gateway in the middle, and OpenAI and Anthropic on the other side, with lines joining them.
+- **Given** I open the Live map, **when** the page loads, **then** I see the 20 busiest apps *(changed 24 Dec: was every app, task 140)* on one side, the gateway in the middle, and OpenAI and Anthropic on the other side, with lines joining them.
 - **Given** I open the Live map, **when** the page loads, **then** the fake provider is shown beside OpenAI and Anthropic, under the name **Northwind AI** (model `northwind-1`), with a "fake" label. It's always shown, in every copy of the gateway. *(Added 19 Dec. Shown and labelled: decided 18 Dec. Always shown: decided 19 Dec. Name picked 20 Dec.)*
+- **Given** I'm on the Live map, **when** I pick a timeframe, **then** the map and its number tiles show that time. It opens on the last hour. *(Added 24 Dec, tasks 139 and 141.)*
 - **Given** an app has been deleted (US-07), **when** I open the Live map, **then** that app isn't shown. *(Decided 19 Dec.)*
 - **Given** an app sends a request, **when** it goes through the gateway, **then** the map shows it moving from the app to the gateway to the company that answers, without reloading the page.
 - **Given** a request switches to the backup, **when** it happens, **then** the map shows it moving to the other company.

@@ -4,6 +4,15 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** built on the branch `pr-6-audit-and-people` (draft PR 6), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
+>
+> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> - Unblocking puts someone back to "waiting", with the account they had. Nothing is deleted (117)
+> - The audit stores IDs and shows today's names (123)
+> - Viewers don't get People (135)
+> - The Audit gets a search, a timeframe and one "Change" column (128, 133, 134). People gets a search, "Load more" and the number waiting (136, 137)
+> - The look is v6 now, not v5 (125–128)
+> - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
+> - The backend files move into folders by type (114)
 
 ## 1. Goal
 
@@ -40,7 +49,7 @@ Every change is recorded: who, what, when, old and new value. A change and its r
 - **Given** someone is waiting, **when** I reject them, **then** they can't log in, their username and email go on a blocked list, and the audit records it. *(Changed 19 Dec: the email is blocked too, decided 18 Dec.)*
 - **Given** a username or an email is on the blocked list, **when** someone tries to sign up with either one, even with a new username and the same email, **then** it's refused.
 - **Given** I'm an admin, **when** I open the blocked list, **then** I see every blocked username with its email, and who blocked it and when.
-- **Given** I'm an admin, **when** I remove someone from the blocked list, **then** their old sign-up is deleted, their username and email can be used to sign up again, and the audit records it.
+- **Given** I'm an admin, **when** I remove someone from the blocked list, **then** their old sign-up is deleted, their username and email can be used to sign up again, and the audit records it. *(Changed 24 Dec: they go back to "waiting" and keep their account, from task 117.)*
 - **Given** I'm a viewer, **when** I try to change the blocked list, **then** I'm refused.
 
 - **US-09c** **Given** I forgot my password, **when** I ask an admin, **then** the admin can set a new one for me (no "forgot password" page for now).
@@ -116,7 +125,7 @@ stateDiagram-v2
 |---|---|---|
 | Approve | waiting → approved, as a viewer | No |
 | Reject | waiting → rejected. Username and email can't sign up again | Yes |
-| Remove from blocked list | The old sign-up is deleted. They can sign up again and wait for approval | Yes |
+| Remove from blocked list | The old sign-up is deleted. They can sign up again and wait for approval. **From task 117:** back to waiting, same account | Yes |
 | Make admin / make viewer | The role changes, from their next click | No |
 | New password | The new hash replaces the old. All their logins end | No |
 | Remove | approved → removed. All their logins end at once. Username and email stay taken | Yes |
@@ -141,12 +150,12 @@ Before an admin becomes a viewer or is removed, the backend counts the admins, i
 | `company` | Which company, if any |
 | `key_id` | Which key, if any. Never the key itself |
 | `person` | The username it was done to, if any |
-| `developer_name`, `developer_email` | As they were then |
+| `developer_name`, `developer_email` | As they were then. **From task 123:** the developer's ID instead |
 | `from`, `to` | Old and new value |
 | `when` | When |
 
 - Kept forever. Can't be changed or deleted.
-- `who` and `person` are plain text, not links to People: an unblocked person's sign-up is deleted, and the record must stay.
+- `who` and `person` are plain text, not links to People: an unblocked person's sign-up is deleted, and the record must stay. **From task 123** they are links, because nobody is deleted any more.
 - Indexes: `when`, `app_id`, `what`.
 
 ### Columns of `people` used here
@@ -209,7 +218,7 @@ Username, status, email and role, with the buttons that fit:
 | Removed | **Approve again (as Viewer)** |
 | Blocked | **Remove from blocked list** |
 
-Below: "Recent changes about …", read from the audit. Only admins see it, and the backend doesn't send it to viewers. Viewers see both pages with no buttons at all.
+Below: "Recent changes about …", read from the audit. Only admins see it, and the backend doesn't send it to viewers. Viewers see both pages with no buttons at all. **From task 135** viewers don't get either page.
 
 | Box | Says |
 |---|---|
@@ -265,7 +274,7 @@ A blank "Why" means none was recorded.
 | 18 Dec | Using the outage switch goes in the audit after all (who and when), as decided 17 Dec. Also, when a request finds a company down, that goes in the audit. Only whether each company is down right now is kept on the company | The gateway needs the audit to tell one outage from the next |
 | 18 Dec | When a request finds a company down, its audit record has no "who" (empty). Empty "who" means a company was found down | No person did it |
 | 18 Dec | Who did something and when (approved a person, created or cancelled a key) is kept only in the audit and read from there, not also on the person or key | Each fact in one place |
-| 18 Dec | Removing someone from the blocked list deletes their old sign-up, so they can sign up again | |
+| 18 Dec | Removing someone from the blocked list deletes their old sign-up, so they can sign up again (replaced 24 Dec: back to "waiting", same account, task 117) | |
 | 18 Dec | No separate blocked list table: the blocked list is just the sign-ups with status "rejected". When they were blocked is read from the audit | Username and email aren't stored twice |
 | 18 Dec | A removed person isn't deleted: their status becomes "removed" (a 4th status), so the audit still shows their username | Their past actions stay readable |
 | 18 Dec | A removed person's username and email stay taken: signing up with either is refused | |
@@ -276,9 +285,9 @@ A blank "Why" means none was recorded.
 | 18 Dec | Key looks go only in the audit. The separate key looks list is dropped; the last look is read from the audit | Each look stored in one place, and the audit shows everything |
 | 18 Dec | A key-look audit record shows the app and when that key was made, not the key itself | The key stays encrypted and in one place, and isn't shown to whoever reads the audit |
 | 18 Dec | Audit records are kept forever, never deleted, even when old | |
-| 19 Dec | Usernames can't be changed once signed up | Username can be the primary key of People |
+| 19 Dec | Usernames can't be changed once signed up | Username can be the primary key of People (replaced 24 Dec: a number `id` is, task 119. Usernames still can't change) |
 | 19 Dec | Audit records about a key store the key's id (a foreign key), never the key itself | Links each key-created, cancelled and looked-at record to the exact key |
-| 19 Dec | key_made_at dropped from audit records; when a key was made is read from its "key created" record | Each fact in one place |
+| 19 Dec | key_made_at dropped from audit records; when a key was made is read from its "key created" record (replaced 24 Dec: read from the key's `created_at`, task 123) | Each fact in one place |
 | 19 Dec | General rule: never store a fact twice. Always read it from the original, unless the copy has a real use or makes it faster (then it's a deliberate copy, written down as one) | Each fact in one place, with planned exceptions |
 | 19 Dec | People and Audit are two separate pages in the menu | |
 | 19 Dec | A viewer doesn't see admin buttons at all (hidden, not greyed out) | |
@@ -289,7 +298,7 @@ A blank "Why" means none was recorded.
 | 19 Dec | Sign-up with a blocked username or email says "This username or email is blocked" | |
 | 19 Dec | "Are you sure?" also before Remove from blocked list, but not before marking a company back up | "not for company back up but for removing someone from the blocked list" |
 | 19 Dec | Audit page has filters: who, kind of change, and dates | |
-| 19 Dec | A viewer can open a person's page, look only | |
+| 19 Dec | A viewer can open a person's page, look only (replaced 24 Dec: viewers don't get People at all, task 135) | |
 | 22 Dec | Someone rejected while on the Waiting screen goes to Login with "You've been logged out", like a removed person | |
 | 22 Dec | When an admin sets a new password for a person, all of that person's logins end | |
 | 22 Dec | Long lists (Audit, Requests) show the newest 50, then "Load more" | |

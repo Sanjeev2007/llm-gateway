@@ -2,6 +2,7 @@
 
 > Written by AI from the agreed scope, for me to check and change. Each line is also the spec and the test.
 > **(default)** = a number or rule AI picked. Not decided by me yet.
+> "Company" for OpenAI, Anthropic and Northwind AI is called "provider" since 24 Dec.
 
 ## Phase 1
 
@@ -10,14 +11,14 @@
 | 1 | One endpoint | Take every app's request at one address and return the AI's reply | Two different apps use the same address and both get replies |
 | 2 | OpenAI and Anthropic | Accept the same request format whichever company answers | Change only the model name, and the app's code still works |
 | 3 | Provider keys hidden | Keep the real keys on the server and never return, show or log them in full | Search replies, logs and browser traffic: no real key |
-| 4 | Gateway key per app | Only an admin can create or cancel a key. The key is stored locked (encrypted), not as a hash, and an admin can see it at any time (changed 19 Dec: was "shown once"; decided 18 Dec). A cancelled or wrong key is refused | Cancel a key, and the next request fails |
+| 4 | Gateway key per app | Only an admin can create or cancel a key. The key is stored locked (encrypted), not as a hash, and an admin can see it at any time (changed 19 Dec: was "shown once"; decided 18 Dec). A cancelled or wrong key is refused. A request finds its key by a fingerprint, without decrypting (added 24 Dec, task 120). | Cancel a key, and the next request fails |
 | 5 | Cost per request | Work out cost from tokens in, tokens out and that model's price. Keep all the decimals. Two price lists, real and demo: the one in use counts towards budgets, and a request shows both costs | The real cost matches one worked out by hand (changed 18 Dec: the demo cost isn't checked by hand), and a $0.0002 request isn't saved as $0 |
 | 6 | Budget per app (ACID) | Give each app a separate monthly budget per company. Once one is spent, block that app from that company with a clear error, without affecting other apps. The app can choose the other company | Two requests together, money for one: exactly one passes |
 | 7 | Request log | Save every request, including blocked and failed ones: ID, app, model, status, tokens, cost, time taken, plus the full prompt and reply | Send 10 mixed requests, find 10 rows |
 | 8 | Fake provider | Act like a real one and, on command, answer normally, be slow, never start, stop halfway, give errors, say "too many requests", say "out of money" or say the request is written wrong. Costs no real money: it has a pretend price and its own budget per app, so budgets can be tested on it (changed 20 Dec: was "costs nothing", 6 modes). A switch makes the gateway treat a real company as down | Switch to each mode and see that behaviour. Mark OpenAI as down, and the real Anthropic answers |
 | 9 | Sign up and login | Sign-up asks for a username, password and email. First account becomes admin. Others wait for approval and see nothing until then. Passwords are never stored as plain text | A new account can't open any page until approved |
-| 10 | Roles | Admin does everything. Viewer only looks. The backend checks it, not just the screen. A removed person loses access straight away. The last admin can't step down or be removed | A viewer sends "create key" directly and gets refused. The only admin tries to become a viewer and gets refused |
-| 11 | Audit (ACID) | Record who did what and when for apps, keys, budgets, people and roles. The change and its record save together or not at all. Entries can't be edited in the dashboard. Only admins can see it | Force a failure midway: neither the change nor the record is saved |
+| 10 | Roles | Admin does everything. Viewer only looks. The backend checks it, not just the screen. A removed person loses access straight away. The last admin can't step down or be removed. Viewers don't get the People page (changed 24 Dec, task 135). | A viewer sends "create key" directly and gets refused. The only admin tries to become a viewer and gets refused |
+| 11 | Audit (ACID) | Record who did what and when for apps, keys, budgets, people and roles. The change and its record save together or not at all. Entries can't be edited in the dashboard. Only admins can see it. It stores IDs, so old entries show today's names (changed 24 Dec, task 123). | Force a failure midway: neither the change nor the record is saved |
 
 ## Phase 2
 
@@ -29,7 +30,7 @@
 | 15 | Request and token limits | Each app has its own limits per minute. Going over is refused with "too many requests" and when to try again | Flood from one app, and another app still works |
 | 16 | Trace | Show each step of one request in order, with its result and time | Open a request that used the backup and see every step |
 | 17 | Usage page | Show cost, tokens, requests and errors by app, model and day, matching the request log | Totals equal the sum of the log |
-| 18 | Search | Find requests by ID, app and status | Search an ID and get exactly that request |
+| 18 | Search | Find requests by ID, app and status. Also by any text in the input or output (added 24 Dec, task 131). | Search an ID and get exactly that request |
 | 19 | Cap on simultaneous requests | Each app has a maximum number of requests running at once. The next one is refused with "too many at once, try again" | Start one more than the cap together: exactly one is refused |
 | 20 | Budget alerts | An admin sets an alert level, a dollar amount, for each app and company. When the money left drops to it, show a warning on the dashboard and email the admins once (changed 19 Dec: was "when spending reaches it"; one email per drop) | Spend past the level: the warning shows and the email arrives |
 

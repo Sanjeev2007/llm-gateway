@@ -21,24 +21,26 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 | [09 Outage switch and request pages](09-outage-switch-and-request-pages-tasks-60-66.md) | 60–66 | Built, on `phase-1`, tried with the real keys | Nothing |
 | [10 Survey chat, the first demo app](10-survey-chat-task-102.md) | 102 | Built, on `phase-1`, tried with the real keys | Nothing. Both real keys for the demo |
 
-## Phase 1 feedback (tasks 114–144): file not written yet
+## Phase 1 feedback (tasks 114–144): before Phase 2
 
-It comes before the Phase 2 files. The points and picks are in [phase-1-feedback](../../work/phase-1-feedback.md), the tables in [07-schema-table-format](../07-schema-table-format.md).
+| File | Tasks | Status | Waits for |
+|---|---|---|---|
+| [11 Phase 1 feedback](11-phase-1-feedback-tasks-114-144.md) | 114–144 | Written 24 Dec, not started | My go |
+
+The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 01 to 10 say at the top what these tasks change in them.
 
 ## Phase 2 (tasks 67–113): files not written yet
 
-Tasks 108–113 don't have a file in this table yet.
-
 | File | Tasks |
 |---|---|
-| 11 Retry, backup and timeout | 67–73 |
-| 12 Limits, trace and search | 74–82 |
-| 13 Usage, alerts and live map | 83–95 |
-| 14 Final checks, demo and README | 96–107, without 102 |
+| 12 Retry, backup, timeout and streaming | 67–73, 109 |
+| 13 Limits, floods, trace and search | 74–82, 108 |
+| 14 Usage, alerts, emails and live map | 83–95, 110, 113 |
+| 15 Choosing the model, final checks, demo and README | 96–99, 101, 104, 107, 111, 112 |
 
 ### Kept for the Phase 2 files
 
-From the older design files. It moves into files 11–14 when they're written.
+From the older design files. It moves into files 12–15 when they're written.
 
 **When a company fails**
 
@@ -86,7 +88,7 @@ The files are made from these, and these stay the originals:
 
 ## Out of date on the whiteboards
 
-The boards were not changed. The files follow the later decision.
+The boards were not changed. Rows from 24 Dec aren't built yet. The files follow the later decision.
 
 | Board says | Now |
 |---|---|
@@ -95,3 +97,7 @@ The boards were not changed. The files follow the later decision.
 | Alert when spending reaches a level, set on the app | Money left drops to a level, set on the budget (18 Dec) |
 | Fake provider costs nothing, 6 modes, no name | Pretend price, 8 modes, Northwind AI (20 Dec) |
 | Demo company still open | Veridian Insights (20 Dec) |
+| Companies | Providers (24 Dec) |
+| A viewer can look at People | Viewers don't get it (24 Dec) |
+| Unblocked people sign up again | They go back to "waiting" (24 Dec) |
+| The old tables, also in `07-schema-diagram.svg` | The [new table format](../07-schema-table-format.md) (24 Dec) |

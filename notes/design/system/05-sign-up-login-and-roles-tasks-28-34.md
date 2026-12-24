@@ -4,6 +4,13 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** built on the branch `pr-5-login-and-roles` (draft PR 5), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
+>
+> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> - Viewers don't get People (135)
+> - Forms show what's invalid about a second after typing stops (129)
+> - The look is v6 now, not v5 (125–128)
+> - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
+> - The backend files move into folders by type (114)
 
 ## 1. Goal
 
@@ -113,7 +120,7 @@ An address without the check can't be added by accident: a test lists every dash
 |---|---|
 | Not logged in | Sign up, log in |
 | Waiting | See the Waiting screen, log out |
-| Viewer | See everything except the audit. Change nothing |
+| Viewer | See everything except the audit, and from task 135 also not People. Change nothing |
 | Admin | Everything |
 
 ## 5. Data
@@ -194,7 +201,7 @@ A message that they're waiting for approval, and **Log out**. No other page open
 ### Dashboard frame
 
 - **Sidebar, on the left of every page:** the logo with "LLM Gateway" and the company name. Then Live map, Usage, Requests, Apps, Companies, People, Audit. At the bottom: who I am and my role, "Light theme" or "Dark theme", and **Log out**.
-- **Viewers don't see Audit.** If they type its address: "Only admins can see the audit".
+- **Viewers don't see Audit.** If they type its address: "Only admins can see the audit". **From task 135** the same goes for People.
 - **Top of the page:** where I am, like "Apps / Survey chat".
 - **Landing page:** the Live map. Since 23 Dec it's a small real one (part of task 91): my own apps, the gateway and the three companies, with the requests of the last hour, as of when the page was opened. It replaced the preview with made-up numbers (22 Dec). Tasks 91–94 add the rest in Phase 2.
 - v5's "Running · 184 req/min" line needs live numbers. It comes with the live map (task 92).
@@ -253,7 +260,7 @@ A blank "Why" means none was recorded.
 | 19 Dec | One person can stay logged in on several devices at once | |
 | 19 Dec | People and Audit are two separate pages in the menu | |
 | 19 Dec | A viewer doesn't see admin buttons at all (hidden, not greyed out) | |
-| 19 Dec | Pages: admin has Usage, Requests, Apps, People, Audit, Live map. A viewer has the same without Audit, and People is look-only | Matches "a viewer can look at everything except the audit" |
+| 19 Dec | Pages: admin has Usage, Requests, Apps, People, Audit, Live map. A viewer has the same without Audit, and People is look-only (replaced 24 Dec: a viewer has no People either, task 135) | Matches "a viewer can look at everything except the audit" |
 | 19 Dec | Admins and viewers both land on the Live map after logging in | |
 | 19 Dec | Every final action (delete app, cancel key, remove developer, reject a sign-up, remove a person, mark a company down) first shows an "Are you sure?" box saying what will happen, with Confirm and Cancel | |
 | 19 Dec | A rejected or removed person who tries to log in sees "wrong username or password", the same as a wrong password | |
@@ -285,7 +292,7 @@ A blank "Why" means none was recorded.
 | 23 Dec | On a wide window the pages are centred beside the sidebar, at the same width as before | "everything is not alligned properly its to the left" |
 | 22 Dec | A viewer who types the Audit page's address sees "Only admins can see the audit" |  |
 | 22 Dec | Someone rejected while on the Waiting screen goes to Login with "You've been logged out", like a removed person | |
-| 22 Dec | **UI design locked: v5 (`notes/ui/ui-prototype-v5.html`) is the final design. Replaces v4.** Font Inter instead of Geist, 8px corners on buttons and boxes, tables in a thin box inside a card, two-line rows. Green buttons and dark by default stay | |
+| 22 Dec | **UI design locked: v5 (`notes/ui/ui-prototype-v5.html`) is the final design. Replaces v4.** Font Inter instead of Geist, 8px corners on buttons and boxes, tables in a thin box inside a card, two-line rows. Green buttons and dark by default stay (replaced 24 Dec: v6 is final, tasks 125–128) | |
 
 ## 10. Tasks
 

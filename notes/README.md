@@ -17,7 +17,7 @@
 ## Files
 
 ### `design/`: what to build
-- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10. The index also lists what's still undecided (22 Dec)
+- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec)
 - [[notes/design/01-scope|01-scope]]: what's in, later and out
 - [[notes/design/03-requirements|03-requirements]]: what each feature must do and how to test it (AI draft, I check it)
 - [[notes/design/04-user-stories|04-user-stories]]: user stories with "Given / When / Then" acceptance criteria for each feature (reviewed 18 Dec)

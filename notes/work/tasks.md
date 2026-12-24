@@ -136,10 +136,11 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 ## Rounds: what can run side by side (tasks 114–144 and Phase 2)
 
 > Asked for on 24 Dec, for the orchestrator and subagents in [[notes/work/building-workflow|building-workflow]]. The numbers go on from its rounds 0 to 5. **No round starts until I say so.**
+> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 144 is done and tested. No Phase 2 task is pulled forward to fill a gap.
 > Each **lane** is one line of work, built in the order shown. Lanes in the same round run at the same time, because they change different files.
 > When the model changes inside a lane, the next task gets a new subagent.
 
-**Phase 1 feedback**
+**First: Phase 1 feedback (rounds 6–9)**
 
 | Round | Lane | Tasks, in order | Mostly changes |
 |---|---|---|---|
@@ -164,7 +165,7 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 - 130 is short and its data is what 136, 138 and 140 are checked with, so it's joined first in round 8.
 - Round 8 starts with one small commit that fixes the new addresses and field names, because all its lanes use `frontend/src/api.ts`.
 
-**Phase 2** (starts only when round 9 is done)
+**Then: Phase 2 (rounds 10–13), only when rounds 6–9 are all done**
 
 | Round | Lane | Tasks, in order | Mostly changes |
 |---|---|---|---|
@@ -635,6 +636,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 > Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **Nothing here is started. Build only when I say so.**
 > A code like "A3" is the point in that file. Tables, columns, unique rules and indexes are in [[notes/design/07-schema-table-format|07-schema-table-format]].
+> **How** it works is in the design file, `notes/design/system/11-phase-1-feedback-tasks-114-144.md`.
 > The order below was left to the AI (24 Dec). What can run side by side is under "Rounds" at the top.
 
 ## Stage P: Folders and names
@@ -758,13 +760,12 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage T: Search, timeframes and big lists
 
-> Every search here is done by the gateway over **all** rows, not only the ones loaded on the page (24 Dec).
+> Every search here is done by the gateway over **all** rows, not only the ones loaded on the page. It runs shortly after typing stops, only the key search waits for Enter (24 Dec).
 
 **130. 1,000 dummy apps and 1,000 dummy people**
-- Build: a script that adds them to the current database and removes them again. Each app has a developer, a key and budgets, and some have requests. The people are a mix of roles and statuses (24 Dec). No audit entries.
+- Build: a script that adds them to the current database and removes them again. Each app has a developer, a key and budgets, and 100 of them share about 10,000 requests, spread over the last month. The people are a mix of roles and statuses (24 Dec). No audit entries.
 - Done when: after adding, there are 1,000 more of each and the audit has no new entries. After removing, every table has as many rows as before, and my own data is unchanged.
-- From: C1
-- Open Q16
+- From: C1, 24 Dec
 - Model: Sonnet · Effort: medium
 
 **131. Search requests by ID or message**
@@ -800,10 +801,9 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: medium
 
 **136. People: search and "Load more"**
-- Build: search by username, email, role and status, as the page shows them ("blocked", "waiting"). 50 at a time.
+- Build: search by username, email, role and status, as the page shows them ("blocked", "waiting"). Each of the three lists shows 50 and has its own "Load more" (24 Dec). A search filters all three.
 - Done when: with the dummy people, the page opens with 50, "Load more" adds 50, and typing "admin", "waiting" or part of an email finds the right ones, also ones not loaded yet.
-- From: B4, C2
-- Open Q17
+- From: B4, C2, 24 Dec
 - Model: Sonnet · Effort: medium
 
 **137. How many people are waiting, in the menu**
@@ -827,15 +827,14 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **140. Live map: the 20 busiest apps**
-- Build: the map draws the 20 busiest apps, one line each as in v6, then "+980 more", and a search that adds another app to the map. The orange warning bar never shows on this page.
+- Build: the map draws the 20 apps with the most requests in the chosen timeframe (24 Dec), one line each as in v6, then "+980 more", and a search that adds another app to the map.
 - Done when: with the dummy apps, 20 are drawn, the number of the others is right, and searching for one of them shows it on the map with its requests.
-- From: D2, D1
-- Open Q15
+- From: D2, D1, 24 Dec
 - After 139
 - Model: Sonnet · Effort: high
 
 **141. Live map: the four tiles**
-- Build: v6's tiles: requests per minute, answered, reply time and "Spent this month", each compared with the period before. The first three follow the timeframe. "Spent this month" stays monthly.
+- Build: v6's tiles: requests per minute, answered, reply time and "Spent this month". The first three follow the timeframe and are compared with the period before. "Spent this month" stays monthly and shows its share of the budgets.
 - Moved here from 94 (24 Dec). "Needs attention", the status line and the limit bars stay in 94, because they need Phase 2's limits and alerts.
 - Done when: the tiles match what I count in the database for the last hour and for 1 week.
 - From: D3, 24 Dec
@@ -1021,8 +1020,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Opus · Effort: high
 
 **89. Warning bar and the warning in Budgets**
-- Build: a short bar on every page naming the app, the company and what happened, with "Go to budgets" and a close button. The same warning stays in the app's Budgets section until it's fixed. Viewers see the bar too and can close it.
-- Done when: a budget at its alert amount → the bar shows on every page. Close hides it, and the warning is still in the Budgets section. The link opens that section.
+- Build: a short bar on every page except the Live map (v6: "Needs attention" says the same there) naming the app, the company and what happened, with "Go to budgets" and a close button. The same warning stays in the app's Budgets section until it's fixed. Viewers see the bar too and can close it.
+- Done when: a budget at its alert amount → the bar shows on every page except the Live map. Close hides it, and the warning is still in the Budgets section. The link opens that section.
 - From: US-20, 19 Dec
 - Open Q8
 - Model: Sonnet · Effort: medium
@@ -1184,7 +1183,7 @@ After 107, mine to do, not tasks for AI: re-run every test, my own code review p
 
 # Open questions
 
-None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q13 (which model pick wins) was answered on 24 Dec: the dashboard sets the default, the app can pick another (tasks 111, 112). Q14 (one model or several) was answered on 24 Dec: one default per app (task 111). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
+None of these stop the list from being reviewed. Each names the tasks it holds up. Q7 and Q9 (how updates arrive) can wait for the implementation plan. Q10 was answered on 22 Dec: each demo page has its own small server, which holds the key (tasks 102–105). Q4 and Q5 were answered on 20 Dec and are in tasks 22 and 24. Q1 was answered on 22 Dec: `gpt-6-luna` and `claude-haiku-5-5`, one per company (task 5). Q6 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna` (tasks 69–73). Q2 was answered on 22 Dec: 500 tokens short, up to 4,000 long, both in the settings file (tasks 17, 18). Q3 (testing "a month passes") was answered on 22 Dec: a test-only "today" in the settings file, used instead of the real clock (tasks 22–24). Q13 (which model pick wins) was answered on 24 Dec: the dashboard sets the default, the app can pick another (tasks 111, 112). Q14 (one model or several) was answered on 24 Dec: one default per app (task 111). Q15 to Q17 were answered on 24 Dec: the 20 busiest are those with the most requests in the timeframe (140), 100 dummy apps share about 10,000 requests (130), and each list on the People page has its own "Load more" (136). Q11 (tests by hand or automated) was answered on 20 Dec by the hybrid blueprint: one test command, the AI writes the test code, I review the test list.
 
 | # | Question | Quick picks | Holds up |
 |---|---|---|---|
@@ -1192,9 +1191,6 @@ None of these stop the list from being reviewed. Each names the tasks it holds u
 | Q8 | An admin closes the warning bar. Does it come back? | Stays closed until a new warning / back on the next login | 89 |
 | Q9 | Live map: when does a company count as "keeps failing", and for how long does an app show as "blocked"? | — | 91, 92 |
 | Q12 | How many wrong tries before a refusal, and for how long? | — | 108 |
-| Q15 | What makes an app one of the 20 busiest? | Most requests in the chosen timeframe / most requests in the last hour, whatever the timeframe | 140 |
-| Q16 | How many of the dummy apps have requests, and how many each? | — | 130 |
-| Q17 | The People page has three lists (waiting, people, blocked). Does each get its own "Load more"? | Each list its own / one for the page | 136 |
 
 # Clashes and recommendations
 

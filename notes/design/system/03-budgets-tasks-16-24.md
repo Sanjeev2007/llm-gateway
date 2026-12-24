@@ -4,6 +4,10 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** not built. Tasks 16–19 were tried on the branch `backup-undone-22-dec`, with choices I never approved.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
+>
+> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
+> - The backend files move into folders by type (114)
 
 ## 1. Goal
 

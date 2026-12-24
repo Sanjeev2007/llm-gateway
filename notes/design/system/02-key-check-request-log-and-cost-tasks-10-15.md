@@ -4,6 +4,11 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** built on the branch `pr-2-keys-log-cost` (draft PR 2), not on `main` yet.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
+>
+> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> - A key is found by a fingerprint, not by decrypting every key (120)
+> - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
+> - The backend files move into folders by type (114)
 
 ## 1. Goal
 
@@ -145,7 +150,7 @@ flowchart TD
     F --> H[Error to the app, with the request ID]
 ```
 
-1. **Key first.** The app sends `Authorization: Bearer gw_…`, the header OpenAI's own libraries send. The stored keys are encrypted, so the database can't look one up. Every key is unlocked and compared.
+1. **Key first.** The app sends `Authorization: Bearer gw_…`, the header OpenAI's own libraries send. The stored keys are encrypted, so the database can't look one up. Every key is unlocked and compared. **From task 120** the key is found by a fingerprint with one lookup, and nothing is decrypted.
 2. **Then the request itself:** a model, a message, no streaming, a model from the list.
 3. **Save as `started` before calling the company.** A crash still leaves a record.
 4. **Call the company** and collect the reply in pieces.
@@ -299,7 +304,7 @@ Doesn't apply. There are no screens in these tasks: I test with curl and look in
 | The company fails before any word | Part failed, zero tokens, zero cost. Request failed, "provider failed" |
 | The gateway crashes mid-reply | The row stays `started` until task 20 cleans it up |
 | The database is down | Refused with 503, "database down, try again". Nothing sent to a company. Built in task 96 (Phase 2). **Known gap until then:** the app gets a plain server error |
-| Many keys | Every key is unlocked on each request, so the check slows as keys grow. Measured in task 97 (under 100 ms) |
+| Many keys | Every key is unlocked on each request, so the check slows as keys grow. Measured in task 97 (under 100 ms). **From task 120** this is one lookup |
 
 ## 9. Decisions that apply
 
@@ -454,7 +459,7 @@ curl -X PUT http://127.0.0.1:8000/api/companies/northwind/mode -H "Content-Type:
 **Be ready to explain in review:**
 
 - Why the request is saved before the company is called: a crash still leaves a record.
-- Why every key is unlocked and compared: encrypted keys can't be looked up. The cost is that it gets slower with many keys.
+- Why every key is unlocked and compared: encrypted keys can't be looked up. The cost is that it gets slower with many keys. (Until task 120. Then: why a fingerprint, in file 11.)
 - Why the app isn't stored on the request: the key always tells the app.
 - Why prices are copied onto the part, though facts are normally stored once: prices change, and the part must show what was paid then.
 - Why status and reason are copies on purpose: clearer and faster to show and search.

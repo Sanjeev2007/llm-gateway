@@ -4,6 +4,13 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** built, reviewed and joined on the branch `phase-1` (23 Dec), not on `main` yet. Task 62 was tried with both real keys (23 Dec). This is the last part of Phase 1.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
+>
+> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> - Requests can be searched by ID and by their messages (131)
+> - The Companies page is called Providers (116)
+> - The look is v6 now, not v5 (125–128)
+> - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
+> - The backend files move into folders by type (114)
 
 ## 1. Goal
 
@@ -286,7 +293,7 @@ A blank "Why" means none was recorded.
 | 22 Dec | A request's page shows the prompt message by message, each with its role | |
 | 22 Dec | v4's "Add company" button is left out | |
 | 22 Dec | Costs show with four decimals. A real cost below $0.0001 shows as "<$0.0001" | |
-| 22 Dec | **UI design locked: v5 (`notes/ui/ui-prototype-v5.html`) is the final design. Replaces v4.** Font Inter instead of Geist, 8px corners on buttons and boxes, tables in a thin box inside a card, two-line rows. Green buttons and dark by default stay | |
+| 22 Dec | **UI design locked: v5 (`notes/ui/ui-prototype-v5.html`) is the final design. Replaces v4.** Font Inter instead of Geist, 8px corners on buttons and boxes, tables in a thin box inside a card, two-line rows. Green buttons and dark by default stay (replaced 24 Dec: v6 is final, tasks 125–128) | |
 
 The requests list uses v5's columns. The 19 Dec list (with company and model as columns) was replaced when v4 was locked on 20 Dec, and v5 keeps those columns, with the ID under the app's name. Company and model are on the request's own page.
 

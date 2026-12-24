@@ -5,6 +5,7 @@
 > Each answer is also logged in [[notes/log/02-decisions-log|02-decisions-log]].
 > Features covered so far: 4 (gateway key per app), plus the key search and developers that came out of it; 5 (cost); 6 (budgets); 7 (request log); 8 (fake provider, outage switch); 9 (sign up and login); 10 (roles); 11 (audit); 12 (early timeout); 13 (retries); 14 (backup); 15 (limits); 16 (trace); 17 (usage page: nothing stored, totals are added up from the request log, Q88); 18 (search: ID and status are on the request, app is read through the key); 19 (cap on running requests); 20 (budget alerts); 1, 2, 3 (nothing in the database, see below).
 > Costs and prices keep all their decimals (decided 17 Dec), so $0.0002 is never saved as $0.
+> **Changed 24 Dec, not built yet:** every table gets new names, a number `id`, `created_at` and `modified_at`. The new tables are in [[notes/design/07-schema-table-format|07-schema-table-format]], built in tasks 118–123. This file has the tables as they are until then, and why each column exists. Rules that changed are marked.
 
 ## Keys
 One row per gateway key, working or cancelled.
@@ -16,7 +17,7 @@ One row per gateway key, working or cancelled.
 | cancelled | Yes or no: whether the key has been cancelled. Checked on every request | Q47: "the key itself should say if it's cancelled" |
 
 Rules from my answers:
-- Who created or cancelled a key, and when, is only in the audit and read from there (Q46).
+- Who created or cancelled a key, and when, is only in the audit and read from there (Q46). **Changed 24 Dec:** when it was created is also `created_at` on the key (task 120).
 - One working key per app (17/18 Dec decision).
 - Admins can search keys by any part of the key. The search runs on Enter only. The results show the app with a "key match" mark, not the full key (22 Dec). Each match counts as a look, and each look is an audit record (Q62, Q63).
 
@@ -31,7 +32,7 @@ Only what my answers so far said. The rest comes with later features.
 | tokens_per_minute | How many tokens the app may use per minute. Same rules | Q80 |
 | max_running | Most requests the app may have running at once. On restart after a crash, requests still "started" are marked failed with reason "gateway crashed" (Q90), and the money reserved for them goes back to the budget (Q91). Set by an admin. How many are running = its requests with status "started", counted, not stored | Q89: "admin sets it per app, counts requests with status started" |
 
-Who added the app, and when, is only in the audit and read from there (Q107, Q108).
+Who added the app, and when, is only in the audit and read from there (Q107, Q108). **Changed 24 Dec:** when is also `created_at` on the app (task 118).
 
 When an app is deleted: its key is cancelled and its budgets stop topping up (Q112).
 
@@ -47,7 +48,7 @@ Which developer works on which app: a link between the two, holding only who wor
 
 Rules from my answers (developers and keys):
 - An app only lists who works on it now. When a developer was added or removed is kept only in the audit and read from there (Q102, Q103: "only in the audit").
-- A developer who works on no apps any more is removed from the developer list; the audit still has their name and email (Q106).
+- A developer who works on no apps any more is removed from the developer list; the audit still has their name and email (Q106). **Changed 24 Dec:** their row stays, on no app (task 117).
 - The developer list holds each developer once (Q101). An app can have many developers and a developer many apps, so which developer works on which app is a separate link between the two, not a column on either (follows from Q4–5 and Q101).
 - Removing a developer cancels the app's key and makes a new one at once. The admin sends it to the remaining developers. The app doesn't work until they put it in.
 - If the last developer is removed, the new key is still made. It stays unused until an admin adds a new developer and sends them the key, or the app is deleted (changed 19 Dec).
@@ -167,14 +168,14 @@ Who did what and when (requirement 11). Only what my answers so far said; featur
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| who | The admin who did it, including using the outage switch. Empty when a request found a company down; empty means that | Requirement 11; Q38: "no who here, leave it NA so NA means down" |
+| who | The admin who did it, including using the outage switch. Empty when a request found a company down; empty means that. **Changed 24 Dec:** stored as the person's ID (task 123) | Requirement 11; Q38: "no who here, leave it NA so NA means down" |
 | what | What was done | Requirement 11 |
 | app | Which app it was about (e.g. App 1) | Q59: "the app and company too" |
 | company | Which company it was about (e.g. OpenAI) | Q59 |
 | key | For anything about a key (created, cancelled, looked at): which key, by its id. Never the key itself. When the key was made is read from its "key created" record (Q131) | Q130: "store the key id in the audit record"; Q131 |
-| person | The username of the person it was done to (e.g. approved, promoted). Empty when not about a person | Q60: "the username of the person" |
-| developer_name | For a developer added or removed: their name as it was then | Q104: "the audit should store her name and email"; Q105: "as they were at the time" |
-| developer_email | Their email as it was then. A snapshot, not a duplicate: it never changes, even if theirs does later | Q104, Q105 |
+| person | The username of the person it was done to (e.g. approved, promoted). Empty when not about a person. **Changed 24 Dec:** stored as the person's ID (task 123) | Q60: "the username of the person" |
+| developer_name | For a developer added or removed: their name as it was then. **Changed 24 Dec:** replaced by the developer's ID, today's name is shown (task 123) | Q104: "the audit should store her name and email"; Q105: "as they were at the time" |
+| developer_email | Their email as it was then. A snapshot, not a duplicate: it never changes, even if theirs does later. **Changed 24 Dec:** replaced by the developer's ID (task 123) | Q104, Q105 |
 | from | The value before the change (e.g. $50) | Q58: "changed from x to y" |
 | to | The value after the change (e.g. $20) | Q58 |
 | when | When | Requirement 11 |
@@ -198,7 +199,7 @@ Rules from my answers:
 - Who approved them and when is only in the audit and read from there (Q46).
 - A removed person stays, with status "removed", so the audit still shows their username (Q53, Q54). An admin can set them back to approved, always as a viewer; an admin can promote them again (Q56, Q57).
 - The blocked list is just the sign-ups with status "rejected": username and email come from here, when they were blocked from the audit (Q49). No separate table.
-- Removing someone from the blocked list deletes their old sign-up, so they can sign up again (Q48).
+- Removing someone from the blocked list deletes their old sign-up, so they can sign up again (Q48). **Changed 24 Dec:** they go back to "waiting" and keep their account (task 117).
 | signed_up_at | When they signed up | Q45 |
 
 ## Logins
@@ -242,8 +243,8 @@ Product: **PostgreSQL** (picked 20 Dec with the stack): it locks only the one bu
 | Budgets | budget id | (app, company) | app → Apps, company → Companies | One budget per app per company (17 Dec) |
 | Budget months | budget month id | (budget, starts_on) | budget → Budgets | One per budget per top-up (Q27) |
 | Companies | company name | none | none | Companies come from the settings file (features 1–3); is_down is kept per company (Q37) |
-| Audit records | audit id | none | app → Apps, company → Companies, key → Keys (Q130) | Never edited or deleted (Q61). Who and person are usernames stored as text, not foreign keys: an unblocked person's sign-up is deleted (Q48), and the record must stay |
-| People | username | email (unique) | none | Username and email stay unique, even for removed people (Q55), and a username never changes once signed up (Q127), so it can be the primary key |
+| Audit records | audit id | none | app → Apps, company → Companies, key → Keys (Q130) | Never edited or deleted (Q61). Who and person are usernames stored as text, not foreign keys: an unblocked person's sign-up is deleted (Q48), and the record must stay. **Changed 24 Dec:** everything is a foreign key, because nobody is deleted any more (tasks 117, 123) |
+| People | username | email (unique) | none | Username and email stay unique, even for removed people (Q55), and a username never changes once signed up (Q127), so it can be the primary key. **Changed 24 Dec:** a number `id` is the primary key, like in every table (task 119) |
 | Logins | login id | none | person → People | One person can be logged in on several devices at once (Q129), so person alone isn't unique; each login gets an id |
 
 Super keys: any primary or candidate key plus more columns (e.g. request_id + status). They're not used on their own.
@@ -305,7 +306,7 @@ On what my answers search or join often:
 | People | username, email, both unique | Login and the "already taken" check (Q55) |
 | Apps | name, unique | "Name already taken" (Q109) |
 
-Primary keys are indexed automatically. Key search by any part of the key (Q12) can't use an index, because the keys are encrypted: every key is unlocked and compared.
+Primary keys are indexed automatically. Key search by any part of the key (Q12) can't use an index, because the keys are encrypted: every key is unlocked and compared. **Changed 24 Dec:** that's only the admins' search. An app's request finds its key by an indexed fingerprint (task 120).
 
 ### 8. Transactions and ACID
 Each of these succeeds or fails as one:

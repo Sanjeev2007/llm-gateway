@@ -8,7 +8,8 @@
 - [x] 1. I review this file (done 24 Dec)
 - [x] 2. The tasks for it: 114–144 in [[notes/work/tasks|tasks]], written by the AI (24 Dec)
   - [ ] I look through them
-- [ ] 3. A design file and an implementation plan for those tasks
+- [x] 3a. The design file: [[notes/design/system/11-phase-1-feedback-tasks-114-144|11-phase-1-feedback]] (24 Dec)
+- [ ] 3b. The implementation plan
 - [ ] 4. Only then we build
 
 ## General, from now on: I can explain every flow
@@ -34,7 +35,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A6. Better audit structure.** Picked: IDs only. Who, person, developer, app, company and key as IDs, the action as an enum, then old value, new value and time.
   - **Unblock: back to "waiting"** (24 Dec). An admin approves them again. The person's row stays, so the audit can point to its ID, and they don't sign up again: they log in with the password they had. Today unblock deletes the row (`backend/app/people.py`, `unblock`), and the page's text and the tests say so too.
   - Old entries then show **today's** name, not the name at the time.
-  - People are never really deleted. Today "unblock" deletes the row, so that has to change (see Open).
+  - People are never really deleted. Today "unblock" deletes the row, so that has to change.
   - **Developers stay too** (24 Dec): someone taken off their last app stays in the database, on no app. Today the row is deleted.
   - The database refuses changes to audit records, so the migration has to lift that rule while it converts them, then put it back.
 - [ ] **A7. One table format,** with clear names for every table and column. Picked: the rules and all 12 tables, with old and new names, are in [[notes/design/07-schema-table-format|07-schema-table-format]].
@@ -81,7 +82,7 @@ What runs side by side is under "Rounds" in [[notes/work/tasks|tasks]].
 4. E2, then C2 as the last check
 
 ## Open
-Three small ones, in the open questions of [[notes/work/tasks|tasks]]: what "busiest" means (Q15), how many dummy apps have requests (Q16), and "Load more" on the People page's three lists (Q17).
+Nothing. The last ones were answered on 24 Dec: the 20 busiest apps are those with the most requests in the timeframe, 100 dummy apps share about 10,000 requests, each list on the People page has its own "Load more", and searches run shortly after typing stops (only the key search waits for Enter).
 
 ## Answered: how does the waiting page open right after approval?
 It asks. While the page is open, `frontend/src/App.tsx` asks the gateway "who am I?" every 3 seconds (`CHECK_APPROVAL_EVERY_MS`). Once the answer says "approved", the dashboard opens, so it takes up to about 3 seconds. The gateway doesn't push anything to the page.
