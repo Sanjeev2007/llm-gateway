@@ -29,13 +29,23 @@ interface Days {
   to?: string;
 }
 
-// A real date, within the days the gateway takes.
+// A real date, within the days the gateway takes: 2000 and later.
 function isDay(text: string | undefined): text is string {
-  if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text) || text < "0001-01-02" || text > "9999-12-30") {
+  if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text) || text < "2000-01-01" || text > "9999-12-30") {
     return false;
   }
   const date = new Date(`${text}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
+// Why two dates can't be a timeframe, although each is one. "en-CA" writes the browser's today like 2026-12-23.
+function whyNot(from: string, to: string): string | undefined {
+  if (to < from) {
+    return "To can't be before From";
+  }
+  if (from > new Date().toLocaleDateString("en-CA")) {
+    return "From can't be after today";
+  }
 }
 
 /** The timeframe in the page's address, and how to change it. `fallback` is the page's default. */
@@ -47,7 +57,7 @@ export function useTimeframe(fallback: Exclude<Choice, "custom">): [Timeframe, (
 
   const timeframe = useMemo((): Timeframe => {
     if (asked === "custom") {
-      return isDay(from) && isDay(to) && from <= to ? { timeframe: asked, from, to } : { timeframe: fallback };
+      return isDay(from) && isDay(to) && !whyNot(from, to) ? { timeframe: asked, from, to } : { timeframe: fallback };
     }
     return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
   }, [asked, from, to, fallback]);
@@ -77,6 +87,7 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
   const typing = draft?.over === value ? draft : undefined;
   const choice = typing ? "custom" : value.timeframe;
   const days: Days = typing ?? value;
+  const problem = days.from && days.to ? whyNot(days.from, days.to) : undefined;
 
   function pickChoice(picked: Choice) {
     if (picked === "custom") {
@@ -90,7 +101,7 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
   function pickDay(end: keyof Days, day: string | undefined) {
     const next = { from: days.from, to: days.to, [end]: day };
     setDraft({ over: value, ...next });
-    if (isDay(next.from) && isDay(next.to) && next.from <= next.to) {
+    if (isDay(next.from) && isDay(next.to) && !whyNot(next.from, next.to)) {
       onPick({ timeframe: "custom", ...next });
     }
   }
@@ -114,7 +125,7 @@ export function TimeframePicker({ value, onPick }: { value: Timeframe; onPick: (
           <Day label="From date" value={days.from} onPick={(day) => pickDay("from", day)} />
           <span className="faint">to</span>
           <Day label="To date" value={days.to} onPick={(day) => pickDay("to", day)} />
-          {days.from && days.to && days.to < days.from && <span role="alert">To can't be before From</span>}
+          {problem && <span role="alert">{problem}</span>}
         </>
       )}
     </div>

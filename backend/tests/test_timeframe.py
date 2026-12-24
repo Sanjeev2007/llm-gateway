@@ -67,7 +67,7 @@ def test_a_day_when_the_clocks_change_is_as_long_as_it_was(berlin, day, hours):
 
 
 def test_the_smallest_and_largest_days_work():
-    assert start_and_end("custom", date(1, 1, 2), date(9999, 12, 30), NOW) == (local(1, 1, 2), NOW)
+    assert start_and_end("custom", date(2000, 1, 1), date(9999, 12, 30), NOW) == (local(2000, 1, 1), NOW)
 
 
 @pytest.mark.parametrize(
@@ -119,12 +119,18 @@ async def test_from_and_to_without_custom_do_not_count():
     assert (await ask(**{"from": "2026-12-14", "to": "2026-12-15"}))[1]["start"] == "2026-12-13"
 
 
+async def test_an_address_takes_the_earliest_day():
+    status, span = await ask(**{"timeframe": "custom", "from": "2000-01-01", "to": "2000-01-01"})
+    assert (status, span["start"]) == (200, "2000-01-01")
+
+
 @pytest.mark.parametrize(
     "params",
     [
         {"timeframe": "year"},
         {"timeframe": "custom", "from": "14 Dec", "to": "2026-12-15"},
-        {"timeframe": "custom", "from": "0001-01-01", "to": "2026-12-15"},
+        {"timeframe": "custom", "from": "1999-12-31", "to": "2026-12-15"},
+        {"timeframe": "custom", "from": "0202-12-14", "to": "2026-12-15"},
         {"timeframe": "custom", "from": "2026-12-14", "to": "9999-12-31"},
         {"timeframe": "custom", "from": "2026-12-15", "to": "2026-12-14"},
     ],

@@ -17,8 +17,9 @@ LASTS = {
     "month": timedelta(days=30),
 }
 Choice = Literal["hour", "day", "3-days", "week", "month", "custom"]
-# The very first and last day there are can't be turned into the gateway's local time.
-Day = Annotated[date | None, Query(ge=date(1, 1, 2), le=date(9999, 12, 30))]
+# Nothing is older than 2000, and "the period before" a timeframe then still is a date. The very last day there
+# is can't be turned into the gateway's local time.
+Day = Annotated[date | None, Query(ge=date(2000, 1, 1), le=date(9999, 12, 30))]
 
 
 def start_and_end(

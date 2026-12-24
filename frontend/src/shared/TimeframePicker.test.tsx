@@ -48,6 +48,7 @@ async function typeDate(label: string, value: string) {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 11, 24, 15, 30));
 });
 
 afterEach(() => {
@@ -132,6 +133,42 @@ describe("Timeframe picker", () => {
     expect(sent).toEqual({ timeframe: "day" });
   });
 
+  it("says when From is after today, and keeps the last timeframe", async () => {
+    open("?timeframe=day");
+    await choose("Custom");
+    await typeDate("From date", "25/12/2026");
+    await typeDate("To date", "26/12/2026");
+    expect(screen.getByRole("alert")).toHaveTextContent("From can't be after today");
+    expect(address()).toBe("?timeframe=day");
+    await typeDate("From date", "24/12/2026");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-24", to: "2026-12-26" });
+  });
+
+  it("forgets a half-typed custom when the address changes", async () => {
+    open("?timeframe=day");
+    await choose("Custom");
+    await typeDate("From date", "14/12/2026");
+    // As Back or Forward does it.
+    window.history.pushState({}, "", "/audit?timeframe=hour");
+    await act(async () => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(list()).toHaveTextContent("Last hour");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("replaces the history entry, so Back leaves the page", async () => {
+    open();
+    const entries = window.history.length;
+    await choose("1 day");
+    expect(address()).toBe("?timeframe=day");
+    expect(window.history.length).toBe(entries);
+  });
+
+  it("takes the earliest day, 1 Jan 2000", () => {
+    open("?timeframe=custom&from=2000-01-01&to=2026-12-14");
+    expect(sent).toEqual({ timeframe: "custom", from: "2000-01-01", to: "2026-12-14" });
+  });
+
   it("keeps the address's other parameters", async () => {
     open("?also=7&search=a+b");
     await choose("Custom");
@@ -149,7 +186,9 @@ describe("Timeframe picker", () => {
     "?timeframe=custom&from=2026-12-20&to=2026-12-14",
     "?timeframe=custom&from=2026-02-30&to=2026-12-14",
     "?timeframe=custom&from=yesterday&to=2026-12-14",
-    "?timeframe=custom&from=0001-01-01&to=2026-12-14",
+    "?timeframe=custom&from=1999-12-31&to=2026-12-14",
+    "?timeframe=custom&from=0202-12-14&to=2026-12-14",
+    "?timeframe=custom&from=2026-12-25&to=2026-12-26",
     "?timeframe=custom&from=2026-12-14&to=9999-12-31",
   ])("falls back to the page's default for %s", (search) => {
     open(search);
