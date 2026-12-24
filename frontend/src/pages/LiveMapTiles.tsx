@@ -36,15 +36,20 @@ function perMinute(value: number) {
   return value.toLocaleString("en-US", value < 100 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 0 });
 }
 
-// Cut, not rounded: one failure in thousands must not show as 100%.
+// Cut, not rounded. The tiny addition keeps 29 of 100, which computes as 28.999…, from being cut to 28.
+function cut(number: number) {
+  return Math.floor(number + 1e-6);
+}
+
+// Cut, so that one failure in thousands doesn't show as 100%.
 function percent(share: number) {
-  return `${(Math.floor(share * 1000 + 1e-6) / 10).toFixed(1)}%`;
+  return `${(cut(share * 1000) / 10).toFixed(1)}%`;
 }
 
 function spentOfBudget({ amount, budget }: LiveMapTiles["spent"]) {
   if (Number(budget) === 0) return "no monthly budget";
   const share = (Number(amount) / Number(budget)) * 100;
-  return `${share > 0 && share < 1 ? "<1" : Math.floor(share)}% of ${formatMoney(budget)} budget`;
+  return `${share > 0 && share < 1 ? "<1" : cut(share)}% of ${formatMoney(budget)} budget`;
 }
 
 export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }) {

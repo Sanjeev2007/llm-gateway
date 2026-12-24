@@ -155,7 +155,7 @@ async def _traffic(session: AsyncSession, start: datetime, end: datetime) -> tup
 
 async def _spent(session: AsyncSession) -> dict:
     """The Apps page's "Spent this month", added up over the apps that aren't deleted, and their monthly budgets.
-    A deleted app has no current month: all of its months have ended."""
+    A deleted app gets no top-up any more, so its last month would be counted for ever."""
     months = newest_months().join(models.App, models.App.id == models.Budget.app_id)
     months = months.where(~models.App.is_deleted).subquery()
     amount, budget = (

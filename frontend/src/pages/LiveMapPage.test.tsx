@@ -474,6 +474,18 @@ describe("the Live map's search for an app", () => {
     expect([box().selectionStart, box().selectionEnd]).toEqual([0, "Invoice bot".length]);
   });
 
+  it("keeps a part of the added app's name that was dragged over", async () => {
+    server();
+    await open("/?also=7");
+    act(() => box().focus());
+    box().setSelectionRange(0, 7);
+
+    fireEvent.mouseUp(box());
+    await pass(50);
+
+    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 7]);
+  });
+
   it("empties the box once the map comes without the added app", async () => {
     server({ [also(7, "day")]: [mapWith(PILOT)] });
     await open();
@@ -721,6 +733,12 @@ describe("the Live map's tiles", () => {
 
     expect(says("Answered")[0]).toBe("99.9%");
     expect(says("Spent this month")).toEqual(["$0.00", "no monthly budget", ""]);
+  });
+
+  it("show 29 of 100 as 29%, not as the 28.999 it computes to", async () => {
+    await openTiles({ ...TILES, spent: { amount: "29.00", budget: "100.00" } });
+
+    expect(says("Spent this month")[1]).toBe("29% of $100.00 budget");
   });
 
   it("don't call a little spending 0% of the budget", async () => {

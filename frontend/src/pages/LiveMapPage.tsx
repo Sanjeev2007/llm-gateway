@@ -165,11 +165,13 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
           maxLength={254} // the longest search the gateway takes
           autoComplete="off"
           spellCheck={false}
-          // The box holds the added app's name, which typing should replace.
-          onFocus={(event) => event.currentTarget.select()}
-          // Also after a click in it, which would leave the cursor inside the name.
+          // The box holds the added app's name, which typing should replace. Tabbing into it selects the name by
+          // itself, and this does it for a click. A part of the name that was dragged over stays selected.
           onMouseUp={(event) => {
-            if (event.currentTarget.value !== added?.name) return;
+            const { value, selectionStart, selectionEnd } = event.currentTarget;
+            const chosen = selectionEnd! - selectionStart!;
+            // All of it is still selected when the click was inside a selection, which only goes after this.
+            if (value !== added?.name || (chosen > 0 && chosen < value.length)) return;
             event.preventDefault();
             event.currentTarget.select();
           }}
