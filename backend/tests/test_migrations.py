@@ -4,17 +4,21 @@ The tests follow the database from step to step, so their order in this file mat
 and has to leave everything as it was, then the same one for real, then what it made.
 """
 import asyncio
+from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
+import io
 
 from alembic import command
+from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import Enum, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.core.db import create_engine_for_url
+from app.core.key_lock import KeySecretError, fingerprint_of, unlock_key
 from app.models import Base
 from tests.conftest import TEST_DATABASE_URL, alembic_config, build_tables
-from tests.old_database import LAST_OLD_MIGRATION, fill_old_database
+from tests.old_database import KEY_SECRET, LAST_OLD_MIGRATION, fill_old_database
 
 # Its own database, because the other tests need the newest tables.
 DATABASE_URL = f"{TEST_DATABASE_URL}_migrations"
@@ -45,7 +49,7 @@ def _check_that_a_view_on_an_old_table_stops_it(table, revision):
     _run(lambda conn: conn.execute(text(f"CREATE VIEW made_by_hand AS SELECT * FROM {table}")))
     try:
         before = _run(_whole_database)
-        with pytest.raises(DBAPIError, match="other objects depend on them"):
+        with pytest.raises(DBAPIError, match="other objects depend on"):
             _migrate(revision)
         assert _run(_whole_database) == before
     finally:
@@ -420,4 +424,121 @@ async def test_119_a_new_row_gets_the_next_id(after_119, conn):
 )
 async def test_119_each_rule_still_refuses(after_119, conn, change, rule):
     with pytest.raises(DBAPIError, match=rule):
+        await conn.execute(text(change))
+
+
+# --- Task 120: gateway_keys ---
+
+STEP_120 = "0015_gateway_keys"
+
+
+def _check_that_it_stops(error, message):
+    before = _run(_whole_database)
+    with pytest.raises(error, match=message):
+        _migrate(STEP_120)
+    assert _run(_whole_database) == before
+
+
+@pytest.mark.parametrize(
+    ("secret", "error", "message"),
+    [
+        (Fernet.generate_key().decode(), RuntimeError, "None of the 4 keys can be unlocked"),
+        ("", KeySecretError, "GATEWAY_KEY_SECRET is not set"),
+    ],
+    ids=["wrong", "missing"],
+)
+def test_120_the_wrong_secret_stops_it_and_changes_nothing(after_119, monkeypatch, secret, error, message):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", secret)
+    _check_that_it_stops(error, message)
+
+
+def test_120_the_same_key_twice_stops_it_and_is_not_in_the_message(after_119, monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", KEY_SECRET)
+    copy = "INSERT INTO keys (id, key, app_id, cancelled) SELECT 99, key, app_id, true FROM keys WHERE id = 1"
+    _run(lambda conn: conn.execute(text(copy)))
+    try:
+        _check_that_it_stops(RuntimeError, "^Keys 1 and 99 are the same key. Nothing was changed.$")
+    finally:
+        _run(lambda conn: conn.execute(text("DELETE FROM keys WHERE id = 99")))
+
+
+def test_120_something_that_still_hangs_on_the_old_table_stops_it_and_changes_nothing(after_119, monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", KEY_SECRET)
+    _check_that_a_view_on_an_old_table_stops_it("keys", STEP_120)
+
+
+@pytest.fixture(scope="module")
+def after_120(after_119):
+    """Gives the rows of every table before the step, when it began and ended, and what it printed."""
+    before = _run(_rows_of_every_table)
+    began = datetime.now(UTC)
+    with pytest.MonkeyPatch.context() as patch, redirect_stdout(io.StringIO()) as printed:
+        patch.setenv("GATEWAY_KEY_SECRET", KEY_SECRET)
+        _migrate(STEP_120)
+    return before, began, datetime.now(UTC), printed.getvalue()
+
+
+async def test_120_every_key_is_still_its_apps_and_has_its_own_fingerprint(after_120, conn):
+    _, began, ended, _ = after_120
+    rows = await conn.execute(text("SELECT * FROM gateway_keys ORDER BY id"))
+    assert list(rows.keys()) == [
+        "id", "app_id", "encrypted_key", "key_fingerprint", "is_cancelled", "created_at", "modified_at",
+    ]
+    found = []
+    for key_id, app_id, encrypted_key, fingerprint, is_cancelled, created_at, modified_at in rows:
+        assert modified_at == created_at
+        made = MOMENT_OF_THE_CHANGE if began <= created_at <= ended else created_at
+        plain_key = unlock_key(encrypted_key, KEY_SECRET) if fingerprint else None
+        assert fingerprint == (plain_key and fingerprint_of(plain_key, KEY_SECRET))
+        found.append((key_id, app_id, plain_key, is_cancelled, made))
+    assert found == [
+        (1, 2, "gw_first", True, _december(5, 10, 3)),
+        (4, 2, "gw_second", False, _december(10)),
+        (6, 5, None, True, MOMENT_OF_THE_CHANGE),  # can't be unlocked
+        (7, 9, "gw_fourth", False, MOMENT_OF_THE_CHANGE),
+    ]
+
+
+async def test_120_a_key_that_cannot_be_unlocked_is_kept_and_only_its_id_is_printed(after_120, conn):
+    before, _, _, printed = after_120
+    [(encrypted_key,)] = await _query(conn, "SELECT encrypted_key FROM gateway_keys WHERE id = 6")
+    assert encrypted_key in str(before["keys"])
+    assert printed == (
+        "These keys can't be unlocked with GATEWAY_KEY_SECRET: [6]. They got no fingerprint, so from now on they're"
+        " refused for good, also if another secret is put in .env. If you didn't expect this, go back to the backup.\n"
+    )
+
+
+async def test_120_the_other_tables_keep_every_row_and_point_at_the_new_one(after_120, conn):
+    now = await _rows_of_every_table(conn)
+    others = after_120[0].keys() - {"keys", "alembic_version"}
+    assert now.keys() - {"alembic_version"} == others | {"gateway_keys"}
+    assert {table: now[table] for table in others} == {table: after_120[0][table] for table in others}
+    assert await _query(
+        conn,
+        "SELECT conrelid::regclass::text, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'f'"
+        " AND confrelid = 'gateway_keys'::regclass ORDER BY 1",
+    ) == [
+        ("audit_records", "FOREIGN KEY (key_id) REFERENCES gateway_keys(id)"),
+        ("requests", "FOREIGN KEY (key_id) REFERENCES gateway_keys(id)"),
+    ]
+
+
+# Before the refusals below: a refused row uses up an id too.
+async def test_120_a_new_row_gets_the_next_id(after_120, conn):
+    new_key = "INSERT INTO gateway_keys (app_id, encrypted_key) VALUES (5, 'locked') RETURNING id, is_cancelled"
+    assert await _query(conn, new_key) == [(8, False)]
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("UPDATE gateway_keys SET is_cancelled = false WHERE id = 1", "one_working_key_per_app"),
+        ("UPDATE gateway_keys SET key_fingerprint = 'the same'", "one_key_per_fingerprint"),
+        ("UPDATE gateway_keys SET app_id = 3 WHERE id = 7", "gateway_keys_app_id_fkey"),
+        ("DELETE FROM gateway_keys WHERE id = 7", "requests_key_id_fkey"),
+    ],
+)
+async def test_120_each_rule_still_refuses(after_120, conn, change, rule):
+    with pytest.raises(IntegrityError, match=rule):
         await conn.execute(text(change))

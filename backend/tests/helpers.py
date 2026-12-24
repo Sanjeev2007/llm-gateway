@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 import yaml
 
+from app.core.key_lock import lock_key
 from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from app.main import create_app
 from app.models import AiProvider
@@ -106,6 +107,18 @@ async def run_sql(engine, query, **values):
     async with engine.begin() as conn:
         result = await conn.execute(text(query), values)
         return result.scalar() if result.returns_rows else None
+
+
+async def save_key(engine, app_id, plain_key, *, cancelled=False, secret=None) -> int:
+    """Store this key for the app, locked with the secret in the environment or with another one. Gives its id."""
+    return await run_sql(
+        engine,
+        "INSERT INTO gateway_keys (app_id, encrypted_key, key_fingerprint, is_cancelled)"
+        " VALUES (:app_id, :encrypted_key, :key_fingerprint, :cancelled) RETURNING id",
+        app_id=app_id,
+        cancelled=cancelled,
+        **lock_key(plain_key, secret),
+    )
 
 
 async def set_person(engine, username, column, value):

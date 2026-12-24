@@ -91,7 +91,7 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
         ("anthropic", 20, None, TODAY, 20, 0, 0, 0),
         ("northwind", 0, None, TODAY, 0, 0, 0, 0),
     ]
-    assert await query_rows(engine, "SELECT * FROM keys") == []
+    assert await query_rows(engine, "SELECT * FROM gateway_keys") == []
 
 
 async def test_limits_that_are_left_out_start_at_60_60000_and_5(admin, engine):

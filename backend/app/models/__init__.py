@@ -3,7 +3,7 @@ from app.models.apps import App, AppDeveloper, Developer, simple_name_sql
 from app.models.audit import AuditRecord
 from app.models.base import Base
 from app.models.budgets import Budget, BudgetMonth
-from app.models.keys import Key
+from app.models.keys import GatewayKey
 from app.models.people import DashboardUser, Login
 from app.models.providers import AiProvider
 from app.models.requests import Part, Request
@@ -18,7 +18,7 @@ __all__ = [
     "BudgetMonth",
     "DashboardUser",
     "Developer",
-    "Key",
+    "GatewayKey",
     "Login",
     "Part",
     "Request",

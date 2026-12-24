@@ -5,7 +5,7 @@ from sqlalchemy import Select, case, cast, func, select, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import App, AuditRecord, Key, Part, Request
+from app.models import App, AuditRecord, GatewayKey, Part, Request
 
 
 def request_rows() -> Select:
@@ -47,8 +47,8 @@ def request_rows() -> Select:
             asked_model.label("asked_model"),
             unread_prompt.label("unread_prompt"),
         )
-        .outerjoin(Key, Key.id == Request.key_id)
-        .outerjoin(App, App.id == Key.app_id)
+        .outerjoin(GatewayKey, GatewayKey.id == Request.key_id)
+        .outerjoin(App, App.id == GatewayKey.app_id)
         .join(parts, true())  # always one row, of empty values when there's no part
     )
 

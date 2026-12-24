@@ -10,7 +10,7 @@ from app.core.dashboard_errors import bad_request, not_found
 from app.core.errors import provider_label
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
-from app.models import Key, Part
+from app.models import GatewayKey, Part
 from app.models import Request as SavedRequest
 from app.schemas.chat_format import text_of
 from app.services.keys import key_start
@@ -138,7 +138,7 @@ async def open_request(request_id: str, request: Request) -> dict:
     settings = request.app.state.settings
     one = (
         request_rows()
-        .add_columns(SavedRequest.prompt, SavedRequest.reply, Key)
+        .add_columns(SavedRequest.prompt, SavedRequest.reply, GatewayKey)
         .where(SavedRequest.request_id == request_id)
     )
     async with request.app.state.session_factory() as session:
@@ -154,12 +154,12 @@ async def open_request(request_id: str, request: Request) -> dict:
             if await was_marked_down(session, asked, parts[0].started_at):
                 backup_reason = f"{provider_label(asked)} was marked down"
 
-    key = row.Key  # None for a made-up key
+    key = row.GatewayKey  # None for a made-up key
     messages = _messages(row.prompt)
     return summary | {
         "app": summary["app"] and {"id": row.app_id} | summary["app"],
         "key_start": key and key_start(key),
-        "key_cancelled": bool(key and key.cancelled),
+        "key_cancelled": bool(key and key.is_cancelled),
         "backup_reason": backup_reason,
         "messages": messages,
         "prompt": row.prompt if messages is None else None,

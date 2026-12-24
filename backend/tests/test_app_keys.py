@@ -26,7 +26,7 @@ async def viewer(admin, engine):
 @pytest.fixture
 async def no_key(admin, engine):
     """The app has never had a key."""
-    await run_sql(engine, "DELETE FROM keys")
+    await run_sql(engine, "DELETE FROM gateway_keys")
 
 
 async def _act(browser, action, app_id=1, key_id=1):
@@ -55,9 +55,9 @@ ACTIONS = ["create", "show", "cancel"]
 
 @pytest.mark.parametrize("action", ACTIONS)
 async def test_a_viewer_is_refused_and_nothing_changes(viewer, engine, action):
-    before = await query_rows(engine, "SELECT * FROM keys")
+    before = await query_rows(engine, "SELECT * FROM gateway_keys")
     assert refusal_of(await _act(viewer, action)) == (403, "not_allowed", "Only admins can do this")
-    assert await query_rows(engine, "SELECT * FROM keys") == before
+    assert await query_rows(engine, "SELECT * FROM gateway_keys") == before
     assert await _records(engine) == []
 
 
@@ -83,7 +83,7 @@ async def test_a_new_key_is_given_in_full_and_works(admin, no_key):
 
 async def test_an_app_with_a_working_key_gets_no_second_one(admin, app_key, engine):
     assert refusal_of(await _act(admin, "create")) == (409, "out_of_date", "cancel the old key first")
-    assert await query_rows(engine, "SELECT count(*) FROM keys") == [(1,)]
+    assert await query_rows(engine, "SELECT count(*) FROM gateway_keys") == [(1,)]
     assert await _records(engine) == []
     assert (await send(admin, app_key)).status_code == 200
 
@@ -99,7 +99,7 @@ async def test_the_audit_has_the_new_keys_id_and_never_the_key(admin, no_key, en
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
     key = (await _act(admin, "create")).json()["key"]
-    [(key_id, stored)] = await query_rows(engine, "SELECT id, key FROM keys")
+    [(key_id, stored)] = await query_rows(engine, "SELECT id, encrypted_key FROM gateway_keys")
     assert await _records(engine) == [("Raj", "key created", 1, key_id, now)]
     saved = str(await query_rows(engine, "SELECT * FROM audit_records"))
     assert key not in saved and stored not in saved
@@ -108,7 +108,7 @@ async def test_the_audit_has_the_new_keys_id_and_never_the_key(admin, no_key, en
 async def test_no_key_is_made_when_its_record_fails(admin, no_key, engine, audit_fails):
     with pytest.raises(IntegrityError):
         await _act(admin, "create")
-    assert await query_rows(engine, "SELECT count(*) FROM keys") == [(0,)]
+    assert await query_rows(engine, "SELECT count(*) FROM gateway_keys") == [(0,)]
 
 
 # --- Task 47: see ---
@@ -236,7 +236,7 @@ async def test_cancelled_keys_stay_listed_newest_first_with_who_and_when(admin, 
 
 
 async def test_a_key_cancelled_before_the_audit_existed_has_no_who_and_when(admin, app_key, engine):
-    await run_sql(engine, "UPDATE keys SET cancelled = true")
+    await run_sql(engine, "UPDATE gateway_keys SET is_cancelled = true")
     assert (await _page(admin))["cancelled_keys"] == [
         {"id": 1, "start": app_key[:7] + "…", "cancelled_by": None, "cancelled_at": None}
     ]
@@ -267,7 +267,7 @@ async def test_old_requests_still_lead_to_their_app_and_key(admin, app_key, engi
     new = (await send(admin, new_key)).json()["id"]
     sent_by = await query_rows(
         engine,
-        "SELECT r.request_id, a.name, k.id, k.cancelled FROM requests r"
-        " JOIN keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY k.id",
+        "SELECT r.request_id, a.name, k.id, k.is_cancelled FROM requests r"
+        " JOIN gateway_keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY k.id",
     )
     assert sent_by == [(old, "Survey chat", 1, True), (new, "Survey chat", 2, False)]

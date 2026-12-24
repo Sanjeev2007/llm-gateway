@@ -6,10 +6,9 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import event
 
-from app.core.key_lock import lock_key
 from app.services.providers.base import Provider, ProviderChunk
 from app.services.top_ups import add_months
-from tests.helpers import run_sql, running_gateway, send, sign_up, viewer_of
+from tests.helpers import run_sql, running_gateway, save_key, send, sign_up, viewer_of
 
 
 @pytest.fixture
@@ -50,9 +49,7 @@ async def _add_request(engine, key_id, sent_at, *, month_id):
 
 
 async def test_last_used_is_the_newest_request_that_passed_the_budget_check_through_any_key(admin, engine):
-    old_key = await run_sql(
-        engine, "INSERT INTO keys (key, app_id, cancelled) VALUES (:k, 1, true) RETURNING id", k=lock_key("gw_old1AAAA")
-    )
+    old_key = await save_key(engine, 1, "gw_old1AAAA", cancelled=True)
     month_id = await run_sql(engine, "SELECT id FROM budget_months")
     when = {day: datetime(2026, 12, day, 10, 0).astimezone() for day in (1, 5, 9)}
     await _add_request(engine, 1, when[1], month_id=month_id)

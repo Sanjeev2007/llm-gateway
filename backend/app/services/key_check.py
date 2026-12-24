@@ -1,16 +1,12 @@
 """Key check: which app is calling, and is its key still working?"""
 from dataclasses import dataclass
-import hmac
-import logging
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import app_deleted, invalid_key, key_cancelled
-from app.core.key_lock import KeySecretError, unlock_key
-from app.models import App, Key
-
-log = logging.getLogger(__name__)
+from app.core.key_lock import fingerprint_of
+from app.models import App, GatewayKey
 
 
 @dataclass(frozen=True)
@@ -33,24 +29,19 @@ def key_from_header(authorization: str | None) -> str | None:
 async def find_key(session: AsyncSession, plain_key: str | None) -> KeyMatch | None:
     """Find the stored key that matches, or None for a missing or made-up key.
 
-    Stored keys are encrypted and the same key never encrypts to the same text
-    twice, so the database can't look one up. Every key is unlocked and compared.
+    It's found by its fingerprint, so no stored key is unlocked. How long the lookup takes says nothing about
+    the keys: without the secret, nobody can choose the fingerprint they try.
     """
     if not plain_key:
         return None
-
-    rows = await session.execute(select(Key.id, Key.app_id, Key.key, Key.cancelled, App.name, App.is_deleted).join(App))
-    for key_id, app_id, locked, cancelled, app_name, deleted in rows:
-        try:
-            stored = unlock_key(locked)
-        except KeySecretError:
-            log.warning("Key %s can't be unlocked with the secret in .env, so it was skipped.", key_id)
-            continue
-        if hmac.compare_digest(stored.encode(), plain_key.encode()):
-            return KeyMatch(
-                key_id=key_id, app_id=app_id, app_name=app_name, app_deleted=deleted, cancelled=cancelled
-            )
-    return None
+    found = await session.execute(
+        # In the order of KeyMatch.
+        select(GatewayKey.id, GatewayKey.app_id, App.name, App.is_deleted, GatewayKey.is_cancelled)
+        .join(App)
+        .where(GatewayKey.key_fingerprint == fingerprint_of(plain_key))
+    )
+    row = found.one_or_none()
+    return KeyMatch(*row) if row else None
 
 
 def check_key(key: KeyMatch | None) -> None:

@@ -190,7 +190,7 @@ async def test_a_deleted_apps_request_with_a_cancelled_key_says_both(client, eng
     await send(client, app_key)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE apps SET name = 'Old survey', is_deleted = true"))
-        await conn.execute(text("UPDATE keys SET cancelled = true"))
+        await conn.execute(text("UPDATE gateway_keys SET is_cancelled = true"))
     [row] = (await listed(client))["requests"]
 
     page = await opened(client, row["request_id"])

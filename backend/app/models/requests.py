@@ -17,7 +17,7 @@ class Request(Base):
     request_id: Mapped[str] = mapped_column(Text, primary_key=True)
     # Which key sent it. Empty for a made-up key. The app is read through the key,
     # so the two can never disagree.
-    key_id: Mapped[int | None] = mapped_column(ForeignKey("keys.id"))
+    key_id: Mapped[int | None] = mapped_column(ForeignKey("gateway_keys.id"))
     status: Mapped[str] = mapped_column(Text, nullable=False)
     # Why it was refused or failed, in plain words.
     reason: Mapped[str | None] = mapped_column(Text)

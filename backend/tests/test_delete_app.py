@@ -52,7 +52,7 @@ async def _state(engine):
     """The apps with their names, the keys, developers, links, budget amounts and new records."""
     return [
         await query_rows(engine, "SELECT id, name, is_deleted FROM apps ORDER BY id"),
-        await query_rows(engine, "SELECT id, cancelled FROM keys ORDER BY id"),
+        await query_rows(engine, "SELECT id, is_cancelled FROM gateway_keys ORDER BY id"),
         await query_rows(engine, "SELECT name FROM developers ORDER BY id"),
         await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2"),
         await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY id"),
@@ -126,7 +126,7 @@ async def test_the_next_request_is_refused_with_app_deleted_and_saved(admin, eng
     assert await query_rows(
         engine,
         "SELECT r.status, r.reason, r.key_id, a.name, a.is_deleted FROM requests r"
-        " JOIN keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY r.sent_at",
+        " JOIN gateway_keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY r.sent_at",
     ) == [("done", None, 1, "Survey chat", True), ("refused", "app deleted", 1, "Survey chat", True)]
 
 

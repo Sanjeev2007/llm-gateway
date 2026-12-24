@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.key_cleaning import without_real_keys
+from app.core.key_lock import fingerprint_of
 from app.models import Base
 from tests.helpers import StandInProvider, add_budget, event_stream, only_part, running_gateway, send, sign_up
 from tests.test_anthropic import START, STOP, ending, words
@@ -157,6 +158,10 @@ async def test_no_gateway_key_in_the_database_the_server_log_or_a_refusal(engine
     for text in everything:
         assert app_key not in text
         assert new_key not in text
+    # A fingerprint is only where it finds the key.
+    for text in everything[1:]:
+        assert fingerprint_of(app_key) not in text
+        assert fingerprint_of(new_key) not in text
 
 
 async def test_no_searched_part_of_a_key_in_the_database_the_server_log_or_a_refusal(

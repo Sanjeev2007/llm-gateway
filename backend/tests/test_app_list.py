@@ -8,13 +8,12 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import event, make_url, select, text
 
-from app.core.key_lock import lock_key
 from app.core.text import money_text
 from app.models import Budget
 from app.services.app_budgets import set_budgets
 from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import make_settings, run_sql, running_gateway, sign_up, viewer_of
+from tests.helpers import make_settings, run_sql, running_gateway, save_key, sign_up, viewer_of
 
 TODAY = date(2026, 12, 23)
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
@@ -44,14 +43,8 @@ async def _add_app(engine, name, *, added=NOW, deleted=False):
     return app_id
 
 
-async def _add_key(engine, app_id, key="gw_8f3kAAAAAAAA", *, cancelled=False):
-    return await run_sql(
-        engine,
-        "INSERT INTO keys (key, app_id, cancelled) VALUES (:k, :a, :c) RETURNING id",
-        k=lock_key(key),
-        a=app_id,
-        c=cancelled,
-    )
+async def _add_key(engine, app_id, key=None, *, cancelled=False):
+    return await save_key(engine, app_id, key or f"gw_8f3k of app {app_id}", cancelled=cancelled)
 
 
 async def _add_budget(engine, app_id, provider="openai", *, monthly="50", months=((TODAY, "0"),)):

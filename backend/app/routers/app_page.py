@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Request
 from sqlalchemy import select
 
-from app.models import Key
+from app.models import GatewayKey
 from app.models import Request as SentRequest
 from app.services.app_budgets import describe_budgets
 from app.services.app_list import LAST_USED
@@ -25,7 +25,7 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
         app = await find_app(session, app_id)
         # Through all of the app's keys, cancelled ones too.
         last_used = await session.scalar(
-            select(LAST_USED).join(Key, Key.id == SentRequest.key_id).where(Key.app_id == app_id)
+            select(LAST_USED).join(GatewayKey, GatewayKey.id == SentRequest.key_id).where(GatewayKey.app_id == app_id)
         )
         return {
             "id": app.id,

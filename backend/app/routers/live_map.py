@@ -23,10 +23,10 @@ async def _apps(session: AsyncSession, since: datetime) -> list[dict]:
     )
     # Through all of an app's keys, cancelled ones too.
     sent = (
-        select(models.Key.app_id, func.count().label("requests"), REFUSED.label("refused"))
-        .join(models.Request, models.Request.key_id == models.Key.id)
+        select(models.GatewayKey.app_id, func.count().label("requests"), REFUSED.label("refused"))
+        .join(models.Request, models.Request.key_id == models.GatewayKey.id)
         .where(models.Request.sent_at >= since)
-        .group_by(models.Key.app_id)
+        .group_by(models.GatewayKey.app_id)
         .subquery()
     )
     apps = await session.execute(
