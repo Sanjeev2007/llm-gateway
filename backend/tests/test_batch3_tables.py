@@ -24,35 +24,35 @@ async def test_second_app_with_taken_name_is_refused(engine):
 async def test_key_for_app_that_does_not_exist_is_refused(engine):
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
-            await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('x', 999)"))
+            await conn.execute(text("INSERT INTO gateway_keys (encrypted_key, app_id) VALUES ('x', 999)"))
 
 
 async def test_second_working_key_for_same_app_is_refused(engine):
     async with engine.begin() as conn:
         app_id = await _add_app(conn, "App 1")
-        await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('a', :a)"), {"a": app_id})
+        await conn.execute(text("INSERT INTO gateway_keys (encrypted_key, app_id) VALUES ('a', :a)"), {"a": app_id})
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
-            await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('b', :a)"), {"a": app_id})
+            await conn.execute(text("INSERT INTO gateway_keys (encrypted_key, app_id) VALUES ('b', :a)"), {"a": app_id})
 
 
 async def test_new_working_key_allowed_after_old_one_is_cancelled(engine):
     async with engine.begin() as conn:
         app_id = await _add_app(conn, "App 1")
         await conn.execute(
-            text("INSERT INTO keys (key, app_id, cancelled) VALUES ('a', :a, true)"), {"a": app_id}
+            text("INSERT INTO gateway_keys (encrypted_key, app_id, is_cancelled) VALUES ('a', :a, true)"), {"a": app_id}
         )
-        await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('b', :a)"), {"a": app_id})
-        count = await conn.scalar(text("SELECT count(*) FROM keys WHERE app_id = :a"), {"a": app_id})
+        await conn.execute(text("INSERT INTO gateway_keys (encrypted_key, app_id) VALUES ('b', :a)"), {"a": app_id})
+        count = await conn.scalar(text("SELECT count(*) FROM gateway_keys WHERE app_id = :a"), {"a": app_id})
     assert count == 2
 
 
 async def test_new_app_and_key_start_not_deleted_and_not_cancelled(engine):
     async with engine.begin() as conn:
         app_id = await _add_app(conn, "App 1")
-        await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('a', :a)"), {"a": app_id})
+        await conn.execute(text("INSERT INTO gateway_keys (encrypted_key, app_id) VALUES ('a', :a)"), {"a": app_id})
         deleted = await conn.scalar(text("SELECT is_deleted FROM apps WHERE id = :a"), {"a": app_id})
-        cancelled = await conn.scalar(text("SELECT cancelled FROM keys WHERE app_id = :a"), {"a": app_id})
+        cancelled = await conn.scalar(text("SELECT is_cancelled FROM gateway_keys WHERE app_id = :a"), {"a": app_id})
     assert deleted is False
     assert cancelled is False
 

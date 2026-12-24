@@ -48,7 +48,10 @@ def _new_app(name):
 
 async def test_old_requests_show_the_new_name_and_keep_their_ids(admin, engine, app_key):
     await send(admin, app_key)
-    query = "SELECT r.request_id, a.name FROM requests r JOIN keys k ON k.id = key_id JOIN apps a ON a.id = app_id"
+    query = (
+        "SELECT r.request_id, a.name FROM requests r"
+        " JOIN gateway_keys k ON k.id = key_id JOIN apps a ON a.id = app_id"
+    )
     [(request_id, _)] = await query_rows(engine, query)
     assert request_id.startswith("survey-chat_")
 

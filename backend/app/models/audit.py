@@ -18,7 +18,7 @@ class AuditRecord(Base):
     what: Mapped[str] = mapped_column(Text, nullable=False)
     app_id: Mapped[int | None] = mapped_column(ForeignKey("apps.id"))
     company: Mapped[str | None] = mapped_column(ForeignKey("ai_providers.name"))
-    key_id: Mapped[int | None] = mapped_column(ForeignKey("keys.id"))
+    key_id: Mapped[int | None] = mapped_column(ForeignKey("gateway_keys.id"))
     # The username it was done to. Plain text, as is `who`: a person's sign-up can be deleted, and the record must stay.
     person: Mapped[str | None] = mapped_column(Text)
     # As they were then. Never updated, even if the developer's name or email changes later.

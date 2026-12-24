@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.key_lock import lock_key
-from tests.helpers import refusal_of, running_gateway, sign_up, viewer_of
+from tests.helpers import refusal_of, running_gateway, save_key, sign_up, viewer_of
 
 OLD_KEY = "gw_oldAAAAsharedBBBB"
 KEY = "gw_newCCCCsharedDDDD"
@@ -20,11 +20,8 @@ async def admin(engine, key_secret):
         await conn.execute(
             text("INSERT INTO apps (name, is_deleted) VALUES ('Survey chat', false), ('Old pilot', true)")
         )
-        for key, app_id, cancelled in ((OLD_KEY, 1, True), (KEY, 1, False), (DELETED_APPS_KEY, 2, True)):
-            await conn.execute(
-                text("INSERT INTO keys (key, app_id, cancelled) VALUES (:k, :a, :c)"),
-                {"k": lock_key(key), "a": app_id, "c": cancelled},
-            )
+    for key, app_id, cancelled in ((OLD_KEY, 1, True), (KEY, 1, False), (DELETED_APPS_KEY, 2, True)):
+        await save_key(engine, app_id, key, cancelled=cancelled)
     async with running_gateway() as running:
         await sign_up(running)
         yield running
@@ -85,8 +82,8 @@ async def test_a_viewer_is_refused(admin, engine):
 
 async def test_a_key_locked_with_another_secret_is_skipped(admin, engine):
     async with engine.begin() as conn:
-        locked = lock_key("gw_otherXXXXshared", Fernet.generate_key().decode())
-        await conn.execute(text("UPDATE keys SET key = :k WHERE id = 1"), {"k": locked})
+        locked = lock_key("gw_otherXXXXshared", Fernet.generate_key().decode())["encrypted_key"]
+        await conn.execute(text("UPDATE gateway_keys SET encrypted_key = :k WHERE id = 1"), {"k": locked})
 
     assert await _matches(admin, "shared") == [(1, False)]
 

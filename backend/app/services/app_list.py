@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.text import money_text
-from app.models import App, AppDeveloper, AuditRecord, Budget, BudgetMonth, Key, Request
+from app.models import App, AppDeveloper, AuditRecord, Budget, BudgetMonth, GatewayKey, Request
 from app.services.keys import key_start
 from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months
 
@@ -25,10 +25,10 @@ def _status(app: App, used_or_added_at: datetime | None, today: date) -> str:
     return "unused" if stops_on <= today else "active"
 
 
-def _describe_key(key: Key | None) -> dict:
+def _describe_key(key: GatewayKey | None) -> dict:
     if key is None:
         return {"key_state": "none", "key_start": None}
-    if key.cancelled:
+    if key.is_cancelled:
         return {"key_state": "cancelled", "key_start": None}
     return {"key_state": "working", "key_start": key_start(key)}
 
@@ -41,21 +41,23 @@ async def list_apps(session: AsyncSession, now: datetime, today: date) -> list[d
         (await session.execute(select(AppDeveloper.app_id, func.count()).group_by(AppDeveloper.app_id))).all()
     )
     # One key per app: the working one if there is one, because false sorts before true.
-    keys = {
-        key.app_id: key
-        for key in await session.scalars(select(Key).ext(distinct_on(Key.app_id)).order_by(Key.app_id, Key.cancelled))
-    }
+    one_per_app = (
+        select(GatewayKey)
+        .ext(distinct_on(GatewayKey.app_id))
+        .order_by(GatewayKey.app_id, GatewayKey.is_cancelled)
+    )
+    keys = {key.app_id: key for key in await session.scalars(one_per_app)}
     # Through all of an app's keys, cancelled ones too.
     requests = {
         app_id: (in_last_week, last_used)
         for app_id, in_last_week, last_used in await session.execute(
             select(
-                Key.app_id,
+                GatewayKey.app_id,
                 func.count().filter(Request.sent_at >= now - timedelta(days=7)),
                 LAST_USED,
             )
-            .join(Request, Request.key_id == Key.id)
-            .group_by(Key.app_id)
+            .join(Request, Request.key_id == GatewayKey.id)
+            .group_by(GatewayKey.app_id)
         )
     }
     added_at = dict(

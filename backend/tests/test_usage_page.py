@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import event
 
 from app.core.db import create_session_factory
-from app.models import App, Key, Part, Request
+from app.models import App, GatewayKey, Part, Request
 from tests.helpers import (
     another_browser,
     make_settings,
@@ -51,7 +51,7 @@ async def _save(engine, row):
 
 
 async def _add_key(engine, app_id, *, cancelled=False):
-    return await _save(engine, Key(key="locked", app_id=app_id, cancelled=cancelled))
+    return await _save(engine, GatewayKey(encrypted_key="locked", app_id=app_id, is_cancelled=cancelled))
 
 
 async def _add_app(engine, name, *, deleted=False):

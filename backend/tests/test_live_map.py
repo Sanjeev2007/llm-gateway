@@ -41,7 +41,7 @@ async def _add_app(engine, name, *, deleted=False, developers=0):
 
 
 async def _add_key(engine, app_id, *, cancelled=False):
-    query = "INSERT INTO keys (key, app_id, cancelled) VALUES ('locked', :a, :c) RETURNING id"
+    query = "INSERT INTO gateway_keys (encrypted_key, app_id, is_cancelled) VALUES ('locked', :a, :c) RETURNING id"
     return await run_sql(engine, query, a=app_id, c=cancelled)
 
 

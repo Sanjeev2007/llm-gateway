@@ -7,7 +7,7 @@ from sqlalchemy import Select, func, select, true
 
 from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
-from app.models import App, Key, Part
+from app.models import App, GatewayKey, Part
 from app.models import Request as SavedRequest
 
 router = APIRouter()
@@ -44,8 +44,8 @@ def _usage_by_app(since: datetime, price_list: str) -> Select:
             func.max(SavedRequest.sent_at).label("last_request"),
         )
         .select_from(SavedRequest)
-        .outerjoin(Key, Key.id == SavedRequest.key_id)
-        .outerjoin(App, App.id == Key.app_id)
+        .outerjoin(GatewayKey, GatewayKey.id == SavedRequest.key_id)
+        .outerjoin(App, App.id == GatewayKey.app_id)
         .join(parts, true())  # always one row, of empty values when there's no part
         .where(SavedRequest.sent_at >= since)
         .group_by(App.id)

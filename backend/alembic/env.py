@@ -52,6 +52,8 @@ async def run_async_migrations() -> None:
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Or a failed statement's text would hold what is secret in the rows, as in app/core/db.py.
+        hide_parameters=True,
     )
 
     async with connectable.connect() as connection:

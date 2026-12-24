@@ -40,7 +40,7 @@ async def _links(engine):
 
 
 async def _keys(engine):
-    return await query_rows(engine, "SELECT id, cancelled FROM keys ORDER BY id")
+    return await query_rows(engine, "SELECT id, is_cancelled FROM gateway_keys ORDER BY id")
 
 
 async def _records(engine):
@@ -85,7 +85,7 @@ async def test_the_audit_has_the_removal_and_both_keys(admin, engine):
 
 
 async def test_an_app_without_a_working_key_gets_no_new_one(admin, engine):
-    await run_sql(engine, "UPDATE keys SET cancelled = true")
+    await run_sql(engine, "UPDATE gateway_keys SET is_cancelled = true")
     answer = await _remove(admin, key_id=None)
     assert (answer.status_code, answer.json()) == (200, {"developers": [], "new_key_made": False})
     assert await _keys(engine) == [(1, True)]
@@ -116,7 +116,7 @@ async def test_someone_on_another_app_stays_there_and_only_this_apps_key_changes
     await _remove(admin)
     assert await _developers(engine) == [(1, "Sam", "sam@example.com")]
     assert await _links(engine) == [(2, 1)]
-    assert await query_rows(engine, "SELECT app_id, cancelled FROM keys ORDER BY id") == [
+    assert await query_rows(engine, "SELECT app_id, is_cancelled FROM gateway_keys ORDER BY id") == [
         (1, True), (2, False), (1, False),
     ]
 

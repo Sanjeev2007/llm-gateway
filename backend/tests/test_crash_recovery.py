@@ -14,7 +14,7 @@ async def _insert_started_request(
     engine, *, request_id: str, reserved_amount: Decimal, sent_at: datetime
 ) -> None:
     async with engine.begin() as conn:
-        key_id = await conn.scalar(text("SELECT id FROM keys LIMIT 1"))
+        key_id = await conn.scalar(text("SELECT id FROM gateway_keys LIMIT 1"))
         month_id = await conn.scalar(text("SELECT id FROM budget_months LIMIT 1"))
         await conn.execute(
             text("UPDATE budget_months SET reserved = reserved + :r WHERE id = :m"),

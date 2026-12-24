@@ -23,7 +23,7 @@ async def client(engine):
         await sign_up(running)
         async with engine.begin() as conn:
             await conn.execute(text("INSERT INTO apps (name) VALUES ('Survey chat')"))
-            await conn.execute(text("INSERT INTO keys (key, app_id) VALUES ('locked', 1)"))
+            await conn.execute(text("INSERT INTO gateway_keys (encrypted_key, app_id) VALUES ('locked', 1)"))
         yield running
 
 

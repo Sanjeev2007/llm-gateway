@@ -32,6 +32,7 @@ DEVELOPERS = """
 # Nobody is on the deleted app 5, and 12 is on no app.
 DEVELOPER_APP = "INSERT INTO developer_app (developer_id, app_id) VALUES (3, 2), (3, 9), (4, 2), (7, 2), (8, 9)"
 
+# The audit doesn't know when 6 and 7 were made.
 KEYS = """
     INSERT INTO keys (id, key, app_id, cancelled) VALUES
         (1, :first, 2, true), (4, :second, 2, false), (6, :third, 5, true), (7, :fourth, 9, false)
@@ -134,9 +135,8 @@ AUDIT_RECORDS = """
 async def fill_old_database(conn: AsyncConnection) -> None:
     for rows in (COMPANIES, APPS, DEVELOPERS, DEVELOPER_APP):
         await conn.execute(text(rows))
-    lock = Fernet(KEY_SECRET).encrypt
-    await conn.execute(
-        text(KEYS), {name: lock(f"gw_{name}".encode()).decode() for name in ("first", "second", "third", "fourth")}
-    )
+    locks = dict.fromkeys(("first", "second", "third", "fourth"), Fernet(KEY_SECRET))
+    locks["third"] = Fernet(Fernet.generate_key())  # locked with a secret that nobody has any more
+    await conn.execute(text(KEYS), {name: lock.encrypt(f"gw_{name}".encode()).decode() for name, lock in locks.items()})
     for rows in (BUDGETS, BUDGET_MONTHS, PEOPLE, LOGINS, REQUESTS, PARTS, AUDIT_RECORDS):
         await conn.execute(text(rows))

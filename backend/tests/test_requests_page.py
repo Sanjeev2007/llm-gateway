@@ -66,7 +66,7 @@ IN_DATABASE = """
            sum(p.tokens_in) AS tokens_in, sum(p.tokens_out) AS tokens_out,
            sum(p.real_cost) AS real_cost, sum(p.demo_cost) AS demo_cost
     FROM requests r
-    LEFT JOIN keys k ON k.id = r.key_id
+    LEFT JOIN gateway_keys k ON k.id = r.key_id
     LEFT JOIN apps a ON a.id = k.app_id
     LEFT JOIN parts p ON p.request_id = r.request_id
     GROUP BY r.request_id, a.id
