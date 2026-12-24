@@ -52,3 +52,22 @@ The same rules as today (kept 24 Dec). The throwaway database doesn't enforce al
 | `app_developers` | A developer is on the same app only once |
 | `budgets` | One per app and provider |
 | `budget_months` | One per budget and start day |
+
+## Indexes
+Picked 24 Dec. Not built yet. Timed on made-up data: 100,000 requests, 100,000 audit entries, 1,000 apps and 1,000 people.
+
+| Index on | Used by | Without | With |
+|---|---|---|---|
+| `request_attempts.created_at` (**new**) | Live map, requests per provider (D3) | 3.6 ms | 0.05 ms |
+| `audit_records.done_to_id` (**new**) | A person's history on their page | 2 ms | 0.006 ms |
+| `requests.created_at` | Requests list, Live map | 8–10 ms | 0.03 ms |
+| `requests (gateway_key_id, created_at)` | One app's requests, and limits per minute in Phase 2 | 13 ms | 0.01 ms |
+| `requests.status` | Requests still running | 12 ms | 0.006 ms |
+| `request_attempts.request_id` | One request's attempts | 2.4 ms | 0.006 ms |
+| `audit_records.created_at` | Audit timeframe (D4) | 7 ms | 0.05 ms |
+| `audit_records.app_id` | An app's history | 2 ms | 0.1 ms |
+| `audit_records.action` | Finding one kind of change | not timed | not timed |
+
+- Primary keys and the "must be unique" rules create their own indexes. `key_fingerprint` gets a unique one, which finds a key in 0.01 ms (B1).
+- **No index for searching messages (B2).** Without one it took about 0.24 s, under the 1-second target. A text index (`pg_trgm`) took 0.001–0.007 s, but needed 365 MB for a 161 MB table. Add it if the search nears 1 second, roughly 400,000 requests of this size (an estimate). No table has to change for it.
+- **None for searching people, apps and developers (B4, B5).** The tables are small: 1,000 people took 0.4 ms.
