@@ -3,8 +3,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from app.audit import add_audit_record
-from app.db import create_session_factory
+from app.core.db import create_session_factory
+from app.services.audit import add_audit_record
 from tests.helpers import running_gateway, set_person, sign_up
 
 

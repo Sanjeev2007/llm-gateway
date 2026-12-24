@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.providers.northwind import MODES, mode_words
+from app.services.providers.northwind import MODES, mode_words
 from tests.helpers import at_once, audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
 
 PICK_WORDS = (

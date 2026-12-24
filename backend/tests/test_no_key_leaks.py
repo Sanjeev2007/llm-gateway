@@ -10,7 +10,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.key_cleaning import without_real_keys
+from app.core.key_cleaning import without_real_keys
 from app.models import Base
 from tests.helpers import StandInCompany, add_budget, event_stream, only_part, running_gateway, send, sign_up
 from tests.test_anthropic import START, STOP, ending, words
@@ -113,7 +113,7 @@ async def test_no_real_key_in_the_traceback_if_saving_the_failure_fails_too(
     async def database_down(*args, **kwargs):
         raise RuntimeError("the database is down")
 
-    monkeypatch.setattr("app.gateway.fail_part", database_down)
+    monkeypatch.setattr("app.services.gateway.fail_part", database_down)
     company.reply = reply
     async with running_gateway() as client:
         with pytest.raises(RuntimeError) as crash:

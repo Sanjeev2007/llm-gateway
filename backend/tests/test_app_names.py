@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.dashboard_errors import DashboardError
+from app.core.dashboard_errors import DashboardError
 from scripts.seed import seed
 
 SAME_NAME = ["Survey chat", "survey-chat", "SURVEY CHAT!", "survey_chat"]

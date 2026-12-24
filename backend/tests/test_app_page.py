@@ -6,9 +6,9 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import event
 
-from app.key_lock import lock_key
-from app.providers.base import Provider, ProviderChunk
-from app.top_ups import add_months
+from app.core.key_lock import lock_key
+from app.services.providers.base import Provider, ProviderChunk
+from app.services.top_ups import add_months
 from tests.helpers import run_sql, running_gateway, send, sign_up, viewer_of
 
 

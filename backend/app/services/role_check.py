@@ -1,0 +1,52 @@
+"""The role check of every dashboard address: logged in? approved? admin where needed?
+And for a change: was it sent by the dashboard's own page?
+
+main.py puts `check_role` on the whole dashboard, so an address has it without asking.
+An address that needs to know who is asking takes a `LoggedIn` or an `Admin`:
+
+    async def rename_app(change: NewName, admin: Admin): ...
+"""
+from typing import Annotated
+
+from fastapi import Depends, Request
+
+from app.core.dashboard_errors import not_allowed, not_from_the_dashboard, still_waiting
+from app.core.login_cookie import read_login_cookie
+from app.models import Person
+from app.services import logins
+
+
+async def _logged_in(request: Request) -> Person:
+    state = request.app.state
+    return await logins.use_login(state.session_factory, read_login_cookie(request), state.clock.now())
+
+
+# FastAPI works each of these out once per request, so asking for the person costs no second lookup.
+LoggedIn = Annotated[Person, Depends(_logged_in)]
+
+
+async def _approved(person: LoggedIn) -> Person:
+    if person.status == "waiting":
+        raise still_waiting()
+    return person
+
+
+async def _admin(person: Annotated[Person, Depends(_approved)]) -> Person:
+    if person.role != "admin":
+        raise not_allowed()
+    return person
+
+
+Admin = Annotated[Person, Depends(_admin)]
+
+
+async def check_role(request: Request, person: Annotated[Person, Depends(_approved)]) -> None:
+    """Everyone approved can look (GET). Only an admin can change something (every other method)."""
+    if request.method != "GET":
+        # A page on another localhost port brings the login cookie too, because SameSite ignores ports.
+        # The browser says here which page sent the request, and no page can change that. Origin and Host
+        # can't tell: they differ for the real dashboard too when Vite passes its requests on.
+        # curl and scripts don't send it. They have no browser that adds someone's cookie, so they may pass.
+        if request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            raise not_from_the_dashboard()
+        await _admin(person)

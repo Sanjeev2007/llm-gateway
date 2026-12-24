@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.providers.base import Provider, ProviderChunk, ProviderError
-from app.request_ids import make_request_id
+from app.core.request_ids import make_request_id
+from app.services.providers.base import Provider, ProviderChunk, ProviderError
 from tests.helpers import FakeProvider, post_chat, running_gateway, send
 
 ID_SHAPE = r"_\d{8}_\d{6}_[a-z0-9]{4}"
@@ -132,7 +132,7 @@ async def test_odd_characters_in_a_message_do_not_break_the_log(engine, app_key)
 
 async def test_a_taken_id_gets_another_random_part(engine, app_key, monkeypatch):
     randoms = iter("aaaa" + "aaaa" + "bbbb")
-    monkeypatch.setattr("app.request_ids.secrets.choice", lambda _: next(randoms))
+    monkeypatch.setattr("app.core.request_ids.secrets.choice", lambda _: next(randoms))
     fixed = datetime(2026, 12, 21, 10, 15, tzinfo=UTC)
     async with running_gateway() as client:
         monkeypatch.setattr(client.app.state.clock, "now", lambda: fixed)

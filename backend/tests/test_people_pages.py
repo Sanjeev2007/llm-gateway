@@ -4,8 +4,8 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import event, text
 
-from app.audit import add_audit_record
-from app.db import create_session_factory
+from app.core.db import create_session_factory
+from app.services.audit import add_audit_record
 from tests.helpers import PASSWORD, another_browser, running_gateway, sign_up
 
 # A moment on the gateway's clock. Each step of a test moves it on by a minute.

@@ -7,14 +7,14 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select, text
 
-from app.budgets import max_request_cost, month_left
-from app.clock import Clock
-from app.db import create_session_factory
+from app.core.clock import Clock
+from app.core.db import create_session_factory
+from app.core.request_ids import make_request_id
+from app.core.settings import DEMO_PRICE_LIST, SettingsError, load_settings
 from app.models import Budget
-from app.providers.base import Provider, ProviderChunk, ProviderError
-from app.request_ids import make_request_id
-from app.settings import DEMO_PRICE_LIST, SettingsError, load_settings
-from app.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
+from app.services.budgets import max_request_cost, month_left
+from app.services.providers.base import Provider, ProviderChunk, ProviderError
+from app.services.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
 
 

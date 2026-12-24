@@ -5,9 +5,9 @@ from pathlib import Path
 from fastapi.routing import APIRoute
 from sqlalchemy import text
 
-from app.budgets import max_request_cost
-from app.providers.base import ProviderChunk, ProviderError
-from app.settings import load_settings
+from app.core.settings import load_settings
+from app.services.budgets import max_request_cost
+from app.services.providers.base import ProviderChunk, ProviderError
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
 

@@ -5,9 +5,9 @@ import pytest
 from sqlalchemy import text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from app.audit import add_audit_record
-from app.db import create_session_factory
+from app.core.db import create_session_factory
 from app.models import Person
+from app.services.audit import add_audit_record
 
 NOW = datetime(2026, 12, 23, 10, 15, tzinfo=UTC)
 

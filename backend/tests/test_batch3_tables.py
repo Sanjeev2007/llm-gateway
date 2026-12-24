@@ -98,7 +98,7 @@ async def _start_database_door(port: int = 0) -> asyncio.Server:
 
 
 async def test_companies_are_filled_once_the_database_is_back(engine, monkeypatch):
-    monkeypatch.setattr("app.companies.RETRY_SECONDS", 0.05)
+    monkeypatch.setattr("app.services.companies.RETRY_SECONDS", 0.05)
     door = await _start_database_door()
     port = door.sockets[0].getsockname()[1]
     door.close()

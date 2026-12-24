@@ -6,8 +6,8 @@ from fastapi import Depends
 from fastapi.routing import iter_route_contexts
 import pytest
 
-from app.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
-from app.role_check import Admin, check_role
+from app.core.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
+from app.services.role_check import Admin, check_role
 from tests.helpers import PASSWORD, running_gateway, set_person, sign_up
 
 FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")

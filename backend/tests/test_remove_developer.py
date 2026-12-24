@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from app import developers
+from app.services import developers
 from tests.helpers import query_rows, refusal_of, run_sql, running_gateway, send, sign_up, viewer_of, wait_for_blocked
 
 SAM = {"id": 1, "name": "Sam", "email": "sam@example.com"}

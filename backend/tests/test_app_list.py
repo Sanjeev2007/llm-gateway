@@ -8,11 +8,11 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import event, make_url, select, text
 
-from app.app_budgets import set_budgets
-from app.key_lock import lock_key
+from app.core.key_lock import lock_key
+from app.core.text import money_text
 from app.models import Budget
-from app.text import money_text
-from app.top_ups import _find_due_budgets, bring_budget_up_to_date
+from app.services.app_budgets import set_budgets
+from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import make_settings, run_sql, running_gateway, sign_up, viewer_of
 

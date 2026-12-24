@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from app.settings import SettingsError, load_settings
+from app.core.settings import SettingsError, load_settings
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import make_settings, running_gateway, write_settings_file
 

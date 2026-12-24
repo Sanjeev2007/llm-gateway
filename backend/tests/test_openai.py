@@ -6,8 +6,8 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from app.providers.base import ProviderError
-from app.providers.openai import OpenAIProvider
+from app.services.providers.base import ProviderError
+from app.services.providers.openai import OpenAIProvider
 from tests.helpers import (
     StandInCompany,
     add_budget,

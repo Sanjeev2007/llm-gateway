@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.key_lock import lock_key
+from app.core.key_lock import lock_key
 from tests.helpers import refusal_of, running_gateway, sign_up, viewer_of
 
 OLD_KEY = "gw_oldAAAAsharedBBBB"

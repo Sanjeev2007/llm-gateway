@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.clock import Clock
+from app.core.clock import Clock
 from scripts.seed import SEED_ALERT_AMOUNT, SEED_MONTHLY_AMOUNT, seed
 
 

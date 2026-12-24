@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from app.providers import northwind
+from app.services.providers import northwind
 from tests.helpers import running_gateway, send, sign_up
 
 
