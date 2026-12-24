@@ -7,7 +7,16 @@ import pytest
 from sqlalchemy import text
 
 from app.services import apps
-from tests.helpers import at_once, make_settings, query_rows, running_gateway, sign_up, viewer_of, wait_for_blocked
+from tests.helpers import (
+    AUDIT,
+    at_once,
+    make_settings,
+    query_rows,
+    running_gateway,
+    sign_up,
+    viewer_of,
+    wait_for_blocked,
+)
 
 TODAY = date(2026, 12, 23)
 SAM = {"name": "Sam", "email": "sam@example.com"}
@@ -55,8 +64,8 @@ async def _change_name(conn, old_name, new_name):
     await conn.execute(text("UPDATE apps SET name = :new WHERE name = :old"), {"new": new_name, "old": old_name})
     await conn.execute(
         text(
-            'INSERT INTO audit_records (who, what, app_id, "from", "to", "when")'
-            " SELECT 'Raj', 'app renamed', id, :old, :new, now() FROM apps WHERE name = :new"
+            "INSERT INTO audit_records (done_by_id, action, app_id, old_value, new_value)"
+            " SELECT 1, 'app_renamed', id, :old, :new FROM apps WHERE name = :new"
         ),
         {"new": new_name, "old": old_name},
     )
@@ -105,17 +114,17 @@ async def test_limits_that_are_left_out_start_at_60_60000_and_5(admin, engine):
 
 async def test_audit_records_the_app_and_each_developer(admin, engine):
     await _add(admin, developers=[SAM, LEA])
-    records = await query_rows(engine, "SELECT who, what, app_id, developer_name, developer_email FROM audit_records")
+    records = await query_rows(engine, f"SELECT done_by, action, app_id, developer, email FROM {AUDIT}")
     assert sorted(records, key=str) == [
-        ("Raj", "app added", 1, None, None),
-        ("Raj", "developer added", 1, "Lea", "lea@example.com"),
-        ("Raj", "developer added", 1, "Sam", "sam@example.com"),
+        ("Raj", "app_added", 1, None, None),
+        ("Raj", "developer_added", 1, "Lea", "lea@example.com"),
+        ("Raj", "developer_added", 1, "Sam", "sam@example.com"),
     ]
 
 
 async def test_each_row_was_created_when_the_audit_says_it_was_added(admin, engine):
     await _add(admin)
-    [(when,)] = await query_rows(engine, "SELECT DISTINCT \"when\" FROM audit_records")
+    [(when,)] = await query_rows(engine, "SELECT DISTINCT created_at FROM audit_records")
     for table in ("apps", "developers", "app_developers", "budgets"):
         dates = await query_rows(engine, f"SELECT DISTINCT created_at, modified_at FROM {table}")
         assert dates == [(when, when)], table
@@ -254,7 +263,7 @@ async def test_a_known_email_links_the_same_developer(admin, engine):
     await _add(admin, "Rocket", developers=[SAM | {"email": "SAM@Example.com"}])
     assert await query_rows(engine, "SELECT name, email FROM developers") == [("Sam", "sam@example.com")]
     assert await _developers(engine) == [("Pilot", "Sam", "sam@example.com"), ("Rocket", "Sam", "sam@example.com")]
-    assert await query_rows(engine, "SELECT id FROM audit_records WHERE what = 'developer name changed'") == []
+    assert await query_rows(engine, "SELECT id FROM audit_records WHERE action = 'developer_name_changed'") == []
 
 
 async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
@@ -265,12 +274,12 @@ async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
     ]
     assert await query_rows(
         engine,
-        'SELECT who, what, app_id, developer_name, developer_email, "from", "to" FROM audit_records'
+        f"SELECT done_by, action, app_id, developer, email, old_value, new_value FROM {AUDIT}"
         " WHERE id > 2 ORDER BY id",
     ) == [
-        ("Raj", "app added", 2, None, None, None, None),
-        ("Raj", "developer name changed", None, "Sam", "sam@example.com", "Sam", "Samuel"),
-        ("Raj", "developer added", 2, "Samuel", "sam@example.com", None, None),
+        ("Raj", "app_added", 2, None, None, None, None),
+        ("Raj", "developer_name_changed", None, "Samuel", "sam@example.com", "Sam", "Samuel"),
+        ("Raj", "developer_added", 2, "Samuel", "sam@example.com", None, None),
     ]
 
 

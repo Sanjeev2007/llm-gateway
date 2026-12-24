@@ -1,5 +1,5 @@
 """The providers that answer requests."""
-from sqlalchemy import Boolean, Integer, Text, UniqueConstraint, false
+from sqlalchemy import Boolean, Integer, ScalarSelect, Text, UniqueConstraint, false, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, HasDates
@@ -17,3 +17,8 @@ class AiProvider(HasDates, Base):
     is_down: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
     __table_args__ = (UniqueConstraint("name", name="one_provider_per_name"),)
+
+
+def provider_id(name: str) -> ScalarSelect[int]:
+    """The id of the provider with this name, for use inside another query."""
+    return select(AiProvider.id).where(AiProvider.name == name).scalar_subquery()

@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.services.providers.northwind import MODES, mode_words
-from tests.helpers import at_once, audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import AUDIT, at_once, audit_saves_slowly, running_gateway, set_person, sign_up, wait_for_blocked
 
 PICK_WORDS = (
     "Normal",
@@ -37,7 +37,7 @@ async def _become_viewer(client, engine):
 
 
 async def _records(engine) -> list[tuple]:
-    query = 'SELECT who, what, company, "from", "to", "when" IS NOT NULL FROM audit_records ORDER BY id'
+    query = f"SELECT done_by, action, provider, old_value, new_value FROM {AUDIT} ORDER BY id"
     async with engine.connect() as conn:
         return [tuple(row) for row in await conn.execute(text(query))]
 
@@ -69,8 +69,8 @@ async def test_a_changed_mode_is_in_the_audit_with_the_old_and_new_one(client, e
     await _set_mode(client, "never_starts")
     await _set_mode(client, "out_of_money")
     assert await _records(engine) == [
-        ("Raj", "fake mode changed", "northwind", "Normal", "Never starts", True),
-        ("Raj", "fake mode changed", "northwind", "Never starts", "Out of money", True),
+        ("Raj", "fake_mode_changed", "northwind", "Normal", "Never starts"),
+        ("Raj", "fake_mode_changed", "northwind", "Never starts", "Out of money"),
     ]
 
 
@@ -134,8 +134,8 @@ async def test_marking_down_and_up_is_saved_and_in_the_audit(client, engine, nam
     assert (await _switch(client, name, "up")).json()["is_down"] is False
     assert (await _down(client))[name] is False
     assert await _records(engine) == [
-        ("Raj", "company marked down", name, "up", "down", True),
-        ("Raj", "company marked up", name, "down", "up", True),
+        ("Raj", "provider_marked_down", name, "up", "down"),
+        ("Raj", "provider_marked_up", name, "down", "up"),
     ]
 
 
@@ -184,4 +184,4 @@ async def test_a_switch_that_had_to_wait_is_recorded_with_the_time_it_happened(c
         its_turn = datetime.now(UTC)
         await holder.commit()
         await press
-        assert await watcher.scalar(text('SELECT "when" FROM audit_records')) >= its_turn
+        assert await watcher.scalar(text("SELECT created_at FROM audit_records")) >= its_turn

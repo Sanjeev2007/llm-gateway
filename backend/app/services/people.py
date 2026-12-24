@@ -1,15 +1,17 @@
 """People: everyone with a dashboard account."""
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import ColumnElement, Row, Select, Text, and_, case, cast, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.core.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
 from app.core.passwords import hash_password
 from app.core.search import contains, starts_with
 from app.models import AuditRecord, DashboardUser
-from app.services.audit import add_audit_record
+from app.services.audit import add_audit_record, audit_rows
 from app.services.logins import add_login, end_all_logins
 
 RECENT_CHANGES = 50
@@ -38,25 +40,31 @@ def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None
     """The blocked people, with who blocked each one and when. Like _people_list."""
     # Someone can be blocked, unblocked and blocked again: only the newest block counts.
     last_block = (
-        select(AuditRecord.id, AuditRecord.person, AuditRecord.who, AuditRecord.when)
-        .where(AuditRecord.what == "person rejected")
-        .ext(distinct_on(AuditRecord.person))
-        .order_by(AuditRecord.person, AuditRecord.id.desc())
+        select(AuditRecord.id, AuditRecord.done_to_id, AuditRecord.done_by_id, AuditRecord.created_at)
+        .where(AuditRecord.action == "person_rejected")
+        .ext(distinct_on(AuditRecord.done_to_id))
+        .order_by(AuditRecord.done_to_id, AuditRecord.id.desc())
         .subquery()
     )
+    blocked_by = aliased(DashboardUser)
     query = (
         select(
             DashboardUser.username,
             DashboardUser.email,
-            last_block.c.who.label("blocked_by"),
-            last_block.c.when.label("blocked_at"),
+            blocked_by.username.label("blocked_by"),
+            last_block.c.created_at.label("blocked_at"),
         )
-        .join(last_block, last_block.c.person == DashboardUser.username)
+        .join(last_block, last_block.c.done_to_id == DashboardUser.id)
+        .join(blocked_by, blocked_by.id == last_block.c.done_by_id)
         .where(DashboardUser.status == "rejected")
         .order_by(last_block.c.id.desc())  # newest block first
     )
     # Their block stays in the audit after they're unblocked.
-    block = select(func.max(AuditRecord.id)).where(AuditRecord.what == "person rejected", AuditRecord.person == after)
+    block = (
+        select(func.max(AuditRecord.id))
+        .join(DashboardUser, DashboardUser.id == AuditRecord.done_to_id)
+        .where(AuditRecord.action == "person_rejected", DashboardUser.username == after)
+    )
     return query, None if after is None else last_block.c.id < block.scalar_subquery()
 
 
@@ -117,23 +125,22 @@ async def count_waiting(session_factory: async_sessionmaker[AsyncSession]) -> in
         return await session.scalar(select(func.count()).where(DashboardUser.status == "waiting"))
 
 
-async def look_up(session_factory: async_sessionmaker[AsyncSession], username: str) -> tuple[Row, list[AuditRecord]]:
+async def look_up(session_factory: async_sessionmaker[AsyncSession], username: str) -> tuple[Row, Sequence[Row]]:
     """One person, and the newest audit records about them."""
     async with session_factory() as session:
         query = select(
-            DashboardUser.username, DashboardUser.email, DashboardUser.role, DashboardUser.status
+            DashboardUser.id, DashboardUser.username, DashboardUser.email, DashboardUser.role, DashboardUser.status
         ).where(DashboardUser.username == username)
         person = (await session.execute(query)).one_or_none()
         if person is None:
             raise not_found()
-        changes = await session.scalars(
-            select(AuditRecord)
-            # Capitals don't count: unblocking used to delete the sign-up, so an old "Mia" may be today's "mia".
-            .where(func.lower(AuditRecord.person) == func.lower(username))
+        changes = await session.execute(
+            audit_rows()
+            .where(AuditRecord.done_to_id == person.id)
             .order_by(AuditRecord.id.desc())
             .limit(RECENT_CHANGES)
         )
-        return person, list(changes)
+        return person, changes.all()
 
 
 async def sign_up(
@@ -185,9 +192,11 @@ async def _lock_person(session: AsyncSession, username: str) -> DashboardUser:
     """The person with exactly this username, locked until the caller's transaction ends.
 
     So of two admins changing one person at once, the second sees what the first did.
+    With "key_share", audit records can still be saved that point at the person meanwhile. Without it, two admins
+    who set each other's password would wait for each other forever.
     """
     person = await session.scalar(
-        select(DashboardUser).where(DashboardUser.username == username).with_for_update()
+        select(DashboardUser).where(DashboardUser.username == username).with_for_update(key_share=True)
     )
     if person is None:
         raise not_found()
@@ -205,7 +214,7 @@ async def _lock_person_and_admins(session: AsyncSession, username: str) -> tuple
         .where(or_(DashboardUser.username == username, is_admin))
         # One query, always in the same order, or two admins who demote each other could wait for each other forever.
         .order_by(DashboardUser.username)
-        .with_for_update()
+        .with_for_update(key_share=True)
     )
     found = {person.username: person for person in locked}
     if username not in found:
@@ -221,7 +230,7 @@ def _check_approved(person: DashboardUser) -> None:
 
 
 async def approve(
-    session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], username: str, admin_id: int, now: datetime
 ) -> DashboardUser:
     """A waiting person gets in, as the viewer they signed up as."""
     async with session_factory() as session, session.begin():
@@ -230,14 +239,14 @@ async def approve(
             raise out_of_date(f"{person.username} isn't waiting any more")
         person.status = "approved"
         add_audit_record(
-            session, who=admin, what="person approved", when=now, person=person.username,
+            session, done_by_id=admin_id, action="person_approved", when=now, done_to_id=person.id,
             old_value="waiting", new_value="approved",
         )
     return person
 
 
 async def reject(
-    session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], username: str, admin_id: int, now: datetime
 ) -> DashboardUser:
     """A waiting person is turned away: their username and email are blocked from signing up."""
     async with session_factory() as session, session.begin():
@@ -246,13 +255,15 @@ async def reject(
             raise out_of_date(f"{person.username} isn't waiting any more")
         person.status = "rejected"
         add_audit_record(
-            session, who=admin, what="person rejected", when=now, person=person.username,
+            session, done_by_id=admin_id, action="person_rejected", when=now, done_to_id=person.id,
             old_value="waiting", new_value="rejected",
         )
     return person
 
 
-async def unblock(session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime) -> None:
+async def unblock(
+    session_factory: async_sessionmaker[AsyncSession], username: str, admin_id: int, now: datetime
+) -> None:
     """A rejected person waits for approval again, with the account and password they had."""
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
@@ -262,13 +273,13 @@ async def unblock(session_factory: async_sessionmaker[AsyncSession], username: s
         # Someone rejected while on the Waiting screen still has a login, and it would work again now.
         await end_all_logins(session, person.id)
         add_audit_record(
-            session, who=admin, what="person unblocked", when=now, person=person.username,
+            session, done_by_id=admin_id, action="person_unblocked", when=now, done_to_id=person.id,
             old_value="rejected", new_value="waiting",
         )
 
 
 async def change_role(
-    session_factory: async_sessionmaker[AsyncSession], username: str, role: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], username: str, role: str, admin_id: int, now: datetime
 ) -> DashboardUser:
     """An approved viewer becomes an admin, or an admin a viewer. It counts from their next click."""
     async with session_factory() as session, session.begin():
@@ -279,7 +290,7 @@ async def change_role(
         if is_only_admin:
             raise last_admin()
         add_audit_record(
-            session, who=admin, what="role changed", when=now, person=person.username,
+            session, done_by_id=admin_id, action="role_changed", when=now, done_to_id=person.id,
             old_value=person.role, new_value=role,
         )
         person.role = role
@@ -287,7 +298,7 @@ async def change_role(
 
 
 async def set_password(
-    session_factory: async_sessionmaker[AsyncSession], username: str, password: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], username: str, password: str, admin_id: int, now: datetime
 ) -> None:
     """An approved person gets a new password. All their logins end, so whoever knew the old one is out."""
     password_hash = await hash_password(password)  # slow, so before the lock
@@ -297,11 +308,11 @@ async def set_password(
         person.password_hash = password_hash
         await end_all_logins(session, person.id)
         # Only that it was changed: neither the password nor its hash goes in the audit.
-        add_audit_record(session, who=admin, what="password changed", when=now, person=person.username)
+        add_audit_record(session, done_by_id=admin_id, action="password_changed", when=now, done_to_id=person.id)
 
 
 async def remove(
-    session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], username: str, admin_id: int, now: datetime
 ) -> DashboardUser:
     """An approved person loses access at once. Their username and email stay taken."""
     async with session_factory() as session, session.begin():
@@ -313,14 +324,14 @@ async def remove(
         person.role = "viewer"  # so no removed person shows as an admin, and whoever is brought back is a viewer
         await end_all_logins(session, person.id)
         add_audit_record(
-            session, who=admin, what="person removed", when=now, person=person.username,
+            session, done_by_id=admin_id, action="person_removed", when=now, done_to_id=person.id,
             old_value="approved", new_value="removed",
         )
     return person
 
 
 async def bring_back(
-    session_factory: async_sessionmaker[AsyncSession], username: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], username: str, admin_id: int, now: datetime
 ) -> DashboardUser:
     """A removed person gets in again, with their old password, as the viewer that removing made them."""
     async with session_factory() as session, session.begin():
@@ -329,7 +340,7 @@ async def bring_back(
             raise out_of_date(f"{person.username} isn't removed")
         person.status = "approved"
         add_audit_record(
-            session, who=admin, what="person brought back", when=now, person=person.username,
+            session, done_by_id=admin_id, action="person_brought_back", when=now, done_to_id=person.id,
             old_value="removed", new_value="approved",
         )
     return person

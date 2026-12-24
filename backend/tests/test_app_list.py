@@ -29,18 +29,13 @@ async def admin(engine, key_secret):
 
 
 async def _add_app(engine, name, *, added=NOW, deleted=False):
-    """An app as task 44 leaves it. `added=None` is one from before the audit, without an "app added" record."""
-    app_id = await run_sql(
-        engine, "INSERT INTO apps (name, is_deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted
+    return await run_sql(
+        engine,
+        "INSERT INTO apps (name, is_deleted, created_at) VALUES (:n, :d, :a) RETURNING id",
+        n=name,
+        d=deleted,
+        a=added,
     )
-    if added:
-        await run_sql(
-            engine,
-            """INSERT INTO audit_records (who, what, app_id, "when") VALUES ('Raj', 'app added', :a, :w)""",
-            a=app_id,
-            w=added,
-        )
-    return app_id
 
 
 async def _add_key(engine, app_id, key=None, *, cancelled=False):
@@ -179,11 +174,10 @@ async def test_a_cancelled_key_and_one_that_cannot_be_unlocked(admin, engine, mo
         (datetime(2026, 9, 24, 12), None, "active"),
         (datetime(2026, 1, 1), datetime(2026, 9, 24, 12), "active"),
         (datetime(2026, 1, 1), datetime(2026, 9, 23, 12), "unused"),
-        (None, None, "active"),  # no record of when it was added
     ],
 )
 async def test_an_app_is_unused_3_months_after_its_last_use_or_its_adding(admin, engine, added, used, status):
-    app_id = await _add_app(engine, "Pilot", added=added and added.astimezone())
+    app_id = await _add_app(engine, "Pilot", added=added.astimezone())
     if used:
         key = await _add_key(engine, app_id)
         [month] = await _add_budget(engine, app_id, monthly="0")
@@ -381,7 +375,7 @@ CHECK_DAYS = (
 
 async def _add_case(engine, name, months, use, *, monthly="50", deleted=False, left="0"):
     """An app with one budget. `left` is what's left in its newest month. Gives the app's and the budget's ids."""
-    app_id = await _add_app(engine, name, added=None, deleted=deleted)
+    app_id = await _add_app(engine, name, deleted=deleted)
     spent = ["50"] * (len(months) - 1) + [str(50 - Decimal(left))]
     month_ids = await _add_budget(engine, app_id, monthly=monthly, months=list(zip(months, spent)))
     if use:
@@ -419,7 +413,7 @@ async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(ad
             continue
         app_id, budget_id = await _add_case(engine, f"App {len(cases)}", months, use, monthly="0", left=left)
         changed_at = datetime(changed_on.year, changed_on.month, changed_on.day, 12).astimezone()
-        await set_budgets(sessions, app_id, {"openai": (Decimal(50), None)}, "Raj", changed_at)
+        await set_budgets(sessions, app_id, {"openai": (Decimal(50), None)}, 1, changed_at)
         cases[budget_id] = ("was $0", *case)
         was_zero.add(budget_id)
 

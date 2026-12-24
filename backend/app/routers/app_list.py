@@ -23,4 +23,4 @@ async def list_apps(request: Request) -> dict:
 @router.post("/keys/search")
 async def search_keys(search: KeySearch, admin: Admin, request: Request) -> dict:
     state = request.app.state
-    return {"matches": await keys.search_keys(state.session_factory, search.part, admin.username, state.clock.now())}
+    return {"matches": await keys.search_keys(state.session_factory, search.part, admin.id, state.clock.now())}

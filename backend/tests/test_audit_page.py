@@ -2,10 +2,12 @@
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
 from app.core.db import create_session_factory
+from app.models import provider_id
 from app.services.audit import add_audit_record
-from tests.helpers import running_gateway, set_person, sign_up
+from tests.helpers import another_browser, running_gateway, set_person, sign_up, user_id
 
 
 def local(day, hour=12, minute=0, second=0, microsecond=0):
@@ -22,10 +24,20 @@ async def client(engine):
 
 
 async def add(engine, *records):
-    """Records as (who, what, person, when), saved in this order."""
+    """Records as (who, action, person, when), saved in this order. Whoever isn't there yet is added first."""
     async with create_session_factory(engine)() as session, session.begin():
-        for who, what, person, when in records:
-            add_audit_record(session, who=who, what=what, person=person, when=when)
+        for name in {name for who, _, person, _ in records for name in (who, person) if name}:
+            await session.execute(
+                text(
+                    "INSERT INTO dashboard_users (username, email, password_hash, role, status)"
+                    " VALUES (:name, :name || '@example.com', 'x', 'viewer', 'approved') ON CONFLICT DO NOTHING"
+                ),
+                {"name": name},
+            )
+        for who, action, person, when in records:
+            add_audit_record(
+                session, done_by_id=user_id(who) if who else None, action=action, done_to_id=user_id(person), when=when
+            )
             await session.flush()
 
 
@@ -40,13 +52,15 @@ async def people_listed(client, **filters):
 
 
 def removed(who, person, when):
-    return (who, "person removed", person, when)
+    return (who, "person_removed", person, when)
 
 
 async def test_a_record_is_listed_with_who_what_when_and_both_values(client, engine):
+    async with another_browser(client) as mia:
+        await sign_up(mia, "mia", "mia@example.com")
     async with create_session_factory(engine)() as session, session.begin():
         add_audit_record(
-            session, who="Raj", what="role changed", when=local(23, 10), person="mia",
+            session, done_by_id=1, action="role_changed", when=local(23, 10), done_to_id=2,
             old_value="viewer", new_value="admin",
         )
     body = (await client.get("/api/audit")).json()
@@ -72,7 +86,10 @@ async def test_who_narrows_to_one_name_or_to_the_gateway(client, engine):
 async def test_kind_keeps_the_actions_of_that_kind(client, engine):
     await add(engine, removed("Raj", "a", local(20)))
     async with create_session_factory(engine)() as session, session.begin():
-        add_audit_record(session, who=None, what="company found down", company="openai", when=local(20))
+        add_audit_record(
+            session, done_by_id=None, action="provider_found_down", ai_provider_id=provider_id("openai"),
+            when=local(20),
+        )
     assert await people_listed(client, kind="Person") == ["a"]
     outages = (await client.get("/api/audit", params={"kind": "Outage switch"})).json()["records"]
     assert [record["what"] for record in outages] == ["OpenAI found down"]

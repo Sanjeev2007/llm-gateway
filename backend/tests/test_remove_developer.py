@@ -5,7 +5,17 @@ import pytest
 from sqlalchemy import text
 
 from app.services import developers
-from tests.helpers import query_rows, refusal_of, run_sql, running_gateway, send, sign_up, viewer_of, wait_for_blocked
+from tests.helpers import (
+    AUDIT,
+    query_rows,
+    refusal_of,
+    run_sql,
+    running_gateway,
+    send,
+    sign_up,
+    viewer_of,
+    wait_for_blocked,
+)
 
 SAM = {"id": 1, "name": "Sam", "email": "sam@example.com"}
 LEA = {"id": 2, "name": "Lea", "email": "lea@example.com"}
@@ -47,7 +57,7 @@ async def _records(engine):
     """What happened after the fixture added Sam."""
     return await query_rows(
         engine,
-        "SELECT who, what, app_id, key_id, developer_name, developer_email FROM audit_records WHERE id > 1 ORDER BY id",
+        f"SELECT done_by, action, app_id, gateway_key_id, developer, email FROM {AUDIT} WHERE id > 1 ORDER BY id",
     )
 
 
@@ -78,9 +88,9 @@ async def test_the_old_key_is_refused_and_a_new_one_works(admin, engine, app_key
 async def test_the_audit_has_the_removal_and_both_keys(admin, engine):
     await _remove(admin)
     assert await _records(engine) == [
-        ("Raj", "developer removed", 1, None, "Sam", "sam@example.com"),
-        ("Raj", "key cancelled", 1, 1, None, None),
-        ("Raj", "key created", 1, 2, None, None),
+        ("Raj", "developer_removed", 1, None, "Sam", "sam@example.com"),
+        ("Raj", "key_cancelled", 1, 1, None, None),
+        ("Raj", "key_created", 1, 2, None, None),
     ]
 
 
@@ -89,7 +99,7 @@ async def test_an_app_without_a_working_key_gets_no_new_one(admin, engine):
     answer = await _remove(admin, key_id=None)
     assert (answer.status_code, answer.json()) == (200, {"developers": [], "new_key_made": False})
     assert await _keys(engine) == [(1, True)]
-    assert [record[1] for record in await _records(engine)] == ["developer removed"]
+    assert [record[1] for record in await _records(engine)] == ["developer_removed"]
 
 
 # --- Who stays ---
@@ -223,7 +233,7 @@ async def test_removed_just_after_their_email_is_changed(admin, engine):
     change = admin.post("/api/developers/1/email", json={"email": "new@example.com"})
     changed, removed = await _in_turn(engine, change, _remove(admin))
     assert (changed.status_code, removed.status_code) == (200, 200)
-    assert (await _records(engine))[1] == ("Raj", "developer removed", 1, None, "Sam", "new@example.com")
+    assert (await _records(engine))[1] == ("Raj", "developer_removed", 1, None, "Sam", "new@example.com")
     assert await _developers(engine) == [(1, "Sam", "new@example.com")]
 
 

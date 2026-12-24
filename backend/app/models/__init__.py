@@ -1,14 +1,15 @@
 """The gateway's tables (from notes/design/07-schema.md), one file per group of them."""
 from app.models.apps import App, AppDeveloper, Developer, simple_name_sql
-from app.models.audit import AuditRecord
+from app.models.audit import ACTIONS, AuditRecord
 from app.models.base import Base
 from app.models.budgets import Budget, BudgetMonth
 from app.models.keys import GatewayKey
 from app.models.people import DashboardUser, Login
-from app.models.providers import AiProvider
+from app.models.providers import AiProvider, provider_id
 from app.models.requests import Request, RequestAttempt
 
 __all__ = [
+    "ACTIONS",
     "AiProvider",
     "App",
     "AppDeveloper",
@@ -22,5 +23,6 @@ __all__ = [
     "Login",
     "Request",
     "RequestAttempt",
+    "provider_id",
     "simple_name_sql",
 ]

@@ -21,7 +21,7 @@ async def _lock_developers(session: AsyncSession) -> None:
 
 
 async def add_developers(
-    session: AsyncSession, app_id: int, typed: list[tuple[str, str]], admin: str, now: datetime
+    session: AsyncSession, app_id: int, typed: list[tuple[str, str]], admin_id: int, now: datetime
 ) -> None:
     """Link developers, typed as (name, email), to an app. The caller's transaction already holds the app's row.
 
@@ -52,9 +52,8 @@ async def add_developers(
             session.add(developer)
         elif developer.name != name:
             add_audit_record(
-                session, who=admin, what="developer name changed", when=now,
-                developer_name=developer.name, developer_email=developer.email,
-                old_value=developer.name, new_value=name,
+                session, done_by_id=admin_id, action="developer_name_changed", when=now,
+                developer_id=developer.id, old_value=developer.name, new_value=name,
             )
             developer.name = name
         developers.append(developer)
@@ -62,8 +61,8 @@ async def add_developers(
     for developer in developers:
         session.add(AppDeveloper(app_id=app_id, developer_id=developer.id, created_at=now))
         add_audit_record(
-            session, who=admin, what="developer added", when=now, app_id=app_id,
-            developer_name=developer.name, developer_email=developer.email,
+            session, done_by_id=admin_id, action="developer_added", when=now, app_id=app_id,
+            developer_id=developer.id,
         )
 
 
@@ -84,13 +83,13 @@ async def add_developer(
     app_id: int,
     name: str,
     email: str,
-    admin: str,
+    admin_id: int,
     now: datetime,
 ) -> list[dict]:
     """Add one developer to an app (see add_developers). Gives everyone who is on it then."""
     async with session_factory() as session, session.begin():
         await lock_app(session, app_id)
-        await add_developers(session, app_id, [(name, email)], admin, now)
+        await add_developers(session, app_id, [(name, email)], admin_id, now)
         return await list_developers(session, app_id)
 
 
@@ -116,7 +115,7 @@ async def remove_developer(
     app_id: int,
     developer_id: int,
     seen_key_id: int | None,
-    admin: str,
+    admin_id: int,
     now: datetime,
 ) -> tuple[list[dict], bool]:
     """Take a developer off an app and replace its key, because they still have the old one.
@@ -131,17 +130,17 @@ async def remove_developer(
             raise not_found("This developer isn't on this app")
         await check_working_key(session, app_id, seen_key_id)
         add_audit_record(
-            session, who=admin, what="developer removed", when=now, app_id=app_id,
-            developer_name=taken_off[0].name, developer_email=taken_off[0].email,
+            session, done_by_id=admin_id, action="developer_removed", when=now, app_id=app_id,
+            developer_id=developer_id,
         )
-        had_working_key = await cancel_working_key(session, app_id, admin, now)
+        had_working_key = await cancel_working_key(session, app_id, admin_id, now)
         if had_working_key:
-            await add_key(session, app_id, admin, now)
+            await add_key(session, app_id, admin_id, now)
         return await list_developers(session, app_id), had_working_key
 
 
 async def change_email(
-    session_factory: async_sessionmaker[AsyncSession], developer_id: int, email: str, admin: str, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], developer_id: int, email: str, admin_id: int, now: datetime
 ) -> Developer:
     """Change a developer's email, which is stored once, so every app they're on shows the new one."""
     async with session_factory() as session, session.begin():
@@ -151,9 +150,8 @@ async def change_email(
             raise not_found("There is no such developer")
         if developer.email != email:
             add_audit_record(
-                session, who=admin, what="developer email changed", when=now,
-                developer_name=developer.name, developer_email=developer.email,
-                old_value=developer.email, new_value=email,
+                session, done_by_id=admin_id, action="developer_email_changed", when=now,
+                developer_id=developer.id, old_value=developer.email, new_value=email,
             )
             developer.email = email
             try:

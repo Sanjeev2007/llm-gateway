@@ -6,7 +6,7 @@ from app.core.clock import Clock
 from app.core.dashboard_errors import bad_request, not_found, out_of_date
 from app.core.errors import PROVIDER_LABELS, both_providers_down, provider_label
 from app.core.settings import FAKE_PROVIDER, ModelConfig, Settings
-from app.models import AiProvider, AuditRecord
+from app.models import AiProvider, AuditRecord, provider_id
 from app.services.audit import add_audit_record
 
 # The first shows that a provider is down, the second confirms it. More would only fill the audit.
@@ -31,11 +31,11 @@ async def _lock_provider(session: AsyncSession, name: str) -> AiProvider | None:
 async def _outage_is_recorded(session: AsyncSession, name: str) -> bool:
     """Whether the outage going on already has all its "found down" records."""
     marked_down = select(func.max(AuditRecord.id)).where(
-        AuditRecord.what == "company marked down", AuditRecord.company == name
+        AuditRecord.action == "provider_marked_down", AuditRecord.ai_provider_id == provider_id(name)
     )
     found_down = select(func.count()).where(
-        AuditRecord.what == "company found down",
-        AuditRecord.company == name,
+        AuditRecord.action == "provider_found_down",
+        AuditRecord.ai_provider_id == provider_id(name),
         AuditRecord.id > marked_down.scalar_subquery(),
     )
     return await session.scalar(found_down) >= RECORDS_PER_OUTAGE
@@ -50,7 +50,9 @@ async def _record_found_down(session_factory: async_sessionmaker[AsyncSession], 
         row = await _lock_provider(session, name)
         # Meanwhile an admin may have marked it up, or other requests may have saved the last record.
         if row.is_down and not await _outage_is_recorded(session, name):
-            add_audit_record(session, who=None, what="company found down", company=name, when=clock.now())
+            add_audit_record(
+                session, done_by_id=None, action="provider_found_down", ai_provider_id=row.id, when=clock.now()
+            )
 
 
 async def choose_model(
@@ -71,7 +73,7 @@ async def choose_model(
 
 
 async def set_provider_down(
-    session_factory: async_sessionmaker[AsyncSession], name: str, down: bool, who: str, clock: Clock
+    session_factory: async_sessionmaker[AsyncSession], name: str, down: bool, admin_id: int, clock: Clock
 ) -> None:
     """Mark a provider down or up, with its audit record."""
     if name == FAKE_PROVIDER:
@@ -88,9 +90,9 @@ async def set_provider_down(
         row.is_down = down
         add_audit_record(
             session,
-            who=who,
-            what=f"company marked {new}",
-            company=name,
+            done_by_id=admin_id,
+            action=f"provider_marked_{new}",
+            ai_provider_id=row.id,
             old_value=old,
             new_value=new,
             when=clock.now(),  # not before the lock, or a later record could have an earlier time

@@ -13,7 +13,7 @@ import yaml
 from app.core.key_lock import lock_key
 from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from app.main import create_app
-from app.models import AiProvider
+from app.models import AiProvider, DashboardUser
 from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 
@@ -95,6 +95,11 @@ async def at_once(engine, hold, *actions):
         await wait_for_blocked(watcher, running)
         await gate.rollback()
         return await asyncio.gather(*running)
+
+
+def user_id(username):
+    """The id of the person with this name, for use inside another query."""
+    return select(DashboardUser.id).where(DashboardUser.username == username).scalar_subquery()
 
 
 async def query_rows(engine, query) -> list[tuple]:
@@ -246,6 +251,17 @@ async def add_budget(engine, provider: str) -> None:
 
 # Every try at a provider, with the provider's name.
 ATTEMPTS = "SELECT p.name AS provider, a.* FROM request_attempts a JOIN ai_providers p ON p.id = a.ai_provider_id"
+
+# The audit with the names it points at, to use as a table.
+AUDIT = """(
+    SELECT r.*, by_whom.username AS done_by, to_whom.username AS done_to, p.name AS provider,
+        d.name AS developer, d.email
+    FROM audit_records r
+    LEFT JOIN dashboard_users by_whom ON by_whom.id = done_by_id
+    LEFT JOIN dashboard_users to_whom ON to_whom.id = done_to_id
+    LEFT JOIN ai_providers p ON p.id = ai_provider_id
+    LEFT JOIN developers d ON d.id = developer_id
+) AS audit"""
 
 
 async def only_attempt(engine):

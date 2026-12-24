@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import query_rows, refusal_of, run_sql, running_gateway, sign_up, viewer_of, wait_for_blocked
+from tests.helpers import AUDIT, query_rows, refusal_of, run_sql, running_gateway, sign_up, viewer_of, wait_for_blocked
 
 SAM = {"id": 1, "name": "Sam", "email": "sam@example.com"}
 LEA = {"id": 2, "name": "Lea", "email": "lea@example.com"}
@@ -41,7 +41,7 @@ async def _records(engine):
     """What happened after the fixture added Sam."""
     return await query_rows(
         engine,
-        'SELECT who, what, app_id, developer_name, developer_email, "from", "to" FROM audit_records'
+        f"SELECT done_by, action, app_id, developer, email, old_value, new_value FROM {AUDIT}"
         " WHERE id > 1 ORDER BY id",
     )
 
@@ -53,7 +53,7 @@ async def test_a_new_developer_is_listed_and_audited_as_typed(admin, engine):
     answer = await _add(admin, "Lea", "Lea@Example.com")
     lea = LEA | {"email": "Lea@Example.com"}
     assert (answer.status_code, answer.json()) == (200, {"developers": [lea, SAM]})  # by name
-    assert await _records(engine) == [("Raj", "developer added", 1, "Lea", "Lea@Example.com", None, None)]
+    assert await _records(engine) == [("Raj", "developer_added", 1, "Lea", "Lea@Example.com", None, None)]
 
 
 async def test_the_same_email_on_a_second_app_is_the_same_developer(admin, engine):
@@ -61,7 +61,7 @@ async def test_the_same_email_on_a_second_app_is_the_same_developer(admin, engin
     assert answer.json() == {"developers": [SAM]}  # the saved spelling stays
     assert await _developers(engine) == [("Sam", "sam@example.com")]
     assert await _links(engine) == [(1, 1), (2, 1)]
-    assert await _records(engine) == [("Raj", "developer added", 2, "Sam", "sam@example.com", None, None)]
+    assert await _records(engine) == [("Raj", "developer_added", 2, "Sam", "sam@example.com", None, None)]
 
 
 async def test_another_name_with_a_known_email_changes_the_name(admin, engine):
@@ -69,8 +69,8 @@ async def test_another_name_with_a_known_email_changes_the_name(admin, engine):
     assert answer.json() == {"developers": [SAM | {"name": "Samuel"}]}
     assert await _developers(engine) == [("Samuel", "sam@example.com")]
     assert await _records(engine) == [
-        ("Raj", "developer name changed", None, "Sam", "sam@example.com", "Sam", "Samuel"),
-        ("Raj", "developer added", 2, "Samuel", "sam@example.com", None, None),
+        ("Raj", "developer_name_changed", None, "Samuel", "sam@example.com", "Sam", "Samuel"),
+        ("Raj", "developer_added", 2, "Samuel", "sam@example.com", None, None),
     ]
 
 
@@ -135,7 +135,7 @@ async def test_a_changed_email_shows_on_every_app(admin, engine):
         "SELECT app_id, email FROM app_developers JOIN developers d ON d.id = developer_id ORDER BY app_id",
     ) == [(1, "new@example.com"), (2, "new@example.com")]
     assert (await _records(engine))[1:] == [
-        ("Raj", "developer email changed", None, "Sam", "sam@example.com", "sam@example.com", "new@example.com")
+        ("Raj", "developer_email_changed", None, "Sam", "new@example.com", "sam@example.com", "new@example.com")
     ]
 
 

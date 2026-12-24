@@ -112,26 +112,26 @@ async def test_two_attempts_are_both_shown_and_add_up(client, engine):
         assert sum(money(entry["total"][name]) for entry in page["parts"]) == money(page[f"{name}_cost"])
 
 
-async def switch(engine, provider, what, when):
+async def switch(engine, provider, action, when):
     async with create_session_factory(engine)() as session, session.begin():
-        await save_provider(session, provider)
-        add_audit_record(session, who="Raj", what=what, company=provider, when=when)
+        provider_id = await save_provider(session, provider)
+        add_audit_record(session, done_by_id=1, action=action, ai_provider_id=provider_id, when=when)
 
 
 @pytest.mark.parametrize(
     "records, reason",
     [
-        ([("openai", "company marked down", -60)], "OpenAI was marked down"),
-        ([("openai", "company marked up", -120), ("openai", "company marked down", -60)], "OpenAI was marked down"),
-        ([("openai", "company marked down", -120), ("openai", "company marked up", -60)], None),
-        ([("openai", "company marked down", -60), ("openai", "company marked up", 60)], "OpenAI was marked down"),
-        ([("openai", "company marked down", 60)], None),
+        ([("openai", "provider_marked_down", -60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_up", -120), ("openai", "provider_marked_down", -60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", -120), ("openai", "provider_marked_up", -60)], None),
+        ([("openai", "provider_marked_down", -60), ("openai", "provider_marked_up", 60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", 60)], None),
         # The gateway looks at the switch after the request has arrived (0 s), just before the try begins (2 s).
-        ([("openai", "company marked down", 1)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", 1)], "OpenAI was marked down"),
         # Two switches at once: the one saved last counts, though its time is the earlier one.
-        ([("openai", "company marked up", -59), ("openai", "company marked down", -60)], "OpenAI was marked down"),
-        ([("openai", "company marked down", -59), ("openai", "company marked up", -60)], None),
-        ([("anthropic", "company marked down", -60)], None),
+        ([("openai", "provider_marked_up", -59), ("openai", "provider_marked_down", -60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", -59), ("openai", "provider_marked_up", -60)], None),
+        ([("anthropic", "provider_marked_down", -60)], None),
         ([], None),
     ],
 )
@@ -148,7 +148,7 @@ async def test_a_backup_says_why_by_the_audit_of_when_it_was_sent(client, engine
 
 
 async def test_no_reason_for_a_backup_without_one(client, engine):
-    await switch(engine, "openai", "company marked down", SENT_AT - timedelta(seconds=1))
+    await switch(engine, "openai", "provider_marked_down", SENT_AT - timedelta(seconds=1))
     await add_request(engine, "a", attempt("openai"), prompt=prompt_for("gpt-6-luna"))
     page = await opened(client, "a")
     assert (page["backup"], page["backup_reason"]) == (False, None)

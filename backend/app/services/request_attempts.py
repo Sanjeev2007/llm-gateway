@@ -2,11 +2,11 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.settings import DEMO_PRICE_LIST, REAL_PRICE_LIST, ModelConfig
-from app.models import AiProvider, RequestAttempt
+from app.models import RequestAttempt, provider_id
 from app.services.providers.base import ProviderError, ProviderResult
 
 
@@ -17,7 +17,7 @@ async def start_attempt(session: AsyncSession, request_id: int, model: ModelConf
         insert(RequestAttempt)
         .values(
             request_id=request_id,
-            ai_provider_id=select(AiProvider.id).where(AiProvider.name == model.provider).scalar_subquery(),
+            ai_provider_id=provider_id(model.provider),
             model_name=model.name,
             input_price_per_million=model.real_price.input_per_1m,
             output_price_per_million=model.real_price.output_per_1m,

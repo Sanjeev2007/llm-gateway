@@ -17,7 +17,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.core.db import create_engine_for_url
 from app.core.key_lock import KeySecretError, fingerprint_of, unlock_key
-from app.models import Base
+from app.models import ACTIONS, AuditRecord, Base
+from app.services.audit import audit_rows, describe_record
 from tests.conftest import TEST_DATABASE_URL, alembic_config, build_tables
 from tests.old_database import KEY_SECRET, LAST_OLD_MIGRATION, fill_old_database
 
@@ -777,3 +778,144 @@ async def test_122_a_new_row_gets_the_next_id_and_the_defaults(after_122, conn):
 async def test_122_each_rule_still_refuses(after_122, conn, change, rule):
     with pytest.raises(DBAPIError, match=rule):
         await conn.execute(text(change))
+
+
+# --- Task 123: audit_records ---
+
+STEP_123 = "0018_audit_records"
+
+
+def test_123_something_that_still_hangs_on_the_old_table_stops_it_and_changes_nothing(after_122):
+    _check_that_a_view_on_an_old_table_stops_it("audit_records", STEP_123)
+
+
+@pytest.mark.parametrize(
+    ("columns", "values", "message"),
+    [
+        ("what, person", "'person approved', 'Kim'", r"someone who isn't in the database: \[101\]"),
+        ("what, who", "'app added', 'Kim'", r"someone who isn't in the database: \[101\]"),
+        (
+            "what, developer_name, developer_email", "'developer added', 'Kim', 'kim@example.com'",
+            r"someone who isn't in the database: \[101\]",
+        ),
+        ("what", "'app painted'", 'audit_record_action: "app_painted"'),
+    ],
+)
+def test_123_a_record_that_cannot_be_moved_is_named_and_nothing_changes(after_122, columns, values, message):
+    def change(*statements):
+        async def all_of_them(conn):
+            for statement in statements:
+                await conn.execute(text(statement))
+
+        _run(all_of_them)
+
+    change(f"""INSERT INTO audit_records (id, {columns}, "when") VALUES (101, {values}, now())""")
+    try:
+        before = _run(_whole_database)
+        with pytest.raises((RuntimeError, DBAPIError), match=message):
+            _migrate(STEP_123)
+        assert _run(_whole_database) == before
+    finally:
+        # Also shows that the old table still has its rule: without it there would be nothing to switch off.
+        change(
+            "ALTER TABLE audit_records DISABLE TRIGGER audit_records_stay",
+            "DELETE FROM audit_records WHERE id = 101",
+            "ALTER TABLE audit_records ENABLE TRIGGER audit_records_stay",
+        )
+
+
+@pytest.fixture(scope="module")
+def after_123(after_122):
+    """The filled database after the step. Gives the rows of every table before it, and the audit's values."""
+
+    async def old_values(conn):
+        return await _query(
+            conn, """SELECT id, app_id, key_id, "from", "to", "when" FROM audit_records ORDER BY id"""
+        )
+
+    before = _run(_rows_of_every_table), _run(old_values)
+    _migrate(STEP_123)
+    return before
+
+
+async def test_123_every_record_keeps_its_id_values_and_moment(after_123, conn):
+    assert after_123[1] == await _query(
+        conn, "SELECT id, app_id, gateway_key_id, old_value, new_value, created_at FROM audit_records ORDER BY id"
+    )
+
+
+async def test_123_every_record_says_what_it_said_with_todays_names(after_123, conn):
+    """All 23 actions. 2 and 8 are about two people called Sam, and 3 and 11 about Zoë before her new name."""
+    made = datetime(2026, 12, 10, 10, 0, tzinfo=UTC).astimezone()
+    app, cafe, pilot = "Survey chat", "Café & Söhne's {bot}", 'Old: "pilot" (50%)'
+    sam, zoe = "Sam (Sam.New@Example.com)", "Zoë O'Neil (zoe@example.com)"
+    rows = (await conn.execute(audit_rows().order_by(AuditRecord.id))).all()
+    assert {row.action for row in rows} == set(ACTIONS)
+    said = [describe_record(row) for row in rows]
+    assert [(record["id"], record["who"], record["what"]) for record in said] == [
+        (1, "Raj", f"Added {app}"),
+        (2, "Raj", f"Added {sam} to {app}"),
+        (3, "Raj", f"Added {zoe} to {app}"),
+        (4, "Raj", f"Key created for {app}"),
+        (5, "Raj", f"Added {pilot}"),
+        (6, "Raj", "Sam's email"),
+        (7, "Raj", f"Added {sam} to {cafe}"),
+        (8, "Raj", f"Added Sam (sam@example.com) to {app}"),
+        (9, "Raj", "Sam's email"),
+        (11, "Tom", f"Removed {zoe} from {app}"),
+        (12, "Tom", f"{app}'s key cancelled"),
+        (13, "Tom", f"Key created for {app}"),
+        (14, "Raj", "Zoë O'Neil's name"),
+        (15, "Raj", f"Added {zoe} to {app}"),
+        (16, "Raj", f"Deleted {pilot}"),
+        (17, "Raj", "Anthropic marked down"),
+        (18, None, "Anthropic found down"),
+        (19, "Raj", "Blocked Eve"),
+        (20, "Raj", f"{app}: OpenAI monthly amount"),
+        (21, "Raj", "Blocked mia"),
+        (22, "Raj", "Removed mia from the blocked list"),
+        (23, "Raj", "Approved mia as Viewer"),
+        (24, "Raj", "Tom's role"),
+        (25, "Tom", "Set a new password for mia"),
+        (26, "Raj", "Removed Tom"),
+        (27, "Raj", "Approved Tom again"),
+        (28, "Raj", f"Renamed {cafe}"),
+        (29, "Raj", f"{app}'s key looked at (made 10 Dec 2026, {made:%H:%M})"),
+        (30, "Raj", f"{cafe}: Anthropic alert level"),
+        (31, "Raj", "Anthropic marked up"),
+        (32, "Raj", "Northwind AI mode"),
+    ]
+
+
+async def test_123_the_columns_are_in_the_picked_order(after_123, conn):
+    rows = await conn.execute(text("SELECT * FROM audit_records"))
+    assert list(rows.keys()) == [
+        "id", "done_by_id", "done_to_id", "developer_id", "app_id", "ai_provider_id", "gateway_key_id", "action",
+        "old_value", "new_value", "created_at", "modified_at",
+    ]
+    assert await _query(conn, "SELECT id FROM audit_records WHERE modified_at <> created_at") == []
+
+
+async def test_123_the_other_tables_keep_every_row(after_123, conn):
+    now, before = await _rows_of_every_table(conn), after_123[0]
+    others = before.keys() - {"audit_records", "alembic_version"}
+    assert now.keys() == before.keys()
+    assert {table: now[table] for table in others} == {table: before[table] for table in others}
+
+
+async def test_123_a_new_record_gets_the_next_id(after_123, conn):
+    assert await _query(conn, "INSERT INTO audit_records (action) VALUES ('app_added') RETURNING id") == [(33,)]
+
+
+@pytest.mark.parametrize("change", ["UPDATE audit_records SET done_by_id = NULL", "DELETE FROM audit_records"])
+async def test_123_a_record_cannot_be_changed_or_deleted_any_more(after_123, conn, change):
+    with pytest.raises(DBAPIError, match="audit records can't be changed or deleted"):
+        await conn.execute(text(change))
+
+
+@pytest.mark.parametrize(
+    "link", ["done_by_id", "done_to_id", "developer_id", "app_id", "ai_provider_id", "gateway_key_id"]
+)
+async def test_123_a_record_only_points_at_something_that_is_there(after_123, conn, link):
+    with pytest.raises(DBAPIError, match=f"audit_records_{link}_fkey"):
+        await conn.execute(text(f"INSERT INTO audit_records (action, {link}) VALUES ('app_added', 999)"))

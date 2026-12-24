@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import no_budget, over_budget
 from app.core.settings import FAKE_PROVIDER, REAL_PRICE_LIST, ModelConfig, Settings
-from app.models import AiProvider, Budget, BudgetMonth
+from app.models import Budget, BudgetMonth, provider_id
 from app.services.outages import providers_down
 from app.services.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
@@ -69,7 +69,7 @@ async def reserve_for_request(
         select(Budget)
         .where(
             Budget.app_id == app_id,
-            Budget.ai_provider_id == select(AiProvider.id).where(AiProvider.name == model.provider).scalar_subquery(),
+            Budget.ai_provider_id == provider_id(model.provider),
         )
         .with_for_update()
     )

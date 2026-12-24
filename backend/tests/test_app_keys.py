@@ -5,7 +5,7 @@ from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from tests.helpers import at_once, query_rows, refusal_of, run_sql, running_gateway, send, sign_up, viewer_of
+from tests.helpers import AUDIT, at_once, query_rows, refusal_of, run_sql, running_gateway, send, sign_up, viewer_of
 
 
 @pytest.fixture
@@ -35,7 +35,9 @@ async def _act(browser, action, app_id=1, key_id=1):
 
 
 async def _records(engine):
-    return await query_rows(engine, 'SELECT who, what, app_id, key_id, "when" FROM audit_records ORDER BY id')
+    return await query_rows(
+        engine, f"SELECT done_by, action, app_id, gateway_key_id, created_at FROM {AUDIT} ORDER BY id"
+    )
 
 
 async def _two_at_once(engine, admin, action):
@@ -100,7 +102,7 @@ async def test_the_audit_has_the_new_keys_id_and_never_the_key(admin, no_key, en
     admin.app.state.clock.now = lambda: now
     key = (await _act(admin, "create")).json()["key"]
     [(key_id, stored)] = await query_rows(engine, "SELECT id, encrypted_key FROM gateway_keys")
-    assert await _records(engine) == [("Raj", "key created", 1, key_id, now)]
+    assert await _records(engine) == [("Raj", "key_created", 1, key_id, now)]
     saved = str(await query_rows(engine, "SELECT * FROM audit_records"))
     assert key not in saved and stored not in saved
 
@@ -120,7 +122,7 @@ async def test_two_looks_are_two_records_and_the_page_shows_the_last(admin, app_
         admin.app.state.clock.now = lambda time=time: time
         answer = await _act(admin, "show")
         assert (answer.status_code, answer.json()) == (200, {"key": app_key})
-    assert await _records(engine) == [("Raj", "key looked at", 1, 1, time) for time in times]
+    assert await _records(engine) == [("Raj", "key_looked_at", 1, 1, time) for time in times]
     key = (await _page(admin))["key"]
     assert (datetime.fromisoformat(key["last_looked_at"]), key["last_looked_by"]) == (times[1], "Raj")
 
@@ -185,7 +187,7 @@ async def test_a_cancelled_key_is_refused_at_the_next_request(admin, app_key, en
     assert await _message(admin, app_key) is None
     assert (await _act(admin, "cancel")).status_code == 204
     assert await _message(admin, app_key) == "key cancelled"
-    assert await _records(engine) == [("Raj", "key cancelled", 1, 1, now)]
+    assert await _records(engine) == [("Raj", "key_cancelled", 1, 1, now)]
     assert (await _page(admin))["key"] is None  # nothing new is made
 
 
