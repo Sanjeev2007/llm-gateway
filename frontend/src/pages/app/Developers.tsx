@@ -1,5 +1,4 @@
 import { Button } from "@ui-sdk/react/button";
-import { useState } from "react";
 import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
 import Icon, { PLUS_SHAPE } from "../../Icon";
 import { emailProblem, textProblem } from "../../shared/boxChecks";
@@ -7,6 +6,7 @@ import { CheckedBox } from "../../shared/CheckedBox";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
 import { TableBox } from "../../shared/TableBox";
+import { useDraft } from "../../shared/useDraft";
 import type { PartProps } from "../AppPage";
 
 // Who works on the app now.
@@ -52,16 +52,12 @@ type RowProps = PartProps & { developer: Developer; onNewKey: () => void };
 
 function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   const { id, name } = developer;
-  // Nothing typed yet, or what was typed is saved: the box shows the developer's email.
-  const [typed, setTyped] = useState<string>();
-  const email = typed ?? developer.email;
+  const [email, setTyped, forget] = useDraft(developer.email);
 
   async function save() {
-    const sent = typed;
     const message = "Email saved · every app they are on shows it";
     if (await act(() => changeDeveloperEmail(id, email.trim()), message)) {
-      // Something else may have been typed while this was being saved.
-      setTyped((now) => (now === sent ? undefined : now));
+      forget(email);
     }
   }
 
@@ -123,14 +119,13 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
 const NOBODY: { name?: string; email?: string } = {};
 
 function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
-  const [typed, setTyped] = useState(NOBODY);
+  const [typed, setTyped, forget] = useDraft(NOBODY);
   const { name, email } = typed;
 
   async function add() {
-    const sent = typed;
-    const send = () => addDeveloper(app.id, (sent.name ?? "").trim(), (sent.email ?? "").trim());
+    const send = () => addDeveloper(app.id, (name ?? "").trim(), (email ?? "").trim());
     if (await act(send, "Developer added")) {
-      setTyped((now) => (now === sent ? NOBODY : now));
+      forget(typed);
     }
   }
 

@@ -4,6 +4,9 @@ import Icon from "../Icon";
 import { useTypingPause } from "./useTypingPause";
 import "./SearchBox.css";
 
+export const SEARCH_PAUSE_MS = 500; // after typing stops
+export const SEARCH_MAX_LENGTH = 254; // the longest search the gateway takes
+
 interface SearchBoxProps {
   label: string;
   placeholder: string;
@@ -21,7 +24,7 @@ interface SearchBoxProps {
  */
 export function SearchBox({ label, placeholder, onSearch, onType, onEnter }: SearchBoxProps) {
   const [typed, setTyped] = useState("");
-  const paused = useTypingPause(typed, 500);
+  const paused = useTypingPause(typed, SEARCH_PAUSE_MS);
   const searched = useRef("");
 
   function search(text: string) {
@@ -55,7 +58,7 @@ export function SearchBox({ label, placeholder, onSearch, onType, onEnter }: Sea
         aria-label={label}
         placeholder={placeholder}
         value={typed}
-        maxLength={254} // the longest search the gateway takes
+        maxLength={SEARCH_MAX_LENGTH}
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => {

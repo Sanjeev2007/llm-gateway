@@ -1,5 +1,6 @@
 import { getUsage, type AppUsage, type PriceList, type Usage, type UsageTotals } from "../api";
 import { DemoTag } from "../shared/DemoTag";
+import { formatCount } from "../shared/formatCount";
 import { formatCost } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -9,6 +10,7 @@ import { TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
+import "../shared/tiles.css";
 import "./UsagePage.css";
 
 export default function UsagePage() {
@@ -36,8 +38,6 @@ export default function UsagePage() {
   );
 }
 
-const count = (number: number) => number.toLocaleString("en-US");
-
 const costLabel = (priceList: PriceList) => (priceList === "demo" ? "Cost (demo)" : "Cost");
 
 const costOf = (usage: UsageTotals, priceList: PriceList) =>
@@ -61,18 +61,18 @@ function Tiles({ total, priceList }: { total: UsageTotals; priceList: PriceList 
       />
       <Tile
         label="Tokens"
-        value={count(total.tokens_in + total.tokens_out)}
-        note={`${count(total.tokens_in)} in · ${count(total.tokens_out)} out`}
+        value={formatCount(total.tokens_in + total.tokens_out)}
+        note={`${formatCount(total.tokens_in)} in · ${formatCount(total.tokens_out)} out`}
       />
       <Tile
         label="Requests"
-        value={count(total.requests)}
-        note={`${count(total.refused)} refused · ${count(total.failed)} failed`}
+        value={formatCount(total.requests)}
+        note={`${formatCount(total.refused)} refused · ${formatCount(total.failed)} failed`}
       />
       <Tile
         label="Answered"
         value={answered(total)}
-        note={`${count(total.done)} of ${count(finished(total))} finished`}
+        note={`${formatCount(total.done)} of ${formatCount(finished(total))} finished`}
       />
     </div>
   );
@@ -82,7 +82,7 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   return (
     <div className="card tile">
       <div className="label">{label}</div>
-      <div className="value">{value}</div>
+      <div className="figure">{value}</div>
       {note && <div className="note">{note}</div>}
     </div>
   );
@@ -120,8 +120,8 @@ function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
   const { app } = usage;
   const numbers = (
     <>
-      <td className="num">{count(usage.requests)}</td>
-      <td className="num">{count(usage.tokens_in + usage.tokens_out)}</td>
+      <td className="num">{formatCount(usage.requests)}</td>
+      <td className="num">{formatCount(usage.tokens_in + usage.tokens_out)}</td>
       <td className="num">{costOf(usage, priceList)}</td>
       <td className="num">{answered(usage)}</td>
       <td className="num muted">

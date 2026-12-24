@@ -1,10 +1,11 @@
 import { act, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ADMIN,
   VIEWER,
   answer,
   callsTo,
+  fakeTimersForEachTest,
   follow,
   gateway,
   heading,
@@ -28,14 +29,7 @@ async function showTab(hidden: boolean) {
   await pass();
 }
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("the number of waiting people in the menu", () => {
   it("shows when the dashboard opens, says what it means, and is asked for every 30 seconds", async () => {

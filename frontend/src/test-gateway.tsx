@@ -1,7 +1,8 @@
 // A stand-in gateway and the steps of using the app, for tests that render all of it.
 // The tests use fake timers, so `pass` is what lets answers arrive.
+import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import App from "./App";
 
 export type Reply = () => Response | Promise<Response>;
@@ -55,6 +56,20 @@ export function held() {
 
 export const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+// Called at the top of a test file. Each test has fake timers, which show `now` if it's given, and leaves no
+// pop-up or spy behind.
+export function fakeTimersForEachTest(now?: Date) {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    if (now) vi.setSystemTime(now);
+  });
+  afterEach(() => {
+    act(() => toast.dismiss());
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+}
+
 export async function open(path = "/") {
   window.history.pushState({}, "", path);
   const view = render(<App />);
@@ -73,6 +88,31 @@ export async function confirmWith(name: "Confirm" | "Cancel") {
 export function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label, { selector: "input" }), { target: { value } });
 }
+
+export async function typeDate(label: string, value: string) {
+  const box = screen.getByRole("textbox", { name: label });
+  act(() => box.focus());
+  fireEvent.change(box, { target: { value } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await pass();
+}
+
+// Picks from a list. It opens with a short delay, and what's picked may be asked for only after a pause.
+export async function pickFrom(label: string, choice: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  await pass(50);
+  fireEvent.click(screen.getByRole("option", { name: choice }));
+  await pass(500);
+}
+
+export const columns = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+
+/** Each row's cells but the arrow, top to bottom. */
+export const rows = () =>
+  screen
+    .queryAllByRole("row")
+    .slice(1)
+    .map((line) => [...line.querySelectorAll("td")].slice(0, -1).map((cell) => cell.textContent));
 
 // The message under a box, or nothing.
 export const messageAt = (label: string) =>

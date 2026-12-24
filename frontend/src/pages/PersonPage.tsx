@@ -25,6 +25,7 @@ import { NotFound } from "../shared/NotFound";
 import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
 import { popUp, popUpRefusal } from "../shared/PopUp";
+import { ROLE_WORDS } from "../shared/roles";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
@@ -148,7 +149,7 @@ function Person({ person, reload }: PersonProps) {
             <div className="frow">
               <dt>Role</dt>
               <dd className="val">
-                {status === "waiting" || status === "rejected" ? "—" : person.role === "admin" ? "Admin" : "Viewer"}
+                {status === "waiting" || status === "rejected" ? "—" : ROLE_WORDS[person.role]}
               </dd>
             </div>
           </dl>

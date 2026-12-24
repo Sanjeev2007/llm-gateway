@@ -1,9 +1,23 @@
 // The Usage page (a small part of tasks 83 and 85), inside the whole app with a stand-in gateway.
-import { act, screen, within } from "@testing-library/react";
-import { toast } from "@ui-sdk/react/toast";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import type { AppUsage, PriceList, UsageTotals } from "../api";
-import { ADMIN, VIEWER, answer, follow, gateway, heading, held, open, press, unreachable, type Reply } from "../test-gateway";
+import {
+  ADMIN,
+  VIEWER,
+  answer,
+  columns,
+  fakeTimersForEachTest,
+  follow,
+  gateway,
+  heading,
+  held,
+  open,
+  press,
+  rows,
+  unreachable,
+  type Reply,
+} from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 
@@ -37,25 +51,7 @@ function tile(label: string) {
   return [...box.children].slice(1).map((line) => line.textContent);
 }
 
-/** Each row's cells but the arrow, top to bottom. */
-const rows = () =>
-  screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((line) => [...line.querySelectorAll("td")].slice(0, -1).map((cell) => cell.textContent));
-
-const columns = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
-
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest(NOW);
 
 describe("Usage page", () => {
   it("shows the four totals and a row per app", async () => {

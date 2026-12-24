@@ -15,6 +15,7 @@ import UsagePage from "./pages/UsagePage";
 import { Logo } from "./shared/Logo";
 import { AdminRoutes } from "./shared/OnlyAdmins";
 import { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
+import { ROLE_WORDS } from "./shared/roles";
 import { Unreachable } from "./shared/Unreachable";
 import { useWaitingCount } from "./shared/useWaitingCount";
 import "./shared/tables.css"; // the count's look
@@ -142,7 +143,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             </div>
             <div>
               <div>{me.username}</div>
-              <div className="role">{me.role === "admin" ? "Admin" : "Viewer"}</div>
+              <div className="role">{ROLE_WORDS[me.role]}</div>
             </div>
           </div>
           <ThemeSwitch />

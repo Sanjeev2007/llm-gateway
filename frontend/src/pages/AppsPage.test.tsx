@@ -1,6 +1,23 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN, VIEWER, answer, callsTo, gateway, heading, held, open, pass, press, refused, type, unreachable, type Reply } from "../test-gateway";
+import { describe, expect, it } from "vitest";
+import {
+  ADMIN,
+  VIEWER,
+  answer,
+  callsTo,
+  columns,
+  fakeTimersForEachTest,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  press,
+  refused,
+  type,
+  unreachable,
+  type Reply,
+} from "../test-gateway";
 
 const app = (id: number, name: string, changes = {}) => ({
   id,
@@ -35,14 +52,7 @@ const box = () => screen.getByRole("textbox", { name: "Search apps" });
 const noMatch = () => screen.queryByRole("cell", { name: "No apps match" });
 const bodies = (fetch: ReturnType<typeof gateway>, path: string) => callsTo(fetch, path).map(([, init]) => init?.body);
 
-beforeEach(() => {
-  vi.useFakeTimers({ now: new Date("2026-12-23T12:00:00Z") });
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest(new Date("2026-12-23T12:00:00Z"));
 
 describe("the Apps page", () => {
   it("shows every app with its key, status, developers, requests, spending and last use", async () => {
@@ -50,7 +60,7 @@ describe("the Apps page", () => {
 
     await open("/apps");
 
-    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    expect(columns()).toEqual([
       "App",
       "Status",
       "Developers",

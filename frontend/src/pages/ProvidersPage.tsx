@@ -1,6 +1,4 @@
 import { Button } from "@ui-sdk/react/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
-import { useState } from "react";
 import {
   getProviders,
   markProviderDown,
@@ -13,10 +11,13 @@ import {
 import { areYouSure } from "../shared/ConfirmBox";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
+import { PickList } from "../shared/PickList";
 import { MODE_WORDS } from "../shared/providers";
 import { ProviderIcon } from "../shared/ProviderIcon";
 import { Unreachable } from "../shared/Unreachable";
+import { UpDownPill } from "../shared/StatusPill";
 import { useAct, type Act } from "../shared/useAct";
+import { useDraft } from "../shared/useDraft";
 import { useLoad } from "../shared/useLoad";
 import "../shared/tables.css";
 import "./ProvidersPage.css";
@@ -80,8 +81,7 @@ function RealProviders({ providers, isAdmin, act }: { providers: ProviderState[]
           <li key={provider.name}>
             <ProviderIcon {...provider} />
             <div>
-              <b>{provider.label}</b>{" "}
-              <span className={`pill ${provider.is_down ? "bad" : "ok"}`}>{provider.is_down ? "Down" : "Up"}</span>
+              <b>{provider.label}</b> <UpDownPill down={provider.is_down} />
               <small>{provider.models.join(", ")}</small>
             </div>
             {isAdmin &&
@@ -106,14 +106,11 @@ function RealProviders({ providers, isAdmin, act }: { providers: ProviderState[]
 
 function FakeProvider({ provider, isAdmin, act }: { provider: ProviderState; isAdmin: boolean; act: Act }) {
   const saved = provider.mode!;
-  // Nothing picked yet, or the pick was saved: the list shows the gateway's mode.
-  const [picked, setPicked] = useState<FakeMode>();
-  const mode = picked ?? saved;
+  const [mode, setPicked, forget] = useDraft(saved);
 
   async function save() {
     if (await act(() => setFakeMode(mode), "Mode saved · logged in the audit")) {
-      // Another mode may have been picked while this one was being saved.
-      setPicked((now) => (now === mode ? undefined : now));
+      forget(mode);
     }
   }
 
@@ -127,18 +124,7 @@ function FakeProvider({ provider, isAdmin, act }: { provider: ProviderState; isA
         <b>{provider.label}</b>
         <div>
           {isAdmin ? (
-            <Select<FakeMode> items={MODES} value={mode} onValueChange={(value) => value && setPicked(value)}>
-              <SelectTrigger aria-label={`${provider.label} mode`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MODES.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PickList label={`${provider.label} mode`} items={MODES} value={mode} onPick={setPicked} />
           ) : (
             <div className="val">{MODE_WORDS[saved]}</div>
           )}

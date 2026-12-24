@@ -1,9 +1,23 @@
 // Task 66: one request's page, inside the whole app with a stand-in gateway.
-import { toast } from "@ui-sdk/react/toast";
-import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestDetails, RequestPart } from "../api";
-import { ADMIN, answer, gateway, heading, held, open, pass, press, refused, VIEWER, type Reply, whereAmI } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  columns,
+  fakeTimersForEachTest,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  press,
+  refused,
+  VIEWER,
+  type Reply,
+  whereAmI,
+} from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const ID = "survey-chat_20261223_145800_8f3k";
@@ -80,16 +94,8 @@ const reasons = () => [...document.querySelectorAll(".reason")].map((box) => box
 
 const shownText = (selector: string) => [...document.querySelectorAll(selector)].map((box) => box.textContent);
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+fakeTimersForEachTest(NOW);
+afterEach(() => vi.unstubAllGlobals());
 
 describe("A request's page", () => {
   it("opens with a click on its row in the list", async () => {
@@ -157,7 +163,7 @@ describe("A request's page", () => {
     const real = part({ input: amounts(100, "0.01"), output: amounts(20, "0.02"), total: amounts(120, "0.03") });
     await openRequest({ demo_cost: null, real_cost: "0.03", parts: [real] });
 
-    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["", "Tokens", "Real"]);
+    expect(columns()).toEqual(["", "Tokens", "Real"]);
     expect(tableRows()[3]).toEqual(["Total", "120", "$0.0300"]);
     expect(fact("Cost")).toEqual(["$0.0300"]);
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();

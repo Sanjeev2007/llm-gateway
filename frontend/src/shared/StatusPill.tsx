@@ -13,3 +13,8 @@ export function StatusPill({ status }: { status: Person["status"] }) {
   const { word, tone } = LOOKS[status];
   return <span className={`pill ${tone}`}>{word}</span>;
 }
+
+// A provider's state.
+export function UpDownPill({ down }: { down: boolean }) {
+  return <span className={`pill ${down ? "bad" : "ok"}`}>{down ? "Down" : "Up"}</span>;
+}

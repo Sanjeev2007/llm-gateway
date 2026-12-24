@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
 import { setBudgets, type AppBudget, type BudgetChange, type Provider } from "../../api";
-import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
+import { amountProblem } from "../../shared/boxChecks";
 import { CheckedBox } from "../../shared/CheckedBox";
 import { formatMoney } from "../../shared/formatMoney";
 import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
@@ -71,14 +71,13 @@ export default function Budgets({ app, canChange, act }: PartProps) {
     const found: Problems = {};
     for (const { provider, budget, boxes, changed } of changes) {
       const [monthly, alert] = [boxes.monthly_amount.trim(), boxes.alert_amount.trim()];
-      // A provider without a budget needs a monthly amount.
-      if (!budget || changed.includes("monthly_amount")) {
-        if (!monthly) found[`${provider}-monthly_amount`] = "amount needed";
-        else if (!isAmount(monthly)) found[`${provider}-monthly_amount`] = AMOUNT_RULE;
-      }
-      if (changed.includes("alert_amount") && alert && !isAmount(alert)) {
-        found[`${provider}-alert_amount`] = AMOUNT_RULE;
-      }
+      const problems = {
+        // A provider without a budget needs a monthly amount.
+        monthly_amount: !budget || changed.includes("monthly_amount") ? amountProblem(monthly) : undefined,
+        alert_amount: changed.includes("alert_amount") && alert ? amountProblem(alert) : undefined,
+      };
+      // A box with nothing wrong has no entry.
+      for (const box of BOXES) if (problems[box]) found[`${provider}-${box}`] = problems[box];
     }
     return found;
   }

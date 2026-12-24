@@ -1,6 +1,5 @@
-import { toast } from "@ui-sdk/react/toast";
 import { act, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ADMIN,
   VIEWER,
@@ -8,6 +7,7 @@ import {
   callsTo,
   dashboard,
   done,
+  fakeTimersForEachTest,
   follow,
   gateway,
   heading,
@@ -29,15 +29,7 @@ const NO_USAGE = answer({ price_list: "real", total: {}, apps: [] });
 const menuLink = (name: string) =>
   within(screen.getByRole("navigation", { name: "Pages" })).queryByRole("link", { name });
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("opening the dashboard", () => {
   it("opens an approved person's Live map, asking who they are once", async () => {

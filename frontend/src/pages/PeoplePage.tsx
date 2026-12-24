@@ -7,9 +7,10 @@ import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
+import { ROLE_WORDS } from "../shared/roles";
 import { SearchBox } from "../shared/SearchBox";
 import { StatusPill } from "../shared/StatusPill";
-import { TableBox } from "../shared/TableBox";
+import { NoneRow, TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
 import { useList } from "../shared/useList";
 import "./PeoplePage.css";
@@ -104,7 +105,7 @@ function Lists({ waiting, people, blocked, search, firstPage, more }: ListsProps
             <td>
               <StatusPill status={person.status} />
             </td>
-            <td className="muted">{person.role === "admin" ? "Admin" : "Viewer"}</td>
+            <td className="muted">{ROLE_WORDS[person.role]}</td>
           </Row>
         ))}
       </List>
@@ -154,13 +155,7 @@ function List({ title, columns, part, noMatch, loadMore, children }: ListProps) 
           </tr>
         </thead>
         <tbody>
-          {noMatch && !part.total && (
-            <tr>
-              <td className="muted none" colSpan={columns.length + 1}>
-                No one matches
-              </td>
-            </tr>
-          )}
+          {noMatch && !part.total && <NoneRow columns={columns.length + 1}>No one matches</NoneRow>}
           {children}
         </tbody>
       </TableBox>

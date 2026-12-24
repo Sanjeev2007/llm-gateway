@@ -1,10 +1,5 @@
 /* The filters above the table, in the same card. */
 .audit > .filters {
-  /* Alone in the card while the list loads. */
-  &:last-child {
-    padding-bottom: 12px;
-  }
-
   /* At the top, so a message under a date box doesn't move the other filters down. */
   & > * {
     align-self: flex-start;

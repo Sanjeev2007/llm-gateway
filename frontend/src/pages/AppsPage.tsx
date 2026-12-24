@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
+import { formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -9,7 +10,7 @@ import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { popUpRefusal } from "../shared/PopUp";
 import { SearchBox } from "../shared/SearchBox";
-import { TableBox } from "../shared/TableBox";
+import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
 import { useList } from "../shared/useList";
@@ -139,13 +140,7 @@ function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["ma
         {apps.map((app) => (
           <Row key={app.id} app={app} matches={matches.filter((match) => match.app_id === app.id)} />
         ))}
-        {none && !apps.length && (
-          <tr>
-            <td colSpan={7} className="muted none">
-              No apps match
-            </td>
-          </tr>
-        )}
+        {none && !apps.length && <NoneRow columns={7}>No apps match</NoneRow>}
       </tbody>
     </TableBox>
   );
@@ -186,7 +181,7 @@ function Row({ app, matches }: { app: AppRow } & Pick<KeyMatches, "matches">) {
         <span className={`pill ${status.tone}`}>{status.word}</span>
       </td>
       <td className="num">{app.developers}</td>
-      <td className="num">{app.requests_7d.toLocaleString("en-US")}</td>
+      <td className="num">{formatCount(app.requests_7d)}</td>
       <td className="num">{formatMoney(app.spent)}</td>
       <td className="muted">
         <TimeAgo iso={app.last_used} />

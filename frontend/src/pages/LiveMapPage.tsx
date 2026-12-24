@@ -9,17 +9,22 @@ import {
   ComboboxStatus,
 } from "@ui-sdk/react/combobox";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { getApps, getLiveMap, type AppName, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
+import { formatCount } from "../shared/formatCount";
 import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
+import { initialOf } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { MODE_WORDS } from "../shared/providers";
 import { ProviderIcon } from "../shared/ProviderIcon";
 import { DemoTag } from "../shared/DemoTag";
+import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
+import { UpDownPill } from "../shared/StatusPill";
 import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
+import { useAddress } from "../shared/useAddress";
 import { useList } from "../shared/useList";
 import { Tiles } from "./LiveMapTiles";
 import { NoApps } from "./NoApps";
@@ -45,20 +50,12 @@ function periodWords({ timeframe, from, to }: Timeframe) {
 
 // The app the search added to the map, kept in the page's address (?also=…) beside the timeframe.
 function useAddedApp(): [number | undefined, (app: number | undefined) => void] {
-  const [address, setAddress] = useSearchParams();
+  const [address, changeAddress] = useAddress();
   const asked = Number(address.get("also"));
   // What can't be an app's id isn't sent on, so a wrong address shows the map without it.
   const also = Number.isInteger(asked) && asked > 0 && asked < 2 ** 31 ? asked : undefined;
 
-  function setAlso(app: number | undefined) {
-    const changed = new URLSearchParams(address); // the timeframe stays
-    if (app) {
-      changed.set("also", String(app));
-    } else {
-      changed.delete("also");
-    }
-    setAddress(changed, { replace: true });
-  }
+  const setAlso = (app: number | undefined) => changeAddress({ also: app?.toString() }); // the timeframe stays
 
   return [also, setAlso];
 }
@@ -125,8 +122,8 @@ async function findApps(words: string) {
 
 // A search whose pick is added to the map. The box names the added app, and its button takes it off again.
 function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: AppName | null) => void }) {
-  // Half a second after typing stops, like every list's search box, and at once when it's emptied.
-  const search = useAsyncOptions(findApps, { debounce: 500, minLength: 1 });
+  // As every list's search box: after typing stops, and at once when it's emptied.
+  const search = useAsyncOptions(findApps, { debounce: SEARCH_PAUSE_MS, minLength: 1 });
   // After a failed search, what an earlier one found isn't offered.
   const found = search.status === "error" ? [] : search.items;
   const input = useRef<HTMLInputElement>(null);
@@ -162,7 +159,7 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
           ref={input}
           aria-label="Add an app to the map"
           placeholder="Add an app: name or developer"
-          maxLength={254} // the longest search the gateway takes
+          maxLength={SEARCH_MAX_LENGTH}
           autoComplete="off"
           spellCheck={false}
           // The box holds the added app's name, which typing should replace. Tabbing into it selects the name by
@@ -256,7 +253,7 @@ interface Line {
 }
 
 function counted(count: number, word: string) {
-  return `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
 }
 
 function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: Shown) {
@@ -292,7 +289,7 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
       look: app.requests ? "flowing" : "quiet",
       from: [size.side + size.node, appRow(i)],
       to: [gatewayLeft, lineEnd(i, apps.length)],
-      label: app.refused ? `${app.refused.toLocaleString("en-US")} refused` : undefined,
+      label: app.refused ? `${formatCount(app.refused)} refused` : undefined,
       labelAt: [size.side + size.node + Math.min(APP_LABEL_MIDDLE, gap / 2), appRow(i)],
     })),
     ...providers.map((provider, i): Line => ({
@@ -349,7 +346,7 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
       ))}
       {apps_not_shown > 0 && (
         <div className="more-apps" style={{ left: size.side, top: TOP + rowsHeight }}>
-          +{apps_not_shown.toLocaleString("en-US")} more
+          +{formatCount(apps_not_shown)} more
         </div>
       )}
 
@@ -362,9 +359,9 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
         name="Gateway"
         detail="checks key and budget"
         rows={{
-          "Running now": gateway.running.toLocaleString("en-US"),
-          [`Requests, ${words.period}`]: gateway.requests.toLocaleString("en-US"),
-          [`Refused, ${words.period}`]: gateway.refused.toLocaleString("en-US"),
+          "Running now": formatCount(gateway.running),
+          [`Requests, ${words.period}`]: formatCount(gateway.requests),
+          [`Refused, ${words.period}`]: formatCount(gateway.refused),
         }}
       />
 
@@ -383,9 +380,9 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
               {provider.mode ? (
                 <span className="pill">Fake</span>
               ) : (
-                <span className={`pill ${provider.is_down ? "bad" : "ok"}`}>{provider.is_down ? "Down" : "Up"}</span>
+                <UpDownPill down={provider.is_down} />
               )}
-              <span>{provider.failed.toLocaleString("en-US")} failed</span>
+              <span>{formatCount(provider.failed)} failed</span>
             </div>
           }
         />
@@ -419,10 +416,9 @@ function LineDrawing({ look, from: [ax, ay], to: [bx, by] }: Line) {
 }
 
 function Initial({ of }: { of: string }) {
-  const [initial] = of; // the first whole character, also when it takes two code units
   return (
     <span className="node-icon" aria-hidden="true">
-      {initial.toUpperCase()}
+      {initialOf(of)}
     </span>
   );
 }

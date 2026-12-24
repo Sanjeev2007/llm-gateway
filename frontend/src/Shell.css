@@ -299,6 +299,11 @@ aside nav a:is(.active, :hover) .count {
   padding: 12px 16px 0;
 }
 
+/* Alone in its card, while the list has no table. */
+.card > .filters:last-child {
+  padding-bottom: 12px;
+}
+
 /* A labelled row, and the line of buttons under the rows. */
 .frow {
   display: grid;
