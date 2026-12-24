@@ -51,13 +51,13 @@ export interface AuditChoices {
   gateway: boolean;
 }
 
-export type Company = "openai" | "anthropic" | "northwind";
+export type Provider = "openai" | "anthropic" | "northwind";
 
 export type PriceList = "real" | "demo";
 
 // Money is always a text with every decimal ("50.00", "0.0001024"), going in and out.
 export interface Budget {
-  company: Company;
+  provider: Provider;
   monthly_amount: string;
   alert_amount: string | null; // null: no alert
 }
@@ -132,19 +132,19 @@ export type FakeMode =
   | "out_of_money"
   | "written_wrong";
 
-export interface CompanyState {
-  name: Company;
+export interface ProviderState {
+  name: Provider;
   label: string;
   is_down: boolean;
   models: string[];
-  mode: FakeMode | null; // null for a real company
+  mode: FakeMode | null; // null for a real provider
 }
 
 // The last hour, as of when it was asked for.
 export interface LiveMap {
   apps: (AppName & { developers: number; requests: number; refused: number })[]; // by name, without deleted ones
   gateway: { running: number; requests: number; refused: number }; // made-up keys count too
-  companies: (CompanyState & { requests: number; failed: number })[]; // every try at the company counts
+  providers: (ProviderState & { requests: number; failed: number })[]; // every try at the provider counts
 }
 
 export type RequestStatus = "started" | "done" | "failed" | "refused";
@@ -177,7 +177,7 @@ export interface Amounts {
 }
 
 export interface RequestPart {
-  company: Company;
+  provider: Provider;
   model: string | null; // null: it failed before any model answered
   failed: boolean;
   error: string | null;
@@ -416,27 +416,27 @@ export function searchKeys(part: string) {
   return callGateway<KeyMatches>("POST", "/api/keys/search", { part });
 }
 
-// One company's change: a field that's left out keeps its saved value. An alert level of null is no alert.
-export type BudgetChange = Partial<Budget> & Pick<Budget, "company">;
+// One provider's change: a field that's left out keeps its saved value. An alert level of null is no alert.
+export type BudgetChange = Partial<Budget> & Pick<Budget, "provider">;
 
 export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return callGateway<{ budgets: Budget[] }>("POST", `${appPath(appId)}/budgets`, { budgets });
 }
 
-export function getCompanies() {
-  return callGateway<{ companies: CompanyState[] }>("GET", "/api/companies");
+export function getProviders() {
+  return callGateway<{ providers: ProviderState[] }>("GET", "/api/providers");
 }
 
-export function markCompanyDown(name: Company) {
-  return callGateway<CompanyState>("POST", `/api/companies/${name}/down`);
+export function markProviderDown(name: Provider) {
+  return callGateway<ProviderState>("POST", `/api/providers/${name}/down`);
 }
 
-export function markCompanyUp(name: Company) {
-  return callGateway<CompanyState>("POST", `/api/companies/${name}/up`);
+export function markProviderUp(name: Provider) {
+  return callGateway<ProviderState>("POST", `/api/providers/${name}/up`);
 }
 
 export function setFakeMode(mode: FakeMode) {
-  return callGateway<{ mode: FakeMode }>("PUT", "/api/companies/northwind/mode", { mode });
+  return callGateway<{ mode: FakeMode }>("PUT", "/api/providers/northwind/mode", { mode });
 }
 
 export function getLiveMap() {

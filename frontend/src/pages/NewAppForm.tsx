@@ -5,13 +5,13 @@ import { Input } from "@ui-sdk/react/input";
 import { useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
-import { createApp, GatewayError, type Company, type NewApp } from "../api";
+import { createApp, GatewayError, type NewApp, type Provider } from "../api";
 import Icon, { PLUS_SHAPE } from "../Icon";
 import { AMOUNT_RULE, isAmount } from "../shared/amounts";
-import { COMPANIES, COMPANY_LABELS } from "../shared/companies";
 import { areYouSure } from "../shared/ConfirmBox";
 import { ErrorMessage } from "../shared/ErrorMessage";
 import { popUp } from "../shared/PopUp";
+import { PROVIDERS, PROVIDER_LABELS } from "../shared/providers";
 import { useOnScreen } from "../shared/useOnScreen";
 import "./NewAppForm.css";
 
@@ -31,8 +31,8 @@ const TWICE = "the same email is there twice";
 const EMPTY = {
   name: "",
   developers: [{ name: "", email: "" }],
-  budgets: Object.fromEntries(COMPANIES.map((company) => [company, { monthly: "", alert: "" }])) as Record<
-    Company,
+  budgets: Object.fromEntries(PROVIDERS.map((provider) => [provider, { monthly: "", alert: "" }])) as Record<
+    Provider,
     { monthly: string; alert: string }
   >,
   limits: { requests_per_minute: "60", tokens_per_minute: "60000", max_running: "5" },
@@ -48,10 +48,10 @@ function asSent({ name, developers, budgets, limits }: Typed): NewApp {
       .map((developer) => ({ name: developer.name.trim(), email: developer.email.trim() }))
       // A row that was added and left empty doesn't count.
       .filter((developer) => developer.name || developer.email),
-    budgets: COMPANIES.map((company) => ({
-      company,
-      monthly_amount: budgets[company].monthly.trim(),
-      alert_amount: budgets[company].alert.trim() || null,
+    budgets: PROVIDERS.map((provider) => ({
+      provider,
+      monthly_amount: budgets[provider].monthly.trim(),
+      alert_amount: budgets[provider].alert.trim() || null,
     })),
     requests_per_minute: Number(limits.requests_per_minute),
     tokens_per_minute: Number(limits.tokens_per_minute),
@@ -62,7 +62,7 @@ function asSent({ name, developers, budgets, limits }: Typed): NewApp {
 // Counted as the gateway counts: an emoji is one character, not two.
 const isTooLong = (text: string) => [...text].length > MAX_LENGTH;
 
-// What can be checked here, so that the message shows next to its box: the gateway's doesn't say which row or company.
+// What can be checked here, so that the message shows next to its box: the gateway's doesn't say which row or provider.
 function findProblems(typed: Typed) {
   const problems: Problems = {};
   const { name, developers, budgets } = asSent(typed);
@@ -85,10 +85,10 @@ function findProblems(typed: Typed) {
     emails.push(email);
   });
 
-  for (const { company, monthly_amount, alert_amount } of budgets) {
-    if (!monthly_amount) problems[`${company}-monthly`] = "amount needed";
-    else if (!isAmount(monthly_amount)) problems[`${company}-monthly`] = AMOUNT_RULE;
-    if (alert_amount !== null && !isAmount(alert_amount)) problems[`${company}-alert`] = AMOUNT_RULE;
+  for (const { provider, monthly_amount, alert_amount } of budgets) {
+    if (!monthly_amount) problems[`${provider}-monthly`] = "amount needed";
+    else if (!isAmount(monthly_amount)) problems[`${provider}-monthly`] = AMOUNT_RULE;
+    if (alert_amount !== null && !isAmount(alert_amount)) problems[`${provider}-alert`] = AMOUNT_RULE;
   }
 
   for (const [limit] of LIMITS) {
@@ -272,41 +272,41 @@ function Developers({ developers, problems, onChange }: GroupProps<Typed["develo
 }
 
 function Budgets({ budgets, problems, onChange }: GroupProps<Typed["budgets"]> & Pick<Typed, "budgets">) {
-  function change(company: Company, typed: Partial<Typed["budgets"][Company]>) {
-    onChange({ ...budgets, [company]: { ...budgets[company], ...typed } });
+  function change(provider: Provider, typed: Partial<Typed["budgets"][Provider]>) {
+    onChange({ ...budgets, [provider]: { ...budgets[provider], ...typed } });
   }
 
   return (
     <>
       <h3>
         Budgets, in dollars
-        <small>Every company needs a monthly amount. $0 means the app can't use it.</small>
+        <small>Every provider needs a monthly amount. $0 means the app can't use it.</small>
       </h3>
-      {COMPANIES.map((company) => (
-        <div className="company" key={company}>
+      {PROVIDERS.map((provider) => (
+        <div className="provider" key={provider}>
           <b>
-            {COMPANY_LABELS[company]}
-            {company === "northwind" && <small>fake, pretend money</small>}
+            {PROVIDER_LABELS[provider]}
+            {provider === "northwind" && <small>fake, pretend money</small>}
           </b>
           <Box
             label="Monthly amount"
-            aria-label={`${COMPANY_LABELS[company]} monthly amount`}
+            aria-label={`${PROVIDER_LABELS[provider]} monthly amount`}
             inputMode="decimal"
             placeholder="0.00"
-            name={`${company}-monthly`}
+            name={`${provider}-monthly`}
             problems={problems}
-            value={budgets[company].monthly}
-            onChange={(event) => change(company, { monthly: event.currentTarget.value })}
+            value={budgets[provider].monthly}
+            onChange={(event) => change(provider, { monthly: event.currentTarget.value })}
           />
           <Box
             label="Alert when left drops to"
-            aria-label={`${COMPANY_LABELS[company]} alert when left drops to`}
+            aria-label={`${PROVIDER_LABELS[provider]} alert when left drops to`}
             inputMode="decimal"
             placeholder="0.00"
-            name={`${company}-alert`}
+            name={`${provider}-alert`}
             problems={problems}
-            value={budgets[company].alert}
-            onChange={(event) => change(company, { alert: event.currentTarget.value })}
+            value={budgets[provider].alert}
+            onChange={(event) => change(provider, { alert: event.currentTarget.value })}
           />
         </div>
       ))}

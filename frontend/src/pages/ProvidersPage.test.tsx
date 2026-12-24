@@ -17,10 +17,10 @@ import {
   unreachable,
 } from "../test-gateway";
 
-const LIST = "/api/companies";
-const DOWN = "/api/companies/openai/down";
-const UP = "/api/companies/openai/up";
-const MODE = "/api/companies/northwind/mode";
+const LIST = "/api/providers";
+const DOWN = "/api/providers/openai/down";
+const UP = "/api/providers/openai/up";
+const MODE = "/api/providers/northwind/mode";
 
 const openai = (is_down = false) => ({ name: "openai", label: "OpenAI", is_down, models: ["gpt-6-luna"], mode: null });
 const anthropic = (is_down = false) => ({
@@ -37,10 +37,10 @@ const northwind = (mode = "normal") => ({
   models: ["northwind-1"],
   mode,
 });
-const companies = (openaiDown = false, anthropicDown = false, mode = "normal") =>
-  answer({ companies: [openai(openaiDown), anthropic(anthropicDown), northwind(mode)] });
+const providers = (openaiDown = false, anthropicDown = false, mode = "normal") =>
+  answer({ providers: [openai(openaiDown), anthropic(anthropicDown), northwind(mode)] });
 
-const states = () => [...document.querySelectorAll(".companies li")].map((row) => row.textContent);
+const states = () => [...document.querySelectorAll(".providers li")].map((row) => row.textContent);
 const button = (name: string) => screen.getByRole("button", { name });
 const pick = () => screen.getByRole("combobox", { name: "Northwind AI mode" });
 
@@ -61,11 +61,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the Companies page", () => {
-  it("shows each real company up or down with its models, and the fake provider", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies(false, true, "slow")] });
+describe("the Providers page", () => {
+  it("shows each real provider up or down with its models, and the fake provider", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [providers(false, true, "slow")] });
 
-    await open("/companies");
+    await open("/providers");
 
     expect(states()).toEqual(["OOpenAI Upgpt-6-lunaMark down", "AAnthropic Downclaude-haiku-5-5Mark up"]);
     expect(pick()).toHaveTextContent("Slow");
@@ -74,13 +74,13 @@ describe("the Companies page", () => {
     );
   });
 
-  it("asks before marking a company down, and only Confirm does it", async () => {
+  it("asks before marking a provider down, and only Confirm does it", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      [LIST]: [companies(), companies(true)],
+      [LIST]: [providers(), providers(true)],
       [DOWN]: [answer(openai(true))],
     });
-    await open("/companies");
+    await open("/providers");
 
     fireEvent.click(screen.getAllByRole("button", { name: "Mark down" })[0]);
     await pass();
@@ -99,14 +99,14 @@ describe("the Companies page", () => {
     expect(states()[0]).toContain("Down");
   });
 
-  it("marks a company up straight away, once however often it's pressed", async () => {
+  it("marks a provider up straight away, once however often it's pressed", async () => {
     const saving = held();
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      [LIST]: [companies(true), companies()],
+      [LIST]: [providers(true), providers()],
       [UP]: [saving.reply],
     });
-    await open("/companies");
+    await open("/providers");
 
     await press("Mark up");
     fireEvent.click(button("Mark up"));
@@ -120,10 +120,10 @@ describe("the Companies page", () => {
     expect(screen.queryByRole("button", { name: "Mark up" })).not.toBeInTheDocument();
   });
 
-  it("can have both real companies down at once", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies(true, true)] });
+  it("can have both real providers down at once", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [providers(true, true)] });
 
-    await open("/companies");
+    await open("/providers");
 
     expect(screen.getAllByRole("button", { name: "Mark up" })).toHaveLength(2);
   });
@@ -132,10 +132,10 @@ describe("the Companies page", () => {
     const saving = held();
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      [LIST]: [companies(), companies(false, false, "never_starts")],
+      [LIST]: [providers(), providers(false, false, "never_starts")],
       [MODE]: [saving.reply],
     });
-    await open("/companies");
+    await open("/providers");
     expect(button("Save")).toBeDisabled();
 
     await choose("Never starts");
@@ -152,8 +152,8 @@ describe("the Companies page", () => {
   });
 
   it("keeps the pick and the page when a save fails", async () => {
-    const fetch = gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies()], [MODE]: [unreachable] });
-    await open("/companies");
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [LIST]: [providers()], [MODE]: [unreachable] });
+    await open("/providers");
 
     await choose("Slow");
     await press("Save");
@@ -168,10 +168,10 @@ describe("the Companies page", () => {
     const saving = held();
     gateway({
       "/api/me": [answer(ADMIN)],
-      [LIST]: [companies(), companies(false, false, "slow")],
+      [LIST]: [providers(), providers(false, false, "slow")],
       [MODE]: [saving.reply],
     });
-    await open("/companies");
+    await open("/providers");
 
     await choose("Slow");
     await press("Save");
@@ -183,9 +183,9 @@ describe("the Companies page", () => {
     expect(button("Save")).toBeEnabled();
   });
 
-  it("warns that both will be refused when the other company is already down", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies(false, true)] });
-    await open("/companies");
+  it("warns that both will be refused when the other provider is already down", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [providers(false, true)] });
+    await open("/providers");
 
     await press("Mark down");
 
@@ -196,28 +196,28 @@ describe("the Companies page", () => {
   });
 
   it.each([
-    ["an admin", ADMIN, "Mark a company down to send every request to the backup. Changes go in the audit."],
-    ["a viewer", VIEWER, "Which AI companies are up or down, and the fake provider's mode."],
+    ["an admin", ADMIN, "Mark a provider down to send every request to the backup. Changes go in the audit."],
+    ["a viewer", VIEWER, "Which providers are up or down, and the fake provider's mode."],
   ])("describes itself to %s", async (_, me, description) => {
-    gateway({ "/api/me": [answer(me)], [LIST]: [companies()] });
+    gateway({ "/api/me": [answer(me)], [LIST]: [providers()] });
 
-    await open("/companies");
+    await open("/providers");
 
     expect(screen.getByText(description)).toBeInTheDocument();
   });
 
-  it("shows the real companies when the fake provider isn't listed", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [openai(), anthropic()] })] });
+  it("shows the real providers when the fake provider isn't listed", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ providers: [openai(), anthropic()] })] });
 
-    await open("/companies");
+    await open("/providers");
 
     expect(states()).toHaveLength(2);
     expect(screen.queryByRole("heading", { name: "Fake provider" })).not.toBeInTheDocument();
   });
 
-  it("offers to try again when no company is listed", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [] }), companies()] });
-    await open("/companies");
+  it("offers to try again when no provider is listed", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ providers: [] }), providers()] });
+    await open("/providers");
 
     await press("Try again");
 
@@ -225,8 +225,8 @@ describe("the Companies page", () => {
   });
 
   it("says so when trying again for that fails", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ companies: [] }), unreachable] });
-    await open("/companies");
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [answer({ providers: [] }), unreachable] });
+    await open("/providers");
 
     await press("Try again");
 
@@ -234,8 +234,8 @@ describe("the Companies page", () => {
   });
 
   it("offers the eight modes", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [companies()] });
-    await open("/companies");
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [providers()] });
+    await open("/providers");
 
     fireEvent.click(pick());
     await pass();
@@ -253,9 +253,9 @@ describe("the Companies page", () => {
   });
 
   it("gives a viewer the states and the mode in words, with no buttons and no pick", async () => {
-    gateway({ "/api/me": [answer(VIEWER)], [LIST]: [companies(true, false, "out_of_money")] });
+    gateway({ "/api/me": [answer(VIEWER)], [LIST]: [providers(true, false, "out_of_money")] });
 
-    await open("/companies");
+    await open("/providers");
 
     expect(states()).toEqual(["OOpenAI Downgpt-6-luna", "AAnthropic Upclaude-haiku-5-5"]);
     expect(screen.getByText("Out of money")).toBeInTheDocument();
@@ -266,10 +266,10 @@ describe("the Companies page", () => {
   it("says a refusal and loads the current state", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],
-      [LIST]: [companies(true), companies()],
+      [LIST]: [providers(true), providers()],
       [UP]: [refused(409, "out_of_date", "OpenAI is already up")],
     });
-    await open("/companies");
+    await open("/providers");
 
     await press("Mark up");
 
@@ -279,8 +279,8 @@ describe("the Companies page", () => {
   });
 
   it("says it can't reach the gateway, and Try again loads the page", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [unreachable, companies()] });
-    await open("/companies");
+    gateway({ "/api/me": [answer(ADMIN)], [LIST]: [unreachable, providers()] });
+    await open("/providers");
     expect(screen.getByRole("heading", { name: "Can't reach the gateway" })).toBeInTheDocument();
 
     await press("Try again");

@@ -13,7 +13,7 @@ const admin: Me = {
 };
 const viewer: Me = { ...admin, username: "maria", role: "viewer" };
 
-const ALL_PAGES = ["Live map", "Usage", "Requests", "Apps", "Companies", "People", "Audit"];
+const ALL_PAGES = ["Live map", "Usage", "Requests", "Apps", "Providers", "People", "Audit"];
 
 function open(me: Me, address = "/", onLogOut = () => {}) {
   render(

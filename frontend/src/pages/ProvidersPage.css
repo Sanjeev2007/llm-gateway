@@ -1,5 +1,5 @@
-/* v5's companies page: two boxes side by side. */
-.companies {
+/* v5's providers page: two boxes side by side. */
+.providers {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 24px;

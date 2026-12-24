@@ -3,7 +3,7 @@ import { formatMoney } from "../../shared/formatMoney";
 import { formatDay } from "../../shared/formatWhen";
 import { TableBox } from "../../shared/TableBox";
 
-// What's left of a company's budget, drawn and in words, and the months gone by.
+// What's left of a provider's budget, drawn and in words, and the months gone by.
 export default function BudgetMoney({ budget, deleted }: { budget: AppBudget; deleted: boolean }) {
   const { left, reserved, months } = budget;
   // The bar's full length: the monthly amount, or more when earlier money was carried into this month.

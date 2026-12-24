@@ -9,7 +9,7 @@ const LOOKS: Record<RequestStatus, { word: string; tone: string }> = {
   started: { word: "Started", tone: "" },
 };
 
-/** The status, and "Backup" when another company than the one asked for answered. */
+/** The status, and "Backup" when another provider than the one asked for answered. */
 export function StatusPills({ status, backup }: { status: RequestStatus; backup: boolean }) {
   const { word, tone } = LOOKS[status];
   return (

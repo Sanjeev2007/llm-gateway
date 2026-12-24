@@ -17,7 +17,7 @@ import {
 } from "../test-gateway";
 
 const LIST = { price_list: "real", apps: [] };
-const COMPANIES = ["OpenAI", "Anthropic", "Northwind AI"];
+const PROVIDERS = ["OpenAI", "Anthropic", "Northwind AI"];
 const SAVED = { "POST /api/apps": [answer({ id: 7, name: "Pilot" })] };
 
 beforeEach(() => {
@@ -59,8 +59,8 @@ function fillIn() {
   type("Name", " Pilot ");
   type("Developer name", "Sam");
   type("Developer email", "sam@example.com");
-  for (const company of COMPANIES) {
-    type(`${company} monthly amount`, "20");
+  for (const provider of PROVIDERS) {
+    type(`${provider} monthly amount`, "20");
   }
 }
 
@@ -88,9 +88,9 @@ describe("the New app form", () => {
       "Register an app that already exists. You'll create its key on the app's page."
     );
     expect(box("Name")).toHaveValue("");
-    for (const company of COMPANIES) {
-      expect(box(`${company} monthly amount`)).toHaveValue("");
-      expect(box(`${company} alert when left drops to`)).toHaveValue("");
+    for (const provider of PROVIDERS) {
+      expect(box(`${provider} monthly amount`)).toHaveValue("");
+      expect(box(`${provider} alert when left drops to`)).toHaveValue("");
     }
     expect(box("Requests per minute")).toHaveValue("60");
     expect(box("Tokens per minute")).toHaveValue("60000");
@@ -119,9 +119,9 @@ describe("the New app form", () => {
         { name: "Lea", email: "lea@example.com" },
       ],
       budgets: [
-        { company: "openai", monthly_amount: "20", alert_amount: "2.50" },
-        { company: "anthropic", monthly_amount: "20", alert_amount: null },
-        { company: "northwind", monthly_amount: "0", alert_amount: null },
+        { provider: "openai", monthly_amount: "20", alert_amount: "2.50" },
+        { provider: "anthropic", monthly_amount: "20", alert_amount: null },
+        { provider: "northwind", monthly_amount: "0", alert_amount: null },
       ],
       requests_per_minute: 60,
       tokens_per_minute: 60000,
@@ -139,8 +139,8 @@ describe("the New app form", () => {
 
     describes("Name", "name needed");
     describes("Developer name", "at least one developer is needed");
-    for (const company of COMPANIES) {
-      describes(`${company} monthly amount`, "amount needed");
+    for (const provider of PROVIDERS) {
+      describes(`${provider} monthly amount`, "amount needed");
     }
     expect(box("OpenAI alert when left drops to")).not.toHaveAttribute("aria-invalid", "true");
     expect(box("Name")).toHaveFocus();

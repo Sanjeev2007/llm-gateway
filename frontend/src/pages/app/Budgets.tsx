@@ -2,23 +2,23 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
-import { setBudgets, type AppBudget, type BudgetChange, type Company } from "../../api";
+import { setBudgets, type AppBudget, type BudgetChange, type Provider } from "../../api";
 import { AMOUNT_RULE, isAmount } from "../../shared/amounts";
-import { COMPANIES, COMPANY_LABELS } from "../../shared/companies";
 import { DemoTag } from "../../shared/DemoTag";
 import { formatMoney } from "../../shared/formatMoney";
+import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
 import type { PartProps } from "../AppPage";
 import BudgetMoney from "./BudgetMoney";
 
-// The two boxes of a company, named as the gateway names them.
+// The two boxes of a provider, named as the gateway names them.
 const BOXES = ["monthly_amount", "alert_amount"] as const;
 type Box = (typeof BOXES)[number];
 type Boxes = Record<Box, string>;
 const LABELS: Boxes = { monthly_amount: "Monthly amount", alert_amount: "Alert when left drops to" };
 // What was typed, only in the boxes that were edited. The others show what's saved.
-type Typed = Partial<Record<Company, Partial<Boxes>>>;
+type Typed = Partial<Record<Provider, Partial<Boxes>>>;
 // A message by the box it belongs to.
-type Problems = Partial<Record<`${Company}-${Box}`, string>>;
+type Problems = Partial<Record<`${Provider}-${Box}`, string>>;
 
 const asSaved = (budget?: AppBudget): Boxes => ({
   monthly_amount: budget?.monthly_amount ?? "",
@@ -32,47 +32,49 @@ function isSame(typed: string, saved: string) {
 }
 
 // `typed` without one box, which then shows what's saved.
-function drop(typed: Typed, company: Company, box: Box): Typed {
-  const boxes = { ...typed[company] };
+function drop(typed: Typed, provider: Provider, box: Box): Typed {
+  const boxes = { ...typed[provider] };
   delete boxes[box];
-  return { ...typed, [company]: boxes };
+  return { ...typed, [provider]: boxes };
 }
 
-// Each company's monthly amount and alert level, what's left of it, and the months gone by.
+// Each provider's monthly amount and alert level, what's left of it, and the months gone by.
 export default function Budgets({ app, canChange, act }: PartProps) {
   const [typed, setTyped] = useState<Typed>({});
   const [problems, setProblems] = useState<Problems>({});
-  const rows = COMPANIES.map((company) => {
-    const budget = app.budgets.find((one) => one.company === company);
+  const rows = PROVIDERS.map((provider) => {
+    const budget = app.budgets.find((one) => one.provider === provider);
     const saved = asSaved(budget);
-    const boxes = { ...saved, ...typed[company] };
-    return { company, budget, saved, boxes, changed: BOXES.filter((box) => !isSame(boxes[box], saved[box])) };
+    const boxes = { ...saved, ...typed[provider] };
+    return { provider, budget, saved, boxes, changed: BOXES.filter((box) => !isSame(boxes[box], saved[box])) };
   });
   const changes = rows.filter((row) => row.changed.length);
 
-  function edit(company: Company, box: Box, text: string, saved: string) {
-    setProblems((now) => ({ ...now, [`${company}-${box}`]: undefined }));
+  function edit(provider: Provider, box: Box, text: string, saved: string) {
+    setProblems((now) => ({ ...now, [`${provider}-${box}`]: undefined }));
     setTyped((now) =>
-      text === saved ? drop(now, company, box) : { ...now, [company]: { ...now[company], [box]: text } }
+      text === saved ? drop(now, provider, box) : { ...now, [provider]: { ...now[provider], [box]: text } }
     );
   }
 
   // "50" for a saved "50.00" is only dropped once the box is left, or it couldn't be typed past.
-  function leave(company: Company, box: Box, saved: string) {
-    setTyped((now) => (isSame(now[company]?.[box] ?? saved, saved) ? drop(now, company, box) : now));
+  function leave(provider: Provider, box: Box, saved: string) {
+    setTyped((now) => (isSame(now[provider]?.[box] ?? saved, saved) ? drop(now, provider, box) : now));
   }
 
   // What can be checked here, as on the New app form, so that the message shows next to its box.
   function findProblems() {
     const found: Problems = {};
-    for (const { company, budget, boxes, changed } of changes) {
+    for (const { provider, budget, boxes, changed } of changes) {
       const [monthly, alert] = [boxes.monthly_amount.trim(), boxes.alert_amount.trim()];
-      // A company without a budget needs a monthly amount.
+      // A provider without a budget needs a monthly amount.
       if (!budget || changed.includes("monthly_amount")) {
-        if (!monthly) found[`${company}-monthly_amount`] = "amount needed";
-        else if (!isAmount(monthly)) found[`${company}-monthly_amount`] = AMOUNT_RULE;
+        if (!monthly) found[`${provider}-monthly_amount`] = "amount needed";
+        else if (!isAmount(monthly)) found[`${provider}-monthly_amount`] = AMOUNT_RULE;
       }
-      if (changed.includes("alert_amount") && alert && !isAmount(alert)) found[`${company}-alert_amount`] = AMOUNT_RULE;
+      if (changed.includes("alert_amount") && alert && !isAmount(alert)) {
+        found[`${provider}-alert_amount`] = AMOUNT_RULE;
+      }
     }
     return found;
   }
@@ -87,8 +89,8 @@ export default function Budgets({ app, canChange, act }: PartProps) {
     }
     const sent = typed;
     // Only what was changed, so that another admin's change of the rest stays.
-    const amounts = changes.map(({ company, boxes, changed }) => {
-      const change: BudgetChange = { company };
+    const amounts = changes.map(({ provider, boxes, changed }) => {
+      const change: BudgetChange = { provider };
       for (const box of changed) change[box] = boxes[box].trim();
       if (change.alert_amount === "") change.alert_amount = null; // empty: no alert
       return change;
@@ -97,9 +99,9 @@ export default function Budgets({ app, canChange, act }: PartProps) {
       // Something else may have been typed while these were being saved: that stays.
       setTyped((now) => {
         let left = now;
-        for (const company of COMPANIES) {
+        for (const provider of PROVIDERS) {
           for (const box of BOXES) {
-            if (now[company]?.[box] === sent[company]?.[box]) left = drop(left, company, box);
+            if (now[provider]?.[box] === sent[provider]?.[box]) left = drop(left, provider, box);
           }
         }
         return left;
@@ -114,20 +116,20 @@ export default function Budgets({ app, canChange, act }: PartProps) {
       </h2>
       {/* Enter in a box presses Save. */}
       <form className="card section budgets" noValidate onSubmit={(event) => event.preventDefault()}>
-        {rows.map(({ company, budget, saved, boxes }) => (
-          <div className="frow" key={company}>
+        {rows.map(({ provider, budget, saved, boxes }) => (
+          <div className="frow" key={provider}>
             <b>
-              {COMPANY_LABELS[company]}
-              {company === "northwind" && <span className="pill">Fake</span>}
+              {PROVIDER_LABELS[provider]}
+              {provider === "northwind" && <span className="pill">Fake</span>}
             </b>
             <div>
               {canChange ? (
                 <AmountBoxes
-                  company={company}
+                  provider={provider}
                   boxes={boxes}
                   problems={problems}
-                  onChange={(box, text) => edit(company, box, text, saved[box])}
-                  onLeave={(box) => leave(company, box, saved[box])}
+                  onChange={(box, text) => edit(provider, box, text, saved[box])}
+                  onLeave={(box) => leave(provider, box, saved[box])}
                 />
               ) : (
                 budget && <Amounts budget={budget} />
@@ -135,7 +137,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
               {budget ? (
                 <BudgetMoney budget={budget} deleted={app.deleted} />
               ) : (
-                <p className="help">No budget, so the app can't use {COMPANY_LABELS[company]}.</p>
+                <p className="help">No budget, so the app can't use {PROVIDER_LABELS[provider]}.</p>
               )}
             </div>
           </div>
@@ -154,24 +156,24 @@ export default function Budgets({ app, canChange, act }: PartProps) {
 }
 
 interface AmountBoxesProps {
-  company: Company;
+  provider: Provider;
   boxes: Boxes;
   problems: Problems;
   onChange: (box: Box, text: string) => void;
   onLeave: (box: Box) => void;
 }
 
-function AmountBoxes({ company, boxes, problems, onChange, onLeave }: AmountBoxesProps) {
+function AmountBoxes({ provider, boxes, problems, onChange, onLeave }: AmountBoxesProps) {
   return (
     <div className="amounts">
       {BOXES.map((box) => {
-        const problem = problems[`${company}-${box}`];
+        const problem = problems[`${provider}-${box}`];
         return (
           <Field key={box} invalid={!!problem}>
             <FieldLabel className="help">{LABELS[box]}</FieldLabel>
             <Input
-              id={`${company}-${box}`}
-              aria-label={`${COMPANY_LABELS[company]} ${LABELS[box].toLowerCase()}`}
+              id={`${provider}-${box}`}
+              aria-label={`${PROVIDER_LABELS[provider]} ${LABELS[box].toLowerCase()}`}
               autoComplete="off"
               inputMode="decimal"
               value={boxes[box]}

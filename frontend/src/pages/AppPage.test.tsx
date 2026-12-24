@@ -625,7 +625,7 @@ describe("an app's page: developers", () => {
 });
 
 const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetails["budgets"][number] => ({
-  company: "openai",
+  provider: "openai",
   monthly_amount: "50.00",
   alert_amount: "10.00",
   left: "72.15",
@@ -639,8 +639,8 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
 });
 const BUDGETS = [
   budget(),
-  budget({ company: "anthropic", monthly_amount: "0.00", alert_amount: null, left: "0.00", reserved: "0.00" }),
-  budget({ company: "northwind" }),
+  budget({ provider: "anthropic", monthly_amount: "0.00", alert_amount: null, left: "0.00", reserved: "0.00" }),
+  budget({ provider: "northwind" }),
 ];
 const WHEN_IT_COUNTS = "A higher monthly amount counts right away. A lower one counts from the next month.";
 const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -648,10 +648,11 @@ const allEnded = (changes: AppDetails["budgets"][number]) => ({
   ...changes,
   months: changes.months.map((month) => ({ ...month, ended: true })),
 });
-const block = (company: string) => within(screen.getByText(company, { selector: "b" }).closest<HTMLElement>(".frow")!);
+const block = (provider: string) =>
+  within(screen.getByText(provider, { selector: "b" }).closest<HTMLElement>(".frow")!);
 
 describe("an app's page: budgets", () => {
-  it("shows each company's amounts, what's left and reserved, and each past month", async () => {
+  it("shows each provider's amounts, what's left and reserved, and each past month", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))] });
 
     await open(PAGE);
@@ -703,7 +704,7 @@ describe("an app's page: budgets", () => {
 
   it("drops a box typed back to its old amount during a save, so a later Save can't undo another's", async () => {
     const saving = held();
-    const anthropic = (monthly_amount: string) => budget({ company: "anthropic", monthly_amount });
+    const anthropic = (monthly_amount: string) => budget({ provider: "anthropic", monthly_amount });
     gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [
@@ -758,7 +759,7 @@ describe("an app's page: budgets", () => {
     expect(popUps()).not.toHaveTextContent("loaded again");
   });
 
-  it("sends only the changed companies, with an empty alert level as none", async () => {
+  it("sends only the changed providers, with an empty alert level as none", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [
@@ -777,7 +778,7 @@ describe("an app's page: budgets", () => {
     await pressSave("Budgets");
 
     expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({
-      budgets: [{ company: "openai", monthly_amount: "20", alert_amount: null }],
+      budgets: [{ provider: "openai", monthly_amount: "20", alert_amount: null }],
     });
     expect(popUps()).toHaveTextContent("Budgets saved · logged in the audit");
     expect(box("OpenAI monthly amount")).toHaveValue("20.00");
@@ -807,7 +808,7 @@ describe("an app's page: budgets", () => {
     expect(box("OpenAI alert when left drops to")).toHaveValue("20.00");
     await pressSave("Budgets");
 
-    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ company: "openai", monthly_amount: "60" }] });
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "60" }] });
   });
 
   it("forgets a box that says the saved amount again", async () => {
@@ -867,7 +868,7 @@ describe("an app's page: budgets", () => {
     expect(box("OpenAI monthly amount")).toHaveValue("5");
   });
 
-  it("has boxes for a company the app has no budget at, to give it one", async () => {
+  it("has boxes for a provider the app has no budget at, to give it one", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [answer(app({ budgets: [BUDGETS[2]] }))],
@@ -885,12 +886,12 @@ describe("an app's page: budgets", () => {
     type("OpenAI monthly amount", "0");
     await pressSave("Budgets");
 
-    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ company: "openai", monthly_amount: "0" }] });
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "0" }] });
   });
 });
 
 describe("an app's page for a viewer", () => {
-  it("has each company's amounts and months as values only", async () => {
+  it("has each provider's amounts and months as values only", async () => {
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ budgets: BUDGETS }))] });
 
     await open(PAGE);

@@ -5,10 +5,10 @@ import Icon from "./Icon";
 import AppPage from "./pages/AppPage";
 import AppsPage from "./pages/AppsPage";
 import AuditPage from "./pages/AuditPage";
-import CompaniesPage from "./pages/CompaniesPage";
 import LiveMapPage from "./pages/LiveMapPage";
 import PeoplePage from "./pages/PeoplePage";
 import PersonPage from "./pages/PersonPage";
+import ProvidersPage from "./pages/ProvidersPage";
 import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
@@ -54,8 +54,8 @@ const PAGES = [
     ),
   },
   {
-    path: "companies",
-    name: "Companies",
+    path: "providers",
+    name: "Providers",
     icon: (
       <>
         <path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3" />
@@ -157,7 +157,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
               <Route path="requests/:requestId" element={<RequestPage />} />
               <Route path="apps" element={<AppsPage role={me.role} />} />
               <Route path="apps/:appId" element={<AppPage role={me.role} />} />
-              <Route path="companies" element={<CompaniesPage role={me.role} />} />
+              <Route path="providers" element={<ProvidersPage role={me.role} />} />
               <Route path="people" element={<PeoplePage role={me.role} />} />
               <Route path="people/person" element={<PersonPage role={me.role} />} />
               <Route path="audit" element={<AuditPage role={me.role} />} />

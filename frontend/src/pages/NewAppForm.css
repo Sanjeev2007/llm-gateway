@@ -20,7 +20,7 @@
     font-weight: 400;
   }
 
-  & :is(.two, .three, .company) {
+  & :is(.two, .three, .provider) {
     display: grid;
     gap: 12px;
     align-items: start;
@@ -34,7 +34,7 @@
     grid-template-columns: repeat(3, 1fr);
   }
 
-  & .company {
+  & .provider {
     grid-template-columns: 120px 1fr 1fr;
 
     /* Level with the boxes, under their labels. */

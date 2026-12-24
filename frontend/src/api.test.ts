@@ -13,15 +13,15 @@ import {
   getApps,
   getAudit,
   getAuditFilters,
-  getCompanies,
   getPeople,
   getPerson,
+  getProviders,
   getRequest,
   getRequests,
   logIn,
   logOut,
-  markCompanyDown,
-  markCompanyUp,
+  markProviderDown,
+  markProviderUp,
   rejectPerson,
   removeDeveloper,
   removePerson,
@@ -131,13 +131,13 @@ describe("Addresses of the People and Audit pages", () => {
 const APP = {
   name: "Survey chat",
   developers: [{ name: "Ravi", email: "ravi@example.com" }],
-  budgets: [{ company: "openai" as const, monthly_amount: "50.00", alert_amount: null }],
+  budgets: [{ provider: "openai" as const, monthly_amount: "50.00", alert_amount: null }],
   requests_per_minute: 60,
   tokens_per_minute: 60000,
   max_running: 5,
 };
 
-describe("The calls for apps, companies and requests", () => {
+describe("The calls for apps, providers and requests", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -156,10 +156,10 @@ describe("The calls for apps, companies and requests", () => {
     ["POST", "/api/apps/3/key/cancel", () => cancelKey(3, 8), { key_id: 8 }],
     ["POST", "/api/keys/search", () => searchKeys("8f3"), { part: "8f3" }],
     ["POST", "/api/apps/3/budgets", () => setBudgets(3, APP.budgets), { budgets: APP.budgets }],
-    ["GET", "/api/companies", () => getCompanies()],
-    ["POST", "/api/companies/openai/down", () => markCompanyDown("openai")],
-    ["POST", "/api/companies/anthropic/up", () => markCompanyUp("anthropic")],
-    ["PUT", "/api/companies/northwind/mode", () => setFakeMode("slow"), { mode: "slow" }],
+    ["GET", "/api/providers", () => getProviders()],
+    ["POST", "/api/providers/openai/down", () => markProviderDown("openai")],
+    ["POST", "/api/providers/anthropic/up", () => markProviderUp("anthropic")],
+    ["PUT", "/api/providers/northwind/mode", () => setFakeMode("slow"), { mode: "slow" }],
     ["GET", "/api/requests", () => getRequests()],
     ["GET", "/api/requests?before=a_1%26b", () => getRequests("a_1&b")],
     ["GET", "/api/requests/a%2Fb%3Fc", () => getRequest("a/b?c")],

@@ -7,14 +7,14 @@ import { ADMIN, answer, gateway, heading, held, open, pass, press, refused, VIEW
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const ID = "survey-chat_20261223_145800_8f3k";
-const NOTHING_USED = "No tokens used: the request stopped before reaching an AI company.";
+const NOTHING_USED = "No tokens used: the request stopped before reaching a provider.";
 
 const amounts = (tokens: number | null, real: string | null, demo: string | null = null) => ({ tokens, real, demo });
 const UNKNOWN = amounts(null, null);
 
 function part(more: Partial<RequestPart> = {}): RequestPart {
   return {
-    company: "openai",
+    provider: "openai",
     model: "gpt-6-luna",
     failed: false,
     error: null,
@@ -170,11 +170,11 @@ describe("A request's page", () => {
     expect(tableRows()[3]).toEqual(["Total", "1,420", "$0.1562", "$0.0003"]);
   });
 
-  it("says which company the backup was, and why", async () => {
+  it("says which provider the backup was, and why", async () => {
     await openRequest({
       backup: true,
       backup_reason: "OpenAI was marked down",
-      parts: [part({ company: "anthropic", model: "claude-haiku-5-5" })],
+      parts: [part({ provider: "anthropic", model: "claude-haiku-5-5" })],
     });
 
     expect(reasons()).toEqual(["Answered by the backup. OpenAI was marked down, so the request went to Anthropic."]);
@@ -186,7 +186,7 @@ describe("A request's page", () => {
     const failed = part({ model: null, failed: true, error: "500 server error", total: amounts(0, "0.00", "0.00") });
     await openRequest({
       backup: true,
-      parts: [failed, part({ company: "anthropic", model: "claude-haiku-5-5" })],
+      parts: [failed, part({ provider: "anthropic", model: "claude-haiku-5-5" })],
     });
 
     expect(tableRows().map((cells) => cells[0])).toEqual([
@@ -204,7 +204,7 @@ describe("A request's page", () => {
 
     expect(reasons()).toEqual(["Refused: over budget for OpenAI."]);
     expect(tableRows()).toEqual([[NOTHING_USED]]);
-    expect(fact("Answered by")).toEqual(["No company", "stopped before one was called"]);
+    expect(fact("Answered by")).toEqual(["No provider", "stopped before one was called"]);
     expect(fact("Took")).toEqual(["—"]);
     expect(fact("Cost")).toEqual(["—", "nothing charged"]);
     expect(shownText(".codebox").at(-1)).toBe("No reply: over budget for OpenAI");

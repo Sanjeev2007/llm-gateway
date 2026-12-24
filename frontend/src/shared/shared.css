@@ -127,8 +127,8 @@
   color: var(--text);
 }
 
-/* A company's initial in its own colour (CompanyIcon.tsx). */
-.company-icon {
+/* A provider's initial in its own colour (ProviderIcon.tsx). */
+.provider-icon {
   display: grid;
   place-items: center;
   flex: none;
@@ -138,15 +138,15 @@
   color: #fff;
   font-weight: 600;
 
-  &[data-company="openai"] {
+  &[data-provider="openai"] {
     background: #10a37f;
   }
 
-  &[data-company="anthropic"] {
+  &[data-provider="anthropic"] {
     background: #c96442;
   }
 
-  &[data-company="northwind"] {
+  &[data-provider="northwind"] {
     background: #6b7280;
   }
 }
