@@ -203,18 +203,18 @@ async def bring_all_budgets_up_to_date(
 
 
 async def bring_due_budgets_up_to_date(
-    session_factory: async_sessionmaker[AsyncSession], today: date, app_id: int | None = None
+    session_factory: async_sessionmaker[AsyncSession], today: date, app_ids: list[int] | None = None
 ) -> None:
-    """For the dashboard's pages, of one app or of every app: only the budgets that get a month are locked.
+    """For the dashboard's pages, of the apps they show (None: every app): only budgets that get a month are locked.
 
     Normally there are none, and finding that out takes one query, or two when some budgets have stopped.
     """
     async with session_factory() as session:
-        budget_ids = await _find_due_budgets(session, today, app_id)
+        budget_ids = await _find_due_budgets(session, today, app_ids)
     await _bring_up_to_date(session_factory, budget_ids, today)
 
 
-async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | None = None) -> list[int]:
+async def _find_due_budgets(session: AsyncSession, today: date, app_ids: list[int] | None = None) -> list[int]:
     """The budgets that would get a month today, by the same rule as bring_budget_up_to_date, in two queries.
 
     That's as it runs for a request or a page, without add_zero_months: a $0 budget gets nothing then.
@@ -230,7 +230,7 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_id: int | No
         .join(Budget, Budget.id == BudgetMonth.budget_id)
         .join(App, App.id == Budget.app_id)
         .where(App.is_deleted.is_(False), Budget.monthly_amount > 0, BudgetMonth.budget_id.in_(a_month_old))
-        .where(*([] if app_id is None else [Budget.app_id == app_id]))
+        .where(*([] if app_ids is None else [Budget.app_id.in_(app_ids)]))
         .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on, BudgetMonth.id)
     )
     missed = {}  # budget id: (its first top-up date without a month, the start of its cycle)

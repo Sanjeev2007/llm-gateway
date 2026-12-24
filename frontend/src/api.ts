@@ -103,7 +103,8 @@ export interface AppRow extends AppName {
 
 export interface AppList {
   price_list: PriceList;
-  apps: AppRow[];
+  apps: AppRow[]; // 50 at a time, by name, deleted ones last
+  more: boolean;
 }
 
 export interface AppBudget extends Budget {
@@ -129,6 +130,7 @@ export interface AppDetails extends AppName {
 
 export interface KeyMatches {
   matches: { app_id: number; cancelled: boolean }[]; // one per key
+  apps: AppRow[]; // the matched apps, also ones not loaded yet
 }
 
 export type FakeMode =
@@ -380,8 +382,11 @@ type AppId = number | string; // a string when it comes from the page's address
 
 const appPath = (appId: AppId) => `/api/apps/${encodeURIComponent(appId)}`;
 
-export function getApps() {
-  return callGateway<AppList>("GET", "/api/apps");
+// `search` finds apps by their name or a developer's name or email, and `after` is the last row's app id, for
+// "Load more". What was searched may be part of a key, so it goes in the body, never in the address.
+export function getApps(search = "", after?: number) {
+  if (search) return callGateway<AppList>("POST", "/api/apps/search", { search, after });
+  return callGateway<AppList>("GET", after === undefined ? "/api/apps" : `/api/apps?after=${after}`);
 }
 
 export function getApp(appId: AppId) {

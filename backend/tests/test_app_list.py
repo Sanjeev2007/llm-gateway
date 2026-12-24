@@ -1,4 +1,4 @@
-"""Task 53: the list of apps on the Apps page."""
+"""Tasks 53 and 138: the list of apps on the Apps page, its search box, and 50 at a time."""
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -13,7 +13,7 @@ from app.models import Budget
 from app.services.app_budgets import set_budgets
 from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import make_settings, run_sql, running_gateway, save_key, sign_up, viewer_of
+from tests.helpers import make_settings, query_rows, refusal_of, run_sql, running_gateway, save_key, sign_up, viewer_of
 
 TODAY = date(2026, 12, 23)
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
@@ -202,6 +202,222 @@ async def test_a_viewer_gets_the_same_list(admin, engine):
         assert await _list(viewer) == await _list(admin)
 
 
+async def _add_developer(engine, app_id, name, email):
+    developer = await run_sql(
+        engine,
+        "INSERT INTO developers (name, email) VALUES (:n, :e) ON CONFLICT (lower(email)) DO UPDATE SET name = :n"
+        " RETURNING id",
+        n=name,
+        e=email,
+    )
+    await run_sql(engine, "INSERT INTO app_developers (app_id, developer_id) VALUES (:a, :d)", a=app_id, d=developer)
+
+
+async def _search(browser, search, **more):
+    answer = await browser.post("/api/apps/search", json={"search": search, **more})
+    assert answer.status_code == 200
+    return answer.json()
+
+
+async def _found(browser, search):
+    return [app["name"] for app in (await _search(browser, search))["apps"]]
+
+
+async def test_a_developers_name_or_email_finds_all_their_apps(admin, engine):
+    for name, email in (("Zebra", "ravi@acme.in"), ("Pilot", "Ravi@Acme.in"), ("Other", "lea@example.com")):
+        await _add_developer(engine, await _add_app(engine, name), "Ravi Kumar" if "avi" in email else "Lea", email)
+
+    assert await _found(admin, "ravi@acme") == ["Pilot", "Zebra"]
+    assert await _found(admin, "  KUMAR ") == ["Pilot", "Zebra"]
+    assert await _found(admin, "eBr") == ["Zebra"]
+
+
+async def test_an_app_that_matches_in_several_ways_is_one_row(admin, engine):
+    app_id = await _add_app(engine, "Sam's app")
+    for email in ("sam@example.com", "samira@example.com"):
+        await _add_developer(engine, app_id, "Sam", email)
+    await _add_budget(engine, app_id)
+
+    found = await _search(admin, "sam")
+
+    assert found["more"] is False
+    assert [(app["name"], app["developers"]) for app in found["apps"]] == [("Sam's app", 2)]
+
+
+async def test_a_developer_taken_off_an_app_does_not_find_it(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    await _add_developer(engine, app_id, "Sam", "sam@example.com")
+    await run_sql(engine, "DELETE FROM app_developers WHERE app_id = :a", a=app_id)
+
+    assert await _found(admin, "sam@example.com") == []
+
+
+@pytest.mark.parametrize(
+    ("search", "found"),
+    [("%", ["100% sure"]), ("_", ["under_score"]), ("\\", ["back\\slash"]), ("0% S", ["100% sure"])],
+)
+async def test_percent_underscore_and_backslash_are_plain_characters(admin, engine, search, found):
+    for name in ("100% sure", "under_score", "back\\slash", "Plain"):
+        await _add_app(engine, name)
+
+    assert await _found(admin, search) == found
+
+
+@pytest.mark.parametrize("search", ["", "   "])
+async def test_an_empty_search_is_no_search(admin, engine, search):
+    await _add_app(engine, "Pilot")
+
+    assert await _search(admin, search) == await _list(admin)
+
+
+async def test_a_search_that_finds_nothing(admin, engine):
+    await _add_app(engine, "Pilot")
+
+    assert await _search(admin, "nothing") == {"price_list": "real", "apps": [], "more": False}
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ({"search": "x" * 255}, "search must be at most 254 characters"),
+        ({"after": 0}, "after: Input should be greater than or equal to 1"),
+        ({"after": 2**31}, "after: Input should be less than or equal to 2147483647"),
+    ],
+)
+async def test_a_field_that_breaks_a_rule_is_refused(admin, body, message):
+    assert refusal_of(await admin.post("/api/apps/search", json=body)) == (400, "bad_request", message)
+
+
+async def test_a_viewer_can_search(admin, engine):
+    await _add_app(engine, "Pilot")
+    async with viewer_of(admin, engine) as viewer:
+
+        assert await _found(viewer, "pil") == ["Pilot"]
+
+
+async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin, engine):
+    await _add_key(engine, await _add_app(engine, "Pilot"), "gw_secretPART123456")
+
+    assert await _found(admin, "secretPART") == []
+    assert await query_rows(engine, "SELECT id FROM audit_records WHERE action = 'key_looked_at'") == []
+
+
+async def _add_many(engine, count, name="app", *, deleted=False):
+    """Apps called "app 001" and on."""
+    await run_sql(
+        engine,
+        "INSERT INTO apps (name, is_deleted)"
+        " SELECT :name || ' ' || lpad(n::text, 3, '0'), :deleted FROM generate_series(1, :count) AS n",
+        name=name,
+        count=count,
+        deleted=deleted,
+    )
+
+
+def _names(first, last, name="app"):
+    return [f"{name} {n:03}" for n in range(first, last + 1)]
+
+
+async def _id_of(engine, name):
+    return await run_sql(engine, "SELECT id FROM apps WHERE name = :n", n=name)
+
+
+async def _after(browser, after, search=""):
+    """The page behind this app: its names, and whether there's more."""
+    if search:
+        page = await _search(browser, search, after=after)
+    else:
+        page = (await browser.get(f"/api/apps?after={after}")).json()
+    return [app["name"] for app in page["apps"]], page["more"]
+
+
+async def test_50_apps_at_a_time_with_deleted_ones_last(admin, engine):
+    await _add_many(engine, 60)
+    await _add_many(engine, 2, "Aaa gone", deleted=True)
+
+    first = await _list(admin)
+
+    assert [app["name"] for app in first["apps"]] == _names(1, 50)
+    assert first["more"] is True
+    assert await _after(admin, first["apps"][-1]["id"]) == (_names(51, 60) + _names(1, 2, "Aaa gone"), False)
+
+
+@pytest.mark.parametrize("count", [50, 51])
+async def test_there_is_more_only_past_the_50th(admin, engine, count):
+    await _add_many(engine, count)
+
+    assert (await _list(admin))["more"] is (count == 51)
+
+
+async def test_a_search_looks_through_all_apps_and_loads_more_of_what_it_found(admin, engine):
+    await _add_many(engine, 60)
+    await _add_many(engine, 55, "zulu")
+
+    first = await _search(admin, "ZULU")
+
+    assert [app["name"] for app in first["apps"]] == _names(1, 50, "zulu")
+    assert first["more"] is True
+    assert await _after(admin, first["apps"][-1]["id"], "zulu") == (_names(51, 55, "zulu"), False)
+
+
+@pytest.mark.parametrize(
+    ("change", "left"),
+    [
+        # Renamed to something the search doesn't find: still after its new name.
+        ("name = 'app 050 x'", _names(51, 60)),
+        # Moved down the list: it goes on from there.
+        ("name = 'app 055 x'", _names(56, 60)),
+        # Deleted apps come last, so what's left behind it is among them.
+        ("is_deleted = true", []),
+    ],
+)
+async def test_load_more_behind_an_app_that_changed_meanwhile(admin, engine, change, left):
+    await _add_many(engine, 60)
+    last = await _id_of(engine, "app 050")
+    await run_sql(engine, f"UPDATE apps SET {change} WHERE id = :a", a=last)
+
+    assert await _after(admin, last) == (left, False)
+
+
+async def test_load_more_behind_an_app_that_no_longer_matches_the_search(admin, engine):
+    await _add_many(engine, 60)
+    await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('Sam', 'sam@example.com')")
+    await run_sql(engine, "INSERT INTO app_developers (app_id, developer_id) SELECT id, 1 FROM apps")
+    last = await _id_of(engine, "app 050")
+    await run_sql(engine, "DELETE FROM app_developers WHERE app_id = :a", a=last)
+
+    assert await _after(admin, last, "sam") == (_names(51, 60), False)
+
+
+async def test_load_more_behind_an_app_that_is_not_there(admin, engine):
+    await _add_many(engine, 3)
+
+    assert await _after(admin, 999) == ([], False)
+
+
+async def test_the_key_search_gives_the_rows_of_the_matched_apps_also_ones_not_loaded(admin, engine):
+    await _add_many(engine, 60)
+    await _add_many(engine, 1, "Aaa gone", deleted=True)
+    for name in ("app 060", "Aaa gone 001", "app 002"):
+        await _add_key(engine, await _id_of(engine, name), f"gw_sharedpart {name}")
+
+    answer = (await admin.post("/api/keys/search", json={"part": "sharedpart"})).json()
+
+    assert [app["name"] for app in answer["apps"]] == ["app 002", "app 060", "Aaa gone 001"]
+    last_page = (await admin.get(f"/api/apps?after={await _id_of(engine, 'app 050')}")).json()
+    assert answer["apps"][1] == next(app for app in last_page["apps"] if app["name"] == "app 060")
+
+
+async def test_the_key_search_brings_the_budgets_of_what_it_shows_up_to_date(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    await _add_budget(engine, app_id, months=[(date(2026, 11, 20), "12")])
+    await _add_key(engine, app_id)
+
+    answer = await admin.post("/api/keys/search", json={"part": "8f3k"})
+
+    assert [app["spent"] for app in answer.json()["apps"]] == ["0.00"]
+
+
 async def test_the_demo_price_list_is_named(engine, key_secret):
     async with running_gateway(make_settings(price_list="demo")) as running:
         await sign_up(running)
@@ -226,6 +442,21 @@ async def test_spent_this_month_starts_again_for_an_app_not_used_since_its_top_u
     assert await _months(engine, app_id) == [date(2026, 11, 20), date(2026, 12, 20)]
 
 
+async def test_only_the_budgets_of_the_apps_shown_are_topped_up(admin, engine):
+    await _add_many(engine, 51)
+    shown, not_shown = await _id_of(engine, "app 050"), await _id_of(engine, "app 051")
+    for app_id in (shown, not_shown):
+        await _add_budget(engine, app_id, months=[(date(2026, 11, 20), "12")])
+
+    await _list(admin)
+
+    assert await _months(engine, shown) == [date(2026, 11, 20), date(2026, 12, 20)]
+    assert await _months(engine, not_shown) == [date(2026, 11, 20)]
+    [row] = (await admin.get(f"/api/apps?after={shown}")).json()["apps"]
+    assert row["spent"] == "0.00"
+    assert await _months(engine, not_shown) == [date(2026, 11, 20), date(2026, 12, 20)]
+
+
 async def test_a_deleted_app_is_not_topped_up(admin, engine):
     app_id = await _add_app(engine, "Pilot", deleted=True)
     await _add_budget(engine, app_id, months=[(date(2026, 11, 20), "12")])
@@ -234,8 +465,8 @@ async def test_a_deleted_app_is_not_topped_up(admin, engine):
     assert await _months(engine, app_id) == [date(2026, 11, 20)]
 
 
-async def _queries(admin) -> list[str]:
-    """The queries that one opening of the page takes."""
+async def _queries(admin, ask=_list) -> list[str]:
+    """The queries that one opening of the page takes, or one `ask`."""
     seen = []
 
     def keep(_conn, _cursor, statement, *_):
@@ -244,7 +475,7 @@ async def _queries(admin) -> list[str]:
     database = admin.app.state.engine.sync_engine
     event.listen(database, "before_cursor_execute", keep)
     try:
-        await _list(admin)
+        await ask(admin)
     finally:
         event.remove(database, "before_cursor_execute", keep)
     return seen
@@ -270,12 +501,14 @@ async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine)
     await _add_full_app(engine, "One")
     stopped = await _add_stopped_app(engine, "Stopped")
     for_one_of_each = len(await _queries(admin))
+    for_a_search = len(await _queries(admin, lambda browser: _search(browser, "o")))
 
     for name in ("Two", "Three", "Four"):
         await _add_full_app(engine, name)
         await _add_stopped_app(engine, f"Stopped {name}")
 
     assert len(await _queries(admin)) == for_one_of_each
+    assert len(await _queries(admin, lambda browser: _search(browser, "o"))) == for_a_search
     assert await _months(engine, stopped) == [
         date(2026, month, 1) for month in (8, 8, 9, 9, 10, 10, 11)
     ]
