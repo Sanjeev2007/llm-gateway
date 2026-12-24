@@ -24,6 +24,7 @@ One main session (the **orchestrator**) runs each round. It only manages: it giv
 | **Me** | Say when to start, follow the key tasks, explain it back, test by hand in round 5, mark PRs ready | |
 | **Orchestrator** | Only manages: decides how many subagents to run, gives them instructions, checks and joins their work, runs all tests, opens the PRs, explains it to me. Writes no code | Opus 5.6 (Claude Code) or Gemini 4 Neon (Antigravity), high effort (set when starting the session) |
 | **Builder subagent** | Builds one group of tasks in its own folder, with tests | The task's own model and effort from `tasks.md` (or its Gemini match below) |
+| **Review subagent** | Runs `/code-review medium` on a task it didn't write, or `/simplify` after joining (24 Dec) | Review: the model of the task it reviews. If one review covers tasks with different models, the stronger one. `/simplify`: Sonnet, high effort |
 | **Reader subagent** | Looks things up, searches, summarises | Haiku (Claude Code) or Gemini 4 Hydrogen, low (Antigravity) |
 
 ### Tasks I follow closely (10)

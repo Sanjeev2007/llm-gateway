@@ -45,6 +45,7 @@ The rules in [building-workflow](building-workflow.md) stay: a test database and
 - **Nothing touches `llm_gateway_phase1` before 124**, not even to try something.
 - **Answers to the pages keep their field names in round 7.** Only the tables and the code behind them change. So the database lane and the look lane never need the same file. The one exception is one text, in 117.
 - **Models** are on each task in `tasks.md`. All database tasks and 135 are Opus, everything else is Sonnet.
+- **Models of the agents that check** (my pick, 24 Dec): a `/code-review medium` runs on the model of the task it reviews. `/simplify` after joining runs on Sonnet · high. Always set them, or they run on the orchestrator's Opus.
 
 ### Order of the table changes
 
