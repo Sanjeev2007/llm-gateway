@@ -54,7 +54,7 @@ async def _audit_refuses_records(engine):
 
 
 def _set_mode(client, mode):
-    return client.put("/api/companies/northwind/mode", json={"mode": mode})
+    return client.put("/api/providers/northwind/mode", json={"mode": mode})
 
 
 def _fake_mode(client) -> str:
@@ -101,26 +101,26 @@ async def test_two_saves_at_once_leave_records_that_follow_on(client, engine):
     assert second[4] == mode_words(_fake_mode(client))
 
 
-def _switch(client, company, direction):
-    return client.post(f"/api/companies/{company}/{direction}")
+def _switch(client, provider, direction):
+    return client.post(f"/api/providers/{provider}/{direction}")
 
 
 async def _down(client) -> dict[str, bool]:
-    listed = (await client.get("/api/companies")).json()["companies"]
-    return {company["name"]: company["is_down"] for company in listed}
+    listed = (await client.get("/api/providers")).json()["providers"]
+    return {provider["name"]: provider["is_down"] for provider in listed}
 
 
-async def test_the_list_has_each_company_its_models_and_the_fake_mode(client):
+async def test_the_list_has_each_provider_its_models_and_the_fake_mode(client):
     await _set_mode(client, "slow")
 
-    def company(name, label, model, mode=None):
+    def provider(name, label, model, mode=None):
         return {"name": name, "label": label, "is_down": False, "models": [model], "mode": mode}
 
-    assert (await client.get("/api/companies")).json() == {
-        "companies": [
-            company("openai", "OpenAI", "gpt-6-luna"),
-            company("anthropic", "Anthropic", "claude-haiku-5-5"),
-            company("northwind", "Northwind AI", "northwind-1", "slow"),
+    assert (await client.get("/api/providers")).json() == {
+        "providers": [
+            provider("openai", "OpenAI", "gpt-6-luna"),
+            provider("anthropic", "Anthropic", "claude-haiku-5-5"),
+            provider("northwind", "Northwind AI", "northwind-1", "slow"),
         ]
     }
 
@@ -140,22 +140,22 @@ async def test_marking_down_and_up_is_saved_and_in_the_audit(client, engine, nam
 
 
 @pytest.mark.parametrize(
-    "company, direction, status, message",
+    "provider, direction, status, message",
     [
         ("northwind", "down", 400, "Northwind AI can't be marked down: it has its own modes"),
         ("northwind", "up", 400, "Northwind AI can't be marked down: it has its own modes"),
-        ("mistral", "down", 404, "There is no such company"),
-        ("%00", "down", 404, "There is no such company"),
+        ("mistral", "down", 404, "There is no such provider"),
+        ("%00", "down", 404, "There is no such provider"),
         ("openai", "up", 409, "OpenAI is already up"),
     ],
 )
-async def test_a_switch_that_does_not_fit_is_refused(client, engine, company, direction, status, message):
-    answer = await _switch(client, company, direction)
+async def test_a_switch_that_does_not_fit_is_refused(client, engine, provider, direction, status, message):
+    answer = await _switch(client, provider, direction)
     assert (answer.status_code, answer.json()["error"]["message"]) == (status, message)
     assert await _records(engine) == []
 
 
-async def test_a_viewer_sees_the_companies_but_cannot_switch_them(client, engine):
+async def test_a_viewer_sees_the_providers_but_cannot_switch_them(client, engine):
     await _become_viewer(client, engine)
     assert (await _switch(client, "openai", "down")).status_code == 403
     assert (await _down(client))["openai"] is False

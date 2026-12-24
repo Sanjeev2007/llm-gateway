@@ -18,21 +18,21 @@ def request_rows() -> Select:
             func.sum(Part.tokens_out).label("tokens_out"),
             func.sum(Part.real_cost).label("real_cost"),
             func.sum(Part.demo_cost).label("demo_cost"),
-            # The company tried last: the one that answered, or the one being waited for.
-            array_agg(aggregate_order_by(Part.company, Part.id.desc()))[1].label("company"),
+            # The provider tried last: the one that answered, or the one being waited for.
+            array_agg(aggregate_order_by(Part.company, Part.id.desc()))[1].label("provider"),
         )
         .where(Part.request_id == Request.request_id)
         .lateral()
     )
-    # The model the app asked for is only in the saved prompt. It's read only for a request that reached a company,
+    # The model the app asked for is only in the saved prompt. It's read only for a request that reached a provider,
     # whose prompt the gateway could read. A refused one may be any text, and PostgreSQL stops with an error on text
     # nested deeply enough.
-    no_company = parts.c.company.is_(None)
+    no_provider = parts.c.provider.is_(None)
     readable = func.pg_input_is_valid(Request.prompt, "jsonb")
-    asked_model = case((no_company, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
+    asked_model = case((no_provider, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
     # The gateway takes some JSON that PostgreSQL doesn't (NaN, \u0000, half an emoji, a BOM in front). Only then is
     # the prompt itself read, so that the list normally carries none.
-    unread_prompt = case((no_company, None), (~readable, Request.prompt))
+    unread_prompt = case((no_provider, None), (~readable, Request.prompt))
     return (
         select(
             Request.request_id,
@@ -53,13 +53,13 @@ def request_rows() -> Select:
     )
 
 
-async def was_marked_down(session: AsyncSession, company: str, when: datetime) -> bool:
-    """Whether the outage switch had this company down then, going by the audit."""
+async def was_marked_down(session: AsyncSession, provider: str, when: datetime) -> bool:
+    """Whether the outage switch had this provider down then, going by the audit."""
     newest = await session.scalar(
         select(AuditRecord.what)
         .where(
             AuditRecord.what.in_(("company marked down", "company marked up")),
-            AuditRecord.company == company,
+            AuditRecord.company == provider,
             AuditRecord.when <= when,
         )
         # The last one saved. Two switches at the same moment can have their times the wrong way round, never their ids.

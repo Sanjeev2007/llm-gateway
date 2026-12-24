@@ -22,7 +22,7 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
         name=new.name,
         limits=new.model_dump(include={"requests_per_minute", "tokens_per_minute", "max_running"}),
         developers=[(developer.name, developer.email) for developer in new.developers],
-        amounts={budget.company: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
+        amounts={budget.provider: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
         admin=admin.username,
         now=state.clock.now(),
     )

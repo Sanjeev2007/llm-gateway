@@ -16,7 +16,7 @@ NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
 }
 OPEN_WITHOUT_A_LOGIN = {("POST", "/api/sign-up"), ("POST", "/api/login"), ("POST", "/api/logout")}
 OPEN_WHILE_WAITING = {("GET", "/api/me")}
-FAKE_MODE = ("PUT", "/api/companies/northwind/mode")
+FAKE_MODE = ("PUT", "/api/providers/northwind/mode")
 
 
 @pytest.fixture

@@ -20,8 +20,10 @@ PASSWORD = "correct horse"
 
 
 def make_settings(**changes) -> Settings:
-    def model(name, company, backup):
-        return ModelConfig(name=name, company=company, backup_model=backup, real_price=NORTHWIND_PRICE, demo_price=DEMO_PRICE)
+    def model(name, provider, backup):
+        return ModelConfig(
+            name=name, provider=provider, backup_model=backup, real_price=NORTHWIND_PRICE, demo_price=DEMO_PRICE
+        )
 
     settings = Settings(
         company_name="Veridian Insights",
@@ -180,12 +182,12 @@ async def _in_small_blocks(body: bytes):
 
 
 def event_stream(events: list[str]) -> httpx.Response:
-    """A real company's streamed reply, made of these events (each one's lines written out)."""
+    """A real provider's streamed reply, made of these events (each one's lines written out)."""
     return httpx.Response(200, content=_in_small_blocks("".join(f"{event}\n\n" for event in events).encode()))
 
 
-class StandInCompany:
-    """Plays the real companies: answers with `reply`, and keeps what it was sent."""
+class StandInProvider:
+    """Plays the real providers: answers with `reply`, and keeps what it was sent."""
 
     def __init__(self, monkeypatch, reply: httpx.Response) -> None:
         self.reply = reply
@@ -201,13 +203,13 @@ class StandInCompany:
         return self.reply
 
 
-async def add_budget(engine, company: str) -> None:
-    """Give the one seeded app a budget at this company too, with $50 for this month."""
+async def add_budget(engine, provider: str) -> None:
+    """Give the one seeded app a budget at this provider too, with $50 for this month."""
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": company})
+        await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": provider})
         budget_id = await conn.scalar(
             text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, :c, 50 FROM apps RETURNING id"),
-            {"c": company},
+            {"c": provider},
         )
         await conn.execute(
             text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
@@ -220,8 +222,8 @@ async def only_part(engine):
         return (await conn.execute(text("SELECT * FROM parts"))).one()
 
 
-async def budget_money(engine, company: str) -> tuple:
-    """(spent, reserved) of the budget at this company."""
+async def budget_money(engine, provider: str) -> tuple:
+    """(spent, reserved) of the budget at this provider."""
     query = "SELECT spent, reserved FROM budget_months m JOIN budgets b ON b.id = m.budget_id WHERE b.company = :c"
     async with engine.connect() as conn:
-        return tuple((await conn.execute(text(query), {"c": company})).one())
+        return tuple((await conn.execute(text(query), {"c": provider})).one())

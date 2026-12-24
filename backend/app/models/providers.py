@@ -1,4 +1,4 @@
-"""The companies that answer requests."""
+"""The providers that answer requests."""
 from sqlalchemy import Boolean, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 

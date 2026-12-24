@@ -1,7 +1,7 @@
 """Budget checks and reservations (US-06b, US-06c).
 
 The budget row is locked with SELECT ... FOR UPDATE only for the short database
-step before calling the company — never while waiting on a reply.
+step before calling the provider — never while waiting on a reply.
 What admins set and see of a budget is in app_budgets.py.
 """
 from dataclasses import dataclass
@@ -12,9 +12,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import no_budget, over_budget
-from app.core.settings import FAKE_COMPANY, REAL_PRICE_LIST, ModelConfig, Settings
+from app.core.settings import FAKE_PROVIDER, REAL_PRICE_LIST, ModelConfig, Settings
 from app.models import Budget, BudgetMonth
-from app.services.outages import companies_down
+from app.services.outages import providers_down
 from app.services.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
@@ -36,16 +36,16 @@ def max_input_tokens(messages: list[dict[str, str]]) -> int:
 def max_request_cost(
     model: ModelConfig, messages: list[dict[str, str]], max_tokens: int, price_list: str = REAL_PRICE_LIST
 ) -> Decimal:
-    """The most this request can cost, used to reserve money before calling the company."""
+    """The most this request can cost, used to reserve money before calling the provider."""
     return model.active_price(price_list).cost(max_input_tokens(messages), max_tokens)
 
 
-def other_real_companies(settings: Settings, current_company: str) -> list[str]:
-    """Other real companies from settings.yaml that an app can choose instead (never Northwind)."""
-    companies = {cfg.company for cfg in settings.models.values()} - {current_company, FAKE_COMPANY}
+def other_real_providers(settings: Settings, current_provider: str) -> list[str]:
+    """Other real providers from settings.yaml that an app can choose instead (never Northwind)."""
+    providers = {cfg.provider for cfg in settings.models.values()} - {current_provider, FAKE_PROVIDER}
     preferred_order = ("openai", "anthropic")
-    ordered = [name for name in preferred_order if name in companies]
-    ordered.extend(sorted(companies - set(ordered)))
+    ordered = [name for name in preferred_order if name in providers]
+    ordered.extend(sorted(providers - set(ordered)))
     return ordered
 
 
@@ -64,20 +64,20 @@ async def reserve_for_request(
     settings: Settings,
     today: date,
 ) -> Reservation:
-    """Lock the app's budget for this company, bring it up to date, check free money and reserve in one step."""
+    """Lock the app's budget for this provider, bring it up to date, check free money and reserve in one step."""
     budget = await session.scalar(
-        select(Budget).where(Budget.app_id == app_id, Budget.company == model.company).with_for_update()
+        select(Budget).where(Budget.app_id == app_id, Budget.company == model.provider).with_for_update()
     )
     if budget is None:
-        raise no_budget(model.company)
+        raise no_budget(model.provider)
 
     budget_state = await bring_budget_up_to_date(session, budget, today)
     month = budget_state.current_month
     if month is None:
-        raise no_budget(model.company)
+        raise no_budget(model.provider)
 
     if has_no_budget(budget, month):
-        raise no_budget(model.company)
+        raise no_budget(model.provider)
 
     needed = max_request_cost(model, messages, max_tokens, settings.price_list)
     free = month_left(month) - month.reserved
@@ -85,10 +85,10 @@ async def reserve_for_request(
         if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
             month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
         else:
-            # A company that's marked down can't be chosen now, so it isn't suggested.
-            down = await companies_down(session)
-            others = [name for name in other_real_companies(settings, model.company) if not down.get(name)]
-            raise over_budget(model.company, others)
+            # A provider that's marked down can't be chosen now, so it isn't suggested.
+            down = await providers_down(session)
+            others = [name for name in other_real_providers(settings, model.provider) if not down.get(name)]
+            raise over_budget(model.provider, others)
 
     month.reserved = month.reserved + needed
     return Reservation(budget_month_id=month.id, reserved_amount=needed)

@@ -1,27 +1,27 @@
-"""The outage switch: while an admin has marked a real company as down, its requests go to the other one."""
+"""The outage switch: while an admin has marked a real provider as down, its requests go to the other one."""
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
 from app.core.dashboard_errors import bad_request, not_found, out_of_date
-from app.core.errors import COMPANY_LABELS, both_companies_down, company_label
-from app.core.settings import FAKE_COMPANY, ModelConfig, Settings
+from app.core.errors import PROVIDER_LABELS, both_providers_down, provider_label
+from app.core.settings import FAKE_PROVIDER, ModelConfig, Settings
 from app.models import AuditRecord, Company
 from app.services.audit import add_audit_record
 
-# The first shows that a company is down, the second confirms it. More would only fill the audit.
+# The first shows that a provider is down, the second confirms it. More would only fill the audit.
 RECORDS_PER_OUTAGE = 2
 
 
-async def companies_down(session: AsyncSession) -> dict[str, bool]:
-    """Every company in the database, and whether it's marked down."""
+async def providers_down(session: AsyncSession) -> dict[str, bool]:
+    """Every provider in the database, and whether it's marked down."""
     return dict((await session.execute(select(Company.name, Company.is_down))).all())
 
 
-async def _lock_company(session: AsyncSession, name: str) -> Company | None:
-    """Lock the company's row, so that its switch and its "found down" records go one at a time.
+async def _lock_provider(session: AsyncSession, name: str) -> Company | None:
+    """Lock the provider's row, so that its switch and its "found down" records go one at a time.
 
-    With "key_share", requests can still save rows that point at the company meanwhile.
+    With "key_share", requests can still save rows that point at the provider meanwhile.
     """
     return await session.get(Company, name, with_for_update={"key_share": True})
 
@@ -40,50 +40,50 @@ async def _outage_is_recorded(session: AsyncSession, name: str) -> bool:
 
 
 async def _record_found_down(session_factory: async_sessionmaker[AsyncSession], name: str, clock: Clock) -> None:
-    """Save that a request found this company down, for the first requests of an outage."""
+    """Save that a request found this provider down, for the first requests of an outage."""
     async with session_factory() as session, session.begin():
         # Looked at before locking too, so that the rest of the outage's requests don't wait in line.
         if await _outage_is_recorded(session, name):
             return
-        company = await _lock_company(session, name)
+        row = await _lock_provider(session, name)
         # Meanwhile an admin may have marked it up, or other requests may have saved the last record.
-        if company.is_down and not await _outage_is_recorded(session, name):
+        if row.is_down and not await _outage_is_recorded(session, name):
             add_audit_record(session, who=None, what="company found down", company=name, when=clock.now())
 
 
 async def choose_model(
     session_factory: async_sessionmaker[AsyncSession], asked: ModelConfig, settings: Settings, clock: Clock
 ) -> ModelConfig:
-    """The model that will answer: the one the app asked for, or its backup while that company is marked down."""
+    """The model that will answer: the one the app asked for, or its backup while that provider is marked down."""
     async with session_factory() as session:
-        down = await companies_down(session)
-    if not down.get(asked.company):
+        down = await providers_down(session)
+    if not down.get(asked.provider):
         return asked
 
-    await _record_found_down(session_factory, asked.company, clock)
+    await _record_found_down(session_factory, asked.provider, clock)
     backup = settings.models[asked.backup_model]
-    if down.get(backup.company):
-        await _record_found_down(session_factory, backup.company, clock)
-        raise both_companies_down()
+    if down.get(backup.provider):
+        await _record_found_down(session_factory, backup.provider, clock)
+        raise both_providers_down()
     return backup
 
 
-async def set_company_down(
+async def set_provider_down(
     session_factory: async_sessionmaker[AsyncSession], name: str, down: bool, who: str, clock: Clock
 ) -> None:
-    """Mark a company down or up, with its audit record."""
-    if name == FAKE_COMPANY:
+    """Mark a provider down or up, with its audit record."""
+    if name == FAKE_PROVIDER:
         raise bad_request("Northwind AI can't be marked down: it has its own modes")
     new, old = ("down", "up") if down else ("up", "down")
     async with session_factory() as session, session.begin():
         # Locked, so that of two admins pressing at once, the second sees what the first did.
         # A made-up name isn't looked up: it can hold characters the database refuses.
-        company = await _lock_company(session, name) if name in COMPANY_LABELS else None
-        if company is None:
-            raise not_found("There is no such company")
-        if company.is_down == down:
-            raise out_of_date(f"{company_label(name)} is already {new}")
-        company.is_down = down
+        row = await _lock_provider(session, name) if name in PROVIDER_LABELS else None
+        if row is None:
+            raise not_found("There is no such provider")
+        if row.is_down == down:
+            raise out_of_date(f"{provider_label(name)} is already {new}")
+        row.is_down = down
         add_audit_record(
             session,
             who=who,

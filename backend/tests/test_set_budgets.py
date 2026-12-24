@@ -37,8 +37,8 @@ async def admin(engine, app_key):
         yield running
 
 
-def _budget(company="northwind", monthly_amount="50.00", alert_amount="10.00"):
-    return {"company": company, "monthly_amount": monthly_amount, "alert_amount": alert_amount}
+def _budget(provider="northwind", monthly_amount="50.00", alert_amount="10.00"):
+    return {"provider": provider, "monthly_amount": monthly_amount, "alert_amount": alert_amount}
 
 
 async def _set(browser, *changed, app_id=1):
@@ -78,12 +78,12 @@ async def _top_up(admin, day):
     await bring_all_budgets_up_to_date(admin.app.state.session_factory, day)
 
 
-async def _months(engine, company="northwind"):
+async def _months(engine, provider="northwind"):
     """(starts on, added, left) of each month."""
     return await query_rows(
         engine,
         "SELECT starts_on, added, carried_over + added - spent FROM budget_months m"
-        f" JOIN budgets b ON b.id = budget_id WHERE company = '{company}' ORDER BY m.id",
+        f" JOIN budgets b ON b.id = budget_id WHERE company = '{provider}' ORDER BY m.id",
     )
 
 
@@ -94,7 +94,7 @@ async def _records(engine):
 # --- Saving and the audit ---
 
 
-async def test_companies_without_a_budget_get_their_own_starting_today(admin, engine):
+async def test_providers_without_a_budget_get_their_own_starting_today(admin, engine):
     changed = [_budget("openai", "50.00", "10.50"), _budget("anthropic", "20.00", None)]
     answer = await _set(admin, *changed)
     assert (answer.status_code, answer.json()) == (200, {"budgets": changed})
@@ -174,7 +174,7 @@ async def test_an_app_that_is_over_budget_can_go_on_right_after_a_raise(admin, e
 async def test_a_raise_while_a_request_is_running_keeps_its_money_reserved(admin, engine, app_key):
     asked, may_answer = asyncio.Event(), asyncio.Event()
 
-    class WaitingCompany(FakeProvider):
+    class WaitingProvider(FakeProvider):
         async def stream_chat(self, *args, **kwargs):
             asked.set()
             await may_answer.wait()
@@ -182,7 +182,8 @@ async def test_a_raise_while_a_request_is_running_keeps_its_money_reserved(admin
                 yield chunk
 
     money = "SELECT added, spent, reserved FROM budget_months"
-    admin.app.state.providers["northwind"] = WaitingCompany(ProviderChunk(text="ok", tokens_in=1_000_000, tokens_out=0))
+    chunk = ProviderChunk(text="ok", tokens_in=1_000_000, tokens_out=0)
+    admin.app.state.providers["northwind"] = WaitingProvider(chunk)
     await _start_month(engine, date(2026, 11, 15), spent=15)
     running = asyncio.create_task(send(admin, app_key))
     async with asyncio.timeout(10):
@@ -338,8 +339,8 @@ async def test_of_two_admins_at_once_the_second_starts_from_what_the_first_saved
         _set(admin, _budget("northwind", "30"), _budget("openai", "30")),
     )
     assert [answer.status_code for answer in answers] == [200, 200]
-    for company in ("openai", "northwind"):
-        first, second = [row[4:] for row in (await _records(engine))[before:] if row[3] == company]
+    for provider in ("openai", "northwind"):
+        first, second = [row[4:] for row in (await _records(engine))[before:] if row[3] == provider]
         assert first[0] == "$50.00"
         assert first[1] == second[0]
         assert {first[1], second[1]} == {"$20.00", "$30.00"}
@@ -427,9 +428,9 @@ async def test_an_unknown_app_is_refused(admin):
 @pytest.mark.parametrize(
     ("changed", "message"),
     [
-        ([], "budgets: at least one company is needed"),
-        ([_budget(), _budget(monthly_amount="20")], "budgets: the same company is there twice"),
-        ([_budget("acme")], "company: Input should be 'openai', 'anthropic' or 'northwind'"),
+        ([], "budgets: at least one provider is needed"),
+        ([_budget(), _budget(monthly_amount="20")], "budgets: the same provider is there twice"),
+        ([_budget("acme")], "provider: Input should be 'openai', 'anthropic' or 'northwind'"),
         ([_budget(monthly_amount="20"), _budget("openai", "-1")], f"monthly_amount: {AMOUNT_RULE}"),
         ([_budget(alert_amount="1.005")], f"alert_amount: {AMOUNT_RULE}"),
     ],
@@ -448,10 +449,10 @@ async def _saved(engine):
 
 async def test_a_field_that_is_left_out_keeps_its_saved_value(admin, engine):
     """So an admin whose page is old can't take back what another one changed meanwhile."""
-    await _set(admin, {"company": "northwind", "alert_amount": "20"})
+    await _set(admin, {"provider": "northwind", "alert_amount": "20"})
     records = len(await _records(engine))
 
-    answer = await _set(admin, {"company": "northwind", "monthly_amount": "60"})
+    answer = await _set(admin, {"provider": "northwind", "monthly_amount": "60"})
 
     assert answer.json() == {"budgets": [_budget(monthly_amount="60.00", alert_amount="20.00")]}
     assert await _saved(engine) == [("northwind", 60, 20)]
@@ -459,22 +460,22 @@ async def test_a_field_that_is_left_out_keeps_its_saved_value(admin, engine):
 
 
 async def test_an_alert_level_sent_as_null_takes_the_alert_away(admin, engine):
-    answer = await _set(admin, {"company": "northwind", "alert_amount": None})
+    answer = await _set(admin, {"provider": "northwind", "alert_amount": None})
     assert answer.json() == {"budgets": [_budget(alert_amount=None)]}
     assert await _saved(engine) == [("northwind", 50, None)]
 
 
 async def test_a_new_budget_needs_no_alert_level(admin, engine):
-    answer = await _set(admin, {"company": "openai", "monthly_amount": "5"})
+    answer = await _set(admin, {"provider": "openai", "monthly_amount": "5"})
     assert answer.json() == {"budgets": [_budget("openai", "5.00", None)]}
     assert await _saved(engine) == [("northwind", 50, 10), ("openai", 5, None)]
 
 
-async def test_a_company_without_a_budget_needs_a_monthly_amount(admin, engine):
+async def test_a_provider_without_a_budget_needs_a_monthly_amount(admin, engine):
     records = await _records(engine)
-    changed = {"company": "northwind", "monthly_amount": "60"}
+    changed = {"provider": "northwind", "monthly_amount": "60"}
 
-    answer = await _set(admin, changed, {"company": "openai", "alert_amount": "5"})
+    answer = await _set(admin, changed, {"provider": "openai", "alert_amount": "5"})
 
     assert refusal_of(answer) == (400, "bad_request", "monthly_amount needed")
     assert await _saved(engine) == [("northwind", 50, 10)]
@@ -482,6 +483,6 @@ async def test_a_company_without_a_budget_needs_a_monthly_amount(admin, engine):
 
 
 async def test_a_monthly_amount_cannot_be_sent_as_null(admin, engine):
-    answer = await _set(admin, {"company": "northwind", "monthly_amount": None})
+    answer = await _set(admin, {"provider": "northwind", "monthly_amount": None})
     assert refusal_of(answer) == (400, "bad_request", f"monthly_amount: {AMOUNT_RULE}")
     assert await _saved(engine) == [("northwind", 50, 10)]

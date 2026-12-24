@@ -18,7 +18,7 @@ from tests.helpers import make_settings, run_sql, running_gateway, sign_up, view
 
 TODAY = date(2026, 12, 23)
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
-COMPANIES = ("openai", "anthropic", "northwind")
+PROVIDERS = ("openai", "anthropic", "northwind")
 
 
 @pytest.fixture
@@ -52,13 +52,13 @@ async def _add_key(engine, app_id, key="gw_8f3kAAAAAAAA", *, cancelled=False):
     )
 
 
-async def _add_budget(engine, app_id, company="openai", *, monthly="50", months=((TODAY, "0"),)):
+async def _add_budget(engine, app_id, provider="openai", *, monthly="50", months=((TODAY, "0"),)):
     """A budget with these months, each (the day it starts, what was spent in it)."""
     budget_id = await run_sql(
         engine,
         "INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, :c, :m) RETURNING id",
         a=app_id,
-        c=company,
+        c=provider,
         m=Decimal(monthly),
     )
     return [
@@ -119,8 +119,8 @@ async def test_an_app_shows_its_key_developers_requests_spending_and_last_use(ad
     old_key = await _add_key(engine, app_id, "gw_oldkAAAAAAAA", cancelled=True)
     key = await _add_key(engine, app_id)
     last_month = TODAY - timedelta(days=40)
-    for company, spent in zip(COMPANIES, ("1.50", "0.0000008", "2"), strict=True):
-        months = await _add_budget(engine, app_id, company, months=[(last_month, "7"), (TODAY, spent)])
+    for provider, spent in zip(PROVIDERS, ("1.50", "0.0000008", "2"), strict=True):
+        months = await _add_budget(engine, app_id, provider, months=[(last_month, "7"), (TODAY, spent)])
     last_used = NOW - timedelta(days=2)
     await _add_request(engine, old_key, last_used, month_id=months[1])
     await _add_request(engine, key, NOW - timedelta(days=6), month_id=months[1])

@@ -3,7 +3,7 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import company_label
+from app.core.errors import provider_label
 from app.models import AuditRecord
 
 # Each action, by what a record stores as `what`: its kind and the sentence the dashboard shows.
@@ -25,11 +25,11 @@ ACTIONS = {
     "developer removed": ("Developer", "Removed {developer} ({email}) from {app}"),
     "developer name changed": ("Developer", "{developer}'s name"),
     "developer email changed": ("Developer", "{developer}'s email"),
-    "monthly amount changed": ("Budget", "{app}: {company} monthly amount"),
-    "alert level changed": ("Budget", "{app}: {company} alert level"),
-    "company marked down": ("Outage switch", "{company} marked down"),
-    "company marked up": ("Outage switch", "{company} marked up"),
-    "company found down": ("Outage switch", "{company} found down"),
+    "monthly amount changed": ("Budget", "{app}: {provider} monthly amount"),
+    "alert level changed": ("Budget", "{app}: {provider} alert level"),
+    "company marked down": ("Outage switch", "{provider} marked down"),
+    "company marked up": ("Outage switch", "{provider} marked up"),
+    "company found down": ("Outage switch", "{provider} found down"),
     "fake mode changed": ("Fake provider", "Northwind AI mode"),
 }
 
@@ -55,7 +55,7 @@ def describe_record(record: AuditRecord, app_name: str | None = None, key_made_a
         "what": ACTIONS[record.what][1].format(
             person=record.person,
             app=app_name,
-            company=company_label(record.company),
+            provider=provider_label(record.company),
             developer=record.developer_name,
             email=record.developer_email,
             made=made,

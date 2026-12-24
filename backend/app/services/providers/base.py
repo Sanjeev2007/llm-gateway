@@ -7,7 +7,7 @@ from app.core.text import clean_text
 
 
 class ProviderError(Exception):
-    """A try at a company failed. The text says how, and is saved on the part."""
+    """A try at a provider failed. The text says how, and is saved on the part."""
 
     # What had arrived before it failed. Empty means nothing was written.
     words_received: str = ""
@@ -45,7 +45,7 @@ class Provider(ABC):
     ) -> ProviderResult:
         """Collect the pieces into one full reply. Any failure comes out as a ProviderError.
 
-        Everything a company says passes through here, so this is where the real keys are taken out."""
+        Everything a provider says passes through here, so this is where the real keys are taken out."""
         pieces: list[str] = []
         tokens_in = 0
         tokens_out = 0

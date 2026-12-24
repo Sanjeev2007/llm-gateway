@@ -123,12 +123,12 @@ async def _ended(browser):
     return [month["ended"] for month in budget["months"]]
 
 
-async def test_each_company_is_shown_with_its_money_and_months_newest_first(admin, viewer, engine):
+async def test_each_provider_is_shown_with_its_money_and_months_newest_first(admin, viewer, engine):
     await admin.post(
         "/api/apps/1/budgets",
         json={"budgets": [
-            {"company": "anthropic", "monthly_amount": "0", "alert_amount": None},
-            {"company": "openai", "monthly_amount": "12.50", "alert_amount": "2"},
+            {"provider": "anthropic", "monthly_amount": "0", "alert_amount": None},
+            {"provider": "openai", "monthly_amount": "12.50", "alert_amount": "2"},
         ]},
     )
     today = date.today()
@@ -150,15 +150,15 @@ async def test_each_company_is_shown_with_its_money_and_months_newest_first(admi
     assert page["limits"] == {"requests_per_minute": 60, "tokens_per_minute": 60000, "max_running": 5}
     assert page["budgets"] == [
         {
-            "company": "openai", "monthly_amount": "12.50", "alert_amount": "2.00", "left": "12.50",
+            "provider": "openai", "monthly_amount": "12.50", "alert_amount": "2.00", "left": "12.50",
             "reserved": "0.00", "months": [{"starts_on": str(today), "added": "12.50", "spent": "0.00", "ended": False}],
         },
         {
-            "company": "anthropic", "monthly_amount": "0.00", "alert_amount": None, "left": "0.00",
+            "provider": "anthropic", "monthly_amount": "0.00", "alert_amount": None, "left": "0.00",
             "reserved": "0.00", "months": [{"starts_on": str(today), "added": "0.00", "spent": "0.00", "ended": False}],
         },
         {
-            "company": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00", "left": "98.7498976",
+            "provider": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00", "left": "98.7498976",
             "reserved": "0.00",
             "months": [
                 {"starts_on": str(today), "added": "50.00", "spent": "0.0001024", "ended": False},

@@ -3,15 +3,15 @@ from fastapi.responses import JSONResponse
 
 from app.core.text import clean_text
 
-COMPANY_LABELS = {
+PROVIDER_LABELS = {
     "openai": "OpenAI",
     "anthropic": "Anthropic",
     "northwind": "Northwind AI",
 }
 
 
-def company_label(company: str) -> str:
-    return COMPANY_LABELS.get(company, company)
+def provider_label(provider: str) -> str:
+    return PROVIDER_LABELS.get(provider, provider)
 
 
 class GatewayError(Exception):
@@ -43,8 +43,8 @@ def app_deleted() -> GatewayError:
     return GatewayError("app_deleted", "app deleted", 401)
 
 
-def both_companies_down() -> GatewayError:
-    return GatewayError("companies_down", "both companies are down", 503)
+def both_providers_down() -> GatewayError:
+    return GatewayError("providers_down", "both providers are down", 503)
 
 
 def bad_request(detail: str) -> GatewayError:
@@ -52,17 +52,17 @@ def bad_request(detail: str) -> GatewayError:
 
 
 def provider_failed() -> GatewayError:
-    # Which company failed and how is on the part, not in the reason: the app can't do anything with it.
+    # Which provider failed and how is on the part, not in the reason: the app can't do anything with it.
     return GatewayError("provider_failed", "provider failed", 502)
 
 
-def over_budget(company: str, other_companies: list[str]) -> GatewayError:
+def over_budget(provider: str, other_providers: list[str]) -> GatewayError:
     hint = None
-    if other_companies:
-        names = " or ".join(company_label(name) for name in other_companies)
-        hint = f"You can choose another company: {names}."
-    return GatewayError("over_budget", f"over budget for {company_label(company)}", 402, hint=hint)
+    if other_providers:
+        names = " or ".join(provider_label(name) for name in other_providers)
+        hint = f"You can choose another provider: {names}."
+    return GatewayError("over_budget", f"over budget for {provider_label(provider)}", 402, hint=hint)
 
 
-def no_budget(company: str) -> GatewayError:
-    return GatewayError("no_budget", f"no budget for {company_label(company)}", 402)
+def no_budget(provider: str) -> GatewayError:
+    return GatewayError("no_budget", f"no budget for {provider_label(provider)}", 402)

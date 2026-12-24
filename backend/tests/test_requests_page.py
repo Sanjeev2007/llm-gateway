@@ -26,10 +26,10 @@ def prompt_for(model):
     return json.dumps({"model": model, "messages": [{"role": "user", "content": "Hi"}]})
 
 
-def part(company, **fields):
-    """A finished try at this company."""
+def part(provider, **fields):
+    """A finished try at this provider."""
     values = {
-        "model": {"openai": "gpt-6-luna", "anthropic": "claude-haiku-5-5", "northwind": "northwind-1"}[company],
+        "model": {"openai": "gpt-6-luna", "anthropic": "claude-haiku-5-5", "northwind": "northwind-1"}[provider],
         "tokens_in": 100,
         "tokens_out": 20,
         "input_price": Decimal("0.10"),
@@ -38,7 +38,7 @@ def part(company, **fields):
         "started_at": SENT_AT,
         "ended_at": SENT_AT + timedelta(seconds=1),
     }
-    return {"company": company} | values | fields
+    return {"company": provider} | values | fields
 
 
 async def add_request(engine, request_id, *parts, **fields):
@@ -151,19 +151,19 @@ async def test_a_request_with_two_parts_adds_them_up(client, engine):
 
 
 @pytest.mark.parametrize(
-    "asked, companies, backup",
+    "asked, providers, backup",
     [
         ("gpt-6-luna", ["anthropic"], True),
         (" gpt-6-luna ", ["anthropic"], True),  # the gateway takes a model's name with spaces around it
         ("gpt-6-luna", ["openai"], False),
-        ("gpt-6-luna", ["openai", "anthropic"], True),  # the last company tried is the one that answered
+        ("gpt-6-luna", ["openai", "anthropic"], True),  # the last provider tried is the one that answered
         ("claude-haiku-5-5", ["openai", "anthropic"], False),
         ("a-model-since-removed", ["anthropic"], False),
         (5, ["anthropic"], False),
     ],
 )
-async def test_backup_is_marked_when_another_company_answered(client, engine, asked, companies, backup):
-    await add_request(engine, "a", *(part(company) for company in companies), prompt=prompt_for(asked))
+async def test_backup_is_marked_when_another_provider_answered(client, engine, asked, providers, backup):
+    await add_request(engine, "a", *(part(provider) for provider in providers), prompt=prompt_for(asked))
     [row] = (await listed(client))["requests"]
     assert row["backup"] is backup
 

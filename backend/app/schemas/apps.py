@@ -5,8 +5,8 @@ from pydantic import AfterValidator, BaseModel, Field
 from pydantic_core import PydanticCustomError
 
 from app.core.db import LARGEST_INTEGER
-from app.core.errors import COMPANY_LABELS
-from app.schemas.budgets import COMPANIES, CompanyBudget
+from app.core.errors import PROVIDER_LABELS
+from app.schemas.budgets import PROVIDERS, ProviderBudget
 from app.schemas.login import CleanName, Email
 
 Limit = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
@@ -35,17 +35,17 @@ def _check_any_developer(developers: list[NewDeveloper]) -> list[NewDeveloper]:
     return developers
 
 
-def _check_every_company(budgets: list[CompanyBudget]) -> list[CompanyBudget]:
-    if sorted(budget.company for budget in budgets) != sorted(COMPANIES):
-        names = ", ".join(COMPANY_LABELS.values())
-        raise PydanticCustomError("not_every_company", f"each company needs a monthly amount, once: {names}")
+def _check_every_provider(budgets: list[ProviderBudget]) -> list[ProviderBudget]:
+    if sorted(budget.provider for budget in budgets) != sorted(PROVIDERS):
+        names = ", ".join(PROVIDER_LABELS.values())
+        raise PydanticCustomError("not_every_provider", f"each provider needs a monthly amount, once: {names}")
     return budgets
 
 
 class NewApp(BaseModel):
     name: CleanName
     developers: Annotated[list[NewDeveloper], AfterValidator(_check_any_developer)]
-    budgets: Annotated[list[CompanyBudget], AfterValidator(_check_every_company)]
+    budgets: Annotated[list[ProviderBudget], AfterValidator(_check_every_provider)]
     requests_per_minute: Limit = 60
     tokens_per_minute: Limit = 60_000
     max_running: Limit = 5

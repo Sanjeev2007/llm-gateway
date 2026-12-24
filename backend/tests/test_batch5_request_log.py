@@ -31,7 +31,7 @@ async def test_one_request_gives_one_done_row_with_prompt_and_reply(engine, app_
     assert row.key_id is not None
 
 
-async def test_saved_as_started_before_the_company_is_called(engine, app_key):
+async def test_saved_as_started_before_the_provider_is_called(engine, app_key):
     seen = []
 
     class LooksAtTheLog(Provider):
@@ -45,7 +45,7 @@ async def test_saved_as_started_before_the_company_is_called(engine, app_key):
 
 
 @pytest.mark.parametrize("failure", [ProviderError("server error"), RuntimeError("a bug in the gateway")])
-async def test_company_failure_is_saved_as_failed(engine, app_key, failure):
+async def test_provider_failure_is_saved_as_failed(engine, app_key, failure):
     async with running_gateway(providers={"northwind": FakeProvider(error=failure)}) as client:
         response = await send(client, app_key)
     [row] = await _rows(engine)

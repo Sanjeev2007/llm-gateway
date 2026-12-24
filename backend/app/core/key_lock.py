@@ -8,7 +8,7 @@ import secrets
 
 from cryptography.fernet import Fernet, InvalidToken
 
-KEY_PREFIX = "gw_"  # shows at a glance that it is a gateway key, not a company's key
+KEY_PREFIX = "gw_"  # shows at a glance that it is a gateway key, not a provider's key
 SECRET_ENV_NAME = "GATEWAY_KEY_SECRET"
 
 

@@ -107,8 +107,8 @@ async def test_its_names_stay_taken(admin):
     await admin.post("/api/apps/1/rename", json={"name": "Comet"})
     await _delete(admin)
     budgets = [
-        {"company": company, "monthly_amount": "1", "alert_amount": None}
-        for company in ("openai", "anthropic", "northwind")
+        {"provider": provider, "monthly_amount": "1", "alert_amount": None}
+        for provider in ("openai", "anthropic", "northwind")
     ]
     for name in ("comet", "Survey-chat"):  # its last name, and an old one
         answer = await admin.post("/api/apps", json={"name": name, "developers": [LEA], "budgets": budgets})
@@ -182,7 +182,7 @@ async def test_nothing_is_added_at_its_next_top_up_date(admin, engine):
         ("key/create", None),
         ("key/show", None),
         ("key/cancel", {"key_id": 1}),
-        ("budgets", {"budgets": [{"company": "openai", "monthly_amount": "5", "alert_amount": None}]}),
+        ("budgets", {"budgets": [{"provider": "openai", "monthly_amount": "5", "alert_amount": None}]}),
     ],
 )
 async def test_a_deleted_app_cannot_be_changed(admin, engine, address, body):

@@ -1,4 +1,4 @@
-"""One request, from arriving to the reply: key check, which company, budget reserve, log, company, log again."""
+"""One request, from arriving to the reply: key check, which provider, budget reserve, log, provider, log again."""
 from datetime import datetime
 from decimal import Decimal
 import logging
@@ -46,9 +46,9 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
             key = await find_key(session, key_from_header(authorization))
         check_key(key)
         chat = parse_chat_request(raw_body, state.settings)
-        # From here on only this model counts: its company is called, and its budget pays.
+        # From here on only this model counts: its provider is called, and its budget pays.
         model = await choose_model(state.session_factory, chat.model, state.settings, state.clock)
-        provider = state.providers[model.company]
+        caller = state.providers[model.provider]
 
         # Check, reserve and save as started in one transaction so reserved and requests never drift.
         async with state.session_factory() as session, session.begin():
@@ -76,9 +76,9 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         return await _record_refusal(app, key, error, prompt, sent_at)
 
     try:
-        result = await provider.chat(model=model.name, messages=chat.messages, max_tokens=chat.max_tokens)
+        result = await caller.chat(model=model.name, messages=chat.messages, max_tokens=chat.max_tokens)
     except ProviderError as failure:
-        log.warning("%s: %s failed: %s", request_id, model.company, failure)
+        log.warning("%s: %s failed: %s", request_id, model.provider, failure)
         error = provider_failed()
         async with state.session_factory() as session, session.begin():
             await fail_part(

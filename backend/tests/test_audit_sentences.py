@@ -1,4 +1,4 @@
-"""The audit of apps, keys, developers, budgets and companies: each action's kind and sentence."""
+"""The audit of apps, keys, developers, budgets and providers: each action's kind and sentence."""
 from datetime import datetime
 
 import pytest
@@ -19,7 +19,7 @@ ABOUT_BUDGET = {"app_id": 1, "company": "openai"}
 @pytest.fixture
 async def client(engine):
     """An admin is logged in. There's one app, "Survey chat", with one key: both have the id 1."""
-    async with running_gateway() as running:  # fills the companies
+    async with running_gateway() as running:  # fills the providers
         await sign_up(running)
         async with engine.begin() as conn:
             await conn.execute(text("INSERT INTO apps (name) VALUES ('Survey chat')"))

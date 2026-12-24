@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from tests.helpers import (
-    StandInCompany,
+    StandInProvider,
     add_budget,
     budget_money,
     event_stream,
@@ -51,7 +51,7 @@ def reply(stop_reason: str = "end_turn") -> httpx.Response:
 def anthropic(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", PRETEND_KEY)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-pretend-openai-key")
-    return StandInCompany(monkeypatch, reply())
+    return StandInProvider(monkeypatch, reply())
 
 
 @pytest.fixture

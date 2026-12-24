@@ -24,8 +24,8 @@ from app.routers import (
     requests,
     usage,
 )
-from app.routers import companies as companies_router
-from app.services import companies, crash_recovery
+from app.routers import providers as providers_router
+from app.services import ai_providers, crash_recovery
 from app.services.gateway import handle_chat
 from app.services.providers import build_providers
 from app.services.providers.base import Provider
@@ -36,7 +36,7 @@ from app.services.top_ups import bring_all_budgets_up_to_date
 def format_loaded_models(settings: Settings) -> str:
     lines = [f"Loaded models (price list: {settings.price_list}):"]
     for cfg in settings.models.values():
-        lines.append(f"  - {cfg.name} (company: {cfg.company}, backup: {cfg.backup_model})")
+        lines.append(f"  - {cfg.name} (provider: {cfg.provider}, backup: {cfg.backup_model})")
     return "\n".join(lines)
 
 
@@ -73,9 +73,9 @@ def create_app(
         startup_time = app.state.clock.now()
         startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
             (
-                "companies table filled",
-                lambda: companies.fill_companies(engine, loaded_settings),
-                lambda: companies.RETRY_SECONDS,
+                "providers table filled",
+                lambda: ai_providers.fill_providers(engine, loaded_settings),
+                lambda: ai_providers.RETRY_SECONDS,
             ),
             (
                 "crash recovery complete",
@@ -87,7 +87,7 @@ def create_app(
             (
                 "budgets brought up to date",
                 lambda: bring_all_budgets_up_to_date(session_factory, app.state.clock.today()),
-                lambda: companies.RETRY_SECONDS,
+                lambda: ai_providers.RETRY_SECONDS,
             ),
         ]
 
@@ -136,7 +136,7 @@ def create_app(
     app.include_router(login.router)
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
-    dashboard.include_router(companies_router.router)
+    dashboard.include_router(providers_router.router)
     dashboard.include_router(people.router)
     dashboard.include_router(audit.router)
     dashboard.include_router(apps.router)
@@ -160,7 +160,7 @@ def main() -> None:
         sys.exit(1)
 
     app = create_app(settings)
-    # A request waiting on a silent company would otherwise hold up Ctrl+C for ever.
+    # A request waiting on a silent provider would otherwise hold up Ctrl+C for ever.
     uvicorn.run(app, host="127.0.0.1", port=settings.port, timeout_graceful_shutdown=5)
 
 
