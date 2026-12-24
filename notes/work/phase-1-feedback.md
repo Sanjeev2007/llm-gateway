@@ -37,7 +37,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [ ] **A7. One table format,** with clear names for every table and column. Picked: the rules and all 12 tables, with old and new names, are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 
 ## B. Search and speed
-- [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/key_check.py`). Explored, picked: a fingerprint column, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
+- [ ] **B1. Find a key without loading and decrypting all of them.** Today every app request does this (`backend/app/key_check.py`). Explored, picked: a fingerprint column, `key_fingerprint`, so an app request takes one lookup. The admin's search stays "any part of a key" (as on 19 Dec) and decrypts only then. Details: [[notes/work/phase-1-feedback-research|phase-1-feedback-research]].
 - [ ] **B2. Search requests by input and output messages.** Picked: any text inside them, in all requests, in the box that searches by request ID today.
 - [ ] **B3. Search the audit by "What".** Picked: a text box that searches what the "What" column shows. That sentence is put together from the action and the names, not stored, so the search has to look in those.
 - [ ] **B4. Search people.** Picked: by username, email, role and status, so typing "admin" or "waiting" works too.
@@ -77,7 +77,7 @@ Change the existing database in place with new migrations, and keep the data. No
 6. D1, then E2 and C2 as the last check
 
 ## Open
-- [ ] B1: the name of the fingerprint column in `gateway_keys`
+Nothing. All points above are decided (24 Dec).
 
 ## Answered: how does the waiting page open right after approval?
 It asks. While the page is open, `frontend/src/App.tsx` asks the gateway "who am I?" every 3 seconds (`CHECK_APPROVAL_EVERY_MS`). Once the answer says "approved", the dashboard opens, so it takes up to about 3 seconds. The gateway doesn't push anything to the page.

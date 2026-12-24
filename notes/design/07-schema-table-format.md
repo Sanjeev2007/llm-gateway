@@ -26,7 +26,7 @@ Old names are in brackets.
 | `apps` | `id`, `name`, `max_requests_per_minute` (requests_per_minute), `max_tokens_per_minute` (tokens_per_minute), `max_running_requests` (max_running), `is_deleted` (deleted) |
 | `developers` | `id`, `name`, `email` |
 | `app_developers` (developer_app) | `id`, `app_id`, `developer_id` |
-| `gateway_keys` (keys) | `id`, `app_id`, `encrypted_key` (key), `is_cancelled` (cancelled) |
+| `gateway_keys` (keys) | `id`, `app_id`, `encrypted_key` (key), `key_fingerprint` (new, from B1), `is_cancelled` (cancelled) |
 | `requests` | `id`, `gateway_key_id` (key_id), `budget_month_id`, `request_code` (request_id), `prompt`, `reply`, `reserved_amount`, `replied_at` (received_at), `status`, `status_reason` (reason) |
 | `request_attempts` (parts) | `id`, `request_id`, `ai_provider_id` (company), `model_name` (model), `input_tokens` (tokens_in), `output_tokens` (tokens_out), `input_price_per_million` (input_price), `output_price_per_million` (output_price), `real_cost`, `demo_cost`, `error_message` (error), `ended_at`, `is_failed` (failed) |
 | `budgets` | `id`, `app_id`, `ai_provider_id` (company), `monthly_amount`, `alert_below_amount` (alert_amount) |
@@ -37,4 +37,4 @@ Old names are in brackets.
 
 - `created_at` replaces `signed_up_at`, `sent_at`, `logged_in_at`, `started_at` and the audit's `when`.
 - `request_code` is the text ID apps see. `request_id` now always means the number that links to a request.
-- `gateway_keys` also gets the fingerprint column from B1. Its name isn't picked yet.
+- `key_fingerprint` finds a key with one lookup. It can't be turned back into the key.
