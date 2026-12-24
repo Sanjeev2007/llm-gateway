@@ -2,21 +2,33 @@
 .timeframe {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  /* From the top, so a message under one box doesn't push that box up. */
+  align-items: flex-start;
   gap: 8px;
+
+  /* "to" and the message about the two dates, in the middle of a box's height. */
+  & > span {
+    line-height: 32px;
+  }
 
   & [data-slot="select-trigger"] {
     min-width: 160px;
     min-height: 32px;
   }
 
-  & [data-slot="row"] {
+  /* A date box, and the message about what's typed in it. */
+  & [data-slot="date-picker"] {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 8px;
+    width: auto;
   }
 
   /* v6's width for a date box. */
-  & [data-slot="date-picker"] {
+  & [data-slot="row"] {
+    display: flex;
+    align-items: center;
     width: 150px;
   }
 
@@ -27,6 +39,11 @@
 
   & [role="alert"] {
     color: var(--red);
+  }
+
+  /* The message about the two dates is about the ones picked last, not about text that's no date. */
+  &:has([data-invalid]) > [role="alert"] {
+    display: none;
   }
 
   /* ui-sdk draws an arrow on the calendar's two buttons, and their text is an arrow too. */

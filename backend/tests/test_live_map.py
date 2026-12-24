@@ -1,10 +1,19 @@
-"""Task 91, the small part: what the Live map counts over the last hour."""
+"""Tasks 91 (the small part) and 139: what the Live map counts over its timeframe."""
 from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy import event
 
-from tests.helpers import add_budget, run_sql, running_gateway, send, set_person, sign_up, viewer_of
+from tests.helpers import (
+    add_budget,
+    refusal_of,
+    run_sql,
+    running_gateway,
+    send,
+    set_person,
+    sign_up,
+    viewer_of,
+)
 
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
 MINUTE = timedelta(minutes=1)
@@ -61,15 +70,15 @@ async def _add_try(engine, request_id, provider, *, failed=False, ago=MINUTE):
     await run_sql(engine, query, r=request_id, p=provider, s=NOW - ago, f=failed)
 
 
-async def _map(browser):
-    answer = await browser.get("/api/live-map")
+async def _map(browser, **asked):
+    answer = await browser.get("/api/live-map", params=asked)
     assert answer.status_code == 200, answer.text
     return answer.json()
 
 
-async def _counts(browser):
+async def _counts(browser, **asked):
     """The requests at each place that has any, by its name."""
-    shown = await _map(browser)
+    shown = await _map(browser, **asked)
     places = [*shown["apps"], {"name": "gateway", **shown["gateway"]}, *shown["providers"]]
     return {place["name"]: place["requests"] for place in places if place["requests"]}
 
@@ -101,6 +110,75 @@ async def test_only_the_last_hour_counts(admin, engine, minutes, counted):
     assert (shown["apps"][0]["requests"], shown["apps"][0]["refused"]) == (counted, counted)
     assert shown["gateway"] == {"running": 0, "requests": counted, "refused": counted}
     assert (shown["providers"][0]["requests"], shown["providers"][0]["failed"]) == (counted, counted)
+
+
+async def _used_app(engine, ago):
+    """An app with one refused request this long ago, tried at OpenAI then too, where it failed."""
+    key = await _add_key(engine, await _add_app(engine, "Pilot"))
+    await _add_try(engine, await _add_request(engine, key, "refused", ago=ago), "openai", failed=True, ago=ago)
+
+
+def _all_numbers(shown):
+    """Every number that follows the timeframe: the app's, the gateway's and OpenAI's."""
+    app, gateway, openai = shown["apps"][0], shown["gateway"], shown["providers"][0]
+    return [app["requests"], app["refused"], gateway["requests"], gateway["refused"], openai["requests"], openai["failed"]]
+
+
+@pytest.mark.parametrize(
+    ("choice", "length"),
+    [("hour", 60), ("day", 24 * 60), ("3-days", 3 * 24 * 60), ("week", 7 * 24 * 60), ("month", 30 * 24 * 60)],
+)
+@pytest.mark.parametrize(("older", "counted"), [(timedelta(0), 1), (timedelta(microseconds=1), 0)])
+async def test_each_choice_counts_from_its_start_on(admin, engine, choice, length, older, counted):
+    await _used_app(engine, length * MINUTE + older)
+
+    assert _all_numbers(await _map(admin, timeframe=choice)) == [counted] * 6
+
+
+async def test_two_days_ago_counts_under_3_days_and_not_under_1_day(admin, engine):
+    await _used_app(engine, timedelta(days=2))
+
+    assert _all_numbers(await _map(admin, timeframe="3-days")) == [1] * 6
+    assert _all_numbers(await _map(admin, timeframe="day")) == [0] * 6
+
+
+@pytest.mark.parametrize(
+    ("moment", "counted"),
+    [
+        (datetime(2026, 12, 19, 23, 59, 59, 999999), 0),
+        (datetime(2026, 12, 20, 0, 0), 1),
+        (datetime(2026, 12, 21, 23, 59, 59, 999999), 1),
+        (datetime(2026, 12, 22, 0, 0), 0),
+    ],
+)
+async def test_a_custom_timeframe_counts_from_the_first_day_to_the_end_of_the_last(admin, engine, moment, counted):
+    await _used_app(engine, NOW - moment.astimezone())
+
+    shown = await _map(admin, timeframe="custom", **{"from": "2026-12-20", "to": "2026-12-21"})
+
+    assert _all_numbers(shown) == [counted] * 6
+
+
+@pytest.mark.parametrize("asked", [{}, {"timeframe": "custom", "from": "2026-12-23", "to": "2026-12-23"}])
+@pytest.mark.parametrize(("later", "counted"), [(timedelta(0), 1), (timedelta(microseconds=1), 0)])
+async def test_a_timeframe_that_reaches_today_ends_now(admin, engine, asked, later, counted):
+    await _used_app(engine, -later)
+
+    assert _all_numbers(await _map(admin, **asked)) == [counted] * 6
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"timeframe": "year"},
+        {"timeframe": "custom"},
+        {"timeframe": "custom", "from": "2026-12-21", "to": "2026-12-20"},
+    ],
+)
+async def test_a_wrong_timeframe_is_refused(admin, asked):
+    status, kind, _ = refusal_of(await admin.get("/api/live-map", params=asked))
+
+    assert (status, kind) == (400, "bad_request")
 
 
 async def test_requests_of_a_cancelled_key_count_for_the_app(admin, engine):

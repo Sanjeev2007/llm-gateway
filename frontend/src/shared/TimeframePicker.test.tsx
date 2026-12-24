@@ -116,6 +116,17 @@ describe("Timeframe picker", () => {
     expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-14" });
   });
 
+  it.each(["31/02/2026", "abc"])("says at its box that %s is no date, and keeps the last timeframe", async (text) => {
+    open("?timeframe=custom&from=2026-12-14&to=2026-12-20");
+    await typeDate("To date", text);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a date as dd/mm/yyyy");
+    expect(box("To date").value).toBe(text);
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-20" });
+    await typeDate("To date", "21/12/2026");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(sent).toEqual({ timeframe: "custom", from: "2026-12-14", to: "2026-12-21" });
+  });
+
   it("keeps the last timeframe when a date is cleared", async () => {
     open("?timeframe=custom&from=2026-12-14&to=2026-12-20");
     await typeDate("From date", "");

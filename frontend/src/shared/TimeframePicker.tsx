@@ -147,16 +147,22 @@ function Day({
       value={value ?? null}
       onValueChange={(day) => onPick((day as string | null) || undefined)}
     >
-      <div data-slot="row">
-        <DatePickerInput aria-label={label} placeholder="dd/mm/yyyy" />
-        <DatePickerTrigger data-variant="ghost">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M8 2v4M16 2v4M3 10h18" />
-            <rect width="18" height="18" x="3" y="4" rx="2" />
-          </svg>
-        </DatePickerTrigger>
-      </div>
-      <DatePickerContent />
+      {({ invalid }) => (
+        <>
+          <div data-slot="row">
+            <DatePickerInput aria-label={label} placeholder="dd/mm/yyyy" />
+            <DatePickerTrigger data-variant="ghost">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M8 2v4M16 2v4M3 10h18" />
+                <rect width="18" height="18" x="3" y="4" rx="2" />
+              </svg>
+            </DatePickerTrigger>
+          </div>
+          {/* ui-sdk only turns the box red. */}
+          {invalid && <span role="alert">Enter a date as dd/mm/yyyy</span>}
+          <DatePickerContent />
+        </>
+      )}
     </DatePicker>
   );
 }

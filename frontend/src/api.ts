@@ -1,6 +1,8 @@
 // Every call from the dashboard to the gateway. The login is an HttpOnly cookie, which the browser
 // sends by itself, so the page never handles a token.
 
+import type { Timeframe } from "./shared/TimeframePicker";
+
 export interface Person {
   username: string;
   role: "admin" | "viewer";
@@ -147,7 +149,7 @@ export interface ProviderState {
   mode: FakeMode | null; // null for a real provider
 }
 
-// The last hour, as of when it was asked for.
+// Counted over the timeframe asked for, as of when it was asked. `running` is what runs at that moment.
 export interface LiveMap {
   apps: (AppName & { developers: number; requests: number; refused: number })[]; // by name, without deleted ones
   gateway: { running: number; requests: number; refused: number }; // made-up keys count too
@@ -457,8 +459,8 @@ export function setFakeMode(mode: FakeMode) {
   return callGateway<{ mode: FakeMode }>("PUT", "/api/providers/northwind/mode", { mode });
 }
 
-export function getLiveMap() {
-  return callGateway<LiveMap>("GET", "/api/live-map");
+export function getLiveMap(timeframe: Timeframe) {
+  return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams({ ...timeframe })}`);
 }
 
 // `before` is the last row's request ID, for "Load more".
