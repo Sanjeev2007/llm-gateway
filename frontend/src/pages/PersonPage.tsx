@@ -137,14 +137,14 @@ function Person({ person, isAdmin, reload }: PersonProps) {
           <dl>
             <div className="frow">
               <dt>Email</dt>
-              <dd>
+              <dd className="val">
                 {email}
                 <p className="help">Budget and 3-month alerts go here (admins only).</p>
               </dd>
             </div>
             <div className="frow">
               <dt>Role</dt>
-              <dd>
+              <dd className="val">
                 {status === "waiting" || status === "rejected" ? "—" : person.role === "admin" ? "Admin" : "Viewer"}
               </dd>
             </div>

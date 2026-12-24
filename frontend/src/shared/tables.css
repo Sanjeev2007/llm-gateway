@@ -35,7 +35,6 @@ h1 .count {
 /* A table that isn't a card's own content (Shell.css) keeps a thin box. */
 .tbl {
   overflow: auto;
-  margin: 12px 16px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-in);
 
@@ -188,11 +187,6 @@ h1 .count {
   & .sub {
     color: var(--faint);
     font-size: 13px;
-    white-space: nowrap;
-
-    &:empty {
-      display: none;
-    }
   }
 }
 

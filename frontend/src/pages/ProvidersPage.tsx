@@ -140,7 +140,7 @@ function FakeProvider({ provider, isAdmin, act }: { provider: ProviderState; isA
               </SelectContent>
             </Select>
           ) : (
-            <span>{MODE_WORDS[saved]}</span>
+            <div className="val">{MODE_WORDS[saved]}</div>
           )}
           <p className="help">
             Model <code>{provider.models.join(", ")}</code>. For testing. Goes back to normal after a restart.

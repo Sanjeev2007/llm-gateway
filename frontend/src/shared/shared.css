@@ -1,4 +1,4 @@
-/* Every box over the page, as in v5: the page dimmed, buttons on the right. */
+/* Every box over the page: the page dimmed, buttons on the right. */
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
   width: 520px;
   max-width: 94vw;
@@ -28,7 +28,7 @@
   }
 }
 
-/* The v5 pop-up message: inverted colours, fading and sliding in and out. */
+/* The pop-up message: inverted colours, fading and sliding in and out. */
 [data-slot="toast"] {
   padding: 12px 16px;
   border: 0;
@@ -50,7 +50,7 @@
   }
 }
 
-/* v5's box for a page with nothing to show: a refusal, or an error. */
+/* The box for a page with nothing to show: a refusal, or an error. */
 .state-box {
   display: grid;
   justify-items: center;
@@ -104,8 +104,6 @@
   background: var(--amber-2);
   color: var(--amber);
   font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
 }
 
 /* A refusal (ErrorMessage.tsx), and Login's news, which isn't one. */
