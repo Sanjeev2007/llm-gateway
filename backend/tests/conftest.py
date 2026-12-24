@@ -91,5 +91,6 @@ async def app_key(engine, key_secret):
 def audit_fails(monkeypatch):
     """The database refuses the audit record of anything done to a key: it has no "what"."""
     monkeypatch.setattr(
-        "app.services.keys.add_audit_record", lambda session, **filled: add_audit_record(session, **filled | {"what": None})
+        "app.services.keys.add_audit_record",
+        lambda session, **filled: add_audit_record(session, **filled | {"what": None}),
     )
