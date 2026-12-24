@@ -50,7 +50,7 @@ Change the existing database in place with new migrations, and keep the data. No
 - [x] **B5. Search apps by developer details,** on the Apps page. Picked: the developer's name and email, in the search box that's already there.
 
 ## C. Test data
-- [ ] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them. Each app has a developer, a key and budgets, some have requests, and the people are a mix of roles and statuses (24 Dec). Realistic names with a mark, one test password to log in as them, and all requests on Northwind AI (24 Dec).
+- [x] **C1. 1,000 dummy people and 1,000 dummy apps.** Picked: in the current database, without audit entries (those can't be deleted), with a script that adds and removes them. Each app has a developer, a key and budgets, some have requests, and the people are a mix of roles and statuses (24 Dec). Realistic names with a mark, one test password to log in as them, and all requests on Northwind AI (24 Dec).
 - [ ] **C2. Check every page with that data.** The Apps and People pages load everything at once today. Picked: "Load more", 50 at a time, as on Requests and Audit.
 
 ## D. Pages
@@ -73,7 +73,7 @@ Change the existing database in place with new migrations, and keep the data. No
 
 ## E. Code
 - [x] (Built 24 Dec, on `phase-1-review`) **E1. Better folder structure.** Picked, for the backend: by type, `routers/`, `services/`, `models/`, `schemas/`, `core/`. Today 48 files sit in one folder, `backend/app/`. Only moves: no change in behaviour, and all tests still pass.
-- [ ] **E2. No duplicate code.** The exact same code isn't repeated anywhere, backend and frontend. Look for it after E1.
+- [x] **E2. No duplicate code.** The exact same code isn't repeated anywhere, backend and frontend. Look for it after E1.
 
 ## Order (left to the AI, 24 Dec)
 What runs side by side is under "Rounds" in [[notes/work/tasks|tasks]].

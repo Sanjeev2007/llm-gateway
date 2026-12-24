@@ -4,6 +4,14 @@
 > Everything runs on the database that already has the demo people and apps (`llm_gateway_phase1`), with demo prices.
 > **Until the Phase 1 feedback PR is merged, the gateway and the dashboard run from `~/projects/llm-gateway-worktrees/phase-1-review`,** because the database has had the new table format since 25 Dec (task 124), and `main`'s code can't read it. After the merge, change that folder back to `/Users/sanjeev/projects/llm-gateway` everywhere below. The keys still come from the `.env` in the main folder. Survey chat stays there too: it didn't change.
 
+> **The 1,000 dummy apps and people are in this database since 25 Dec (task 144).** On the Live map and in Usage they're most of what you see. To show only my own apps, take them out first, with the gateway stopped (about 2 seconds, and my own rows stay as they are):
+>
+> ```bash
+> cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review/backend && SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml uv run python -m scripts.dummy_data remove
+> ```
+>
+> The AI does this only when I say so. `add` instead of `remove` brings new ones: that needs `DUMMY_PASSWORD` from the main folder's `.env`, loaded as in part 2, step 3.
+
 | Open | Address |
 |---|---|
 | Dashboard | http://localhost:5173 |
