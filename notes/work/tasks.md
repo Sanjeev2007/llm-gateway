@@ -716,7 +716,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - After 117–122
 - Model: Opus · Effort: high
 
-**124. Change the real demo database**
+**124. Change the real demo database** (done 25 Dec)
 - Build: a rehearsal on a copy, a backup of `llm_gateway_phase1`, then all the new migrations on it, in place. My demo files in `notes/review/` and the demo checklist get the new names. **Only when I say so.**
 - From then on the demo runs from the feedback's branch, not from `main`, until that branch is merged: the code on `main` doesn't know the new tables.
 - Done when: every table has as many rows as before, the total cost and every budget match the backup, and I can log in and send a request.

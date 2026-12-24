@@ -222,7 +222,8 @@ Only what changes. All of it is under `/api`. The first commit of round 8 fixes 
 | `GET /people/person` | | **Admins only** | 135 |
 | `GET /people/waiting` | New: how many are waiting. Doesn't count as using the dashboard | Admins | 137 |
 | `POST /people/unblock` | The person stays, as "waiting" | Admins | 117 |
-| `GET /apps` | `search`, `after`. 50 at a time, with the total | Everyone approved | 138 |
+| `GET /apps` | `after`. 50 at a time | Everyone approved | 138 |
+| `POST /apps/search` | `search`, `after` in the body: what's typed may be part of a key, and addresses end up in logs | Everyone approved | 138 |
 | `GET /live-map` | `timeframe` as above, without one: last hour. `also`: an app to add. Gives the tiles and how many apps aren't shown | Everyone approved | 139–141 |
 
 Timeframe values: `hour`, `day`, `3-days`, `week`, `month`, `custom`.
@@ -266,7 +267,10 @@ The look is [v6](../../ui/ui-prototype-v6.html), at 1440×900 and 1920×1080, li
 **Known limits**
 
 - A request's input is saved as the app sent it, with the words around the messages. So searching "role" or "user" finds nearly every request.
-- An input with special characters written in code (`\u00e9` for é) isn't found by typing é.
+- An app can write characters in a prompt as codes. The usual ones are found (`\u00e9` for é). Not found: Go's codes for & < >, .NET's for ' " +, PHP's `\/`, a capital É in such a prompt by typing é, and words on both sides of a line break.
+- With two gateways on one database, crash recovery and a request that's finishing could block each other. I run one gateway per database.
+- A key without a "key created" entry (from the seed script, before 25 Dec) shows the day of the change as its "made" date. None in `llm_gateway_phase1`.
+- Someone renames or deletes the last app shown before I press "Load more": apps in between can be missing until the page is opened again.
 - While the dummy data is in, Usage, Requests and the Live map count it too.
 - While it's in, anyone who knows the test password is an admin. The gateway only runs on my own computer.
 
