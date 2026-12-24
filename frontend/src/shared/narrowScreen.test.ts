@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 const appPage = readFileSync("src/pages/AppPage.css", "utf8");
 const tables = readFileSync("src/shared/tables.css", "utf8");
 const appsPage = readFileSync("src/pages/AppsPage.css", "utf8");
+const requestsPage = readFileSync("src/pages/RequestsPage.css", "utf8");
 
 describe("what fits on a narrow screen", () => {
   it("cuts a cancelled key's name only when it's wider than its column", () => {
@@ -20,5 +21,9 @@ describe("what fits on a narrow screen", () => {
   it("gives an app's name room to tell apps apart that start the same", () => {
     expect(appsPage).toMatch(/max-width: min\(320px, 20vw\);/);
     expect(tables).toMatch(/max-width: 1200px[^@]*:is\(\.apps, [^@]*padding-inline: 10px;/);
+  });
+
+  it("makes a refusal reason's column as wide as the reason, so that it stays out of the next one", () => {
+    expect(requestsPage).toMatch(/\.why \{[^}]*width: max-content;\s*max-width: clamp\(110px,/);
   });
 });
