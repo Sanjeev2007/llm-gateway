@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -301,18 +302,59 @@ describe("the Live map", () => {
     expect(right).toBeCloseTo(thickness("Pilot:"));
   });
 
-  it("puts a sheen on the thick bands only, and none on the other apps' threads", async () => {
+  it("builds a thick band from more parts than a thin one, and keeps the other apps' threads flat", async () => {
     // One request is then a 2 pixel band, and 100 of them a thick one.
     await openBands([app(1, "Pilot", { requests: 100 }), app(2, "Bot", { requests: 1 })], {
       otherApps: others(2),
       requests: 103,
     });
-    const sheen = (start: string) => flow(start).querySelector(".sheen");
+    const parts = (start: string) => flow(start).querySelectorAll(".metal path").length;
 
-    expect(thickness("Pilot:")).toBeGreaterThanOrEqual(3);
-    expect(sheen("Pilot:")).not.toBeNull();
-    expect(sheen("Bot:")).toBeNull();
-    expect(sheen("2 other busy apps:")).toBeNull();
+    expect(parts("Pilot:")).toBeGreaterThan(parts("Bot:"));
+    expect(flow("Bot:").querySelector(".edge")).not.toBeNull();
+    expect(flow("2 other busy apps:").querySelector(".edge")).toBeNull();
+  });
+
+  it("mirrors a horizon on every wide band", async () => {
+    await openBands([app(1, "Big", { requests: 6000 }), app(2, "Half", { requests: 5000 })], {
+      requests: 11_000,
+      refused: 0,
+      providers: [openai({ answered: 6000 }), anthropic({ answered: 5000 }), northwind()],
+    });
+
+    expect(flows().filter((flow) => flow.querySelector(".horizon"))).toHaveLength(4);
+  });
+
+  it("draws no horizon on a steep wide band, which would cut it up", async () => {
+    // The 19 others take the lower half of the side, and the big one's band has to come down to the gateway.
+    await openBands(
+      [
+        app(1, "Big", { requests: 100_000 }),
+        ...Array.from({ length: 19 }, (_, i) => app(i + 2, `App ${i + 2}`, { requests: 1 })),
+      ],
+      { requests: 100_019, refused: 0, providers: [openai({ answered: 100_019 }), anthropic(), northwind()] }
+    );
+
+    expect(thickness("Big:")).toBeGreaterThan(100);
+    expect(flow("Big:").querySelector(".horizon")).toBeNull();
+  });
+
+  it("takes every colour and every band that has requests into the gateway's box", async () => {
+    await openBands([app(1, "Pilot"), app(2, "Quiet", { requests: 0 })], { otherApps: others(6), unknown_key: 1 });
+
+    // Pilot, the others, the unknown keys, OpenAI and what was refused.
+    const inBox = [...flow("Gateway:").querySelectorAll(".metal")];
+    expect(inBox.map((band) => band.children.length)).toEqual([1, 5, 1, 1, 1]); // the others in all five colours
+
+    fireEvent.pointerEnter(flow("Pilot:"));
+    expect(inBox.map((band) => band.classList.contains("hit"))).toEqual([true, false, false, false, false]);
+  });
+
+  it("writes a long number smaller, so that it stays between the bands in the box", async () => {
+    await openBands([app(1, "Pilot", { requests: 1_284_990 })], { requests: 1_284_990 });
+
+    const number = screen.getByText("1,284,990", { selector: ".map-number" });
+    expect(Number(number.getAttribute("font-size"))).toBeLessThan(12);
   });
 
   it("gives an app or a provider without requests its name and a 0, and no band", async () => {
@@ -604,6 +646,105 @@ describe("the Live map", () => {
     await pickFrom("Timeframe", "1 day");
     expect(flow("Pilot:")).toBe(row);
     drawn().forEach((band, i) => expect(band === before[i]).toBe(kept));
+  });
+
+  const SEVERAL = {
+    otherApps: others(3),
+    unknown_key: 400,
+    requests: 9403,
+    refused: 400,
+    providers: [openai({ answered: 5000, failed: 3 }), anthropic({ answered: 4000 }), northwind()],
+  };
+  const openSeveral = () => openBands([app(1, "Big", { requests: 5000 }), app(2, "Half", { requests: 4000 })], SEVERAL);
+  const strips = (light = ".lights") => [...document.querySelectorAll<HTMLElement>(`${light} .strip`)];
+
+  it("uses no id twice, and every id it points to is there", async () => {
+    await openSeveral();
+    fireEvent.pointerEnter(flow("Big:"));
+
+    const drawing = document.querySelector(".map-drawing")!;
+    const ids = [...drawing.querySelectorAll("[id]")].map((each) => each.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const used = [...drawing.innerHTML.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map(([, url, href]) => url ?? href);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
+  it("moves all the light on at the same moments, which is what keeps it cheap", async () => {
+    await openSeveral();
+
+    expect(strips().length).toBeGreaterThan(10);
+    for (const { style } of strips()) {
+      const moves = Number(style.animationTimingFunction.match(/^steps\((\d+)\)$/)![1]);
+      expect(parseFloat(style.animationDuration) / moves).toBeCloseTo(0.1, 10);
+      const tenths = (parseFloat(style.animationDelay) + 0.008) * 10;
+      expect(tenths).toBeCloseTo(Math.round(tenths), 6);
+    }
+  });
+
+  it("lets the light flow on when the window's width changes, and starts it anew with other numbers", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [MAP]: [traffic([app(1, "Pilot")])],
+      [DAY]: [traffic([app(1, "Pilot", { requests: 40 })])],
+    });
+    await open();
+    const before = strips();
+
+    widthIs(900);
+    fireEvent.resize(window);
+    expect(strips().every((strip, i) => strip === before[i])).toBe(true);
+
+    await pickFrom("Timeframe", "1 day");
+    expect(strips().some((strip) => before.includes(strip))).toBe(false);
+  });
+
+  it("runs one glint along the band that's pointed at, while the light on the others is off", async () => {
+    await openSeveral();
+    const off = () => document.querySelector(".flowing")!.classList.contains("off");
+    const glints = () => strips(".lights:not(.flowing)").length;
+    expect([off(), glints()]).toEqual([false, 0]);
+
+    fireEvent.pointerEnter(flow("Big:"));
+    expect([off(), glints()]).toEqual([true, 2]); // one on its face and one on its edges
+
+    fireEvent.pointerLeave(flow("Big:"));
+    act(() => flow("3 other busy apps:").focus());
+    expect([off(), glints()]).toEqual([true, 1]);
+
+    act(() => flow("3 other busy apps:").blur());
+    fireEvent.pointerEnter(flow("Gateway:"));
+    expect([off(), glints()]).toEqual([false, 0]);
+  });
+
+  it("holds the light still while the page is hidden", async () => {
+    await openSeveral();
+    const paused = () => document.querySelector(".flowing")!.classList.contains("paused");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+
+    fireEvent(document, new Event("visibilitychange"));
+    expect(paused()).toBe(true);
+
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(paused()).toBe(false);
+  });
+
+  // jsdom knows no media queries, so this reads the rule itself.
+  it("shows no moving light to who asked for reduced motion", () => {
+    const css = readFileSync("src/pages/live-map/bands.css", "utf8");
+
+    expect(css).toMatch(/\.lights \{[^}]*\}?[^}]*@media \(prefers-reduced-motion: reduce\) \{\s*display: none;/);
+  });
+
+  it("draws no NaN in the light either when nothing was sent", async () => {
+    await openBands([app(1, "Pilot", { requests: 0 })], {
+      requests: 0,
+      refused: 0,
+      providers: [openai({ answered: 0 }), anthropic(), northwind()],
+    });
+
+    expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
   });
 
   it("drops an older timeframe's answer that comes late", async () => {
