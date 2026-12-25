@@ -2,25 +2,12 @@ import { toast } from "@ui-sdk/react/toast";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GatewayError } from "../api";
+import { answersByHand, unreachable } from "../test-by-hand";
 import * as popUps from "./PopUp";
 import { useLoad } from "./useLoad";
 
-// A load whose answers the test gives by hand, one per call.
-function byHand() {
-  const calls: { answer: (data: string) => Promise<void>; refuse: (error: Error) => Promise<void> }[] = [];
-  const load = () =>
-    new Promise<string>((resolve, reject) => {
-      calls.push({
-        answer: (data) => act(async () => resolve(data)),
-        refuse: (error) => act(async () => reject(error)),
-      });
-    });
-  return { load, calls };
-}
-
+const byHand = answersByHand<string>;
 const open = (load: () => Promise<string>) => renderHook((load) => useLoad(load), { initialProps: load });
-
-const unreachable = new GatewayError("unreachable", "Can't reach the gateway", 0);
 
 describe("Loading a page's data", () => {
   afterEach(() => {

@@ -2,16 +2,22 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import httpx
-from sqlalchemy import text
+from sqlalchemy import event, make_url, select, text
+from sqlalchemy.dialects.postgresql import insert
 import yaml
 
+from app.core.db import create_session_factory
+from app.core.key_lock import lock_key
+from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
 from app.main import create_app
-from app.providers.base import Provider, ProviderChunk
-from app.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Settings
+from app.models import AiProvider, DashboardUser
+from app.services.audit import add_audit_record
+from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 
 NORTHWIND_PRICE = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))
@@ -20,8 +26,10 @@ PASSWORD = "correct horse"
 
 
 def make_settings(**changes) -> Settings:
-    def model(name, company, backup):
-        return ModelConfig(name=name, company=company, backup_model=backup, real_price=NORTHWIND_PRICE, demo_price=DEMO_PRICE)
+    def model(name, provider, backup):
+        return ModelConfig(
+            name=name, provider=provider, backup_model=backup, real_price=NORTHWIND_PRICE, demo_price=DEMO_PRICE
+        )
 
     settings = Settings(
         company_name="Veridian Insights",
@@ -44,6 +52,11 @@ def write_settings_file(folder: Path, **changes) -> Path:
     return path
 
 
+def local(*moment):
+    """A moment on the gateway's own clock."""
+    return datetime(*moment).astimezone()
+
+
 @asynccontextmanager
 async def running_gateway(settings: Settings | None = None, providers=None):
     """Start a gateway on the test database and give a client for it. `client.app` is the app."""
@@ -64,8 +77,7 @@ def another_browser(client) -> httpx.AsyncClient:
 async def viewer_of(admin, engine):
     """Mia's browser on the admin's gateway. She's a viewer."""
     async with another_browser(admin) as viewer:
-        await sign_up(viewer, "Mia", "mia@example.com")
-        await set_person(engine, "Mia", "status", "approved")
+        await sign_up_viewer(viewer, engine)
         yield viewer
 
 
@@ -92,6 +104,11 @@ async def at_once(engine, hold, *actions):
         return await asyncio.gather(*running)
 
 
+def user_id(username):
+    """The id of the person with this name, for use inside another query."""
+    return select(DashboardUser.id).where(DashboardUser.username == username).scalar_subquery()
+
+
 async def query_rows(engine, query) -> list[tuple]:
     async with engine.connect() as conn:
         return [tuple(row) for row in await conn.execute(text(query))]
@@ -104,11 +121,32 @@ async def run_sql(engine, query, **values):
         return result.scalar() if result.returns_rows else None
 
 
+async def save_key(engine, app_id, plain_key, *, cancelled=False, secret=None) -> int:
+    """Store this key for the app, locked with the secret in the environment or with another one. Gives its id."""
+    return await run_sql(
+        engine,
+        "INSERT INTO gateway_keys (app_id, encrypted_key, key_fingerprint, is_cancelled)"
+        " VALUES (:app_id, :encrypted_key, :key_fingerprint, :cancelled) RETURNING id",
+        app_id=app_id,
+        cancelled=cancelled,
+        **lock_key(plain_key, secret),
+    )
+
+
+async def add_record(engine, action, *, when, done_by_id=1, **about):
+    """One audit record, saved the way the gateway saves it."""
+    async with create_session_factory(engine)() as session, session.begin():
+        add_audit_record(session, done_by_id=done_by_id, action=action, when=when, **about)
+
+
 async def set_person(engine, username, column, value):
-    """Change one column of a person directly in the database."""
+    """Change a person's role or status directly in the database."""
     async with engine.begin() as conn:
         await conn.execute(
-            text(f"UPDATE people SET {column} = :value WHERE username = :username"),
+            text(
+                f"UPDATE dashboard_users SET {column} = CAST(:value AS dashboard_user_{column})"
+                " WHERE username = :username"
+            ),
             {"value": value, "username": username},
         )
 
@@ -174,18 +212,105 @@ async def sign_up(client, username="Raj", email="raj@example.com", password=PASS
     return await client.post("/api/sign-up", json={"username": username, "password": password, "email": email})
 
 
+async def log_in(browser, username, password=PASSWORD):
+    return await browser.post("/api/login", json={"username": username, "password": password})
+
+
+async def sign_up_viewer(browser, engine):
+    """Mia signs up on this browser, which logs her in, and is approved. She's a viewer."""
+    await sign_up(browser, "Mia", "mia@example.com")
+    await set_person(engine, "Mia", "status", "approved")
+
+
+class StoppedClock:
+    """A gateway clock that stands still at `time`, until a test moves it."""
+
+    def __init__(self, time: datetime) -> None:
+        self.time = time
+
+    def now(self) -> datetime:
+        return self.time
+
+    def today(self) -> date:
+        return self.time.date()
+
+
+async def add_unusable_key(engine, app_id, *, cancelled=False) -> int:
+    """A key that's only a row, for counting: it can't be opened or used. Gives its id."""
+    query = "INSERT INTO gateway_keys (encrypted_key, app_id, is_cancelled) VALUES ('locked', :a, :c) RETURNING id"
+    return await run_sql(engine, query, a=app_id, c=cancelled)
+
+
+async def queries_of(browser, ask) -> list[str]:
+    """The queries that one `ask` of the gateway takes."""
+    seen = []
+
+    def keep(_conn, _cursor, statement, *_):
+        seen.append(statement)
+
+    database = browser.app.state.engine.sync_engine
+    event.listen(database, "before_cursor_execute", keep)
+    try:
+        await ask(browser)
+    finally:
+        event.remove(database, "before_cursor_execute", keep)
+    return seen
+
+
+async def start_database_door(port: int = 0) -> asyncio.Server:
+    """A port that leads to the test database. Closed, the database looks stopped."""
+    database = make_url(TEST_DATABASE_URL)
+
+    async def copy(reader, writer):
+        while block := await reader.read(65536):
+            writer.write(block)
+        writer.close()
+
+    async def connect(reader, writer):
+        to_database = await asyncio.open_connection(database.host, database.port)
+        await asyncio.gather(copy(reader, to_database[1]), copy(to_database[0], writer))
+
+    return await asyncio.start_server(connect, "127.0.0.1", port)
+
+
+async def add_named_app(engine, name):
+    await run_sql(engine, "INSERT INTO apps (name) VALUES (:n)", n=name)
+
+
+async def add_request(engine, key_id, sent_at, *, month_id=None):
+    """A request. With a budget month it passed the budget check, without one it was refused."""
+    await run_sql(
+        engine,
+        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, budget_month_id, created_at)"
+        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
+        k=key_id,
+        st="done" if month_id else "refused",
+        m=month_id,
+        s=sent_at,
+    )
+
+
+async def developer_links(engine) -> list[tuple]:
+    """Who is on which app, as (app id, developer id)."""
+    return await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2")
+
+
+def answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
+    return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
+
+
 async def _in_small_blocks(body: bytes):
     for start in range(0, len(body), 7):  # a line arrives over several blocks, as on a network
         yield body[start : start + 7]
 
 
 def event_stream(events: list[str]) -> httpx.Response:
-    """A real company's streamed reply, made of these events (each one's lines written out)."""
+    """A real provider's streamed reply, made of these events (each one's lines written out)."""
     return httpx.Response(200, content=_in_small_blocks("".join(f"{event}\n\n" for event in events).encode()))
 
 
-class StandInCompany:
-    """Plays the real companies: answers with `reply`, and keeps what it was sent."""
+class StandInProvider:
+    """Plays the real providers: answers with `reply`, and keeps what it was sent."""
 
     def __init__(self, monkeypatch, reply: httpx.Response) -> None:
         self.reply = reply
@@ -201,27 +326,54 @@ class StandInCompany:
         return self.reply
 
 
-async def add_budget(engine, company: str) -> None:
-    """Give the one seeded app a budget at this company too, with $50 for this month."""
+async def save_provider(session, name: str) -> int:
+    """Add a provider in the caller's transaction, if it isn't there. Gives its id."""
+    await session.execute(insert(AiProvider).values(name=name).on_conflict_do_nothing())
+    return await session.scalar(select(AiProvider.id).where(AiProvider.name == name))
+
+
+async def add_budget(engine, provider: str) -> None:
+    """Give the one seeded app a budget at this provider too, with $50 for this month."""
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO companies (name) VALUES (:c) ON CONFLICT DO NOTHING"), {"c": company})
+        provider_id = await save_provider(conn, provider)
         budget_id = await conn.scalar(
-            text("INSERT INTO budgets (app_id, company, monthly_amount) SELECT id, :c, 50 FROM apps RETURNING id"),
-            {"c": company},
+            text(
+                "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount)"
+                " SELECT id, :provider_id, 50 FROM apps RETURNING id"
+            ),
+            {"provider_id": provider_id},
         )
         await conn.execute(
-            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
+            text("INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (:b, CURRENT_DATE, 50)"),
             {"b": budget_id},
         )
 
 
-async def only_part(engine):
-    async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT * FROM parts"))).one()
+# Every try at a provider, with the provider's name.
+ATTEMPTS = "SELECT p.name AS provider, a.* FROM request_attempts a JOIN ai_providers p ON p.id = a.ai_provider_id"
+
+# The audit with the names it points at, to use as a table.
+AUDIT = """(
+    SELECT r.*, by_whom.username AS done_by, to_whom.username AS done_to, p.name AS provider,
+        d.name AS developer, d.email
+    FROM audit_records r
+    LEFT JOIN dashboard_users by_whom ON by_whom.id = done_by_id
+    LEFT JOIN dashboard_users to_whom ON to_whom.id = done_to_id
+    LEFT JOIN ai_providers p ON p.id = ai_provider_id
+    LEFT JOIN developers d ON d.id = developer_id
+) AS audit"""
 
 
-async def budget_money(engine, company: str) -> tuple:
-    """(spent, reserved) of the budget at this company."""
-    query = "SELECT spent, reserved FROM budget_months m JOIN budgets b ON b.id = m.budget_id WHERE b.company = :c"
+async def only_attempt(engine):
     async with engine.connect() as conn:
-        return tuple((await conn.execute(text(query), {"c": company})).one())
+        return (await conn.execute(text(ATTEMPTS))).one()
+
+
+async def budget_money(engine, provider: str) -> tuple:
+    """(spent, reserved) of the budget at this provider."""
+    query = (
+        "SELECT spent_amount, reserved_amount FROM budget_months m JOIN budgets b ON b.id = m.budget_id"
+        " JOIN ai_providers p ON p.id = b.ai_provider_id WHERE p.name = :c"
+    )
+    async with engine.connect() as conn:
+        return tuple((await conn.execute(text(query), {"c": provider})).one())

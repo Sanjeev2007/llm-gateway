@@ -1,20 +1,20 @@
 """Tasks 22-24: Monthly top-ups with carry-over, stopping after 3 unused months, and restarting."""
 import asyncio
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
 
-from app.budgets import max_request_cost, month_left
-from app.clock import Clock
-from app.db import create_session_factory
+from app.core.clock import Clock
+from app.core.db import create_session_factory
+from app.core.request_ids import make_request_code
+from app.core.settings import DEMO_PRICE_LIST, SettingsError, load_settings
 from app.models import Budget
-from app.providers.base import Provider, ProviderChunk, ProviderError
-from app.request_ids import make_request_id
-from app.settings import DEMO_PRICE_LIST, SettingsError, load_settings
-from app.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
+from app.services.budgets import max_request_cost, month_left
+from app.services.providers.base import Provider, ProviderChunk, ProviderError
+from app.services.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
 
 
@@ -32,8 +32,8 @@ async def _set_single_month(
         await conn.execute(text("UPDATE budgets SET monthly_amount = :m"), {"m": monthly_amount})
         month_id = await conn.scalar(
             text(
-                "UPDATE budget_months SET starts_on = :d, added = :a, carried_over = :c, spent = :s, reserved = :r "
-                "RETURNING id"
+                "UPDATE budget_months SET month_starts_on = :d, added_amount = :a, carried_over_amount = :c,"
+                " spent_amount = :s, reserved_amount = :r RETURNING id"
             ),
             {"d": starts_on, "a": added, "c": carried_over, "s": spent, "r": reserved},
         )
@@ -45,8 +45,8 @@ async def _all_months(engine):
         return (
             await conn.execute(
                 text(
-                    "SELECT id, starts_on, carried_over, added, spent, reserved "
-                    "FROM budget_months ORDER BY starts_on ASC, id ASC"
+                    "SELECT id, month_starts_on, carried_over_amount, added_amount, spent_amount, reserved_amount,"
+                    " created_at FROM budget_months ORDER BY month_starts_on ASC, id ASC"
                 )
             )
         ).all()
@@ -77,7 +77,7 @@ def test_clock_uses_test_today_when_set():
     assert now.date() == date(2027, 1, 15)
     assert now.tzinfo is not None
     # Local-aware test_today must stamp the same date on request IDs regardless of laptop timezone.
-    assert make_request_id("Survey chat", now).startswith("survey-chat_20270115_")
+    assert make_request_code("Survey chat", now).startswith("survey-chat_20270115_")
 
 
 # --- Task 22: Monthly top-up with carry-over ---
@@ -100,19 +100,11 @@ async def test_monthly_top_up_carries_over_unspent_and_keeps_old_month(engine, a
     assert len(months) == 2
 
     dec_month, jan_month = months
-    assert (dec_month.starts_on, dec_month.carried_over, dec_month.added, dec_month.spent) == (
-        date(2026, 12, 15),
-        Decimal(0),
-        Decimal(50),
-        Decimal(30),
-    )
-    assert (jan_month.starts_on, jan_month.carried_over, jan_month.added, jan_month.spent, jan_month.reserved) == (
-        date(2027, 1, 15),
-        Decimal(20),
-        Decimal(50),
-        Decimal(0),
-        Decimal(0),
-    )
+    assert (dec_month.month_starts_on, jan_month.month_starts_on) == (date(2026, 12, 15), date(2027, 1, 15))
+    assert (dec_month.carried_over_amount, dec_month.added_amount, dec_month.spent_amount) == (0, 50, 30)
+    assert (jan_month.carried_over_amount, jan_month.added_amount, jan_month.spent_amount) == (20, 50, 0)
+    assert jan_month.reserved_amount == 0
+    assert jan_month.created_at == datetime(2027, 1, 15).astimezone()  # when its first day began here
     assert month_left(jan_month) == Decimal(70)
 
 
@@ -129,7 +121,7 @@ async def test_budget_set_on_15_dec_tops_up_on_15_jan_not_1_jan(engine, app_key)
     async with running_gateway(make_settings(test_today=date(2027, 1, 15))):
         pass
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2026, 12, 15), date(2027, 1, 15)]
+    assert [m.month_starts_on for m in months] == [date(2026, 12, 15), date(2027, 1, 15)]
 
 
 async def test_top_up_on_the_31st_clamps_short_months_and_returns_to_31st(engine, app_key):
@@ -142,7 +134,7 @@ async def test_top_up_on_the_31st_clamps_short_months_and_returns_to_31st(engine
             assert (await send(client, app_key, "Hi")).status_code == 200
 
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [
+    assert [m.month_starts_on for m in months] == [
         date(2026, 1, 31),
         date(2026, 2, 28),
         date(2026, 3, 31),
@@ -158,7 +150,7 @@ async def test_top_up_on_the_31st_uses_feb_29_in_leap_year(engine, app_key):
         pass
 
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2024, 1, 31), date(2024, 2, 29), date(2024, 3, 31)]
+    assert [m.month_starts_on for m in months] == [date(2024, 1, 31), date(2024, 2, 29), date(2024, 3, 31)]
 
 
 async def test_two_missed_months_are_both_added_with_carry_over(engine, app_key):
@@ -175,7 +167,7 @@ async def test_two_missed_months_are_both_added_with_carry_over(engine, app_key)
         pass
 
     months = await _all_months(engine)
-    assert [(m.starts_on, m.carried_over, m.added) for m in months] == [
+    assert [(m.month_starts_on, m.carried_over_amount, m.added_amount) for m in months] == [
         (date(2026, 1, 10), Decimal(0), Decimal(50)),
         (date(2026, 2, 10), Decimal(35), Decimal(20)),
         (date(2026, 3, 10), Decimal(55), Decimal(20)),
@@ -185,7 +177,7 @@ async def test_two_missed_months_are_both_added_with_carry_over(engine, app_key)
 async def test_deleted_app_and_zero_monthly_budget_get_no_top_up(engine, app_key):
     await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
+        await conn.execute(text("UPDATE apps SET is_deleted = true"))
 
     async with running_gateway(make_settings(test_today=date(2026, 2, 5))):
         pass
@@ -193,7 +185,7 @@ async def test_deleted_app_and_zero_monthly_budget_get_no_top_up(engine, app_key
 
     # Restore app but set monthly_amount to $0: still no top-up.
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = false"))
+        await conn.execute(text("UPDATE apps SET is_deleted = false"))
         await conn.execute(text("UPDATE budgets SET monthly_amount = 0"))
 
     async with running_gateway(make_settings(test_today=date(2026, 2, 5))):
@@ -246,9 +238,9 @@ async def test_waiting_request_across_top_up_succeeds_old_month_pays_and_unused_
         # Before first finishes: only free money ($20 - reserved) carried over to Jan 15.
         months_mid = await _all_months(engine)
         assert len(months_mid) == 2
-        assert months_mid[0].reserved == reserved_expected
-        assert months_mid[1].carried_over == Decimal(20) - reserved_expected
-        assert months_mid[1].added == Decimal(50)
+        assert months_mid[0].reserved_amount == reserved_expected
+        assert months_mid[1].carried_over_amount == Decimal(20) - reserved_expected
+        assert months_mid[1].added_amount == Decimal(50)
 
         # Now the first request completes and settles on the old month.
         release_first.set()
@@ -260,13 +252,13 @@ async def test_waiting_request_across_top_up_succeeds_old_month_pays_and_unused_
     dec_month, jan_month = await _all_months(engine)
 
     # Old month paid the first request and released all reserved money.
-    assert dec_month.spent == Decimal(30) + first_cost
-    assert dec_month.reserved == Decimal(0)
+    assert dec_month.spent_amount == Decimal(30) + first_cost
+    assert dec_month.reserved_amount == Decimal(0)
     # New month received the unused reserve: carried_over is now exact final left of Dec ($20 - first_cost).
-    assert jan_month.carried_over == Decimal(20) - first_cost
-    assert jan_month.added == Decimal(50)
-    assert jan_month.spent == second_cost
-    assert jan_month.reserved == Decimal(0)
+    assert jan_month.carried_over_amount == Decimal(20) - first_cost
+    assert jan_month.added_amount == Decimal(50)
+    assert jan_month.spent_amount == second_cost
+    assert jan_month.reserved_amount == Decimal(0)
     # Total conservation check: $50 + $50 - ($30 + first_cost + second_cost) == month_left(jan_month).
     assert month_left(jan_month) == Decimal(100) - (Decimal(30) + first_cost + second_cost)
 
@@ -307,17 +299,17 @@ async def test_waiting_request_across_top_up_fails_and_moves_all_reserved_to_new
         assert (await send(client, app_key, "Hi")).status_code == 200
 
         months_mid = await _all_months(engine)
-        assert months_mid[1].carried_over == Decimal(20) - reserved_expected
+        assert months_mid[1].carried_over_amount == Decimal(20) - reserved_expected
 
         release_first.set()
         assert (await first_task).status_code == 502
 
     dec_month, jan_month = await _all_months(engine)
-    assert dec_month.spent == Decimal(30)
-    assert dec_month.reserved == Decimal(0)
-    assert jan_month.carried_over == Decimal(20)
-    assert jan_month.added == Decimal(50)
-    assert jan_month.reserved == Decimal(0)
+    assert dec_month.spent_amount == Decimal(30)
+    assert dec_month.reserved_amount == Decimal(0)
+    assert jan_month.carried_over_amount == Decimal(20)
+    assert jan_month.added_amount == Decimal(50)
+    assert jan_month.reserved_amount == Decimal(0)
 
 
 async def test_waiting_request_cannot_be_double_spent_by_new_month_before_it_settles(engine, app_key):
@@ -358,7 +350,7 @@ async def test_waiting_request_cannot_be_double_spent_by_new_month_before_it_set
         await bring_all_budgets_up_to_date(client.app.state.session_factory, date(2027, 1, 15))
         months_mid = await _all_months(engine)
         assert len(months_mid) == 2
-        assert months_mid[1].carried_over == Decimal(0)
+        assert months_mid[1].carried_over_amount == Decimal(0)
 
         refused = await send(client, app_key, "Hi")
         assert refused.status_code == 402
@@ -381,7 +373,7 @@ async def test_never_used_budget_stops_top_ups_after_3_months(engine, app_key):
         pass
 
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+    assert [m.month_starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
 
     # Verify derived stopped state directly from bring_budget_up_to_date.
     session_factory = create_session_factory(engine)
@@ -389,7 +381,7 @@ async def test_never_used_budget_stops_top_ups_after_3_months(engine, app_key):
         budget = await session.scalar(select(Budget).with_for_update())
         state = await bring_budget_up_to_date(session, budget, date(2026, 6, 15))
     assert state.stopped is True
-    assert state.current_month.starts_on == date(2026, 3, 1)
+    assert state.current_month.month_starts_on == date(2026, 3, 1)
 
 
 async def test_used_once_then_unused_for_3_months_stops_top_ups(engine, app_key):
@@ -405,7 +397,7 @@ async def test_used_once_then_unused_for_3_months_stops_top_ups(engine, app_key)
         pass
 
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [
+    assert [m.month_starts_on for m in months] == [
         date(2026, 1, 1),
         date(2026, 2, 1),
         date(2026, 3, 1),
@@ -425,7 +417,7 @@ async def test_refused_requests_do_not_count_as_used(engine, app_key):
         pass
 
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+    assert [m.month_starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
 
 
 async def test_stopped_budget_can_spend_what_is_left_without_restarting_top_ups(engine, app_key):
@@ -441,8 +433,8 @@ async def test_stopped_budget_can_spend_what_is_left_without_restarting_top_ups(
         assert (await send(client, app_key, "Hi")).status_code == 200
 
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
-    assert months[-1].spent > 0
+    assert [m.month_starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+    assert months[-1].spent_amount > 0
 
 
 # --- Task 24: Stopped top-up starts again when the money runs out ---
@@ -456,7 +448,10 @@ async def test_stopped_budget_restarts_when_money_cannot_cover_request_and_follo
         pass
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE budget_months SET spent = carried_over + added - :left WHERE starts_on = :d"),
+            text(
+                "UPDATE budget_months SET spent_amount = carried_over_amount + added_amount - :left"
+                " WHERE month_starts_on = :d"
+            ),
             {"left": Decimal("0.01"), "d": date(2026, 3, 1)},
         )
 
@@ -466,12 +461,13 @@ async def test_stopped_budget_restarts_when_money_cannot_cover_request_and_follo
 
     assert response.status_code == 200
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1), date(2026, 5, 10)]
+    starts = [month.month_starts_on for month in months]
+    assert starts == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1), date(2026, 5, 10)]
     restarted = months[-1]
-    assert restarted.carried_over == Decimal("0.01")
-    assert restarted.added == Decimal(50)
-    assert restarted.spent == Decimal("0.0025")
-    assert restarted.reserved == Decimal(0)
+    assert restarted.carried_over_amount == Decimal("0.01")
+    assert restarted.added_amount == Decimal(50)
+    assert restarted.spent_amount == Decimal("0.0025")
+    assert restarted.reserved_amount == Decimal(0)
 
     # Next top-up follows the restart date: nothing on 1 June, top-up arrives on 10 June.
     async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 6, 1))):
@@ -481,7 +477,7 @@ async def test_stopped_budget_restarts_when_money_cannot_cover_request_and_follo
     async with running_gateway(make_settings(price_list=DEMO_PRICE_LIST, test_today=date(2026, 6, 10))):
         pass
     months_after = await _all_months(engine)
-    assert [m.starts_on for m in months_after] == [
+    assert [m.month_starts_on for m in months_after] == [
         date(2026, 1, 1),
         date(2026, 2, 1),
         date(2026, 3, 1),
@@ -499,7 +495,10 @@ async def test_stopped_budget_refuses_and_stays_stopped_when_even_top_up_cannot_
         pass
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE budget_months SET spent = carried_over + added - :left WHERE starts_on = :d"),
+            text(
+                "UPDATE budget_months SET spent_amount = carried_over_amount + added_amount - :left"
+                " WHERE month_starts_on = :d"
+            ),
             {"left": Decimal("0.01"), "d": date(2026, 3, 1)},
         )
 
@@ -516,7 +515,7 @@ async def test_stopped_budget_refuses_and_stays_stopped_when_even_top_up_cannot_
 
     # No new month added, and budget remains stopped.
     months = await _all_months(engine)
-    assert [m.starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
+    assert [m.month_starts_on for m in months] == [date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
 
     session_factory = create_session_factory(engine)
     async with session_factory() as session, session.begin():
@@ -540,7 +539,10 @@ async def test_waiting_request_on_old_stopped_month_settles_old_and_carries_unus
         pass
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE budget_months SET spent = carried_over + added - :left WHERE starts_on = :d"),
+            text(
+                "UPDATE budget_months SET spent_amount = carried_over_amount + added_amount - :left"
+                " WHERE month_starts_on = :d"
+            ),
             {"left": initial_left, "d": date(2026, 3, 1)},
         )
 
@@ -571,15 +573,15 @@ async def test_waiting_request_on_old_stopped_month_settles_old_and_carries_unus
         assert second_resp.status_code == 200
 
         months_mid = await _all_months(engine)
-        assert [m.starts_on for m in months_mid] == [
+        assert [m.month_starts_on for m in months_mid] == [
             date(2026, 1, 1),
             date(2026, 2, 1),
             date(2026, 3, 1),
             date(2026, 5, 10),
         ]
-        assert months_mid[2].reserved == one_reserve
-        assert months_mid[3].carried_over == Decimal("0.02")
-        assert months_mid[3].added == Decimal(50)
+        assert months_mid[2].reserved_amount == one_reserve
+        assert months_mid[3].carried_over_amount == Decimal("0.02")
+        assert months_mid[3].added_amount == Decimal(50)
 
         # First request finishes: settles in 1 Mar and moves its unused reserve into 10 May's carried_over.
         release_first.set()
@@ -589,9 +591,9 @@ async def test_waiting_request_on_old_stopped_month_settles_old_and_carries_unus
     second_cost = Decimal("0.003")
     mar_month, may_month = (await _all_months(engine))[-2:]
 
-    assert mar_month.reserved == Decimal(0)
+    assert mar_month.reserved_amount == Decimal(0)
     assert month_left(mar_month) == initial_left - first_cost
-    assert may_month.carried_over == initial_left - first_cost
-    assert may_month.added == Decimal(50)
-    assert may_month.spent == second_cost
-    assert may_month.reserved == Decimal(0)
+    assert may_month.carried_over_amount == initial_left - first_cost
+    assert may_month.added_amount == Decimal(50)
+    assert may_month.spent_amount == second_cost
+    assert may_month.reserved_amount == Decimal(0)

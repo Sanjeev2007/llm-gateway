@@ -6,7 +6,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from app.settings import load_settings
+from app.core.settings import load_settings
 
 config = context.config
 
@@ -52,6 +52,8 @@ async def run_async_migrations() -> None:
         configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # Or a failed statement's text would hold what is secret in the rows, as in app/core/db.py.
+        hide_parameters=True,
     )
 
     async with connectable.connect() as connection:

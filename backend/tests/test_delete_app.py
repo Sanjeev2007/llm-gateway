@@ -6,13 +6,14 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select, text
 
-from app import apps
-from app.clock import Clock
-from app.db import create_session_factory
+from app.core.clock import Clock
+from app.core.db import create_session_factory
 from app.models import Budget
-from app.providers.base import Provider, ProviderChunk
-from app.top_ups import bring_budget_up_to_date
+from app.services import apps
+from app.services.providers.base import Provider, ProviderChunk
+from app.services.top_ups import bring_budget_up_to_date
 from tests.helpers import (
+    AUDIT,
     at_once,
     budget_money,
     make_settings,
@@ -45,17 +46,23 @@ async def _delete(browser, app_id=1):
 
 async def _records(engine):
     """What happened after the fixture added Sam."""
-    return await query_rows(engine, "SELECT who, what, app_id, key_id FROM audit_records WHERE id > 1 ORDER BY id")
+    return await query_rows(
+        engine, f"SELECT done_by, action, app_id, gateway_key_id FROM {AUDIT} WHERE id > 1 ORDER BY id"
+    )
 
 
 async def _state(engine):
     """The apps with their names, the keys, developers, links, budget amounts and new records."""
     return [
-        await query_rows(engine, "SELECT id, name, deleted FROM apps ORDER BY id"),
-        await query_rows(engine, "SELECT id, cancelled FROM keys ORDER BY id"),
+        await query_rows(engine, "SELECT id, name, is_deleted FROM apps ORDER BY id"),
+        await query_rows(engine, "SELECT id, is_cancelled FROM gateway_keys ORDER BY id"),
         await query_rows(engine, "SELECT name FROM developers ORDER BY id"),
-        await query_rows(engine, "SELECT app_id, developer_id FROM developer_app ORDER BY 1, 2"),
-        await query_rows(engine, "SELECT company, monthly_amount, alert_amount FROM budgets ORDER BY id"),
+        await query_rows(engine, "SELECT app_id, developer_id FROM app_developers ORDER BY 1, 2"),
+        await query_rows(
+            engine,
+            "SELECT p.name, monthly_amount, alert_below_amount FROM budgets b"
+            " JOIN ai_providers p ON p.id = ai_provider_id ORDER BY b.id",
+        ),
         await _records(engine),
     ]
 
@@ -79,36 +86,36 @@ async def test_the_app_is_marked_deleted_without_a_key_or_developers(admin, engi
     assert await _state(engine) == [
         [(1, "Survey chat", True), (2, "Rocket", False)],
         [(1, True)],  # no new key
-        [],
+        [("Sam",)],  # still a developer, on no app
         [],
         [("northwind", 50, 10)],
-        [("Raj", "app deleted", 1, None), ("Raj", "key cancelled", 1, 1)],
+        [("Raj", "app_deleted", 1, None), ("Raj", "key_cancelled", 1, 1)],
     ]
-    # Sam is gone from the list, but the audit still has him.
-    assert await query_rows(engine, "SELECT developer_name, developer_email FROM audit_records WHERE id = 1") == [
+    # Who was on it is still in the audit.
+    assert await query_rows(engine, f"SELECT developer, email FROM {AUDIT} WHERE id = 1") == [
         ("Sam", "sam@example.com")
     ]
 
 
 async def test_an_app_without_a_working_key_has_no_key_record(admin, engine):
     await _delete(admin, app_id=2)
-    assert await _records(engine) == [("Raj", "app deleted", 2, None)]
+    assert await _records(engine) == [("Raj", "app_deleted", 2, None)]
 
 
 async def test_a_developer_who_is_also_on_another_app_stays_there(admin, engine):
     await admin.post("/api/apps/1/developers", json=LEA)
     await admin.post("/api/apps/2/developers", json=SAM)
     await _delete(admin)
-    assert await query_rows(engine, "SELECT name FROM developers") == [("Sam",)]
-    assert await query_rows(engine, "SELECT app_id, developer_id FROM developer_app") == [(2, 1)]
+    assert await query_rows(engine, "SELECT name FROM developers ORDER BY id") == [("Sam",), ("Lea",)]
+    assert await query_rows(engine, "SELECT app_id, developer_id FROM app_developers") == [(2, 1)]
 
 
 async def test_its_names_stay_taken(admin):
     await admin.post("/api/apps/1/rename", json={"name": "Comet"})
     await _delete(admin)
     budgets = [
-        {"company": company, "monthly_amount": "1", "alert_amount": None}
-        for company in ("openai", "anthropic", "northwind")
+        {"provider": provider, "monthly_amount": "1", "alert_amount": None}
+        for provider in ("openai", "anthropic", "northwind")
     ]
     for name in ("comet", "Survey-chat"):  # its last name, and an old one
         answer = await admin.post("/api/apps", json={"name": name, "developers": [LEA], "budgets": budgets})
@@ -125,8 +132,8 @@ async def test_the_next_request_is_refused_with_app_deleted_and_saved(admin, eng
     # The old request still shows the app's name, and that it's deleted.
     assert await query_rows(
         engine,
-        "SELECT r.status, r.reason, r.key_id, a.name, a.deleted FROM requests r"
-        " JOIN keys k ON k.id = r.key_id JOIN apps a ON a.id = k.app_id ORDER BY r.sent_at",
+        "SELECT r.status, r.status_reason, r.gateway_key_id, a.name, a.is_deleted FROM requests r"
+        " JOIN gateway_keys k ON k.id = r.gateway_key_id JOIN apps a ON a.id = k.app_id ORDER BY r.created_at",
     ) == [("done", None, 1, "Survey chat", True), ("refused", "app deleted", 1, "Survey chat", True)]
 
 
@@ -182,7 +189,7 @@ async def test_nothing_is_added_at_its_next_top_up_date(admin, engine):
         ("key/create", None),
         ("key/show", None),
         ("key/cancel", {"key_id": 1}),
-        ("budgets", {"budgets": [{"company": "openai", "monthly_amount": "5", "alert_amount": None}]}),
+        ("budgets", {"budgets": [{"provider": "openai", "monthly_amount": "5", "alert_amount": None}]}),
     ],
 )
 async def test_a_deleted_app_cannot_be_changed(admin, engine, address, body):

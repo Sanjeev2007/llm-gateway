@@ -1,0 +1,82 @@
+/* The providers page: two cards side by side. */
+.providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+
+  @media (max-width: 1000px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The "fake" mark sits next to its title. */
+  & .card-h {
+    justify-content: flex-start;
+  }
+
+  & ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  & li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    /* The button goes under the name when there's no room beside it. */
+    & > div {
+      flex: 1 1 120px;
+      min-width: 0;
+    }
+  }
+
+  & small {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  & code {
+    padding: 0;
+    background: none;
+    font-family: var(--mono);
+  }
+
+  & [data-slot="select-trigger"] {
+    min-width: min(160px, 100%);
+    min-height: 32px;
+  }
+}
+
+/* A narrower label than the usual row's, so that the longest mode fits in the list's button. */
+.providers .fake-row {
+  grid-template-columns: 120px minmax(0, 1fr);
+}
+
+/* On a narrow window the label goes above the list, and the button's words can wrap. */
+@media (max-width: 700px) {
+  .providers li {
+    padding: 12px 8px;
+
+    & button {
+      height: auto;
+      max-width: 100%;
+      padding: 4px;
+      white-space: normal;
+    }
+  }
+
+  .providers .fake-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}

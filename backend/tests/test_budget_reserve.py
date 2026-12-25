@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from sqlalchemy import text
 
-from app.budgets import max_request_cost
-from app.providers.base import Provider, ProviderChunk
+from app.services.budgets import max_request_cost
+from app.services.providers.base import Provider, ProviderChunk
 from scripts.seed import seed
 from tests.helpers import FakeProvider, make_settings, running_gateway, send
 
@@ -29,7 +29,13 @@ class HoldingProvider(Provider):
 
 async def _set_northwind_budget(engine, added: Decimal, monthly_amount: Decimal | None = None) -> None:
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE budget_months SET added = :a, carried_over = 0, spent = 0, reserved = 0"), {"a": added})
+        await conn.execute(
+            text(
+                "UPDATE budget_months"
+                " SET added_amount = :a, carried_over_amount = 0, spent_amount = 0, reserved_amount = 0"
+            ),
+            {"a": added},
+        )
         if monthly_amount is not None:
             await conn.execute(text("UPDATE budgets SET monthly_amount = :m"), {"m": monthly_amount})
 
@@ -51,7 +57,7 @@ async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_ke
 
         # While the winner is waiting, reserved on the month equals the waiting request's reserved amount.
         async with engine.connect() as conn:
-            month_reserved = await conn.scalar(text("SELECT reserved FROM budget_months"))
+            month_reserved = await conn.scalar(text("SELECT reserved_amount FROM budget_months"))
             started_rows = (
                 await conn.execute(
                     text("SELECT reserved_amount, budget_month_id FROM requests WHERE status = 'started'")
@@ -79,7 +85,10 @@ async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_ke
     async with engine.connect() as conn:
         refused_row = (
             await conn.execute(
-                text("SELECT status, reason, reserved_amount, budget_month_id FROM requests WHERE request_id = :id"),
+                text(
+                    "SELECT status, status_reason, reserved_amount, budget_month_id FROM requests"
+                    " WHERE request_code = :id"
+                ),
                 {"id": refused["request_id"]},
             )
         ).one()
@@ -105,7 +114,7 @@ async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
             _, pending = await asyncio.wait(pending, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
 
         async with engine.connect() as conn:
-            waiting_reserved = await conn.scalar(text("SELECT reserved FROM budget_months"))
+            waiting_reserved = await conn.scalar(text("SELECT reserved_amount FROM budget_months"))
             started_reserved = await conn.scalar(
                 text("SELECT coalesce(sum(reserved_amount), 0) FROM requests WHERE status = 'started'")
             )
@@ -120,7 +129,8 @@ async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
     assert (ok_count, refused_count) == (allow_count, 20 - allow_count)
 
     async with engine.connect() as conn:
-        month_reserved, month_spent = (await conn.execute(text("SELECT reserved, spent FROM budget_months"))).one()
+        month = (await conn.execute(text("SELECT reserved_amount, spent_amount FROM budget_months"))).one()
+        month_reserved, month_spent = month
         assert month_reserved == 0
         assert month_spent <= one_cost * allow_count
 
@@ -144,7 +154,10 @@ async def test_app_with_no_budget_gets_no_budget_error(engine, app_key):
     async with engine.connect() as conn:
         row = (
             await conn.execute(
-                text("SELECT status, reason, reserved_amount, budget_month_id FROM requests WHERE request_id = :id"),
+                text(
+                    "SELECT status, status_reason, reserved_amount, budget_month_id FROM requests"
+                    " WHERE request_code = :id"
+                ),
                 {"id": error["request_id"]},
             )
         ).one()
@@ -162,7 +175,7 @@ async def test_zero_monthly_and_nothing_left_gets_no_budget_error(engine, app_ke
     assert response.json()["error"]["message"] == "no budget for Northwind AI"
 
 
-async def test_over_budget_does_not_affect_other_apps_or_other_companies(engine, app_key, key_secret):
+async def test_over_budget_does_not_affect_other_apps_or_other_providers(engine, app_key, key_secret):
     other_app_key = await seed(engine, "Other app")
 
     # Empty Survey chat's Northwind budget, and give Survey chat an OpenAI budget instead.
@@ -170,18 +183,22 @@ async def test_over_budget_does_not_affect_other_apps_or_other_companies(engine,
         survey_id = await conn.scalar(text("SELECT id FROM apps WHERE name = 'Survey chat'"))
         await conn.execute(
             text(
-                "UPDATE budget_months SET added = 0 "
-                "WHERE budget_id = (SELECT id FROM budgets WHERE app_id = :a AND company = 'northwind')"
+                "UPDATE budget_months SET added_amount = 0 "
+                "WHERE budget_id = (SELECT b.id FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id"
+                " WHERE app_id = :a AND p.name = 'northwind')"
             ),
             {"a": survey_id},
         )
-        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
+        await conn.execute(text("INSERT INTO ai_providers (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
         openai_budget_id = await conn.scalar(
-            text("INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, 'openai', 50) RETURNING id"),
+            text(
+                "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount)"
+                " VALUES (:a, (SELECT id FROM ai_providers WHERE name = 'openai'), 50) RETURNING id"
+            ),
             {"a": survey_id},
         )
         await conn.execute(
-            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 50)"),
+            text("INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (:b, CURRENT_DATE, 50)"),
             {"b": openai_budget_id},
         )
 
@@ -189,24 +206,27 @@ async def test_over_budget_does_not_affect_other_apps_or_other_companies(engine,
     async with running_gateway(providers={"northwind": FakeProvider(), "openai": openai_fake}) as client:
         blocked = await send(client, app_key, "Hi", model="northwind-1")
         other_app_ok = await send(client, other_app_key, "Hi", model="northwind-1")
-        other_company_ok = await send(client, app_key, "Hi", model="gpt-6-luna")
+        other_provider_ok = await send(client, app_key, "Hi", model="gpt-6-luna")
 
     assert blocked.status_code == 402
     assert blocked.json()["error"]["message"] == "over budget for Northwind AI"
     assert other_app_ok.status_code == 200
-    assert other_company_ok.status_code == 200
+    assert other_provider_ok.status_code == 200
 
 
 async def test_over_budget_for_openai_suggests_anthropic_only(engine, app_key):
     async with engine.begin() as conn:
         survey_id = await conn.scalar(text("SELECT id FROM apps WHERE name = 'Survey chat'"))
-        await conn.execute(text("INSERT INTO companies (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
+        await conn.execute(text("INSERT INTO ai_providers (name) VALUES ('openai') ON CONFLICT DO NOTHING"))
         budget_id = await conn.scalar(
-            text("INSERT INTO budgets (app_id, company, monthly_amount) VALUES (:a, 'openai', 50) RETURNING id"),
+            text(
+                "INSERT INTO budgets (app_id, ai_provider_id, monthly_amount)"
+                " VALUES (:a, (SELECT id FROM ai_providers WHERE name = 'openai'), 50) RETURNING id"
+            ),
             {"a": survey_id},
         )
         await conn.execute(
-            text("INSERT INTO budget_months (budget_id, starts_on, added) VALUES (:b, CURRENT_DATE, 0)"),
+            text("INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (:b, CURRENT_DATE, 0)"),
             {"b": budget_id},
         )
 
@@ -216,4 +236,4 @@ async def test_over_budget_for_openai_suggests_anthropic_only(engine, app_key):
     assert response.status_code == 402
     error = response.json()["error"]
     assert error["message"] == "over budget for OpenAI"
-    assert error["hint"] == "You can choose another company: Anthropic."
+    assert error["hint"] == "You can choose another provider: Anthropic."

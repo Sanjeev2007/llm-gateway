@@ -1,11 +1,19 @@
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
-import { useState } from "react";
-import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
+import {
+  addDeveloper,
+  changeDeveloperEmail,
+  checkDeveloperEmail,
+  removeDeveloper,
+  type Developer,
+} from "../../api";
 import Icon, { PLUS_SHAPE } from "../../Icon";
+import { emailProblem, textProblem } from "../../shared/boxChecks";
+import { CheckedBox } from "../../shared/CheckedBox";
 import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
 import { TableBox } from "../../shared/TableBox";
+import { useDraft } from "../../shared/useDraft";
+import { useGatewayProblem } from "../../shared/useGatewayProblem";
 import type { PartProps } from "../AppPage";
 
 // Who works on the app now.
@@ -51,16 +59,19 @@ type RowProps = PartProps & { developer: Developer; onNewKey: () => void };
 
 function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   const { id, name } = developer;
-  // Nothing typed yet, or what was typed is saved: the box shows the developer's email.
-  const [typed, setTyped] = useState<string>();
-  const email = typed ?? developer.email;
+  const [email, setTyped, forget] = useDraft(developer.email);
+
+  const changed = email.trim() !== developer.email;
+  const problem = changed ? emailProblem(email) : undefined;
+  const taken = useGatewayProblem(changed && !problem ? email : undefined, (typed) =>
+    checkDeveloperEmail(id, typed.trim())
+  );
 
   async function save() {
-    const sent = typed;
+    if (taken) return; // the box already says so
     const message = "Email saved · every app they are on shows it";
     if (await act(() => changeDeveloperEmail(id, email.trim()), message)) {
-      // Something else may have been typed while this was being saved.
-      setTyped((now) => (now === sent ? undefined : now));
+      forget(email);
     }
   }
 
@@ -94,16 +105,19 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
         {canChange ? (
           // Enter in the box presses Save.
           <form className="dev-row" noValidate onSubmit={(event) => event.preventDefault()}>
-            <Input
+            <CheckedBox
               type="email"
-              autoComplete="off"
               aria-label={`${name}'s email`}
               value={email}
               onChange={(event) => setTyped(event.currentTarget.value)}
+              problem={problem}
+              refused={taken}
             />
-            <Button type="submit" disabled={email.trim() === developer.email} onClick={save}>
-              Save
-            </Button>
+            {changed && (
+              <Button type="submit" onClick={save}>
+                Save
+              </Button>
+            )}
             <Button data-variant="destructive" onClick={remove}>
               Remove
             </Button>
@@ -116,34 +130,42 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   );
 }
 
-const NOBODY = { name: "", email: "" };
+// Only the boxes that were typed in are there: the others are empty and quiet.
+const NOBODY: { name?: string; email?: string } = {};
 
 function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
-  const [typed, setTyped] = useState(NOBODY);
+  const [typed, setTyped, forget] = useDraft(NOBODY);
+  const { name, email } = typed;
+
+  // The page knows who is on the app, so it needs no question to the gateway. Capitals don't count.
+  function emailOnApp(typed: string) {
+    const there = app.developers.find((developer) => developer.email.toLowerCase() === typed.trim().toLowerCase());
+    return there && `${there.name} is already on this app`;
+  }
 
   async function add() {
-    const sent = typed;
-    if (await act(() => addDeveloper(app.id, sent.name.trim(), sent.email.trim()), "Developer added")) {
-      setTyped((now) => (now === sent ? NOBODY : now));
+    const send = () => addDeveloper(app.id, (name ?? "").trim(), (email ?? "").trim());
+    if (await act(send, "Developer added")) {
+      forget(typed);
     }
   }
 
   return (
     <form className="form-foot add-developer" noValidate onSubmit={(event) => event.preventDefault()}>
-      <Input
-        autoComplete="off"
+      <CheckedBox
         aria-label="Developer name"
         placeholder="Name"
-        value={typed.name}
+        value={name ?? ""}
         onChange={(event) => setTyped({ ...typed, name: event.currentTarget.value })}
+        problem={name === undefined ? undefined : textProblem(name)}
       />
-      <Input
+      <CheckedBox
         type="email"
-        autoComplete="off"
         aria-label="Developer email"
         placeholder="Email"
-        value={typed.email}
+        value={email ?? ""}
         onChange={(event) => setTyped({ ...typed, email: event.currentTarget.value })}
+        problem={email === undefined ? undefined : (emailProblem(email) ?? emailOnApp(email))}
       />
       <Button type="submit" onClick={add}>
         <Icon>{PLUS_SHAPE}</Icon>

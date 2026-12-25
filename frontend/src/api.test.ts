@@ -11,17 +11,19 @@ import {
   deleteApp,
   getApp,
   getApps,
+  getAppUsage,
   getAudit,
   getAuditFilters,
-  getCompanies,
   getPeople,
   getPerson,
+  getProviders,
   getRequest,
   getRequests,
+  getUsage,
   logIn,
   logOut,
-  markCompanyDown,
-  markCompanyUp,
+  markProviderDown,
+  markProviderUp,
   rejectPerson,
   removeDeveloper,
   removePerson,
@@ -82,7 +84,7 @@ describe("Calls to the gateway", () => {
   });
 });
 
-describe("Addresses of the People and Audit pages", () => {
+describe("Addresses of the People, Audit and Usage pages", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -95,10 +97,16 @@ describe("Addresses of the People and Audit pages", () => {
     ["filters not chosen", () => getAudit({ kind: "", from: "", to: "" }), "/api/audit"],
     [
       "every filter",
-      () => getAudit({ who: "raj", kind: "Person", from: "2026-12-14", to: "2026-12-23", before: 51 }),
-      "/api/audit?who=raj&kind=Person&from=2026-12-14&to=2026-12-23&before=51",
+      () => getAudit({ who: "raj", kind: "Person", timeframe: "custom", from: "2026-12-14", to: "2026-12-23", before: 51 }),
+      "/api/audit?who=raj&kind=Person&timeframe=custom&from=2026-12-14&to=2026-12-23&before=51",
     ],
     ["the filters' choices", () => getAuditFilters(), "/api/audit/filters"],
+    ["the usage", () => getUsage({ timeframe: "month" }), "/api/usage?timeframe=month"],
+    [
+      "an app's usage",
+      () => getAppUsage(7, { timeframe: "custom", from: "2026-12-14", to: "2026-12-23" }),
+      "/api/apps/7/usage?timeframe=custom&from=2026-12-14&to=2026-12-23",
+    ],
   ])("reads %s", async (_, call, address) => {
     const fetchSpy = answerWith(Response.json({}));
 
@@ -131,19 +139,22 @@ describe("Addresses of the People and Audit pages", () => {
 const APP = {
   name: "Survey chat",
   developers: [{ name: "Ravi", email: "ravi@example.com" }],
-  budgets: [{ company: "openai" as const, monthly_amount: "50.00", alert_amount: null }],
+  budgets: [{ provider: "openai" as const, monthly_amount: "50.00", alert_amount: null }],
   requests_per_minute: 60,
   tokens_per_minute: 60000,
   max_running: 5,
 };
 
-describe("The calls for apps, companies and requests", () => {
+describe("The calls for apps, providers and requests", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it.each<[string, string, () => Promise<unknown>, object?]>([
     ["GET", "/api/apps", () => getApps()],
+    ["GET", "/api/apps?after=7", () => getApps("", 7)],
+    ["POST", "/api/apps/search", () => getApps("8f3"), { search: "8f3" }],
+    ["POST", "/api/apps/search", () => getApps("8f3", 7), { search: "8f3", after: 7 }],
     ["GET", "/api/apps/3", () => getApp(3)],
     ["POST", "/api/apps", () => createApp(APP), APP],
     ["POST", "/api/apps/3/rename", () => renameApp(3, "Poll chat"), { name: "Poll chat" }],
@@ -156,12 +167,13 @@ describe("The calls for apps, companies and requests", () => {
     ["POST", "/api/apps/3/key/cancel", () => cancelKey(3, 8), { key_id: 8 }],
     ["POST", "/api/keys/search", () => searchKeys("8f3"), { part: "8f3" }],
     ["POST", "/api/apps/3/budgets", () => setBudgets(3, APP.budgets), { budgets: APP.budgets }],
-    ["GET", "/api/companies", () => getCompanies()],
-    ["POST", "/api/companies/openai/down", () => markCompanyDown("openai")],
-    ["POST", "/api/companies/anthropic/up", () => markCompanyUp("anthropic")],
-    ["PUT", "/api/companies/northwind/mode", () => setFakeMode("slow"), { mode: "slow" }],
-    ["GET", "/api/requests", () => getRequests()],
-    ["GET", "/api/requests?before=a_1%26b", () => getRequests("a_1&b")],
+    ["GET", "/api/providers", () => getProviders()],
+    ["POST", "/api/providers/openai/down", () => markProviderDown("openai")],
+    ["POST", "/api/providers/anthropic/up", () => markProviderUp("anthropic")],
+    ["PUT", "/api/providers/northwind/mode", () => setFakeMode("slow"), { mode: "slow" }],
+    ["GET", "/api/requests", () => getRequests("")],
+    ["GET", "/api/requests?before=a_1%26b", () => getRequests("", "a_1&b")],
+    ["GET", "/api/requests?search=50%25+%26+off&before=a", () => getRequests("50% & off", "a")],
     ["GET", "/api/requests/a%2Fb%3Fc", () => getRequest("a/b?c")],
     ["GET", "/api/apps/3%2Fkey%3F", () => getApp("3/key?")],
   ])("asks %s %s", async (method, path, call, body) => {

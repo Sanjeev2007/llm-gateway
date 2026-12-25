@@ -1,195 +1,266 @@
 /* Everything is nested under .live-map, so these short names can't clash with another screen's. */
 .live-map {
-  font-variant-numeric: tabular-nums;
-
-  .traffic {
-    overflow-x: auto;
+  /* The page's first row, as far from the tiles as the cards are from each other. */
+  & > .page-picks {
+    margin-bottom: 16px;
   }
 
-  .legend {
-    display: flex;
+  & > p.faint {
+    margin: 0 0 16px;
+  }
+
+  /* Four tiles side by side, or two by two where there's less room. */
+  .tiles-box {
+    container-type: inline-size;
+    margin-bottom: 16px;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
-    font-size: 12px;
-    color: var(--muted);
-  }
 
-  .legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .legend i {
-    width: 18px;
-    border-top: 2px solid var(--ok-line);
-  }
-
-  .legend i.down {
-    border-top: 2px dashed var(--red);
-  }
-
-  .legend i.quiet {
-    border-top: 2px dotted var(--faint);
-  }
-
-  .map-wrap {
-    position: relative;
-    box-sizing: content-box;
-    min-width: 900px;
-    margin: 16px 20px 20px;
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-in);
-    background-image: radial-gradient(var(--border) 1px, transparent 1px);
-    background-size: 18px 18px;
-  }
-
-  .lines {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-
-  .line {
-    fill: none;
-    stroke: var(--ok-line);
-    stroke-width: 2.5;
-  }
-
-  .line.down {
-    stroke: var(--red);
-    stroke-dasharray: 7 5;
-  }
-
-  .line.quiet {
-    stroke: var(--faint);
-    stroke-width: 1.5;
-    stroke-dasharray: 2 4;
-  }
-
-  .dot {
-    fill: var(--ok-line);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .dot {
-      display: none;
+    @container (min-width: 1056px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 
-  .col-label {
-    position: absolute;
-    top: 14px;
+  .tile-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    margin: 3px 0 2px;
+
+    & b {
+      color: var(--text);
+      white-space: nowrap;
+    }
+  }
+
+  .tile-under,
+  .tile-note {
+    min-height: 1.5em;
+    line-height: 1.5;
+  }
+
+  /* The change, and not the arrow inside it. */
+  .tile-under > span {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .tile-under > .good {
+    color: var(--ok);
+  }
+
+  .tile-under > .bad {
+    color: var(--red);
+  }
+
+  .small-line {
+    flex: none;
+    min-width: 0;
+    margin-bottom: 4px;
+  }
+
+  .traffic {
+    container-type: inline-size;
+  }
+
+  .traffic .card-h {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--head-face);
+
+    /* The search and the pick never move, however long the heading and the words at the end are: in one row their
+       columns are as wide for each, and where that has no room, also for two dates, the heading has its own row. */
+    @container (min-width: 1020px) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px max-content 160px;
+    }
+
+    & h2 {
+      flex-basis: 100%;
+    }
+  }
+
+  .thicker {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* The search for an app to add, with its button inside the box's end. */
+  .app-search {
+    display: flex;
+    align-items: center;
+    width: 280px;
+
+    & input {
+      flex: 1;
+      min-width: 0;
+      padding-inline-end: 32px;
+    }
+
+    & button {
+      width: 32px;
+      margin-inline-start: -32px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--faint);
+    }
+  }
+
+  /* The map is drawn as wide as the card, but never so narrow that its words run into each other. */
+  .map-box {
+    overflow-x: auto;
+  }
+
+  .bands {
+    display: block;
+    fill: var(--muted);
+    font-size: 13px;
+  }
+
+  /* A ring around all of a row and its band would cover half the map, so it goes around the words. */
+  .flow:focus-visible,
+  .map-gateway:focus-visible {
+    outline: none;
+  }
+
+  /* A foreignObject cuts off what's outside it, which would leave only the ring's corners. */
+  .bands foreignObject {
+    overflow: visible;
+  }
+
+  .flow:focus-visible :is(.map-label, .map-end) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+    border-radius: var(--radius-chip);
+  }
+
+  /* An app's name stands beside its band's start, with its count in a column of its own between them. How big the
+     two are goes by the app's traffic (LiveMapBands.tsx). */
+  .map-label {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 19px;
+    line-height: 19px;
+    color: var(--text);
+    white-space: nowrap;
+
+    & .map-name {
+      letter-spacing: -0.005em;
+    }
+
+    & .map-count {
+      flex: none;
+      min-width: 62px;
+      padding-left: 8px;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    & .pill {
+      height: 16px;
+      margin: 0 0 0 8px;
+      padding: 0 6px;
+      font-size: 11px;
+    }
+  }
+
+  .map-end {
+    line-height: 17px;
+    color: var(--muted);
+    white-space: nowrap;
+
+    /* In a narrow card a long mode goes to a line of its own, so that the name stays whole. */
+    & > :first-child {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 9px;
+      color: var(--text);
+    }
+
+    /* The provider's name, and the line under it. */
+    & > :first-child .map-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      font-stretch: 110%;
+    }
+
+    & > .map-name {
+      font-size: 12.5px;
+    }
+  }
+
+  .map-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &.bad {
+      color: var(--red);
+    }
+  }
+
+  .map-state {
+    flex: none;
     font-size: 12px;
     font-weight: 500;
     color: var(--faint);
+
+    &.up {
+      color: var(--ok);
+    }
+
+    &.down {
+      color: var(--red);
+    }
   }
 
-  .node {
-    position: absolute;
-    width: 212px;
-    /* `top` is the node's middle, where its line arrives. */
-    transform: translateY(-50%);
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--panel);
+  .map-say {
+    min-height: 20px;
+    padding: 0 16px 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+/* The search's list, which is drawn outside the page: a long name is cut as on the map, and the line about what
+   was found sits like the apps under it. */
+.app-found {
+  max-width: min(360px, var(--available-width));
+
+  /* Room for a developer's whole name beside most apps' names. */
+  &:has(.found-by) {
+    max-width: min(440px, var(--available-width));
   }
 
-  .node.gateway {
-    width: 240px;
-    border-color: var(--faint);
-  }
-
-  .node-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .node-name {
-    flex: 1;
+  & [data-slot="combobox-item"] span {
     min-width: 0;
-  }
-
-  .node-name b {
-    display: block;
-  }
-
-  .node-name :is(a, .sub) {
-    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .node-name a:hover {
-    text-decoration: underline;
-  }
-
-  .sub {
-    font-size: 12px;
+  /* The developer it was found by gets what's left beside the name, which keeps the room it needs. */
+  & [data-slot="combobox-item"] .found-by {
+    flex: 1 1 0;
     color: var(--muted);
-  }
-
-  .node-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-chip);
-    background: var(--hover);
     font-size: 12px;
-    font-weight: 600;
+    text-align: right;
   }
+}
 
-  .gateway .node-icon {
-    border: 0;
-    background: var(--accent);
-    color: var(--accent-ink);
-  }
-
-  .node-row {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed var(--border);
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .node-row b {
-    color: var(--text);
-  }
-
-  .node-row + .node-row {
-    margin-top: 0;
-    padding-top: 3px;
-    border-top: 0;
-  }
-
-  /* v5's size in a node. The shared pill is taller: the extra classes here win whichever file loads last. */
-  .node .pill {
-    align-self: flex-start;
-    height: 20px;
-    margin: 0;
-    padding: 0 6px;
-    font-size: 12px;
-  }
-
-  .line-label {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    padding: 1px 8px;
-    border: 1px solid var(--border);
-    border-radius: 99px;
-    background: var(--panel);
-    font-size: 12px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
+.app-found [data-slot="combobox-status"] {
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--muted);
 }

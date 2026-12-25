@@ -1,4 +1,4 @@
-/* Login, Sign-up and Waiting, as drawn in v5 */
+/* Login, Sign-up and Waiting */
 .auth {
   min-height: 100vh;
   display: grid;
@@ -9,15 +9,19 @@
 }
 
 .auth-brand {
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .auth-card {
+  position: relative; /* for the shine (Shell.css) */
   width: 380px;
   max-width: 92vw;
-  background: var(--panel);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-edge);
   border-radius: var(--radius-card);
+  background: var(--card-face);
+  box-shadow: var(--card-shadow);
   padding: 24px;
 }
 
@@ -29,8 +33,6 @@
 
 .auth h1 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 500;
 }
 
 .auth p {

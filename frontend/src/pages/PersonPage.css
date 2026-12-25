@@ -1,85 +1,45 @@
-/* v5's person page: the details as labelled rows, with the buttons under them. */
+/* v6's person page: the details and the buttons on the left, the recent changes on the right. */
 .person {
-  /* One column in the middle: the heading stays lined up with the cards. */
-  max-width: 760px;
-  margin: 0 auto;
-
-  & .page-head {
-    align-items: center;
-    gap: 10px;
+  & :is(dl, dd) {
+    margin: 0;
   }
 
-  & .page-head .avatar {
-    width: 32px;
-    height: 32px;
-    font-size: 13px;
-  }
-
-  & h1 .pill {
-    margin-left: 4px;
-    vertical-align: middle;
-    letter-spacing: 0;
-  }
-
-  & :is(.page-head, dd, td) {
+  & .card-h h2 {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
 
-  & dl {
-    margin: 0;
+  /* Who's share is set, or a long "What" squeezes a short name onto two lines. */
+  & :is(th, td):nth-child(2) {
+    width: 25%;
   }
 
-  & dl > div {
-    display: grid;
-    grid-template-columns: 200px 1fr;
-    gap: 16px;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
-
-    &:last-child {
-      border-bottom: 0;
-    }
-  }
-
-  & dt {
-    font-weight: 500;
-  }
-
-  & dd {
-    margin: 0;
-  }
-
-  & small {
-    display: block;
-    margin-top: 4px;
-    color: var(--muted);
-    font-size: 12px;
+  & td:not(:first-child) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   & .values {
     color: var(--faint);
   }
 
-  & td:last-child {
-    white-space: normal;
+  /* Beside the sidebar there's no room for a label beside its value. */
+  @media (max-width: 600px) {
+    & .two-col .frow {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding-inline: 8px;
+    }
   }
 }
 
 .person-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 20px;
   border-top: 1px solid var(--border);
 
+  /* The text beside the button, on lines of its own. */
   & > span {
+    flex: 1 1 200px;
     color: var(--faint);
-  }
-
-  /* The main button sits at the right end. */
-  & > .last {
-    margin-left: auto;
   }
 }
 

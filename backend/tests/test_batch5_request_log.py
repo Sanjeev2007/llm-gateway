@@ -4,10 +4,10 @@ import re
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
-from app.providers.base import Provider, ProviderChunk, ProviderError
-from app.request_ids import make_request_id
+from app.core.request_ids import make_request_code
+from app.services.providers.base import Provider, ProviderChunk, ProviderError
 from tests.helpers import FakeProvider, post_chat, running_gateway, send
 
 ID_SHAPE = r"_\d{8}_\d{6}_[a-z0-9]{4}"
@@ -15,28 +15,28 @@ ID_SHAPE = r"_\d{8}_\d{6}_[a-z0-9]{4}"
 
 async def _rows(engine):
     async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT * FROM requests ORDER BY sent_at"))).all()
+        return (await conn.execute(text("SELECT * FROM requests ORDER BY created_at"))).all()
 
 
 async def test_one_request_gives_one_done_row_with_prompt_and_reply(engine, app_key):
     async with running_gateway() as client:
         response = await send(client, app_key, "Hello there")
     [row] = await _rows(engine)
-    assert re.fullmatch("survey-chat" + ID_SHAPE, row.request_id)
-    assert response.json()["id"] == row.request_id
-    assert (row.status, row.reason) == ("done", None)
+    assert re.fullmatch("survey-chat" + ID_SHAPE, row.request_code)
+    assert response.json()["id"] == row.request_code
+    assert (row.status, row.status_reason) == ("done", None)
     assert "Hello there" in row.prompt and '"model"' in row.prompt  # the full request
     assert row.reply == response.json()["choices"][0]["message"]["content"]
-    assert row.sent_at <= row.received_at
-    assert row.key_id is not None
+    assert row.created_at <= row.replied_at
+    assert row.gateway_key_id is not None
 
 
-async def test_saved_as_started_before_the_company_is_called(engine, app_key):
+async def test_saved_as_started_before_the_provider_is_called(engine, app_key):
     seen = []
 
     class LooksAtTheLog(Provider):
         async def stream_chat(self, model, messages, max_tokens=500):
-            seen.extend((r.status, r.received_at) for r in await _rows(engine))
+            seen.extend((r.status, r.replied_at) for r in await _rows(engine))
             yield ProviderChunk(text="ok", tokens_in=1, tokens_out=1)
 
     async with running_gateway(providers={"northwind": LooksAtTheLog()}) as client:
@@ -45,28 +45,31 @@ async def test_saved_as_started_before_the_company_is_called(engine, app_key):
 
 
 @pytest.mark.parametrize("failure", [ProviderError("server error"), RuntimeError("a bug in the gateway")])
-async def test_company_failure_is_saved_as_failed(engine, app_key, failure):
+async def test_provider_failure_is_saved_as_failed(engine, app_key, failure):
     async with running_gateway(providers={"northwind": FakeProvider(error=failure)}) as client:
         response = await send(client, app_key)
     [row] = await _rows(engine)
     assert response.status_code == 502
-    assert (row.status, row.reason, row.reply, row.received_at) == ("failed", "provider failed", None, None)
-    assert response.json()["error"]["request_id"] == row.request_id
+    assert (row.status, row.status_reason, row.reply, row.replied_at) == ("failed", "provider failed", None, None)
+    assert response.json()["error"]["request_id"] == row.request_code
 
 
 async def test_database_refuses_a_request_for_a_key_that_does_not_exist(engine):
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
             await conn.execute(
-                text("INSERT INTO requests (request_id, key_id, status, prompt, sent_at) VALUES ('x', 999, 'done', '', now())")
+                text(
+                    "INSERT INTO requests (request_code, gateway_key_id, status, prompt, created_at)"
+                    " VALUES ('x', 999, 'done', '', now())"
+                )
             )
 
 
 async def test_database_refuses_an_unknown_status(engine):
-    with pytest.raises(IntegrityError):
+    with pytest.raises(DBAPIError, match="invalid input value for enum request_status"):
         async with engine.begin() as conn:
             await conn.execute(
-                text("INSERT INTO requests (request_id, status, prompt, sent_at) VALUES ('x', 'maybe', '', now())")
+                text("INSERT INTO requests (request_code, status, prompt, created_at) VALUES ('x', 'maybe', '', now())")
             )
 
 
@@ -75,22 +78,22 @@ async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_
         made_up = await send(client, "gw_made_up")
         no_model = await post_chat(client, app_key, json={"messages": [{"role": "user", "content": "Hi"}]})
         async with engine.begin() as conn:
-            await conn.execute(text("UPDATE keys SET cancelled = true"))
+            await conn.execute(text("UPDATE gateway_keys SET is_cancelled = true"))
         cancelled = await send(client, app_key)
 
     rows = await _rows(engine)
-    assert [(r.status, r.reason) for r in rows] == [
+    assert [(r.status, r.status_reason) for r in rows] == [
         ("refused", "invalid key"),
         ("refused", "bad request: model is required"),
         ("refused", "key cancelled"),
     ]
-    assert re.fullmatch("invalid" + ID_SHAPE, rows[0].request_id)
-    assert [r.key_id is None for r in rows] == [True, False, False]
+    assert re.fullmatch("invalid" + ID_SHAPE, rows[0].request_code)
+    assert [r.gateway_key_id is None for r in rows] == [True, False, False]
     for row, response in zip(rows, (made_up, no_model, cancelled)):
         error = response.json()["error"]
-        assert (error["message"], error["request_id"]) == (row.reason, row.request_id)
+        assert (error["message"], error["request_id"]) == (row.status_reason, row.request_code)
         assert set(error) == {"type", "message", "request_id"}
-        assert row.received_at is None
+        assert row.replied_at is None
 
 
 async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_key):
@@ -99,9 +102,9 @@ async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_k
     [row] = await _rows(engine)
     assert response.status_code == 400
     assert response.json()["error"]["message"] == "bad request: streaming is not supported"
-    assert (row.status, row.reason) == ("refused", "bad request: streaming is not supported")
+    assert (row.status, row.status_reason) == ("refused", "bad request: streaming is not supported")
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM parts")) == 0
+        assert await conn.scalar(text("SELECT count(*) FROM request_attempts")) == 0
 
 
 async def test_stream_false_gets_a_normal_reply(app_key):
@@ -132,17 +135,17 @@ async def test_odd_characters_in_a_message_do_not_break_the_log(engine, app_key)
 
 async def test_a_taken_id_gets_another_random_part(engine, app_key, monkeypatch):
     randoms = iter("aaaa" + "aaaa" + "bbbb")
-    monkeypatch.setattr("app.request_ids.secrets.choice", lambda _: next(randoms))
+    monkeypatch.setattr("app.core.request_ids.secrets.choice", lambda _: next(randoms))
     fixed = datetime(2026, 12, 21, 10, 15, tzinfo=UTC)
     async with running_gateway() as client:
         monkeypatch.setattr(client.app.state.clock, "now", lambda: fixed)
         assert (await send(client, app_key)).status_code == 200
         assert (await send(client, app_key)).status_code == 200
-    ids = sorted(r.request_id for r in await _rows(engine))
+    ids = sorted(r.request_code for r in await _rows(engine))
     assert [i[-4:] for i in ids] == ["aaaa", "bbbb"]
 
 
 def test_id_uses_the_local_time_and_a_lowercase_app_name():
     when = datetime(2026, 12, 21, 10, 15, 0).astimezone()
-    assert re.fullmatch(r"survey-chat_20261221_101500_[a-z0-9]{4}", make_request_id("Survey chat", when))
-    assert make_request_id(None, when).startswith("invalid_20261221_101500_")
+    assert re.fullmatch(r"survey-chat_20261221_101500_[a-z0-9]{4}", make_request_code("Survey chat", when))
+    assert make_request_code(None, when).startswith("invalid_20261221_101500_")

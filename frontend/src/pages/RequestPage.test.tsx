@@ -1,20 +1,34 @@
 // Task 66: one request's page, inside the whole app with a stand-in gateway.
-import { toast } from "@ui-sdk/react/toast";
-import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestDetails, RequestPart } from "../api";
-import { ADMIN, answer, gateway, heading, held, open, pass, press, refused, VIEWER, type Reply, whereAmI } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  columns,
+  fakeTimersForEachTest,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  press,
+  refused,
+  VIEWER,
+  type Reply,
+  whereAmI,
+} from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const ID = "survey-chat_20261223_145800_8f3k";
-const NOTHING_USED = "No tokens used: the request stopped before reaching an AI company.";
+const NOTHING_USED = "No tokens used: the request stopped before reaching a provider.";
 
 const amounts = (tokens: number | null, real: string | null, demo: string | null = null) => ({ tokens, real, demo });
 const UNKNOWN = amounts(null, null);
 
 function part(more: Partial<RequestPart> = {}): RequestPart {
   return {
-    company: "openai",
+    provider: "openai",
     model: "gpt-6-luna",
     failed: false,
     error: null,
@@ -74,20 +88,14 @@ const tableRows = () =>
     .slice(1)
     .map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
 
+const titles = () => screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent);
+
 const reasons = () => [...document.querySelectorAll(".reason")].map((box) => box.textContent);
 
 const shownText = (selector: string) => [...document.querySelectorAll(selector)].map((box) => box.textContent);
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-});
+fakeTimersForEachTest(NOW);
+afterEach(() => vi.unstubAllGlobals());
 
 describe("A request's page", () => {
   it("opens with a click on its row in the list", async () => {
@@ -155,7 +163,7 @@ describe("A request's page", () => {
     const real = part({ input: amounts(100, "0.01"), output: amounts(20, "0.02"), total: amounts(120, "0.03") });
     await openRequest({ demo_cost: null, real_cost: "0.03", parts: [real] });
 
-    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["", "Tokens", "Real"]);
+    expect(columns()).toEqual(["", "Tokens", "Real"]);
     expect(tableRows()[3]).toEqual(["Total", "120", "$0.0300"]);
     expect(fact("Cost")).toEqual(["$0.0300"]);
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
@@ -170,11 +178,11 @@ describe("A request's page", () => {
     expect(tableRows()[3]).toEqual(["Total", "1,420", "$0.1562", "$0.0003"]);
   });
 
-  it("says which company the backup was, and why", async () => {
+  it("says which provider the backup was, and why", async () => {
     await openRequest({
       backup: true,
       backup_reason: "OpenAI was marked down",
-      parts: [part({ company: "anthropic", model: "claude-haiku-5-5" })],
+      parts: [part({ provider: "anthropic", model: "claude-haiku-5-5" })],
     });
 
     expect(reasons()).toEqual(["Answered by the backup. OpenAI was marked down, so the request went to Anthropic."]);
@@ -186,7 +194,7 @@ describe("A request's page", () => {
     const failed = part({ model: null, failed: true, error: "500 server error", total: amounts(0, "0.00", "0.00") });
     await openRequest({
       backup: true,
-      parts: [failed, part({ company: "anthropic", model: "claude-haiku-5-5" })],
+      parts: [failed, part({ provider: "anthropic", model: "claude-haiku-5-5" })],
     });
 
     expect(tableRows().map((cells) => cells[0])).toEqual([
@@ -204,7 +212,7 @@ describe("A request's page", () => {
 
     expect(reasons()).toEqual(["Refused: over budget for OpenAI."]);
     expect(tableRows()).toEqual([[NOTHING_USED]]);
-    expect(fact("Answered by")).toEqual(["No company", "stopped before one was called"]);
+    expect(fact("Answered by")).toEqual(["No provider", "stopped before one was called"]);
     expect(fact("Took")).toEqual(["—"]);
     expect(fact("Cost")).toEqual(["—", "nothing charged"]);
     expect(shownText(".codebox").at(-1)).toBe("No reply: over budget for OpenAI");
@@ -267,12 +275,21 @@ describe("A request's page", () => {
 
     expect(fact("App")).toEqual(["Old pilot appDeleted"]);
     expect(fact("Key")).toEqual(["gw_8f3k…", "cancelled"]);
+    // A deleted app's page is still there.
+    expect(screen.getByRole("link", { name: "Old pilot app" })).toHaveAttribute("href", "/apps/2");
+  });
+
+  it("links the app's name to its page", async () => {
+    await openRequest();
+
+    expect(screen.getByRole("link", { name: "Survey chat" })).toHaveAttribute("href", "/apps/1");
   });
 
   it("shows an unknown key", async () => {
     await openRequest({ ...nothingCharged, app: null, key_start: null, status: "refused", reason: "invalid key" });
 
     expect(fact("App")).toEqual(["unknown key"]);
+    expect(screen.queryByRole("link", { name: "unknown key" })).not.toBeInTheDocument();
     expect(fact("Key")).toEqual(["Not recognised"]);
   });
 
@@ -335,11 +352,13 @@ describe("A request's page", () => {
     request({ [`/api/requests/${ID}`]: [first.reply, answer(details())] });
     await open(`/requests/${ID}`);
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+    expect(titles()).toEqual(["Request"]);
 
     await first.release(() => new Response("", { status: 502 }));
-    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(titles()).toEqual(["Can't reach the gateway"]);
 
     await press("Try again");
+    expect(titles()).toEqual([ID]);
     expect(fact("App")).toEqual(["Survey chat"]);
   });
 });

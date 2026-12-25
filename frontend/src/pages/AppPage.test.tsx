@@ -1,7 +1,6 @@
-import { toast } from "@ui-sdk/react/toast";
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppDetails } from "../api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AppDetails, UsageReport, UsageTotals } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
   ADMIN,
@@ -10,23 +9,29 @@ import {
   callsTo,
   confirmWith,
   done,
+  fakeTimersForEachTest,
   follow,
+  followInMenu,
   gateway,
   heading,
   held,
   loggedOut,
+  messageAt,
   open,
   pass,
+  pickFrom,
   popUps,
   press,
   refused,
   type,
+  type Reply,
   unreachable,
   whereAmI,
+  USAGE_TOTAL as TOTAL,
 } from "../test-gateway";
 
 const APP = "/api/apps/1";
-const PAGE = "/apps/1";
+const PAGE = "/apps/1?tab=settings"; // what an app's page is opened on for everything but its usage
 const FULL_KEY = "gw_8f3kQ2mZ7xVbN4tRcW9a";
 const KEY = { id: 4, start: "gw_8f3k…", last_looked_at: null, last_looked_by: null };
 const HIDDEN = `gw_8f3k${"•".repeat(16)}`;
@@ -54,22 +59,15 @@ const button = (name: string) => screen.queryByRole("button", { name });
 // Several boxes have a Save of their own, so it's asked for by the title above its box.
 const inSection = (title: string) =>
   within(screen.getByRole("heading", { level: 2, name: new RegExp(`^${title}`) }).nextElementSibling as HTMLElement);
-const save = (title = "Details") => inSection(title).getByRole("button", { name: "Save" });
+// Save is only there after a change.
+const save = (title = "Details") => inSection(title).queryByRole("button", { name: "Save" });
 async function pressSave(title = "Details") {
-  fireEvent.click(save(title));
+  fireEvent.click(save(title)!);
   await pass();
 }
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+fakeTimersForEachTest();
+afterEach(() => vi.unstubAllGlobals());
 
 function clipboard(writeText = vi.fn().mockResolvedValue(undefined)) {
   vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
@@ -125,7 +123,7 @@ describe("an app's page: details", () => {
       [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
     });
     await open(PAGE);
-    expect(save()).toBeDisabled();
+    expect(save()).not.toBeInTheDocument();
 
     type("App name", "Comet");
     await pressSave();
@@ -134,7 +132,7 @@ describe("an app's page: details", () => {
     expect(popUps()).toHaveTextContent("Saved · logged in the audit");
     expect(heading("Comet")).toBeInTheDocument();
     expect(screen.getByLabelText("App name")).toHaveValue("Comet");
-    expect(save()).toBeDisabled();
+    expect(save()).not.toBeInTheDocument();
   });
 
   it("says a taken name is taken, and keeps what was typed", async () => {
@@ -514,7 +512,7 @@ describe("an app's page: developers", () => {
     expect(screen.getByLabelText("Developer email")).toHaveValue("sam@example.com");
   });
 
-  it("saves one row's new email, and Save is off until it's changed", async () => {
+  it("saves one row's new email, and Save is only there once it's changed", async () => {
     const changed = { ...SAM, email: "sam@new.example" };
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
@@ -522,7 +520,7 @@ describe("an app's page: developers", () => {
       ["/api/developers/7/email"]: [answer(changed)],
     });
     await open(PAGE);
-    expect(inRow("Sam").getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(inRow("Sam").queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
 
     type("Sam's email", "sam@new.example");
     type("Lea's email", "lea@typed.example");
@@ -530,7 +528,7 @@ describe("an app's page: developers", () => {
 
     expect(bodyOf(fetch, "/api/developers/7/email")).toEqual({ email: "sam@new.example" });
     expect(popUps()).toHaveTextContent("Email saved · every app they are on shows it");
-    expect(inRow("Sam").getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(inRow("Sam").queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(emailBox("Lea")).toHaveValue("lea@typed.example"); // another row keeps what's typed in it
   });
 
@@ -625,7 +623,7 @@ describe("an app's page: developers", () => {
 });
 
 const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetails["budgets"][number] => ({
-  company: "openai",
+  provider: "openai",
   monthly_amount: "50.00",
   alert_amount: "10.00",
   left: "72.15",
@@ -639,8 +637,8 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
 });
 const BUDGETS = [
   budget(),
-  budget({ company: "anthropic", monthly_amount: "0.00", alert_amount: null, left: "0.00", reserved: "0.00" }),
-  budget({ company: "northwind" }),
+  budget({ provider: "anthropic", monthly_amount: "0.00", alert_amount: null, left: "0.00", reserved: "0.00" }),
+  budget({ provider: "northwind" }),
 ];
 const WHEN_IT_COUNTS = "A higher monthly amount counts right away. A lower one counts from the next month.";
 const box = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
@@ -648,10 +646,11 @@ const allEnded = (changes: AppDetails["budgets"][number]) => ({
   ...changes,
   months: changes.months.map((month) => ({ ...month, ended: true })),
 });
-const block = (company: string) => within(screen.getByText(company, { selector: "b" }).closest<HTMLElement>(".frow")!);
+const block = (provider: string) =>
+  within(screen.getByText(provider, { selector: "b" }).closest<HTMLElement>(".frow")!);
 
 describe("an app's page: budgets", () => {
-  it("shows each company's amounts, what's left and reserved, and each past month", async () => {
+  it("shows each provider's amounts, what's left and reserved, and each past month", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))] });
 
     await open(PAGE);
@@ -661,11 +660,36 @@ describe("an app's page: budgets", () => {
     expect(box("Anthropic alert when left drops to")).toHaveValue("");
     expect(block("OpenAI").getByText("$72.15 left")).toBeInTheDocument();
     expect(block("OpenAI").getByText(/reserved by requests still waiting/)).toHaveTextContent(
-      "$72.15 left · $1.10 reserved by requests still waiting · unspent money carries into next month"
+      "$72.15 left · $1.10 reserved by requests still waiting"
     );
-    const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
-    expect(rows).toEqual(["Past monthsAddedSpent", "From 23 Nov 2026$50.00$24.35", "From 23 Oct 2026$40.00$0.0001"]);
+    expect(block("OpenAI").getByText(/^Past months/)).toHaveTextContent(
+      "Past months: From 23 Nov 2026 spent $24.35 of $50.00 · From 23 Oct 2026 spent $0.0001 of $40.00"
+    );
+    expect(screen.getAllByText("Unspent money carries into next month.")).toHaveLength(1);
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
+  });
+
+  // By the same rule as "Budget this month" on the Usage tab.
+  it.each([
+    ["a live app's as nothing", false, "100%"],
+    ["a deleted app's as spent", true, "20%"],
+  ])("draws the bar with an ended month's spending of %s", async (_, deleted, leftPart) => {
+    const months = [{ starts_on: "2026-10-23", added: "100.00", spent: "80.00", ended: true }];
+    const stopped = budget({ monthly_amount: "0.00", left: "20.00", reserved: "0.00", months });
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ deleted, budgets: [stopped] }))] });
+
+    await open(PAGE);
+
+    expect(document.querySelector<HTMLElement>(".budgets .bar i")!.style.width).toBe(leftPart);
+  });
+
+  it("says nothing of past months before the first one has ended", async () => {
+    const first = budget({ months: budget().months.slice(0, 1) });
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [first] }))] });
+
+    await open(PAGE);
+
+    expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
   });
 
   it("says once when a new monthly amount counts", async () => {
@@ -693,17 +717,17 @@ describe("an app's page: budgets", () => {
     expect(block("OpenAI").getByText("$10.10 left")).toBeInTheDocument();
   });
 
-  it("says when the prices are demo prices", async () => {
+  it("says once that the prices are demo prices", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ price_list: "demo", budgets: BUDGETS }))] });
 
     await open(PAGE);
 
-    expect(screen.getAllByText("Demo prices")).toHaveLength(2); // at the top, and by the section's title
+    expect(screen.getAllByText("Demo prices")).toHaveLength(1); // at the top
   });
 
   it("drops a box typed back to its old amount during a save, so a later Save can't undo another's", async () => {
     const saving = held();
-    const anthropic = (monthly_amount: string) => budget({ company: "anthropic", monthly_amount });
+    const anthropic = (monthly_amount: string) => budget({ provider: "anthropic", monthly_amount });
     gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [
@@ -723,7 +747,7 @@ describe("an app's page: budgets", () => {
     await pass();
 
     expect(box("Anthropic monthly amount")).toHaveValue("80.00");
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
   });
 
   it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
@@ -758,7 +782,7 @@ describe("an app's page: budgets", () => {
     expect(popUps()).not.toHaveTextContent("loaded again");
   });
 
-  it("sends only the changed companies, with an empty alert level as none", async () => {
+  it("sends only the changed providers, with an empty alert level as none", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [
@@ -768,20 +792,20 @@ describe("an app's page: budgets", () => {
       [`${APP}/budgets`]: [answer({ budgets: [] })],
     });
     await open(PAGE);
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
 
     type("Northwind AI monthly amount", "50"); // the same amount, written another way
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
     type("OpenAI monthly amount", "20");
     type("OpenAI alert when left drops to", " ");
     await pressSave("Budgets");
 
     expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({
-      budgets: [{ company: "openai", monthly_amount: "20", alert_amount: null }],
+      budgets: [{ provider: "openai", monthly_amount: "20", alert_amount: null }],
     });
     expect(popUps()).toHaveTextContent("Budgets saved · logged in the audit");
     expect(box("OpenAI monthly amount")).toHaveValue("20.00");
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
   });
 
   it("lists the newest month too once it has ended, as a stopped budget's has", async () => {
@@ -789,7 +813,7 @@ describe("an app's page: budgets", () => {
 
     await open(PAGE);
 
-    expect(block("OpenAI").getAllByRole("row")[1]).toHaveTextContent("From 23 Dec 2026$50.00$3.50");
+    expect(block("OpenAI").getByText(/^Past months/)).toHaveTextContent("From 23 Dec 2026 spent $3.50 of $50.00");
   });
 
   it("sends only the box that was changed, so another admin's change of the other stays", async () => {
@@ -807,7 +831,7 @@ describe("an app's page: budgets", () => {
     expect(box("OpenAI alert when left drops to")).toHaveValue("20.00");
     await pressSave("Budgets");
 
-    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ company: "openai", monthly_amount: "60" }] });
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "60" }] });
   });
 
   it("forgets a box that says the saved amount again", async () => {
@@ -828,7 +852,7 @@ describe("an app's page: budgets", () => {
     await pressSave();
 
     expect(box("OpenAI monthly amount")).toHaveValue("70.00");
-    expect(save("Budgets")).toBeDisabled();
+    expect(save("Budgets")).not.toBeInTheDocument();
   });
 
   it("says by the box what is wrong with an amount, and sends nothing", async () => {
@@ -867,7 +891,7 @@ describe("an app's page: budgets", () => {
     expect(box("OpenAI monthly amount")).toHaveValue("5");
   });
 
-  it("has boxes for a company the app has no budget at, to give it one", async () => {
+  it("has boxes for a provider the app has no budget at, to give it one", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       [APP]: [answer(app({ budgets: [BUDGETS[2]] }))],
@@ -885,12 +909,292 @@ describe("an app's page: budgets", () => {
     type("OpenAI monthly amount", "0");
     await pressSave("Budgets");
 
-    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ company: "openai", monthly_amount: "0" }] });
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "0" }] });
+  });
+});
+
+describe("an app's page: the alert slider", () => {
+  const five = (alert_amount: string | null) => app({ budgets: [budget({ monthly_amount: "5.00", alert_amount })] });
+  const slider = () => screen.getByRole("slider", { name: "OpenAI alert, part of the monthly amount" });
+  const drag = (part: number) => fireEvent.change(slider(), { target: { value: String(part) } });
+  const alertBox = () => box("OpenAI alert when left drops to");
+
+  async function openWith(alert: string | null) {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(five(alert))],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    return fetch;
+  }
+
+  it("writes dollars in the box, and Save saves those", async () => {
+    const fetch = await openWith(null);
+
+    drag(20);
+    expect(alertBox()).toHaveValue("1.00");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", alert_amount: "1.00" }] });
+  });
+
+  it("follows what's typed in the box, without rewriting it", async () => {
+    await openWith(null);
+
+    type("OpenAI alert when left drops to", "2.5");
+
+    expect(slider()).toHaveValue("50");
+    expect(alertBox()).toHaveValue("2.5");
+  });
+
+  it("saves no alert from its left end", async () => {
+    const fetch = await openWith("1.00");
+
+    drag(0);
+    expect(alertBox()).toHaveValue("");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", alert_amount: null }] });
+  });
+
+  it("moves for a new monthly amount, and leaves the alert's dollars alone", async () => {
+    const fetch = await openWith("1.00");
+
+    type("OpenAI monthly amount", "10");
+    expect(slider()).toHaveValue("10");
+    expect(alertBox()).toHaveValue("1.00");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "10" }] });
+  });
+
+  it("leaves nothing to save once it's back at the saved amount", async () => {
+    await openWith("1.00");
+
+    drag(40);
+    expect(save("Budgets")).toBeInTheDocument();
+    drag(20);
+
+    expect(alertBox()).toHaveValue("1.00");
+    expect(save("Budgets")).not.toBeInTheDocument();
+  });
+
+  it("clears what Save said about the box it fills", async () => {
+    await openWith(null);
+    type("OpenAI alert when left drops to", "x");
+    await pressSave("Budgets");
+    expect(alertBox()).toHaveAttribute("aria-invalid", "true");
+
+    drag(20);
+
+    expect(alertBox()).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("isn't there for a viewer", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(five("1.00"))] });
+
+    await open(PAGE);
+
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(block("OpenAI").getByText("$1.00")).toBeInTheDocument();
+  });
+
+  it("isn't there for a deleted app", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer({ ...five("1.00"), deleted: true })] });
+
+    await open(PAGE);
+
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+});
+
+describe("an app's page: what's invalid shows while typing", () => {
+  async function openApp(changes: Partial<AppDetails>) {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app(changes))],
+      [`${APP}/developers`]: [answer({ developers: [SAM] })],
+    });
+    await open(PAGE);
+    return fetch;
+  }
+  // Nothing before the pause, then the message at the box.
+  async function saysAfterASecond(label: string, message: string) {
+    await pass(999);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+    expect(messageAt(label)).toBe(message);
+    expect(screen.getByLabelText(label, { selector: "input" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(label, { selector: "input" })).toHaveAccessibleDescription(message);
+  }
+
+  it("says it of the app's name, and not once the saved name is back", async () => {
+    await openApp({});
+
+    type("App name", "!!");
+    await saysAfterASecond("App name", "an app name needs at least one letter or number");
+    type("App name", "Survey chat");
+
+    expect(messageAt("App name")).toBeUndefined();
+  });
+
+  it("says it of a developer's new email", async () => {
+    await openApp({ developers: [SAM] });
+
+    type("Sam's email", "abc");
+    await saysAfterASecond("Sam's email", "must look like name@company.com");
+    type("Sam's email", SAM.email);
+    await pass();
+
+    expect(messageAt("Sam's email")).toBeUndefined();
+  });
+
+  it("says it of a new developer's boxes, only those typed in, and nothing once they're added", async () => {
+    await openApp({});
+
+    type("Developer email", "abc");
+    await saysAfterASecond("Developer email", "must look like name@company.com");
+    expect(messageAt("Developer name")).toBeUndefined();
+
+    type("Developer name", "Sam");
+    type("Developer email", SAM.email);
+    await press("Add developer");
+    await pass(1000);
+
+    expect(screen.getByLabelText("Developer name")).toHaveValue("");
+    expect(messageAt("Developer name")).toBeUndefined();
+    expect(messageAt("Developer email")).toBeUndefined();
+  });
+
+  it("says it of an amount", async () => {
+    await openApp({ budgets: BUDGETS });
+
+    type("OpenAI monthly amount", "abc");
+    await saysAfterASecond("OpenAI monthly amount", RULE);
+    expect(messageAt("OpenAI alert when left drops to")).toBeUndefined();
+    type("OpenAI monthly amount", "");
+    await saysAfterASecond("OpenAI monthly amount", "amount needed");
+  });
+
+  it("asks for a monthly amount that was typed and emptied, where there's no budget yet", async () => {
+    await openApp({});
+
+    type("OpenAI alert when left drops to", "5");
+    type("OpenAI monthly amount", "20");
+    type("OpenAI monthly amount", "");
+
+    await saysAfterASecond("OpenAI monthly amount", "amount needed");
+  });
+
+  it("doesn't ask for a monthly amount before its box is reached", async () => {
+    await openApp({});
+
+    type("OpenAI alert when left drops to", "5");
+    await pass(1000);
+
+    expect(messageAt("OpenAI monthly amount")).toBeUndefined();
+  });
+});
+
+describe("an app's page asks the gateway while a name or an email is typed", () => {
+  const BOXES = [
+    ["App name", "/api/apps/check-name", "Comet", { name: "Comet", app_id: 1 }, "app name already taken"],
+    [
+      "Sam's email",
+      "/api/developers/7/check-email",
+      "lea@example.com",
+      { email: "lea@example.com" },
+      "another developer has this email",
+    ],
+  ] as const;
+
+  async function openWith(check: string, ...replies: Reply[]) {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ developers: [SAM] }))], [check]: replies });
+    await open(PAGE);
+    return fetch;
+  }
+
+  it.each(BOXES)("%s: says it's taken after a second, without Save", async (label, check, typed, sent, problem) => {
+    const fetch = await openWith(check, answer({ problem }));
+
+    type(label, typed);
+    await pass(999);
+    expect(callsTo(fetch, check)).toHaveLength(0);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+
+    expect(messageAt(label)).toBe(problem);
+    expect(bodyOf(fetch, check)).toEqual(sent);
+    type(label, `${typed}x`);
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each(BOXES)("%s: says it once when Save is pressed then, and sends nothing", async (label, check, typed, _, problem) => {
+    const fetch = await openWith(check, answer({ problem }));
+    type(label, typed);
+    await pass(1000);
+    const calls = fetch.mock.calls.length;
+
+    await press("Save");
+
+    expect(fetch.mock.calls).toHaveLength(calls);
+    expect(screen.getAllByText(problem)).toHaveLength(1);
+  });
+
+  it.each(BOXES)("%s: ignores an answer about an earlier text", async (label, check, typed, _, problem) => {
+    const first = held();
+    await openWith(check, first.reply, answer({ problem: null }));
+
+    type(label, typed);
+    await pass(1000);
+    type(label, `${typed}x`);
+    await pass(1000);
+    await first.release(answer({ problem }));
+
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each(BOXES)("%s: stays quiet when the gateway can't be asked", async (label, check, typed) => {
+    const fetch = await openWith(check, unreachable);
+
+    type(label, typed);
+    await pass(1000);
+
+    expect(callsTo(fetch, check)).toHaveLength(1);
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each([
+    ["App name", "/api/apps/check-name", "!!", "Survey chat"],
+    ["Sam's email", "/api/developers/7/check-email", "abc", SAM.email],
+  ])("%s: asks nothing while the page complains, or once the saved value is back", async (label, check, wrong, saved) => {
+    const fetch = await openWith(check, answer({ problem: null }));
+
+    type(label, wrong);
+    await pass(1000);
+    type(label, saved);
+    await pass(1000);
+
+    expect(callsTo(fetch, check)).toHaveLength(0);
+  });
+
+  it("says a new developer is already on the app, whatever the capitals, without asking", async () => {
+    const fetch = await openWith("/api/apps/check-name", answer({ problem: null }));
+    const calls = fetch.mock.calls.length;
+
+    type("Developer email", " SAM@Example.com ");
+    await pass(999);
+    expect(messageAt("Developer email")).toBeUndefined();
+    await pass(1);
+
+    expect(messageAt("Developer email")).toBe("Sam is already on this app");
+    expect(fetch.mock.calls).toHaveLength(calls);
   });
 });
 
 describe("an app's page for a viewer", () => {
-  it("has each company's amounts and months as values only", async () => {
+  it("has each provider's amounts and months as values only", async () => {
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ budgets: BUDGETS }))] });
 
     await open(PAGE);
@@ -952,8 +1256,7 @@ describe("a deleted app's page", () => {
     expect(screen.getByText("gw_old1…")).toBeInTheDocument();
     expect(screen.getByText("No developers.")).toBeInTheDocument();
     // Its newest month has ended too: it gets no more.
-    const rows = block("OpenAI").getAllByRole("row").map((row) => row.textContent);
-    expect(rows.slice(0, 2)).toEqual(["Past monthsAddedSpent", "From 23 Dec 2026$50.00$3.50"]);
+    expect(block("OpenAI").getByText(/^Past months/)).toHaveTextContent("From 23 Dec 2026 spent $3.50 of $50.00");
     expect(screen.queryByText(/carries into next month/)).not.toBeInTheDocument();
     expect(screen.queryByText(WHEN_IT_COUNTS)).not.toBeInTheDocument();
     const page = within(document.querySelector<HTMLElement>(".app-page")!);
@@ -964,7 +1267,7 @@ describe("a deleted app's page", () => {
   it("opens from the Apps list", async () => {
     const row = {
       id: 1, name: "Survey chat", status: "deleted", key_start: null, key_state: "cancelled", developers: 0,
-      requests_7d: 0, spent: "3.50", last_used: null,
+      found_by_developers: [], requests_7d: 0, spent: "3.50", last_used: null,
     };
     gateway({
       "/api/me": [answer(ADMIN)],
@@ -974,6 +1277,8 @@ describe("a deleted app's page", () => {
     await open("/apps");
 
     await follow("Survey chat key cancelled");
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    await pass();
 
     expect(screen.getByText("No working key.")).toBeInTheDocument();
   });
@@ -1009,5 +1314,266 @@ describe("an app's page that can't be shown", () => {
     await pass();
 
     expect(heading("Survey chat")).toBeInTheDocument();
+  });
+});
+
+const USAGE = `${APP}/usage?timeframe=month`;
+const USAGE_PAGE = "/apps/1";
+const usage = (changes: Partial<UsageTotals> = {}): UsageReport => ({
+  price_list: "real",
+  step: "day",
+  total: { ...TOTAL, ...changes },
+  series: [{ ...TOTAL, ...changes, starts_at: "2026-12-23T00:00:00+05:30" }],
+  models: [],
+  reasons: [],
+});
+const tab = (name: string) => screen.getByRole("tab", { name });
+async function pickTab(name: string) {
+  fireEvent.click(tab(name));
+  await pass();
+}
+const requestsTile = () => screen.getByText("Requests", { selector: ".tile .label" }).nextElementSibling;
+/** What "Budget this month" says for this provider. */
+const thisMonth = (provider: string) => {
+  const card = screen.getByRole("heading", { level: 2, name: "Budget this month" }).closest("section")!;
+  return within(card).getByText(provider).textContent;
+};
+const alertMark = () => document.querySelector<HTMLElement>(".budget-month u");
+
+async function openUsageTab(changes: Partial<AppDetails> = {}, report = usage(), me: object = ADMIN) {
+  const fetch = gateway({
+    "/api/me": [answer(me)],
+    [APP]: [answer(app(changes))],
+    [USAGE]: [answer(report)],
+  });
+  await open(USAGE_PAGE);
+  return fetch;
+}
+
+describe("an app's page: the two tabs", () => {
+  it("opens on Usage, with this app's numbers of 1 month", async () => {
+    const fetch = await openUsageTab();
+
+    expect(tab("Usage")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 month");
+    expect(callsTo(fetch, USAGE)).toHaveLength(1);
+    expect(requestsTile()).toHaveTextContent("648");
+    expect(screen.getByRole("img", { name: /^Cost per day/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("App name")).not.toBeInTheDocument();
+  });
+
+  it("has the timeframe list as the Usage tab's first row", async () => {
+    await openUsageTab();
+
+    const list = screen.getByRole("combobox", { name: "Timeframe" });
+    expect(list.closest(".usage")!.firstElementChild!.contains(list)).toBe(true);
+  });
+
+  it("opens on Usage from the Apps list", async () => {
+    const row = {
+      id: 1, name: "Survey chat", status: "active", key_start: null, key_state: "none", developers: 0,
+      found_by_developers: [], requests_7d: 3, spent: "0", last_used: null,
+    };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer({ price_list: "real", apps: [row] })],
+      [APP]: [answer(app())],
+      [USAGE]: [answer(usage())],
+    });
+    await open("/apps");
+
+    fireEvent.click(screen.getByRole("link", { name: /Survey chat/ }));
+    await pass();
+
+    expect(tab("Usage")).toHaveAttribute("aria-selected", "true");
+    expect(requestsTile()).toHaveTextContent("648");
+  });
+
+  it("has the tab in the address, keeps the timeframe, and adds no step to Back", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())], [`${APP}/usage?timeframe=week`]: [answer(usage())] });
+    await open(`${USAGE_PAGE}?timeframe=week`);
+    const steps = window.history.length;
+
+    await pickTab("Settings");
+    expect(window.location.search).toBe("?timeframe=week&tab=settings");
+    expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+    expect(screen.queryByRole("combobox", { name: "Timeframe" })).not.toBeInTheDocument();
+
+    await pickTab("Usage");
+    expect(window.location.search).toBe("?timeframe=week");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 week");
+    expect(window.history.length).toBe(steps);
+  });
+
+  it("opens on the tab and the timeframe of its address, as after a reload", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+
+    await open(`${USAGE_PAGE}?tab=settings&timeframe=week`);
+
+    expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("App name")).toBeInTheDocument();
+    // The usage isn't asked for until its tab is looked at.
+    expect(callsTo(fetch, `${APP}/usage?timeframe=week`)).toHaveLength(0);
+  });
+
+  it("keeps the tab and the timeframe after a change is saved", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ name: "Comet" }))],
+      [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
+    });
+    await open(`${USAGE_PAGE}?tab=settings&timeframe=week`);
+
+    type("App name", "Comet");
+    await pressSave();
+
+    expect(heading("Comet")).toBeInTheDocument();
+    expect(window.location.search).toBe("?tab=settings&timeframe=week");
+    expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("asks for another timeframe's usage of this app", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      [USAGE]: [answer(usage())],
+      [`${APP}/usage?timeframe=week`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+
+    await pickFrom("Timeframe", "1 week");
+
+    expect(requestsTile()).toHaveTextContent("12");
+  });
+
+  it("asks for one provider's usage of this app, and leaves the budget as it is", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS }))],
+      [USAGE]: [answer(usage())],
+      [`${USAGE}&provider=openai`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+    const budget = () => heading("Budget this month")!.closest("section")!.textContent;
+    const before = budget();
+
+    await pickFrom("Provider", "OpenAI");
+
+    expect(screen.getByText("Requests", { selector: ".tile .label" }).nextSibling).toHaveTextContent("12");
+    expect(window.location.search).toBe("?provider=openai");
+    expect(budget()).toBe(before);
+  });
+
+  // What "By app" on the Usage page relies on when nothing is picked there.
+  it("shows all providers for a link with provider=all, whatever the page remembers", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      "/api/apps": [unreachable],
+      [USAGE]: [answer(usage())],
+      [`${USAGE}&provider=openai`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+    await pickFrom("Provider", "OpenAI");
+    await followInMenu("Apps");
+
+    await act(async () => {
+      history.pushState(null, "", `${USAGE_PAGE}?timeframe=month&provider=all`);
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await pass();
+
+    expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("All providers");
+    expect(callsTo(fetch, USAGE)).toHaveLength(2);
+    expect(callsTo(fetch, `${USAGE}&provider=openai`)).toHaveLength(1);
+  });
+
+  it("still has Settings when the usage can't be loaded", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))], [USAGE]: [unreachable] });
+    await open(USAGE_PAGE);
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(heading("Budget this month")).toBeInTheDocument();
+
+    await pickTab("Settings");
+
+    expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+  });
+
+  it("shows a viewer both tabs, with nothing to change on either", async () => {
+    await openUsageTab({ budgets: BUDGETS }, usage(), VIEWER);
+    expect(requestsTile()).toHaveTextContent("648");
+    const page = within(document.querySelector<HTMLElement>(".app-page")!);
+    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(page.queryByRole("button")).not.toBeInTheDocument();
+
+    await pickTab("Settings");
+
+    expect(heading("Details")).toBeInTheDocument();
+    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(page.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("has both tabs for a deleted app", async () => {
+    await openUsageTab({ deleted: true, key: null, budgets: BUDGETS.map(allEnded) });
+    expect(requestsTile()).toHaveTextContent("648");
+    expect(thisMonth("OpenAI")).toContain("$3.50 spent");
+
+    await pickTab("Settings");
+
+    expect(screen.getByText("No working key.")).toBeInTheDocument();
+  });
+});
+
+describe("an app's page: budget this month", () => {
+  it("shows each provider's money left, spent and reserved, and where the alert is", async () => {
+    await openUsageTab({ budgets: [budget(), budget({ provider: "anthropic", alert_amount: null })] });
+
+    expect(thisMonth("OpenAI")).toBe("OpenAI$72.15 left · $3.50 spent · $1.10 reserved · alert at $10.00");
+    expect(thisMonth("Anthropic")).toContain("no alert");
+    expect(thisMonth("Northwind AI")).toBe("Northwind AINo budget");
+  });
+
+  it("marks the alert on the bar", async () => {
+    // $10 of a bar of $75.65: what's left and what's spent, which is more than the monthly amount.
+    await openUsageTab({ budgets: [budget()] });
+
+    expect(parseFloat(alertMark()!.style.left)).toBeCloseTo((10 / 75.65) * 100);
+  });
+
+  it("has no mark without an alert", async () => {
+    await openUsageTab({ budgets: [budget({ alert_amount: null })] });
+
+    expect(alertMark()).not.toBeInTheDocument();
+  });
+
+  it("shows four decimals for what was spent under 10 cents", async () => {
+    const months = [{ starts_on: "2026-12-23", added: "5.00", spent: "0.09575", ended: false }];
+    await openUsageTab({ budgets: [budget({ months })] });
+
+    expect(thisMonth("OpenAI")).toContain("$0.0958 spent");
+  });
+
+  it("says nothing was spent this month when the budget's newest month is long over", async () => {
+    await openUsageTab({ budgets: [allEnded(budget())] });
+
+    expect(thisMonth("OpenAI")).toContain("$0.00 spent");
+  });
+
+  it("draws nothing of an ended month's spending as spent", async () => {
+    const months = [{ starts_on: "2026-10-23", added: "100.00", spent: "80.00", ended: true }];
+    const stopped = budget({ monthly_amount: "0.00", alert_amount: null, left: "20.00", reserved: "0.00", months });
+    await openUsageTab({ budgets: [stopped] });
+
+    expect(thisMonth("OpenAI")).toContain("$20.00 left · $0.00 spent");
+    // All of the bar is what's left.
+    expect(document.querySelector<HTMLElement>(".budget-month .bar i")!.style.width).toBe("100%");
+  });
+
+  it("is there when the timeframe has no usage", async () => {
+    await openUsageTab({ budgets: BUDGETS }, usage({ requests: 0 }));
+
+    expect(heading("No usage in this timeframe")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toBeInTheDocument();
+    expect(thisMonth("OpenAI")).toContain("$72.15 left");
   });
 });

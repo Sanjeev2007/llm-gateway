@@ -7,7 +7,7 @@ long_reply_limit: 4000
 
 models:
   gpt-6-luna:
-    company: openai
+    provider: openai
     backup_model: claude-haiku-5-5
     prices:
       real:
@@ -18,7 +18,7 @@ models:
         output_per_1m: "250.00"
 
   claude-haiku-5-5:
-    company: anthropic
+    provider: anthropic
     backup_model: gpt-6-luna
     prices:
       real:
@@ -29,7 +29,7 @@ models:
         output_per_1m: "250.00"
 
   northwind-1:
-    company: northwind
+    provider: northwind
     backup_model: gpt-6-luna
     prices:
       real:

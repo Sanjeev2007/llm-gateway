@@ -1,39 +1,27 @@
-.page-head > .new-app-button {
-  margin-left: auto;
-}
-
-/* v5's apps list: the search box above the table, in the same card. */
+/* v6's apps list. */
 .apps {
-  & .search {
-    position: relative;
-    width: 360px;
-    max-width: 100%;
-    padding: 20px 20px 0;
-
-    & svg {
-      position: absolute;
-      bottom: 9px;
-      left: 30px;
-      width: 14px;
-      height: 14px;
-      color: var(--faint);
-    }
-
-    & input {
-      padding-left: 32px;
-    }
+  /* What the list is kept to, when it's the Live map's other busy apps, with the way back to all. */
+  & .from-map {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px 0;
   }
 
-  /* A very long name is cut, so that the other columns stay in view. */
+  /* A very long name is cut, and the "Key match" mark goes under it when there's no room beside it, so that the
+     other columns stay in view. */
   & .name b {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
 
   & .name b > span:first-child,
   & .name .sub {
-    max-width: min(320px, 15vw);
+    max-width: min(320px, 20vw);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

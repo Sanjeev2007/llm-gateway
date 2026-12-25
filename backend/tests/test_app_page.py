@@ -4,12 +4,10 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import event
 
-from app.key_lock import lock_key
-from app.providers.base import Provider, ProviderChunk
-from app.top_ups import add_months
-from tests.helpers import run_sql, running_gateway, send, sign_up, viewer_of
+from app.services.providers.base import Provider, ProviderChunk
+from app.services.top_ups import add_months
+from tests.helpers import add_request, queries_of, run_sql, running_gateway, save_key, send, sign_up, viewer_of
 
 
 @pytest.fixture
@@ -33,31 +31,16 @@ async def _page(browser, app_id=1):
     return answer.json()
 
 
-async def _add_request(engine, key_id, sent_at, *, month_id):
-    """A request. With a budget month it passed the budget check, without one it was refused."""
-    await run_sql(
-        engine,
-        "INSERT INTO requests (request_id, key_id, status, prompt, budget_month_id, sent_at)"
-        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
-        k=key_id,
-        st="done" if month_id else "refused",
-        m=month_id,
-        s=sent_at,
-    )
-
-
 # --- Task 56: details and key ---
 
 
 async def test_last_used_is_the_newest_request_that_passed_the_budget_check_through_any_key(admin, engine):
-    old_key = await run_sql(
-        engine, "INSERT INTO keys (key, app_id, cancelled) VALUES (:k, 1, true) RETURNING id", k=lock_key("gw_old1AAAA")
-    )
+    old_key = await save_key(engine, 1, "gw_old1AAAA", cancelled=True)
     month_id = await run_sql(engine, "SELECT id FROM budget_months")
     when = {day: datetime(2026, 12, day, 10, 0).astimezone() for day in (1, 5, 9)}
-    await _add_request(engine, 1, when[1], month_id=month_id)
-    await _add_request(engine, old_key, when[5], month_id=month_id)
-    await _add_request(engine, 1, when[9], month_id=None)  # refused: it didn't pass
+    await add_request(engine, 1, when[1], month_id=month_id)
+    await add_request(engine, old_key, when[5], month_id=month_id)
+    await add_request(engine, 1, when[9], month_id=None)  # refused: it didn't pass
 
     assert datetime.fromisoformat((await _page(admin))["last_used"]) == when[5]
 
@@ -96,7 +79,8 @@ async def _set_month(engine, starts_on, *, spent=0):
     """Give the app's Northwind budget another month, with $50 added."""
     await run_sql(
         engine,
-        "INSERT INTO budget_months (budget_id, starts_on, added, spent) SELECT id, :d, 50, :s FROM budgets",
+        "INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount)"
+        " SELECT id, :d, 50, :s FROM budgets",
         d=starts_on,
         s=Decimal(spent),
     )
@@ -123,25 +107,26 @@ async def _ended(browser):
     return [month["ended"] for month in budget["months"]]
 
 
-async def test_each_company_is_shown_with_its_money_and_months_newest_first(admin, viewer, engine):
+async def test_each_provider_is_shown_with_its_money_and_months_newest_first(admin, viewer, engine):
     await admin.post(
         "/api/apps/1/budgets",
         json={"budgets": [
-            {"company": "anthropic", "monthly_amount": "0", "alert_amount": None},
-            {"company": "openai", "monthly_amount": "12.50", "alert_amount": "2"},
+            {"provider": "anthropic", "monthly_amount": "0", "alert_amount": None},
+            {"provider": "openai", "monthly_amount": "12.50", "alert_amount": "2"},
         ]},
     )
     today = date.today()
     await run_sql(
         engine,
-        "UPDATE budget_months SET starts_on = :d, spent = 1.25 WHERE budget_id ="
-        " (SELECT id FROM budgets WHERE company = 'northwind')",
+        "UPDATE budget_months SET month_starts_on = :d, spent_amount = 1.25 WHERE budget_id ="
+        " (SELECT b.id FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id WHERE name = 'northwind')",
         d=add_months(today, -1),
     )
     await run_sql(
         engine,
-        "INSERT INTO budget_months (budget_id, starts_on, carried_over, added, spent)"
-        " SELECT id, :d, 48.75, 50, 0.0001024 FROM budgets WHERE company = 'northwind'",
+        "INSERT INTO budget_months (budget_id, month_starts_on, carried_over_amount, added_amount, spent_amount)"
+        " SELECT b.id, :d, 48.75, 50, 0.0001024 FROM budgets b"
+        " JOIN ai_providers p ON p.id = ai_provider_id WHERE name = 'northwind'",
         d=today,
     )
 
@@ -150,15 +135,15 @@ async def test_each_company_is_shown_with_its_money_and_months_newest_first(admi
     assert page["limits"] == {"requests_per_minute": 60, "tokens_per_minute": 60000, "max_running": 5}
     assert page["budgets"] == [
         {
-            "company": "openai", "monthly_amount": "12.50", "alert_amount": "2.00", "left": "12.50",
+            "provider": "openai", "monthly_amount": "12.50", "alert_amount": "2.00", "left": "12.50",
             "reserved": "0.00", "months": [{"starts_on": str(today), "added": "12.50", "spent": "0.00", "ended": False}],
         },
         {
-            "company": "anthropic", "monthly_amount": "0.00", "alert_amount": None, "left": "0.00",
+            "provider": "anthropic", "monthly_amount": "0.00", "alert_amount": None, "left": "0.00",
             "reserved": "0.00", "months": [{"starts_on": str(today), "added": "0.00", "spent": "0.00", "ended": False}],
         },
         {
-            "company": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00", "left": "98.7498976",
+            "provider": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00", "left": "98.7498976",
             "reserved": "0.00",
             "months": [
                 {"starts_on": str(today), "added": "50.00", "spent": "0.0001024", "ended": False},
@@ -241,29 +226,15 @@ async def test_a_deleted_app_gets_no_top_up_when_its_page_opens(admin, engine):
 
 
 async def test_the_page_takes_the_same_queries_however_much_there_is(admin, engine):
-    async def queries():
-        seen = []
-
-        def count(*_):
-            seen.append(1)
-
-        database = admin.app.state.engine.sync_engine
-        event.listen(database, "before_cursor_execute", count)
-        try:
-            await _page(admin)
-        finally:
-            event.remove(database, "before_cursor_execute", count)
-        return len(seen)
-
     await _months_from(engine, TODAY)
     _move_to(admin, TODAY)
-    for_one_month = await queries()
+    for_one_month = len(await queries_of(admin, _page))
 
     month_id = await run_sql(engine, "SELECT id FROM budget_months")
     for months_ago in range(1, 6):
         await _set_month(engine, add_months(TODAY, -months_ago))
-        await _add_request(engine, 1, datetime(2026, 12, months_ago).astimezone(), month_id=month_id)
-    assert await queries() == for_one_month
+        await add_request(engine, 1, datetime(2026, 12, months_ago).astimezone(), month_id=month_id)
+    assert len(await queries_of(admin, _page)) == for_one_month
 
 
 # --- Task 59: a deleted app ---

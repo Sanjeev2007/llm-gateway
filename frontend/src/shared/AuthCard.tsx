@@ -1,14 +1,19 @@
 import { Button } from "@ui-sdk/react/button";
-import { useState, type ReactNode } from "react";
+import { createContext, useState, type ReactNode } from "react";
 import { GatewayError } from "../api";
 import "./auth.css";
 import { ErrorMessage } from "./ErrorMessage";
+import { Logo } from "./Logo";
 
 // The centred card that Login, Sign-up and Waiting share.
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <main className="auth">
-      <b className="auth-brand">LLM Gateway</b>
+      {/* Not the company's name: the gateway tells that only to someone logged in. */}
+      <div className="auth-brand">
+        <Logo />
+        <b>LLM Gateway</b>
+      </div>
       <div className="auth-card">{children}</div>
     </main>
   );
@@ -38,6 +43,9 @@ export function useGatewayAction() {
 
   return { busy, error, run };
 }
+
+// Whether the form is being sent, for the boxes in it.
+export const Sending = createContext(false);
 
 interface AuthFormProps {
   title: string;
@@ -69,7 +77,7 @@ export function AuthForm({ title, message, send, onDone, children }: AuthFormPro
       {error && (
         <ErrorMessage>{error}</ErrorMessage>
       )}
-      {children}
+      <Sending value={busy}>{children}</Sending>
       <Button type="submit" data-variant="solid" disabled={busy}>
         {title}
       </Button>

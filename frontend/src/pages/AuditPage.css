@@ -1,37 +1,26 @@
-/* v5's audit page: the filters above the table, in the same card. */
-.page-head h1 > .count {
-  margin-left: 8px;
-  vertical-align: middle;
-}
+/* The filters above the table, in the same card. */
+.audit > .filters {
+  /* At the top, so a message under a date box doesn't move the other filters down. */
+  & > * {
+    align-self: flex-start;
+  }
 
-.audit-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 20px 20px 0;
-
-  &:last-child {
-    padding-bottom: 20px;
+  /* Narrower where there's less room, so that the other filters stay beside it. */
+  & > .search {
+    flex: 1 1 200px;
+    max-width: 380px;
   }
 
   & [data-slot="select-trigger"] {
-    min-width: 160px;
+    min-width: min(160px, 100%);
+    max-width: 100%;
     min-height: 32px;
+    overflow: hidden;
   }
 
-  & [data-slot="row"] {
-    display: flex;
-    align-items: center;
-  }
-
-  & input {
-    width: 130px;
-  }
-
-  & svg {
-    width: 16px;
-    height: 16px;
+  /* With its two date boxes, the timeframe moves down as a whole, instead of the dates coming apart. */
+  & > .timeframe:has([data-slot="field"]) {
+    flex: 1 1 520px; /* also with a message under each box, which is a little wider than the box */
   }
 }
 
@@ -39,9 +28,4 @@
 .audit .tbl td:nth-child(4) {
   min-width: 220px;
   white-space: normal;
-}
-
-/* ui-sdk draws an arrow on the calendar's two buttons, and their text is an arrow too. */
-.audit :is([data-slot="calendar-previous"], [data-slot="calendar-next"]) {
-  font-size: 0;
 }

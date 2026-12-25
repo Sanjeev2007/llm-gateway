@@ -3,15 +3,11 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.dashboard_errors import DashboardError
+from app.core.dashboard_errors import DashboardError
 from scripts.seed import seed
+from tests.helpers import add_named_app
 
 SAME_NAME = ["Survey chat", "survey-chat", "SURVEY CHAT!", "survey_chat"]
-
-
-async def _add_app(engine, name: str) -> None:
-    async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO apps (name) VALUES (:n)"), {"n": name})
 
 
 @pytest.mark.parametrize("name", SAME_NAME)
@@ -24,7 +20,7 @@ async def test_a_name_that_differs_only_in_symbols_or_capitals_is_taken(engine, 
 async def test_a_deleted_apps_name_stays_taken(engine, key_secret):
     await seed(engine, "Survey chat")
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET deleted = true"))
+        await conn.execute(text("UPDATE apps SET is_deleted = true"))
     with pytest.raises(DashboardError, match="app name already taken"):
         await seed(engine, "survey-chat")
 
@@ -40,9 +36,9 @@ async def test_a_name_that_is_never_allowed(engine, key_secret, name, reason):
 
 @pytest.mark.parametrize("name", [*SAME_NAME, "!!!", "", "Invalid"])
 async def test_the_database_refuses_it_too(engine, name):
-    await _add_app(engine, "Survey chat")
+    await add_named_app(engine, "Survey chat")
     with pytest.raises(IntegrityError):
-        await _add_app(engine, name)
+        await add_named_app(engine, name)
 
 
 @pytest.mark.parametrize(

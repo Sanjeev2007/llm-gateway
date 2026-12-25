@@ -1,9 +1,26 @@
-// Task 65: the Requests page, inside the whole app with a stand-in gateway.
-import { toast } from "@ui-sdk/react/toast";
-import { act, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Tasks 65 and 131: the Requests page and its search, inside the whole app with a stand-in gateway.
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import type { RequestRow } from "../api";
-import { ADMIN, answer, callsTo, gateway, heading, held, open, pass, press, refused, type Reply } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  callsTo,
+  columns,
+  fakeTimersForEachTest,
+  followInMenu,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  pickFrom,
+  press,
+  refused,
+  search,
+  rows,
+  type Reply,
+} from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const EMPTY = "Every request an app sends, including refused ones, will be listed here.";
@@ -31,24 +48,11 @@ function requests(replies: Record<string, Reply[]>) {
   return gateway({ "/api/me": [answer(ADMIN)], ...replies });
 }
 
-/** Each row's cells but the arrow, top to bottom. */
-const rows = () =>
-  screen
-    .queryAllByRole("row")
-    .slice(1)
-    .map((line) => [...line.querySelectorAll("td")].slice(0, -1).map((cell) => cell.textContent));
+const searchBox = () => screen.getByRole("textbox", { name: "Search requests" });
 
-const columns = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+const NO_MATCH = "No requests match";
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-});
+fakeTimersForEachTest(NOW);
 
 describe("Requests page", () => {
   it("shows each request with v5's columns", async () => {
@@ -159,6 +163,233 @@ describe("Requests page", () => {
     expect(heading("Can't reach the gateway")).toBeInTheDocument();
 
     await press("Try again");
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("searches after typing stops, and shows what the gateway finds, also with Load more", async () => {
+    const fetch = requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests?search=old+reply": [list([row("y")], true)],
+      "/api/requests?search=old+reply&before=y": [list([row("z")])],
+    });
+    await open("/requests");
+
+    await search("Search requests", " old reply ");
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chaty"]);
+    await press("Load more");
+
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chaty", "SSurvey chatz"]);
+    expect(callsTo(fetch, "/api/requests?search=old+reply&before=y")).toHaveLength(1);
+    expect(window.location.search).toBe("");
+  });
+
+  it("says when nothing matches, keeps the words, and lists everything again once they're gone", async () => {
+    requests({ "/api/requests": [list([row("a")])], "/api/requests?search=zebra": [list([])] });
+    await open("/requests");
+
+    await search("Search requests", "zebra");
+    expect(screen.getByRole("cell", { name: NO_MATCH })).toBeInTheDocument();
+    expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
+    expect(searchBox()).toHaveValue("zebra");
+
+    await search("Search requests", "");
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
+  });
+
+  it("says nothing about a search before its answer is there, and drops an older one that comes late", async () => {
+    const first = held();
+    const second = held();
+    requests({
+      "/api/requests": [list([])],
+      "/api/requests?search=a": [first.reply],
+      "/api/requests?search=ab": [second.reply],
+    });
+    await open("/requests");
+
+    // The empty list on screen isn't this search's answer.
+    await search("Search requests", "a");
+    expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
+
+    await search("Search requests", "ab");
+    await second.release(list([row("newer")]));
+    await first.release(list([row("older")]));
+
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chatnewer"]);
+  });
+
+  it("keeps the search box and its words while the list is loading and when it can't be reached", async () => {
+    const first = held();
+    requests({
+      "/api/requests": [first.reply],
+      "/api/requests?search=zebra": [() => new Response("", { status: 502 }), list([row("a")])],
+    });
+    await open("/requests");
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+
+    await search("Search requests", "zebra");
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(searchBox()).toHaveValue("zebra");
+
+    await press("Try again");
+    expect(rows()).toHaveLength(1);
+    expect(searchBox()).toHaveValue("zebra");
+  });
+});
+
+describe("Requests in groups", () => {
+  const byApp = (groups: object[], more = false) => answer({ price_list: "real", more, groups });
+  const survey = { app: { id: 1, name: "Survey chat", deleted: false }, requests: 61 };
+  const unknown = { app: null, requests: 2 };
+  const old = { app: { id: 2, name: "Old pilot app", deleted: true }, requests: 1 };
+
+  const pickBy = (name: string) => pickFrom("Grouping", name);
+  const groupNames = () => screen.queryAllByRole("heading", { level: 2 }).map((line) => line.textContent);
+  const group = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+  const openGroup = async (name: string) => {
+    fireEvent.click(group(name));
+    await pass();
+  };
+
+  it("lists the apps with their numbers, all closed, and opens one to its requests", async () => {
+    const calls = requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey, unknown, old])],
+      "/api/requests?app=1": [list([row("s1")], true)],
+      "/api/requests?app=1&before=s1": [list([row("s2")])],
+      "/api/requests?app=none": [list([row("u1", { app: null })])],
+    });
+    await open("/requests");
+    await pickBy("By app");
+
+    expect(groupNames()).toEqual(["Survey chat61", "Unknown key2", "Old pilot app(deleted)1"]);
+    expect(rows()).toEqual([]);
+    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "false");
+
+    await openGroup("Survey chat");
+    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "true");
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chats1"]);
+    await press("Load more");
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chats1", "SSurvey chats2"]);
+
+    await openGroup("Unknown key");
+    expect(callsTo(calls, "/api/requests?app=none")).toHaveLength(1);
+    await openGroup("Survey chat");
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("groups by provider, with those no provider was tried for", async () => {
+    requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=provider": [
+        byApp([
+          { provider: null, requests: 1204 },
+          { provider: "northwind", requests: 3 },
+        ]),
+      ],
+      "/api/requests?provider=none": [list([row("n1")])],
+    });
+    await open("/requests");
+    await pickBy("By provider");
+
+    expect(groupNames()).toEqual(["No provider1,204", "Northwind AI3"]);
+    await openGroup("No provider");
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("closes the open groups for a new search, and searches inside one that is opened again", async () => {
+    const calls = requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey, unknown])],
+      "/api/requests/groups?by=app&search=developer%3Araj": [byApp([survey])],
+      "/api/requests?app=1": [list([row("s1")])],
+      "/api/requests?app=1&search=developer%3Araj": [list([row("s2")])],
+      "/api/requests/groups?by=app&search=giraffe": [byApp([])],
+    });
+    await open("/requests");
+    await pickBy("By app");
+    await openGroup("Survey chat");
+
+    await search("Search requests", "developer:raj");
+    expect(groupNames()).toEqual(["Survey chat61"]);
+    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "false");
+    expect(callsTo(calls, "/api/requests?app=1&search=developer%3Araj")).toHaveLength(0);
+
+    await openGroup("Survey chat");
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chats2"]);
+
+    await search("Search requests", "giraffe");
+    expect(groupNames()).toEqual([]);
+    expect(screen.getByText(NO_MATCH)).toBeInTheDocument();
+    expect(callsTo(calls, "/api/requests/groups?by=app&search=giraffe")).toHaveLength(1);
+  });
+
+  it("asks for more apps from the start, so that one that moved up is there too", async () => {
+    requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey, unknown], true)],
+      // "Old pilot app" has overtaken both meanwhile.
+      "/api/requests/groups?by=app&show=100": [byApp([{ ...old, requests: 70 }, survey, unknown])],
+    });
+    await open("/requests");
+    await pickBy("By app");
+    await press("Load more");
+
+    expect(groupNames()).toEqual(["Old pilot app(deleted)70", "Survey chat61", "Unknown key2"]);
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("says inside a group that its requests can't be loaded, and tries again", async () => {
+    requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey])],
+      "/api/requests?app=1": [refused(500, "unreachable", "x"), list([row("s1")])],
+    });
+    await open("/requests");
+    await pickBy("By app");
+    await openGroup("Survey chat");
+
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    await press("Try again");
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("closes the open groups for another grouping", async () => {
+    requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey])],
+      "/api/requests?app=1": [list([row("s1")])],
+    });
+    await open("/requests");
+    await pickBy("By app");
+    await openGroup("Survey chat");
+
+    await pickBy("All");
+    await pickBy("By app");
+
+    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the pick, the open groups and how many are shown when the page is opened again", async () => {
+    requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey], true)],
+      "/api/requests/groups?by=app&show=100": [byApp([survey, old])],
+      "/api/requests?app=2": [list([row("s1")])],
+      "/api/audit": [answer({ records: [], total: 0, more: false })],
+      "/api/audit?timeframe=week": [answer({ records: [], total: 0, more: false })],
+      "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
+    });
+    await open("/requests");
+    await pickBy("By app");
+    await press("Load more");
+    await openGroup("Old pilot app");
+
+    await followInMenu("Audit");
+    await followInMenu("Requests");
+
+    expect(group("Old pilot app")).toHaveAttribute("aria-expanded", "true");
     expect(rows()).toHaveLength(1);
   });
 });

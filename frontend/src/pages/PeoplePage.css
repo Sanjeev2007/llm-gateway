@@ -1,4 +1,39 @@
-/* The same column widths in all three lists, as in v5. */
+.people-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+
+  /* A tile is a button: it keeps the page's letters, not a button's. */
+  & button {
+    font-family: inherit;
+    font-stretch: inherit;
+    line-height: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /* The ring round a focused tile keeps its corners, not a small button's. */
+  & button:focus-visible {
+    border-radius: var(--radius-card);
+  }
+
+  /* Someone waits for approval. */
+  & .warn .figure {
+    color: var(--amber);
+  }
+}
+
+/* A tile brings the page here: a little room stays above the list. */
+.people .card-h {
+  scroll-margin-top: 16px;
+}
+
+.people-search {
+  margin-bottom: 16px;
+}
+
+/* The same column widths in all three lists. */
 .people table {
   table-layout: fixed;
   min-width: 640px;
@@ -11,5 +46,28 @@
   & td:first-child {
     overflow-wrap: anywhere;
     white-space: normal;
+  }
+}
+
+/* A list's heading is the button that collapses it, in the look of a heading. */
+.people [data-slot="collapsible-trigger"] {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Collapsed, the heading is the whole card. */
+.people[data-closed] .card-h {
+  padding-bottom: 12px;
+}
+
+/* The panel fills the card (.inner, Shell.css): its text and table look as they would without it. */
+.people [data-slot="collapsible-panel"] {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+
+  & > .tbl {
+    border: 0;
+    border-radius: 0;
   }
 }

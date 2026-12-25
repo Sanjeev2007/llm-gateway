@@ -1,4 +1,4 @@
-/* The v5 frame: sidebar, "where I am" line and the parts every page is built from. */
+/* The v6 frame: sidebar, the top line and the parts every page is built from. */
 .app {
   /* The sidebar is drawn 25% bigger than the rest. */
   --z: 1.125;
@@ -14,7 +14,9 @@
   flex-direction: column;
   height: calc(100vh / var(--z));
   overflow-y: auto;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--side-edge);
+  background: var(--side-face);
+  box-shadow: var(--side-shadow);
   zoom: var(--z);
 }
 
@@ -24,26 +26,16 @@
   align-items: center;
   padding: 16px 16px 12px;
   border-bottom: 1px solid var(--border);
-}
-
-.logo {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--accent-ink);
+  box-shadow: 0 1px 0 var(--seam);
 }
 
 .brand b {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .brand span {
   font-size: 12px;
+  font-stretch: 106%;
   color: var(--muted);
 }
 
@@ -62,6 +54,10 @@ aside nav a,
   gap: 8px;
   padding: 8px;
   border-radius: var(--radius);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  font-stretch: 112%;
   line-height: 20px;
   color: var(--muted);
 }
@@ -73,9 +69,25 @@ aside nav a:hover,
 }
 
 aside nav a.active {
-  background: var(--hover);
+  position: relative;
+  background: var(--open-face);
+  box-shadow: var(--open-shadow);
   color: var(--text);
-  font-weight: 500;
+  font-weight: 650;
+}
+
+/* How many people are waiting, at the end of "People". */
+aside nav .count {
+  height: 20px;
+  margin-left: auto;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The row that's lit has the pill's colour. */
+aside nav a:is(.active, :hover) .count {
+  background: var(--panel);
 }
 
 .side-foot {
@@ -85,6 +97,7 @@ aside nav a.active {
   margin-top: auto;
   padding: 8px;
   border-top: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--seam);
 }
 
 .who {
@@ -93,10 +106,16 @@ aside nav a.active {
   gap: 8px;
   padding: 8px;
   font-size: 12px;
+  font-stretch: 106%;
+}
+
+/* The username. */
+.who .avatar + div > :first-child {
+  font-weight: 600;
 }
 
 .who .role {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .avatar {
@@ -108,6 +127,7 @@ aside nav a.active {
   border: 1px solid var(--border);
   border-radius: 50%;
   background: var(--hover);
+  box-shadow: var(--token);
   font-weight: 500;
 }
 
@@ -121,7 +141,6 @@ aside nav a.active {
   width: 100%;
   border: 0;
   background: none;
-  font: inherit;
   cursor: pointer;
 }
 
@@ -132,68 +151,157 @@ aside nav a.active {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 52px;
+  padding: 8px min(20px, 3vw);
+  border-bottom: 1px solid var(--border);
+  background: var(--top-face);
+  box-shadow: var(--top-shadow);
+
+  & nav,
+  & #crumb-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+
+  & #crumb-end:empty {
+    display: none;
+  }
+
+  /* On one thing's page the list is a quieter link, and the thing's name follows it. */
+  & nav > a,
+  & #crumb-end > span[aria-hidden] {
+    color: var(--muted);
+  }
+
+  & nav > a:hover {
+    color: var(--text);
+  }
+
+  /* The page's title: the list's name, or the thing's. A long one wraps, so that all of it can be read. */
+  & :is(h1, .here, #crumb-end > b) {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  & h1 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  & h1 > span:first-child {
+    min-width: 0;
+  }
+
+  & h1 .pill {
+    margin: 0;
+    letter-spacing: 0;
+  }
+}
+
+/* What the page is. It takes the room that's left, so the buttons sit at the right end, and goes to a line of
+   its own when that room gets small. */
+#page-title {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+
+  &:empty {
+    flex-basis: 0;
+  }
+
+  /* The title that stands in while a thing's page loads. */
+  & h1 {
+    flex: none;
+  }
+
+  & p {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+#page-side {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  /* The right end is left free for the demo tag (shared.css), which a long name mustn't reach. */
-  padding: 0 130px 0 20px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 500;
-}
-
-/* On one thing's page the list is a quieter link, and the thing's name follows it (Crumb.tsx). */
-.topbar > a,
-#crumb-end > span {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.topbar > a:hover {
-  color: var(--text);
-}
-
-#crumb-end {
-  display: flex;
-  gap: 8px;
   min-width: 0;
-}
+  margin-left: auto;
 
-#crumb-end > b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Before the buttons, whichever was drawn first. */
+  & .demo-tag {
+    order: -1;
+  }
 }
 
 .content {
   max-width: 1280px;
   /* In the middle of the space beside the sidebar, on a window wider than that. */
   margin: 0 auto;
-  padding: 24px 32px;
-}
-
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-.page-head h1 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-}
-
-.page-head p {
-  margin: 2px 0 0;
-  color: var(--muted);
+  padding: 16px 32px 24px;
 }
 
 .card {
-  background: var(--panel);
-  border: 1px solid var(--border);
+  position: relative; /* for the shine */
+  border: 1px solid var(--card-edge);
   border-radius: var(--radius-card);
+  background: var(--card-face);
+  box-shadow: var(--card-shadow);
+}
+
+/* The shine under the pointer: a piece of the card's own edge at its lit corner, as long on a large card as on a
+   tile. The card of the log-in pages has it too (shared/AuthCard.tsx). */
+:is(.card, .auth-card)::after {
+  inset: -1px;
+  background: radial-gradient(100px circle at 100% 0, var(--shine), transparent 70%);
+  opacity: 0;
+}
+
+:is(.card, .auth-card):hover::after {
+  opacity: 1;
+}
+
+/* The lit edge of the open page, on black. */
+aside nav a.active::after {
+  inset: 0;
+  background: var(--open-edge);
+}
+
+/* Both are a ring 1px wide: all but the padding is masked away. */
+:is(.card, .auth-card)::after,
+aside nav a.active::after {
+  content: "";
+  position: absolute;
+  padding: 1px;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.card, .auth-card)::after {
+    transition: opacity 0.2s;
+  }
 }
 
 .card-h {
@@ -202,15 +310,111 @@ aside nav a.active {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 28px;
-  padding: 20px 20px 0;
+  min-height: 24px;
+  padding: 12px 16px 0;
 }
 
 .card-h h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+}
+
+.card-b {
+  padding: 12px 16px 16px;
+}
+
+/* A card's content that draws its own lines, like a table: it fills the card, with no box of its own. */
+.card > :is(.tbl, .inner) {
+  margin: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+/* Only the corners it shares with the card are round. */
+.card > :is(.tbl, .inner):first-child {
+  margin-top: 0;
+  border-top: 0;
+  border-top-left-radius: calc(var(--radius-card) - 1px);
+  border-top-right-radius: calc(var(--radius-card) - 1px);
+}
+
+.card > :is(.tbl, .inner):last-child {
+  border-bottom-right-radius: calc(var(--radius-card) - 1px);
+  border-bottom-left-radius: calc(var(--radius-card) - 1px);
+}
+
+/* What narrows a list, above its table. */
+.card > .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 0;
+}
+
+/* Alone in its card, while the list has no table. */
+.card > .filters:last-child {
+  padding-bottom: 12px;
+}
+
+/* A labelled row, and the line of buttons under the rows. */
+.frow {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  & > :first-child {
+    padding-top: 4px;
+    font-weight: 500;
+  }
+
+  & .help {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  /* Text that stands where a box would, level with its label. */
+  & .val {
+    padding-top: 4px;
+  }
+}
+
+.form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+
+  /* The button that sits at the left end. */
+  & > .first {
+    margin-right: auto;
+  }
+}
+
+/* Two columns of cards. Each column is one child. */
+.two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: start;
+
+  & .frow {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .btn {

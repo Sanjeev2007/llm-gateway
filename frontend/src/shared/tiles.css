@@ -1,0 +1,70 @@
+/* A number on a card (v6's tiles), on the Usage page and the Live map. */
+.card.tile {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 12.5px; /* the lines under the number */
+  container-type: inline-size; /* for the number's size */
+
+  /* The label. */
+  & > :first-child {
+    font-size: 13px;
+    font-weight: 500;
+    font-stretch: 110%;
+  }
+
+  & .figure {
+    color: var(--text);
+    font-size: min(29px, 19cqw); /* smaller only where a long number wouldn't fit on its line */
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    font-stretch: 118%;
+  }
+}
+
+/* Under the pointer a tile rises a little. Its deeper shadow is a layer of its own that fades in. */
+.card.tile::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: var(--lift-up);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card.tile:hover::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card.tile {
+    transition: translate 0.2s ease-out;
+  }
+
+  .card.tile:hover {
+    translate: 0 -2px;
+  }
+
+  /* The strip it rose from still counts as the tile, or a pointer resting on its bottom edge makes it bounce. It hangs
+     on the first child, as the tile's own two layers are taken. */
+  .card.tile:hover > :first-child::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 3px; /* the edge and the rise */
+  }
+
+  .card.tile::before {
+    transition: opacity 0.2s;
+  }
+}
+
+.card.tile .small-line {
+  overflow: visible;
+}

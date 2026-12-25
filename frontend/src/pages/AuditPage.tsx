@@ -1,55 +1,47 @@
-import { Button } from "@ui-sdk/react/button";
-import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
-import { useCallback, useState } from "react";
-import { Link } from "react-router";
-import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord, type Me } from "../api";
+import { useCallback } from "react";
+import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
+import { LoadMore } from "../shared/LoadMore";
 import PageHead from "../shared/PageHead";
-import { popUpRefusal } from "../shared/PopUp";
-import { TableBox } from "../shared/TableBox";
+import { PickList } from "../shared/PickList";
+import { SearchBox } from "../shared/SearchBox";
+import { NoneRow, TableBox } from "../shared/TableBox";
+import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { formatWhen } from "../shared/formatWhen";
+import { useKept } from "../shared/useKept";
+import { useList } from "../shared/useList";
 import { useLoad } from "../shared/useLoad";
 import "./AuditPage.css";
 
 const DESCRIPTION = "Who did what and when. Kept forever.";
 
-export default function AuditPage({ role }: { role: Me["role"] }) {
-  // A viewer has no menu item for this page but can still type its address.
-  if (role !== "admin") {
-    return (
-      <div className="state-box">
-        <h1>Only admins can see the audit</h1>
-        <Link className="btn" to="/">
-          Go to Live map
-        </Link>
-      </div>
-    );
-  }
-  return <Audit />;
-}
-
-function Audit() {
-  const [filters, setFilters] = useState<AuditFilters>({});
-  const load = useCallback(() => getAudit(filters), [filters]);
-  const [first, reload] = useLoad(load);
+export default function AuditPage() {
+  const [filters, setFilters] = useKept<AuditFilters>("audit filters", {});
+  const [timeframe, setTimeframe] = useTimeframe("audit", "week");
+  // The filters come back with their records, so what the page says about an empty list fits the list shown.
+  const load = useCallback(
+    () => getAudit({ ...filters, ...timeframe }).then((list) => ({ ...list, filters })),
+    [filters, timeframe]
+  );
+  const { list: first, firstPage, reload, loadMore } = useList(load);
   const [choices, reloadChoices] = useLoad(getAuditFilters);
-  // What "Load more" has added, kept for each first page: older records only follow on from the page they were
-  // asked from, and a late answer for another page changes nothing that is shown.
-  const [more, setMore] = useState(new Map<unknown, AuditRecord[]>());
 
   function narrow(change: AuditFilters) {
     setFilters({ ...filters, ...change });
   }
 
   const page = first.state === "loaded" ? first.data : undefined;
-  const added = more.get(page) ?? [];
-  const records = page ? [...page.records, ...added] : [];
-  // The first page's total. A later answer also counts records that arrived meanwhile, which "Load more" never reaches.
-  const total = page?.total ?? 0;
-  const filtered = Object.values(filters).some((value) => value !== undefined);
+  const records = page?.records ?? [];
+  // While more follow: the first page's total, as a later answer also counts records that arrived meanwhile, which
+  // "Load more" never reaches. But never fewer than shown, and at the end the list is all there is.
+  const total = page?.more ? Math.max(page.total, records.length) : records.length;
+  const narrowed =
+    page && (page.filters.who !== undefined || page.filters.kind !== undefined || Boolean(page.filters.search));
   const { who, kinds, gateway } = choices.state === "loaded" ? choices.data : { who: [], kinds: [], gateway: false };
+
+  // An empty list can mean that nothing has ever changed, which only the choices say: they're from all of the audit.
+  const loading = first.state === "loading" || (page !== undefined && total === 0 && choices.state === "loading");
 
   const failure = first.state === "failed" ? first.error : choices.state === "failed" ? choices.error : undefined;
 
@@ -58,21 +50,18 @@ function Audit() {
     return reload();
   }
 
-  async function loadMore() {
-    try {
-      const next = await getAudit({ ...filters, before: records[records.length - 1].id });
-      setMore((all) => new Map(all).set(page, [...added, ...next.records]));
-    } catch (refusal) {
-      popUpRefusal(refusal);
-    }
-  }
+  const more = () =>
+    loadMore(
+      (shown) => getAudit({ ...filters, ...timeframe, before: shown.records[shown.records.length - 1].id }),
+      (shown, next) => ({ ...shown, records: [...shown.records, ...next.records], more: next.more })
+    );
 
-  if (first.state === "loaded" && total === 0 && !filtered) {
+  if (page && total === 0 && choices.state === "loaded" && !who.length && !gateway) {
     return (
       <>
         <PageHead title="Audit" description={DESCRIPTION} />
         <div className="state-box">
-          <h1>Nothing has changed yet</h1>
+          <h2>Nothing has changed yet</h2>
           <p>Every change to apps, budgets, keys or people will be recorded here.</p>
         </div>
       </>
@@ -80,7 +69,7 @@ function Audit() {
   }
 
   let count = "";
-  if (first.state === "loaded") {
+  if (page && !loading) {
     const all = total === 1 ? "1 entry" : `${total} entries`;
     count = records.length < total ? `${records.length} of ${total} entries` : all;
   }
@@ -96,7 +85,13 @@ function Audit() {
         description={DESCRIPTION}
       />
       <div className="card section audit">
-        <div className="audit-filters">
+        <div className="filters">
+          <SearchBox
+            label="Search the audit"
+            placeholder="Search by what happened"
+            start={filters.search}
+            onSearch={(search) => narrow({ search })}
+          />
           <Pick
             label="Who"
             anything="Anyone"
@@ -111,20 +106,16 @@ function Audit() {
             value={filters.kind}
             onPick={(value) => narrow({ kind: value })}
           />
-          <Day label="From date" onPick={(day) => narrow({ from: day })} />
-          <span className="faint">to</span>
-          <Day label="To date" onPick={(day) => narrow({ to: day })} />
+          <TimeframePicker value={timeframe} onPick={setTimeframe} />
         </div>
-        {first.state === "loaded" && <Records records={records} />}
-        {records.length < total && (
-          <div className="more">
-            <Button onClick={loadMore}>Load more</Button>
-          </div>
+        {page && !loading && (
+          <Records records={records} none={narrowed ? "Nothing matches these filters" : "Nothing changed in this timeframe"} />
         )}
+        {page?.more && <LoadMore firstPage={firstPage} onPress={more} />}
       </div>
-      {first.state === "loading" && <LoadingCards />}
+      {loading && <LoadingCards />}
       {failure &&
-        (failure.type === "unreachable" ? <Unreachable onTryAgain={tryAgain} /> : <p role="alert">{failure.message}</p>)}
+        (failure.type === "unreachable" ? <Unreachable underTitle onTryAgain={tryAgain} /> : <p role="alert">{failure.message}</p>)}
     </>
   );
 }
@@ -146,48 +137,21 @@ function Pick({
 }) {
   const items = [{ value: "any", label: anything }, ...choices.map(([it, name]) => ({ value: `=${it}`, label: name }))];
   return (
-    <Select<string>
+    <PickList
+      label={label}
       items={items}
       value={value === undefined ? "any" : `=${value}`}
-      onValueChange={(picked) => picked && onPick(picked === "any" ? undefined : picked.slice(1))}
-    >
-      <SelectTrigger aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onPick={(picked) => onPick(picked === "any" ? undefined : picked.slice(1))}
+    />
   );
 }
 
-function Day({ label, onPick }: { label: string; onPick: (day: string | undefined) => void }) {
-  return (
-    <DatePicker locale="en-GB" onValueChange={(day) => onPick((day as string | null) || undefined)}>
-      <div data-slot="row">
-        <DatePickerInput aria-label={label} placeholder="dd/mm/yyyy" />
-        <DatePickerTrigger data-variant="ghost">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M8 2v4M16 2v4M3 10h18" />
-            <rect width="18" height="18" x="3" y="4" rx="2" />
-          </svg>
-        </DatePickerTrigger>
-      </div>
-      <DatePickerContent />
-    </DatePicker>
-  );
-}
-
-function Records({ records }: { records: AuditRecord[] }) {
+function Records({ records, none }: { records: AuditRecord[]; none: string }) {
   return (
     <TableBox>
       <thead>
         <tr>
-          {["When", "Who", "Kind", "What", "Old value", "New value"].map((column) => (
+          {["When", "Who", "Kind", "What", "Change"].map((column) => (
             <th key={column}>{column}</th>
           ))}
         </tr>
@@ -201,17 +165,16 @@ function Records({ records }: { records: AuditRecord[] }) {
               <span className="pill">{record.kind}</span>
             </td>
             <td>{record.what}</td>
-            <td className="muted">{record.from ?? "—"}</td>
-            <td>{record.to ?? "—"}</td>
-          </tr>
-        ))}
-        {records.length === 0 && (
-          <tr>
-            <td colSpan={6} className="muted none">
-              Nothing matches these filters
+            <td>
+              {(record.from !== null || record.to !== null) && (
+                <>
+                  <span className="faint">{record.from ?? "—"} →</span> {record.to ?? "—"}
+                </>
+              )}
             </td>
           </tr>
-        )}
+        ))}
+        {records.length === 0 && <NoneRow columns={5}>{none}</NoneRow>}
       </tbody>
     </TableBox>
   );

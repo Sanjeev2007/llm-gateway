@@ -6,24 +6,26 @@ import {
   approvePerson,
   bringBackPerson,
   changeRole,
+  GatewayError,
   getPerson,
   rejectPerson,
   removePerson,
   setPassword,
   unblockPerson,
-  type Me,
   type PersonPageDetails,
 } from "../api";
 import { useGatewayAction } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
 import { areYouSure } from "../shared/ConfirmBox";
-import { Crumb } from "../shared/Crumb";
 import { ErrorMessage } from "../shared/ErrorMessage";
 import { formatWhen } from "../shared/formatWhen";
 import { isStale } from "../shared/isStale";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
-import { popUp } from "../shared/PopUp";
+import { OnlyAdmins } from "../shared/OnlyAdmins";
+import PageHead from "../shared/PageHead";
+import { popUp, popUpRefusal } from "../shared/PopUp";
+import { ROLE_WORDS } from "../shared/roles";
 import { StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
@@ -33,31 +35,38 @@ import { useOnScreen } from "../shared/useOnScreen";
 import "./PersonPage.css";
 
 // Opened as /people/person?username=raj
-export default function PersonPage({ role }: { role: Me["role"] }) {
+export default function PersonPage() {
   const [query] = useSearchParams();
   const username = query.get("username") ?? "";
   const load = useCallback(() => getPerson(username), [username]);
   const [page, reload] = useLoad(load);
 
   if (page.state === "loading") {
-    return <LoadingCards count={2} />;
+    return (
+      <>
+        <PageHead title="Person" />
+        <LoadingCards count={2} />
+      </>
+    );
   }
   if (page.state === "failed") {
+    if (page.error.type === "not_allowed") {
+      return <OnlyAdmins what="people" />; // an admin until just now
+    }
     if (page.error.type !== "not_found") {
       return <Unreachable onTryAgain={reload} />;
     }
     return <NotFound what="Person" to="/people" list="People" />;
   }
-  return <Person person={page.data} isAdmin={role === "admin"} reload={reload} />;
+  return <Person person={page.data} reload={reload} />;
 }
 
 interface PersonProps {
   person: PersonPageDetails;
-  isAdmin: boolean;
   reload: (done?: string) => Promise<void>;
 }
 
-function Person({ person, isAdmin, reload }: PersonProps) {
+function Person({ person, reload }: PersonProps) {
   const { username, email, status } = person;
   const navigate = useNavigate();
   const [query] = useSearchParams();
@@ -78,7 +87,7 @@ function Person({ person, isAdmin, reload }: PersonProps) {
   async function reject() {
     const sure = await areYouSure(
       `Reject and block ${username}?`,
-      "Their username and email can't sign up again until an admin removes them from the blocked list."
+      "They can't log in, and their username and email can't be used for another sign-up. An admin can unblock them later."
     );
     if (sure) {
       await act(() => rejectPerson(username), "Rejected and blocked");
@@ -95,10 +104,10 @@ function Person({ person, isAdmin, reload }: PersonProps) {
   async function unblock() {
     const sure = await areYouSure(
       `Remove ${username} from the blocked list?`,
-      "Their old sign-up is deleted, and they can sign up again."
+      "They go back to waiting, and an admin has to approve them again."
     );
     if (sure) {
-      // There's no person left to show.
+      // The People page shows them under "Waiting for approval".
       await act(
         () => unblockPerson(username),
         "Removed from the blocked list",
@@ -115,49 +124,42 @@ function Person({ person, isAdmin, reload }: PersonProps) {
 
   return (
     <div className="person">
-      <Crumb name={username} />
-      <div className="page-head">
-        <div className="avatar" aria-hidden="true">
-          {username.slice(0, 2).toUpperCase()}
-        </div>
-        <div>
-          <h1>
-            {username} <StatusPill status={status} />
-          </h1>
-          <p>{email}</p>
-        </div>
-      </div>
+      <PageHead
+        inner
+        title={username}
+        mark={
+          <>
+            {" "}
+            <StatusPill status={status} />
+          </>
+        }
+        description={email}
+      />
 
-      <div className="card section">
-        <dl>
-          <div>
-            <dt>Username</dt>
-            <dd>{username}</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd>
-              {email}
-              <small>Budget and 3-month alerts go here (admins only).</small>
-            </dd>
-          </div>
-          <div>
-            <dt>Role</dt>
-            <dd>{status === "waiting" || status === "rejected" ? "—" : person.role === "admin" ? "Admin" : "Viewer"}</dd>
-          </div>
-        </dl>
-        {isAdmin && (
-          <div className="person-actions">
+      <div className="two-col">
+        <div className="card section">
+          <dl>
+            <div className="frow">
+              <dt>Email</dt>
+              <dd className="val">
+                {email}
+                <p className="help">Budget and 3-month alerts go here (admins only).</p>
+              </dd>
+            </div>
+            <div className="frow">
+              <dt>Role</dt>
+              <dd className="val">
+                {status === "waiting" || status === "rejected" ? "—" : ROLE_WORDS[person.role]}
+              </dd>
+            </div>
+          </dl>
+          <div className="form-foot person-actions">
             {status === "waiting" && (
               <>
-                <Button data-variant="destructive" onClick={reject}>
+                <Button className="first" data-variant="destructive" onClick={reject}>
                   Reject and block
                 </Button>
-                <Button
-                  className="last"
-                  data-variant="solid"
-                  onClick={() => act(() => approvePerson(username), "Approved as Viewer")}
-                >
+                <Button data-variant="solid" onClick={() => act(() => approvePerson(username), "Approved as Viewer")}>
                   Approve as Viewer
                 </Button>
               </>
@@ -167,9 +169,10 @@ function Person({ person, isAdmin, reload }: PersonProps) {
                 <Button data-variant="destructive" onClick={remove}>
                   Remove
                 </Button>
-                <Button onClick={() => setResetting(true)}>Reset password</Button>
+                <Button className="first" onClick={() => setResetting(true)}>
+                  Reset password
+                </Button>
                 <Button
-                  className="last"
                   data-variant="solid"
                   onClick={() =>
                     act(
@@ -184,7 +187,6 @@ function Person({ person, isAdmin, reload }: PersonProps) {
             )}
             {status === "removed" && (
               <Button
-                className="last"
                 data-variant="solid"
                 onClick={() => act(() => bringBackPerson(username), "Approved again, as a Viewer")}
               >
@@ -193,14 +195,14 @@ function Person({ person, isAdmin, reload }: PersonProps) {
             )}
             {status === "rejected" && (
               <>
-                <span>Blocked people can't sign up again with this username or email.</span>
-                <Button className="last" onClick={unblock}>
-                  Remove from blocked list
-                </Button>
+                <span className="first">Blocked people can't sign up again with this username or email.</span>
+                <Button onClick={unblock}>Remove from blocked list</Button>
               </>
             )}
           </div>
-        )}
+        </div>
+
+        <RecentChanges username={username} changes={person.recent_changes} />
       </div>
 
       {/* Outside the buttons above, so a refusal stays readable while the page behind it loads again. */}
@@ -215,9 +217,6 @@ function Person({ person, isAdmin, reload }: PersonProps) {
           showNewState("Password changed");
         }}
       />
-
-      {/* The role too: it may have changed while the page, loaded as an admin, couldn't be loaded again. */}
-      {isAdmin && person.recent_changes && <RecentChanges username={username} changes={person.recent_changes} />}
     </div>
   );
 }
@@ -227,7 +226,7 @@ function RecentChanges({
   changes,
 }: {
   username: string;
-  changes: NonNullable<PersonPageDetails["recent_changes"]>;
+  changes: PersonPageDetails["recent_changes"];
 }) {
   return (
     <div className="card">
@@ -288,6 +287,9 @@ function PasswordDialog({ username, open, onOpenChange, onStale, onSaved }: Pass
     try {
       await setPassword(username, password);
     } catch (refusal) {
+      if (refusal instanceof GatewayError && refusal.type === "not_allowed") {
+        popUpRefusal(refusal); // no longer an admin: the page goes, and this dialog with it
+      }
       if (isStale(refusal)) {
         onStale();
       }

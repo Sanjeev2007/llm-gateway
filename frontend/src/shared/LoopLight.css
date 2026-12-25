@@ -1,0 +1,50 @@
+/* The light that circles (LoopLight.tsx). The ring is cut out by clip-path; in it, a strip a side, whose picture
+   slides (loopRing.ts). */
+.loop {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+
+  & > i {
+    position: absolute;
+    overflow: hidden;
+    transform-origin: 0 0;
+  }
+
+  & b {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+}
+
+/* A row's light sits inside its table, so that it scrolls and is cut with it. */
+.tbl {
+  position: relative;
+}
+
+/* A selected box has no ring around it. Its edge is still and bright, unless the light runs on it: so with reduced
+   motion, on a touch screen, or where the light can't run, it's still plain which box is selected. */
+:is([data-slot="input"], [data-slot="combobox-input"], [data-slot="date-picker-input"]):focus-visible,
+[data-slot="password-input"]:has(input:focus-visible) {
+  border-color: var(--loop);
+  outline: 1px solid var(--loop);
+  outline-offset: 0;
+}
+
+/* With the light on it, the box keeps the edge it has when it isn't selected. */
+:is([data-slot="input"], [data-slot="combobox-input"], [data-slot="date-picker-input"])[data-lit]:focus-visible,
+[data-slot="password-input"][data-lit]:has(input:focus-visible) {
+  border-color: var(--ui-input);
+  outline: none;
+
+  /* A box with an error keeps a red edge, mixed towards the page: on the full red the light is hard to see. */
+  &:is([data-invalid], [aria-invalid="true"], :has([aria-invalid="true"])) {
+    border-color: color-mix(in srgb, var(--ui-destructive) 55%, var(--panel));
+  }
+}
+
+/* The log-in button: the light goes around it in place of the focus ring. */
+[data-slot="button"][data-lit]:focus-visible {
+  outline: none;
+}

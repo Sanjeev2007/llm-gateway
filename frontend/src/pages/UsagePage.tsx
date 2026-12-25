@@ -1,132 +1,113 @@
-import { getUsage, type AppUsage, type PriceList, type Usage, type UsageTotals } from "../api";
+import { useState } from "react";
+import { getUsage, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
+import { appUsageLink } from "../shared/appUsageLink";
 import { DemoTag } from "../shared/DemoTag";
-import { formatCost } from "../shared/formatMoney";
+import { formatCount } from "../shared/formatCount";
+import { costLabel } from "../shared/formatMoney";
+import { formatWhen } from "../shared/formatWhen";
 import { LinkRow } from "../shared/LinkRow";
-import { LoadingCards } from "../shared/LoadingCards";
+import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { useProvider } from "../shared/ProviderPicker";
+import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
-import { TimeAgo } from "../shared/TimeAgo";
-import { Unreachable } from "../shared/Unreachable";
-import { useLoad } from "../shared/useLoad";
+import type { Timeframe } from "../shared/TimeframePicker";
+import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
+import { costOf, formatUsageCost } from "./usage/usageWords";
 import "./UsagePage.css";
 
+// "By app" shows this many, and "Load more" this many more.
+const FIRST_APPS = 12;
+const MORE_APPS = 50;
+
 export default function UsagePage() {
-  const [page, reload] = useLoad(getUsage);
+  const [timeframe, setTimeframe] = useUsageTimeframe("usage");
+  const [provider, setProvider] = useProvider("usage");
 
   return (
     <>
-      {page.state === "loaded" && page.data.price_list === "demo" && <DemoTag top />}
-      <PageHead title="Usage" description="The last 7 days, added up from the request log." />
-      {page.state === "loading" && <LoadingCards count={2} />}
-      {page.state === "failed" && <Unreachable onTryAgain={reload} />}
-      {page.state === "loaded" &&
-        (page.data.apps.length === 0 ? (
-          <div className="state-box">
-            <h1>No usage yet</h1>
-            <p>No app has sent a request in the last 7 days.</p>
-          </div>
-        ) : (
-          <>
-            <Tiles total={page.data.total} priceList={page.data.price_list} />
-            <ByApp apps={page.data.apps} priceList={page.data.price_list} />
-          </>
-        ))}
+      <PageHead title="Usage" description="Added up from the request log." />
+      <div className="usage">
+        <UsageOfTimeframe
+          page="usage"
+          timeframe={timeframe}
+          onPick={setTimeframe}
+          provider={provider}
+          onPickProvider={setProvider}
+          ask={getUsage}
+        >
+          {(usage) => (
+            <>
+              {usage.price_list === "demo" && <DemoTag />}
+              {usage.apps.length > 0 && (
+                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} provider={provider} />
+              )}
+            </>
+          )}
+        </UsageOfTimeframe>
+      </div>
     </>
   );
 }
 
-const count = (number: number) => number.toLocaleString("en-US");
-
-const costLabel = (priceList: PriceList) => (priceList === "demo" ? "Cost (demo)" : "Cost");
-
-const costOf = (usage: UsageTotals, priceList: PriceList) =>
-  formatCost(priceList === "demo" ? usage.demo_cost : usage.real_cost);
-
-// Requests still running are neither answered nor not answered.
-const finished = ({ done, refused, failed }: UsageTotals) => done + refused + failed;
-
-/** "98.6%", and "–" when no request has finished. */
-function answered(usage: UsageTotals) {
-  return finished(usage) ? `${((usage.done / finished(usage)) * 100).toFixed(1)}%` : "–";
+interface ByAppProps {
+  apps: Usage["apps"];
+  priceList: PriceList;
+  timeframe: Timeframe;
+  provider?: Provider;
 }
 
-function Tiles({ total, priceList }: { total: UsageTotals; priceList: PriceList }) {
-  return (
-    <div className="usage-tiles">
-      <Tile
-        label={costLabel(priceList)}
-        value={costOf(total, priceList)}
-        note={priceList === "demo" ? `real ${formatCost(total.real_cost)}` : undefined}
-      />
-      <Tile
-        label="Tokens"
-        value={count(total.tokens_in + total.tokens_out)}
-        note={`${count(total.tokens_in)} in · ${count(total.tokens_out)} out`}
-      />
-      <Tile
-        label="Requests"
-        value={count(total.requests)}
-        note={`${count(total.refused)} refused · ${count(total.failed)} failed`}
-      />
-      <Tile
-        label="Answered"
-        value={answered(total)}
-        note={`${count(total.done)} of ${count(finished(total))} finished`}
-      />
-    </div>
-  );
-}
+function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
+  const [shown, setShown] = useState(FIRST_APPS);
 
-function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="card tile">
-      <div className="label">{label}</div>
-      <div className="value">{value}</div>
-      {note && <div className="note">{note}</div>}
-    </div>
-  );
-}
-
-function ByApp({ apps, priceList }: { apps: Usage["apps"]; priceList: PriceList }) {
-  return (
-    <section className="card section usage-apps">
+    <section className="card usage-apps">
       <div className="card-h">
         <h2>By app</h2>
+        <span className="total">highest cost first</span>
       </div>
       <TableBox>
         <thead>
           <tr>
             <th>App</th>
             <th className="num">Requests</th>
-            <th className="num">Tokens</th>
+            <th className="num">Tokens in</th>
+            <th className="num">Tokens out</th>
             <th className="num">{costLabel(priceList)}</th>
-            <th className="num">Answered</th>
+            <th className="num">Median reply</th>
             <th className="num">Last request</th>
             <th className="go" />
           </tr>
         </thead>
         <tbody>
-          {apps.map((usage) => (
-            <Row key={usage.app?.id ?? "no app"} usage={usage} priceList={priceList} />
+          {apps.slice(0, shown).map((usage) => (
+            <Row
+              key={usage.app?.id ?? "no app"}
+              usage={usage}
+              priceList={priceList}
+              timeframe={timeframe}
+              provider={provider}
+            />
           ))}
         </tbody>
       </TableBox>
+      {/* The gateway has sent them all, so nothing is asked again. */}
+      {apps.length > shown && <LoadMore firstPage={0} onPress={async () => setShown(shown + MORE_APPS)} />}
     </section>
   );
 }
 
-function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
+function Row({ usage, priceList, timeframe, provider }: Omit<ByAppProps, "apps"> & { usage: AppUsage }) {
   const { app } = usage;
   const numbers = (
     <>
-      <td className="num">{count(usage.requests)}</td>
-      <td className="num">{count(usage.tokens_in + usage.tokens_out)}</td>
-      <td className="num">{costOf(usage, priceList)}</td>
-      <td className="num">{answered(usage)}</td>
-      <td className="num muted">
-        <TimeAgo iso={usage.last_request} />
-      </td>
+      <td className="num">{formatCount(usage.requests)}</td>
+      <td className="num">{formatCount(usage.tokens_in)}</td>
+      <td className="num">{formatCount(usage.tokens_out)}</td>
+      <td className="num">{formatUsageCost(costOf(usage, priceList))}</td>
+      <td className="num">{formatTook(usage.median_ms)}</td>
+      <td className="num muted">{formatWhen(usage.last_request)}</td>
     </>
   );
 
@@ -144,7 +125,7 @@ function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
   }
   return (
     <LinkRow
-      to={`/apps/${app.id}`}
+      to={appUsageLink(app.id, timeframe, provider)}
       first={<NameCell name={app.name} mark={app.deleted && <span className="faint">(deleted)</span>} />}
     >
       {numbers}

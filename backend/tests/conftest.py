@@ -2,6 +2,7 @@ from argparse import Namespace
 import asyncio
 import os
 from pathlib import Path
+import time
 
 from alembic import command
 from alembic.config import Config
@@ -10,9 +11,9 @@ import httpx
 import pytest
 from sqlalchemy import make_url, text
 
-from app.audit import add_audit_record
-from app.db import create_engine_for_url
+from app.core.db import create_engine_for_url
 from app.models import Base
+from app.services.audit import add_audit_record
 from scripts.seed import seed
 
 # Agents that work at the same time each set their own, so they don't empty each other's tables.
@@ -22,7 +23,8 @@ TEST_DATABASE_URL = os.environ.get(
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
-async def _create_database_if_missing(database_url: str) -> None:
+async def _empty_database(database_url: str) -> None:
+    """Make this database if it isn't there, and drop every table in it."""
     url = make_url(database_url)
     # The tests drop every table, so a real database's address must never get this far.
     if "test" not in (url.database or ""):
@@ -36,32 +38,51 @@ async def _create_database_if_missing(database_url: str) -> None:
             await conn.execute(text(f'CREATE DATABASE "{url.database}"'))
     await server.dispose()
 
+    engine = create_engine_for_url(database_url)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    await engine.dispose()
 
-def _alembic(action: str, target: str) -> None:
+
+def alembic_config(database_url: str) -> Config:
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
-    cfg.cmd_opts = Namespace(x=[f"db_url={TEST_DATABASE_URL}"])
-    getattr(command, action)(cfg, target)
+    cfg.cmd_opts = Namespace(x=[f"db_url={database_url}"])
+    return cfg
+
+
+def build_tables(database_url: str, revision: str = "head") -> None:
+    """Build the tables of this test database from scratch, as they are after this migration."""
+    asyncio.run(_empty_database(database_url))
+    command.upgrade(alembic_config(database_url), revision)
 
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database_tables():
     """Build the test database's tables from scratch, once per test run."""
-    asyncio.run(_create_database_if_missing(TEST_DATABASE_URL))
-    _alembic("downgrade", "base")
-    _alembic("upgrade", "head")
-    yield
+    build_tables(TEST_DATABASE_URL)
 
 
 @pytest.fixture(autouse=True)
-def no_real_companies(monkeypatch):
-    """No test reaches a real company, even with real keys in .env: every real HTTP call is refused.
-    A test that needs a company puts a stand-in in the same place."""
+def no_real_providers(monkeypatch):
+    """No test reaches a real provider, even with real keys in .env: every real HTTP call is refused.
+    A test that needs a provider puts a stand-in in the same place."""
 
     async def refuse(transport, request):
         raise AssertionError(f"a test tried to reach {request.url.host}")
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+
+
+@pytest.fixture
+def berlin(monkeypatch):
+    """The gateway's time zone for one test: its clocks go forward on 29 March 2026 and back on 25 October."""
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 
 
 @pytest.fixture
@@ -89,7 +110,8 @@ async def app_key(engine, key_secret):
 
 @pytest.fixture
 def audit_fails(monkeypatch):
-    """The database refuses the audit record of anything done to a key: it has no "what"."""
+    """The database refuses the audit record of anything done to a key: it has no action."""
     monkeypatch.setattr(
-        "app.keys.add_audit_record", lambda session, **filled: add_audit_record(session, **filled | {"what": None})
+        "app.services.keys.add_audit_record",
+        lambda session, **filled: add_audit_record(session, **filled | {"action": None}),
     )

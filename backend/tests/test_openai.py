@@ -1,4 +1,4 @@
-"""Task 25: OpenAI behind the same shape as the fake company. A stand-in plays OpenAI."""
+"""Task 25: OpenAI behind the same shape as the fake provider. A stand-in plays OpenAI."""
 from decimal import Decimal
 import json
 
@@ -6,14 +6,14 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from app.providers.base import ProviderError
-from app.providers.openai import OpenAIProvider
+from app.services.providers.base import ProviderError
+from app.services.providers.openai import OpenAIProvider
 from tests.helpers import (
-    StandInCompany,
+    StandInProvider,
     add_budget,
     budget_money,
     event_stream,
-    only_part,
+    only_attempt,
     running_gateway,
     send,
 )
@@ -36,7 +36,7 @@ def stream(*events: dict, done: bool = True) -> httpx.Response:
 @pytest.fixture
 def openai(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", PRETEND_KEY)
-    return StandInCompany(monkeypatch, stream(piece("Hello"), piece(" there"), piece("", "stop"), USAGE))
+    return StandInProvider(monkeypatch, stream(piece("Hello"), piece(" there"), piece("", "stop"), USAGE))
 
 
 @pytest.fixture
@@ -56,10 +56,11 @@ async def test_pieces_become_one_reply_and_the_reported_tokens_are_saved(engine,
     assert body["choices"][0]["message"] == {"role": "assistant", "content": "Hello there"}
     assert body["choices"][0]["finish_reason"] == "stop"
     assert body["usage"] == {"prompt_tokens": 11, "completion_tokens": 3, "total_tokens": 14}
-    part = await only_part(engine)
-    assert (part.company, part.model, part.tokens_in, part.tokens_out) == ("openai", "gpt-6-luna", 11, 3)
-    assert part.real_cost == Decimal("0.0000023")  # 11 and 3 tokens at the test price list
-    assert await budget_money(engine, "openai") == (part.real_cost, 0)
+    attempt = await only_attempt(engine)
+    assert (attempt.provider, attempt.model_name) == ("openai", "gpt-6-luna")
+    assert (attempt.input_tokens, attempt.output_tokens) == (11, 3)
+    assert attempt.real_cost == Decimal("0.0000023")  # 11 and 3 tokens at the test price list
+    assert await budget_money(engine, "openai") == (attempt.real_cost, 0)
 
 
 async def test_what_openai_is_sent_has_thinking_off_and_no_extras(openai_app_key, openai):
@@ -76,7 +77,7 @@ async def test_what_openai_is_sent_has_thinking_off_and_no_extras(openai_app_key
         "stream": True,
         "stream_options": {"include_usage": True},
     }
-    assert set(sent.extensions["timeout"].values()) == {None}  # a silent company is waited for
+    assert set(sent.extensions["timeout"].values()) == {None}  # a silent provider is waited for
     assert sent.headers["authorization"] == f"Bearer {PRETEND_KEY}"
     assert PRETEND_KEY not in response.text
 
@@ -126,8 +127,8 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app
 
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
-    part = await only_part(engine)
-    assert (part.failed, part.error) == (True, error)
+    attempt = await only_attempt(engine)
+    assert (attempt.is_failed, attempt.error_message) == (True, error)
     assert await budget_money(engine, "openai") == (0, 0)
     assert len(openai.sent) == 1  # no retry
 
@@ -144,7 +145,7 @@ async def test_without_a_key_the_gateway_starts_names_it_and_only_openai_fails(
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
     async with engine.connect() as conn:
-        errors = await conn.scalars(text("SELECT error FROM parts WHERE failed"))
+        errors = await conn.scalars(text("SELECT error_message FROM request_attempts WHERE is_failed"))
         assert errors.all() == ["OPENAI_API_KEY is missing in .env"]
     assert openai.sent == []
 

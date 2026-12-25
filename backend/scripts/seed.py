@@ -10,14 +10,14 @@ import sys
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.app_budgets import add_budgets
-from app.apps import save_app
-from app.clock import Clock
-from app.dashboard_errors import DashboardError
-from app.db import create_engine_for_url, create_session_factory
-from app.key_lock import KeySecretError, lock_key, make_key
-from app.models import Company, Key
-from app.settings import FAKE_COMPANY, SettingsError, load_settings
+from app.core.clock import Clock
+from app.core.dashboard_errors import DashboardError
+from app.core.db import create_engine_for_url, create_session_factory
+from app.core.key_lock import KeySecretError, lock_key, make_key
+from app.core.settings import FAKE_PROVIDER, SettingsError, load_settings
+from app.models import AiProvider, GatewayKey
+from app.services.app_budgets import add_budgets
+from app.services.apps import save_app
 
 DEFAULT_APP_NAME = "App 1"
 SEED_MONTHLY_AMOUNT = Decimal(50)
@@ -30,13 +30,14 @@ async def seed(engine: AsyncEngine, app_name: str = DEFAULT_APP_NAME) -> str:
     locked = lock_key(plain_key)  # fails early if the secret is missing
 
     session_factory = create_session_factory(engine)
+    now = Clock().now()
     async with session_factory() as session, session.begin():
         # The gateway may not have started yet when the seed runs.
-        await session.execute(insert(Company).values(name=FAKE_COMPANY).on_conflict_do_nothing())
-        app = await save_app(session, app_name)
-        session.add(Key(key=locked, app_id=app.id))
-        amounts = {FAKE_COMPANY: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
-        await add_budgets(session, app.id, amounts, Clock().today())
+        await session.execute(insert(AiProvider).values(name=FAKE_PROVIDER, created_at=now).on_conflict_do_nothing())
+        app = await save_app(session, app_name, now)
+        session.add(GatewayKey(**locked, app_id=app.id, created_at=now))
+        amounts = {FAKE_PROVIDER: (SEED_MONTHLY_AMOUNT, SEED_ALERT_AMOUNT)}
+        await add_budgets(session, app.id, amounts, now)
     return plain_key
 
 

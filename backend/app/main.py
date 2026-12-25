@@ -1,44 +1,55 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+import logging
 import sys
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 import uvicorn
 
-from app import (
-    companies,
-    crash_recovery,
-    dashboard_app_list,
-    dashboard_app_page,
-    dashboard_apps,
-    dashboard_audit,
-    dashboard_budgets,
-    dashboard_companies,
-    dashboard_errors,
-    dashboard_keys,
-    dashboard_live_map,
-    dashboard_login,
-    dashboard_people,
-    dashboard_requests,
-    dashboard_usage,
+from app.core import dashboard_errors
+from app.core.clock import Clock
+from app.core.db import check_database, create_engine_for_url, create_session_factory
+from app.core.key_lock import KeySecretError, check_secret
+from app.core.settings import Settings, SettingsError, load_settings
+from app.routers import (
+    app_list,
+    app_page,
+    apps,
+    audit,
+    budgets,
+    keys,
+    live_map,
+    login,
+    people,
+    requests,
+    usage,
 )
-from app.clock import Clock
-from app.db import check_database, create_engine_for_url, create_session_factory
-from app.gateway import handle_chat
-from app.key_lock import KeySecretError, check_secret
-from app.providers import build_providers
-from app.providers.base import Provider
-from app.role_check import check_role
-from app.settings import Settings, SettingsError, load_settings
-from app.top_ups import bring_all_budgets_up_to_date
+from app.routers import providers as providers_router
+from app.services import ai_providers, crash_recovery
+from app.services.gateway import handle_chat
+from app.services.providers import build_providers
+from app.services.providers.base import Provider
+from app.services.role_check import check_role
+from app.services.top_ups import bring_all_budgets_up_to_date
 
 
 def format_loaded_models(settings: Settings) -> str:
     lines = [f"Loaded models (price list: {settings.price_list}):"]
     for cfg in settings.models.values():
-        lines.append(f"  - {cfg.name} (company: {cfg.company}, backup: {cfg.backup_model})")
+        lines.append(f"  - {cfg.name} (provider: {cfg.provider}, backup: {cfg.backup_model})")
     return "\n".join(lines)
+
+
+def _without_query(record: logging.LogRecord) -> bool:
+    """Cut an access line's address at its "?". What someone searched for is behind it, which may be private."""
+    client, method, address, version, status = record.args
+    record.args = (client, method, address.split("?")[0], version, status)
+    return True
+
+
+# On uvicorn's own logger, and as this file is loaded: so it counts however the gateway is started.
+logging.getLogger("uvicorn.access").addFilter(_without_query)
 
 
 async def _retry_startup_steps(
@@ -74,9 +85,9 @@ def create_app(
         startup_time = app.state.clock.now()
         startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
             (
-                "companies table filled",
-                lambda: companies.fill_companies(engine, loaded_settings),
-                lambda: companies.RETRY_SECONDS,
+                "providers table filled",
+                lambda: ai_providers.fill_providers(engine, loaded_settings, app.state.clock.now()),
+                lambda: ai_providers.RETRY_SECONDS,
             ),
             (
                 "crash recovery complete",
@@ -88,7 +99,7 @@ def create_app(
             (
                 "budgets brought up to date",
                 lambda: bring_all_budgets_up_to_date(session_factory, app.state.clock.today()),
-                lambda: companies.RETRY_SECONDS,
+                lambda: ai_providers.RETRY_SECONDS,
             ),
         ]
 
@@ -134,20 +145,21 @@ def create_app(
         return await handle_chat(app, await request.body(), request.headers.get("authorization"))
 
     dashboard_errors.add_error_answers(app)
-    app.include_router(dashboard_login.router)
+    app.include_router(login.router)
+    app.include_router(people.menu_router)  # it has its own role check, which doesn't count as using the dashboard
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
-    dashboard.include_router(dashboard_companies.router)
-    dashboard.include_router(dashboard_people.router)
-    dashboard.include_router(dashboard_audit.router)
-    dashboard.include_router(dashboard_apps.router)
-    dashboard.include_router(dashboard_keys.router)
-    dashboard.include_router(dashboard_budgets.router)
-    dashboard.include_router(dashboard_app_list.router)
-    dashboard.include_router(dashboard_app_page.router)
-    dashboard.include_router(dashboard_requests.router)
-    dashboard.include_router(dashboard_live_map.router)
-    dashboard.include_router(dashboard_usage.router)
+    dashboard.include_router(providers_router.router)
+    dashboard.include_router(people.router)
+    dashboard.include_router(audit.router)
+    dashboard.include_router(apps.router)
+    dashboard.include_router(keys.router)
+    dashboard.include_router(budgets.router)
+    dashboard.include_router(app_list.router)
+    dashboard.include_router(app_page.router)
+    dashboard.include_router(requests.router)
+    dashboard.include_router(live_map.router)
+    dashboard.include_router(usage.router)
     app.include_router(dashboard)
     return app
 
@@ -161,7 +173,7 @@ def main() -> None:
         sys.exit(1)
 
     app = create_app(settings)
-    # A request waiting on a silent company would otherwise hold up Ctrl+C for ever.
+    # A request waiting on a silent provider would otherwise hold up Ctrl+C for ever.
     uvicorn.run(app, host="127.0.0.1", port=settings.port, timeout_graceful_shutdown=5)
 
 

@@ -1,11 +1,24 @@
 """Tasks 36 to 41: what an admin does to a person."""
 import asyncio
 from datetime import datetime
+from functools import partial
 
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import PASSWORD, another_browser, running_gateway, set_person, sign_up, wait_for_blocked
+from tests.helpers import (
+    AUDIT,
+    another_browser,
+    at_once,
+    audit_saves_slowly,
+    log_in,
+    query_rows,
+    refusal_of,
+    running_gateway,
+    set_person,
+    sign_up,
+    wait_for_blocked,
+)
 
 MIA = {"username": "Mia", "email": "mia@example.com", "role": "viewer"}
 
@@ -40,19 +53,17 @@ async def _act(browser, action, username="Mia", **extra):
     return await browser.post(f"/api/people/{action}", json={"username": username, **extra})
 
 
-async def _log_in(browser, username="Mia", password=PASSWORD):
-    return await browser.post("/api/login", json={"username": username, "password": password})
+_log_in = partial(log_in, username="Mia")
 
 
 async def _records(engine):
-    query = 'SELECT who, what, person, "from", "to", "when" FROM audit_records ORDER BY id'
-    async with engine.connect() as conn:
-        return [tuple(row) for row in await conn.execute(text(query))]
+    query = f"SELECT done_by, action, done_to, old_value, new_value, created_at FROM {AUDIT} ORDER BY id"
+    return await query_rows(engine, query)
 
 
 async def _status(engine, username="Mia"):
     async with engine.connect() as conn:
-        return await conn.scalar(text("SELECT status FROM people WHERE username = :name"), {"name": username})
+        return await conn.scalar(text("SELECT status FROM dashboard_users WHERE username = :name"), {"name": username})
 
 
 # --- Task 36: approve ---
@@ -70,13 +81,13 @@ async def test_audit_says_who_approved_whom_and_when(admin, mia, engine):
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
     await _act(admin, "approve")
-    assert await _records(engine) == [("Raj", "person approved", "Mia", "waiting", "approved", now)]
+    assert await _records(engine) == [("Raj", "person_approved", "Mia", "waiting", "approved", now)]
 
 
 async def test_of_two_admins_at_once_the_second_is_told(admin, tom, mia, engine):
     # Mia's row is held until both requests wait for it, so they really overlap.
     async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
+        await gate.execute(text("SELECT 1 FROM dashboard_users WHERE username = 'Mia' FOR UPDATE"))
         requests = [asyncio.create_task(_act(browser, "approve")) for browser in (admin, tom)]
         await wait_for_blocked(watcher, requests)
         await gate.rollback()
@@ -144,7 +155,7 @@ async def test_audit_records_the_rejection(admin, mia, engine):
     now = datetime.now().astimezone()
     admin.app.state.clock.now = lambda: now
     await _act(admin, "reject")
-    assert await _records(engine) == [("Raj", "person rejected", "Mia", "waiting", "rejected", now)]
+    assert await _records(engine) == [("Raj", "person_rejected", "Mia", "waiting", "rejected", now)]
 
 
 async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine):
@@ -157,11 +168,26 @@ async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine)
 # --- Task 38: remove from the blocked list ---
 
 
-async def test_unblocked_person_who_was_logged_in_while_waiting_can_sign_up_again(admin, mia, engine):
+async def test_unblocked_person_waits_again_and_once_approved_logs_in_with_the_old_password(admin, mia):
     await _act(admin, "reject")
     assert (await _act(admin, "unblock")).status_code == 204
+    assert (await _log_in(mia)).json()["error"]["type"] == "waiting"
+    answer = await _act(admin, "approve")
+    assert (answer.status_code, answer.json()) == (200, MIA | {"status": "approved"})
+    assert (await _log_in(mia)).status_code == 200
+
+
+async def test_a_login_from_before_the_rejection_does_not_work_again_after_the_unblock(admin, mia):
+    await _act(admin, "reject")
+    await _act(admin, "unblock")
+    assert (await mia.get("/api/me")).status_code == 401
+
+
+async def test_unblocked_person_who_signs_up_again_is_already_taken(admin, mia, engine):
+    await _act(admin, "reject")
+    await _act(admin, "unblock")
     answer = await sign_up(mia, "Mia", "mia@example.com")
-    assert answer.status_code == 200
+    assert refusal_of(answer) == (409, "already_taken", "already taken")
     assert await _status(engine) == "waiting"
 
 
@@ -171,8 +197,8 @@ async def test_audit_records_the_unblock_and_keeps_the_rejection(admin, mia, eng
     await _act(admin, "reject")
     await _act(admin, "unblock")
     assert await _records(engine) == [
-        ("Raj", "person rejected", "Mia", "waiting", "rejected", now),
-        ("Raj", "person unblocked", "Mia", "rejected", None, now),
+        ("Raj", "person_rejected", "Mia", "waiting", "rejected", now),
+        ("Raj", "person_unblocked", "Mia", "rejected", "waiting", now),
     ]
 
 
@@ -191,8 +217,7 @@ LAST_ADMIN = {"error": {"type": "last_admin", "message": "there must always be a
 
 
 async def _roles(engine):
-    async with engine.connect() as conn:
-        return dict((await conn.execute(text("SELECT username, role FROM people"))).all())
+    return dict(await query_rows(engine, "SELECT username, role FROM dashboard_users"))
 
 
 async def test_role_changes_both_ways_and_is_in_the_audit(admin, mia, engine):
@@ -204,8 +229,8 @@ async def test_role_changes_both_ways_and_is_in_the_audit(admin, mia, engine):
         assert (answer.status_code, answer.json()) == (200, MIA | {"role": role, "status": "approved"})
         assert (await _roles(engine))["Mia"] == role
     assert (await _records(engine))[1:] == [
-        ("Raj", "role changed", "Mia", "viewer", "admin", now),
-        ("Raj", "role changed", "Mia", "admin", "viewer", now),
+        ("Raj", "role_changed", "Mia", "viewer", "admin", now),
+        ("Raj", "role_changed", "Mia", "admin", "viewer", now),
     ]
 
 
@@ -246,7 +271,7 @@ async def test_an_admin_who_is_not_approved_does_not_count(admin, tom, engine, s
 async def test_of_two_admins_demoting_or_removing_each_other_at_once_one_is_left(admin, tom, engine, action, extra):
     # Both rows are held until both requests wait, so neither can finish before the other has started.
     async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM people FOR UPDATE"))
+        await gate.execute(text("SELECT 1 FROM dashboard_users FOR UPDATE"))
         requests = [
             asyncio.create_task(_act(admin, action, "Tom", **extra)),
             asyncio.create_task(_act(tom, action, "Raj", **extra)),
@@ -312,6 +337,18 @@ async def test_new_password_ends_all_their_logins_and_nobody_elses(admin, mia):
     assert [answer.status_code for answer in answers] == [401, 401, 200]
 
 
+async def test_two_admins_who_set_each_others_password_at_once_do_not_wait_for_each_other_forever(admin, tom, engine):
+    # Each has the other's row locked when their record is saved, which points at both of them.
+    async with audit_saves_slowly(engine):
+        answers = await at_once(
+            engine,
+            "SELECT 1 FROM dashboard_users FOR UPDATE",
+            _act(admin, "password", "Tom", password=NEW_PASSWORD),
+            _act(tom, "password", "Raj", password=NEW_PASSWORD),
+        )
+    assert [answer.status_code for answer in answers] == [204, 204]
+
+
 @pytest.mark.parametrize(
     ("action", "extra", "change_status"), [("password", {"password": NEW_PASSWORD}, 204), ("remove", {}, 200)]
 )
@@ -321,7 +358,7 @@ async def test_login_does_not_survive_a_new_password_or_a_removal_at_the_same_ti
 ):
     await _act(admin, "approve")
     async with another_browser(admin) as second, engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("SELECT 1 FROM people WHERE username = 'Mia' FOR UPDATE"))
+        await gate.execute(text("SELECT 1 FROM dashboard_users WHERE username = 'Mia' FOR UPDATE"))
         login, change = _log_in(second), _act(admin, action, **extra)
         # Whoever waits first for Mia's row also gets it first.
         requests = []
@@ -334,7 +371,10 @@ async def test_login_does_not_survive_a_new_password_or_a_removal_at_the_same_ti
         assert sorted(answer.status_code for answer in answers) == sorted([login_status, change_status])
         assert (await second.get("/api/me")).status_code == 401
     async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM logins WHERE person = 'Mia'")) == 0
+        mias_logins = (
+            "SELECT count(*) FROM logins JOIN dashboard_users u ON u.id = dashboard_user_id WHERE username = 'Mia'"
+        )
+        assert await conn.scalar(text(mias_logins)) == 0
 
 
 async def test_audit_says_the_password_was_changed_but_not_to_what(admin, mia, engine):
@@ -344,7 +384,7 @@ async def test_audit_says_the_password_was_changed_but_not_to_what(admin, mia, e
     await _act(admin, "password", password=NEW_PASSWORD)
     async with engine.connect() as conn:
         record = (await conn.execute(text("SELECT * FROM audit_records ORDER BY id DESC LIMIT 1"))).one()
-    assert (await _records(engine))[-1] == ("Raj", "password changed", "Mia", None, None, now)
+    assert (await _records(engine))[-1] == ("Raj", "password_changed", "Mia", None, None, now)
     assert NEW_PASSWORD not in str(record)
     assert "$argon2" not in str(record)
 
@@ -419,8 +459,8 @@ async def test_audit_records_the_removal_and_the_return(admin, mia, engine):
     await _act(admin, "remove")
     await _act(admin, "bring-back")
     assert (await _records(engine))[1:] == [
-        ("Raj", "person removed", "Mia", "approved", "removed", now),
-        ("Raj", "person brought back", "Mia", "removed", "approved", now),
+        ("Raj", "person_removed", "Mia", "approved", "removed", now),
+        ("Raj", "person_brought_back", "Mia", "removed", "approved", now),
     ]
 
 
@@ -428,8 +468,8 @@ async def test_audit_keeps_the_name_of_an_admin_who_is_removed(admin, tom, mia, 
     await _act(tom, "approve")
     await _act(admin, "remove", "Tom")
     assert [record[:3] for record in await _records(engine)] == [
-        ("Tom", "person approved", "Mia"),
-        ("Raj", "person removed", "Tom"),
+        ("Tom", "person_approved", "Mia"),
+        ("Raj", "person_removed", "Tom"),
     ]
 
 
@@ -475,7 +515,8 @@ async def test_a_viewer_cannot_act_on_a_person(admin, mia, engine, action, statu
 
     async def toms_row():
         async with engine.connect() as conn:
-            return (await conn.execute(text("SELECT role, status, password FROM people WHERE username = 'Tom'"))).one()
+            query = "SELECT role, status, password_hash FROM dashboard_users WHERE username = 'Tom'"
+            return (await conn.execute(text(query))).one()
 
     before = await toms_row()
     answer = await _act(mia, action, "Tom", **extra)

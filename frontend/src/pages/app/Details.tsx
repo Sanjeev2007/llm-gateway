@@ -1,21 +1,25 @@
 import { Button } from "@ui-sdk/react/button";
-import { Input } from "@ui-sdk/react/input";
-import { useState } from "react";
-import { deleteApp, renameApp } from "../../api";
+import { checkAppName, deleteApp, renameApp } from "../../api";
+import { appNameProblem } from "../../shared/boxChecks";
+import { CheckedBox } from "../../shared/CheckedBox";
 import { areYouSure } from "../../shared/ConfirmBox";
+import { useDraft } from "../../shared/useDraft";
+import { useGatewayProblem } from "../../shared/useGatewayProblem";
 import type { PartProps } from "../AppPage";
 
 // The app's name, and deleting it.
 export default function Details({ app, canChange, act, onDeleted }: PartProps & { onDeleted: () => void }) {
-  // Nothing typed yet, or what was typed is saved: the box shows the app's name.
-  const [typed, setTyped] = useState<string>();
-  const name = typed ?? app.name;
+  const [name, setTyped, forget] = useDraft(app.name);
+
+  // A name that's saved, or typed back, has nothing to say.
+  const changed = name.trim() !== app.name;
+  const problem = changed ? appNameProblem(name) : undefined;
+  const taken = useGatewayProblem(changed && !problem ? name : undefined, (typed) => checkAppName(typed.trim(), app.id));
 
   async function save() {
-    const sent = typed;
+    if (taken) return; // the box already says so
     if (await act(() => renameApp(app.id, name), "Saved · logged in the audit")) {
-      // Something else may have been typed while this was being saved.
-      setTyped((now) => (now === sent ? undefined : now));
+      forget(name);
     }
   }
 
@@ -38,7 +42,13 @@ export default function Details({ app, canChange, act, onDeleted }: PartProps & 
           <label htmlFor="app-name">App name</label>
           {canChange ? (
             <div>
-              <Input id="app-name" autoComplete="off" value={name} onChange={(event) => setTyped(event.currentTarget.value)} />
+              <CheckedBox
+                id="app-name"
+                value={name}
+                onChange={(event) => setTyped(event.currentTarget.value)}
+                problem={problem}
+                refused={taken}
+              />
               <p className="help">Renaming keeps old request IDs as they were.</p>
             </div>
           ) : (
@@ -50,9 +60,11 @@ export default function Details({ app, canChange, act, onDeleted }: PartProps & 
             <Button className="first" data-variant="destructive" onClick={remove}>
               Delete app
             </Button>
-            <Button type="submit" data-variant="solid" disabled={name.trim() === app.name} onClick={save}>
-              Save
-            </Button>
+            {changed && (
+              <Button type="submit" data-variant="solid" onClick={save}>
+                Save
+              </Button>
+            )}
           </div>
         )}
       </form>

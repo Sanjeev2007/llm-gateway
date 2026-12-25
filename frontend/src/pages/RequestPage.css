@@ -1,4 +1,4 @@
-/* v5's request page: a strip of facts, then the prompt and reply beside the tokens and cost. */
+/* v6's request page: a strip of facts, then the prompt, wide, beside the reply and the cost. */
 .request-page {
   /* 4 x 2, with thin lines between: the lines are the gaps. */
   & .facts {
@@ -6,18 +6,23 @@
     grid-template-columns: 2fr 1fr 1fr 1.2fr;
     gap: 1px;
     overflow: hidden;
-    background: var(--border);
+    background: linear-gradient(var(--border), var(--border)) padding-box, var(--card-face);
+
+    /* Inside the edge, as what's outside is cut off here. */
+    &::after {
+      inset: 0;
+    }
 
     & > div {
       min-width: 0;
-      padding: 16px 20px;
+      padding: 10px 16px;
+      overflow-wrap: anywhere;
       background: var(--panel);
     }
 
     & :is(.l, .s) {
       color: var(--faint);
       font-size: 13px;
-      font-variant-numeric: tabular-nums;
     }
 
     & .v {
@@ -26,10 +31,7 @@
       align-items: center;
       gap: 6px;
       min-height: 26px;
-      margin-top: 4px;
       font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      overflow-wrap: anywhere;
     }
 
     /* The ID wraps beside its button, not above it. */
@@ -39,6 +41,30 @@
 
     & .v .pill {
       margin: 0;
+    }
+
+    /* The app's name opens its page. The arrow follows the name's last word, also when it wraps. */
+    & .to-app {
+      color: inherit;
+      text-decoration: none;
+
+      &:hover span {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      & svg {
+        display: inline;
+        width: 14px;
+        height: 14px;
+        margin-left: 4px;
+        vertical-align: -2px;
+        color: var(--faint);
+      }
+
+      &:hover svg {
+        color: var(--text);
+      }
     }
 
     & .copy {
@@ -58,7 +84,6 @@
       align-items: flex-start;
       gap: 10px;
       color: var(--muted);
-      overflow-wrap: anywhere;
 
       & b {
         color: var(--text);
@@ -89,33 +114,20 @@
     }
   }
 
-  & .columns {
-    display: grid;
-    /* The table's four columns need 360px. */
-    grid-template-columns: minmax(0, 2fr) minmax(360px, 1fr);
-    align-items: start;
-    gap: 24px;
+  /* The prompt gets more room. The cost table's four columns need 360px. Where the shared two columns become
+     one, this leaves them to it. */
+  @media (width > 1100px) {
+    & .two-col {
+      grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+    }
   }
 
-  & .said {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: start;
-    gap: 24px;
-  }
-
-  & .columns > *,
-  & .said > * {
-    min-width: 0;
-  }
-
-  & .card-b {
-    padding: 16px 20px 20px;
-  }
-
+  /* A long conversation scrolls inside its card. */
   & .messages {
     display: grid;
     gap: 12px;
+    max-height: calc(100vh - 120px);
+    overflow: auto;
   }
 
   & .role {
@@ -126,14 +138,12 @@
     text-transform: capitalize;
   }
 
-  /* A long prompt or reply scrolls inside its box. */
   & .codebox {
-    max-height: 320px;
-    overflow: auto;
     padding: 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg2);
+    box-shadow: var(--sunk);
     font-family: var(--mono);
     font-size: 13px;
     line-height: 1.55;
@@ -141,11 +151,13 @@
     overflow-wrap: anywhere;
   }
 
-  & .tokens {
-    & :is(th, td) {
-      padding: 12px;
-    }
+  /* A long reply scrolls inside its box, so that the cost stays in sight under it. */
+  & .reply {
+    max-height: 320px;
+    overflow: auto;
+  }
 
+  & .tokens {
     & td.part {
       white-space: normal;
       overflow-wrap: anywhere;
@@ -159,7 +171,7 @@
       }
     }
 
-    /* A company's name belongs to the lines under it. */
+    /* A provider's name belongs to the lines under it. */
     & tr.head td {
       padding-bottom: 4px;
       border-bottom: 0;
@@ -174,9 +186,24 @@
     & .facts {
       grid-template-columns: 1fr 1fr;
     }
+  }
 
-    & :is(.columns, .said) {
-      grid-template-columns: 1fr;
+  /* Beside the sidebar there's room for one narrow column: less space around, and the copy button under the ID. */
+  @media (max-width: 600px) {
+    & .facts {
+      grid-template-columns: minmax(0, 1fr);
+
+      & > div {
+        padding-inline: 8px;
+      }
+
+      & .v:has(.rid) {
+        flex-wrap: wrap;
+      }
+    }
+
+    & :is(.card-h, .card-b) {
+      padding-inline: 8px;
     }
   }
 }

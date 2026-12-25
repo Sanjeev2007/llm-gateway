@@ -300,13 +300,8 @@
       const details = [];
       if (reason) details.push(reason);
       if (requestId) details.push(requestId);
-      if (details.length > 0) {
-        errorDetailEl.textContent = details.join(" · ");
-        errorDetailEl.hidden = false;
-      } else {
-        errorDetailEl.textContent = "";
-        errorDetailEl.hidden = true;
-      }
+      errorDetailEl.textContent = details.join(" · ");
+      errorDetailEl.hidden = !details.length;
       errorBoxEl.hidden = false;
       tryAgainBtn.focus();
     }

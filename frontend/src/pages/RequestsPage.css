@@ -1,4 +1,4 @@
-/* v5's requests list. */
+/* v6's requests list. */
 .requests {
   /* The whole app's name, but the ID under it stays on one line. */
   & .name b {
@@ -9,15 +9,105 @@
     margin-left: 4px;
   }
 
-  /* A reason can be long (it names the model that was asked for), so it wraps. */
+  /* A reason can be long (it names the model that was asked for), so it wraps, sooner in a narrow window. Its
+     column is made as wide as that: left to itself, the reason ran into the next column. */
   & .why {
     display: inline-block;
-    max-width: 280px;
+    width: max-content;
+    max-width: clamp(110px, calc(100vw - 1090px), 280px);
     margin-left: 8px;
-    color: var(--muted);
+    color: var(--faint);
     font-size: 13px;
     white-space: normal;
     overflow-wrap: break-word;
-    vertical-align: top;
+    vertical-align: middle;
+  }
+
+  /* The grouped list: a line per group, and under an open one its requests. */
+  & .group {
+    border-top: 1px solid var(--border);
+
+    & h2 {
+      margin: 0;
+      font-size: inherit;
+    }
+
+    & h2 button {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 16px;
+      border: 0;
+      background: none;
+      color: var(--text);
+      font: inherit;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--row-hover);
+      }
+
+      /* Inside the card, which cuts off what's outside. */
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+
+      & span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      & .count {
+        flex: none;
+        margin-left: auto;
+        overflow-wrap: normal;
+      }
+
+      & svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        color: var(--faint);
+      }
+
+      &[aria-expanded="true"] svg {
+        transform: rotate(90deg);
+      }
+    }
+
+    /* Its table fills the card, as the list's own does (Shell.css). */
+    & > .tbl {
+      border: 0;
+      border-top: 1px solid var(--border);
+      border-radius: 0;
+    }
+
+    /* At the card's end, round as the card is. */
+    &:last-child > .tbl,
+    &:last-child > h2:last-child button {
+      border-bottom-right-radius: calc(var(--radius-card) - 1px);
+      border-bottom-left-radius: calc(var(--radius-card) - 1px);
+    }
+
+    /* The requests of a group, and what's shown instead of them, set a little apart from the next group. */
+    & > :is([role="status"], .state-box) {
+      margin: 0 16px 12px;
+    }
+
+    & > [role="status"] .card {
+      margin: 0;
+    }
+  }
+
+  & .filters + .group {
+    margin-top: 12px;
+  }
+
+  & .no-groups {
+    padding: 24px;
+    text-align: center;
   }
 }

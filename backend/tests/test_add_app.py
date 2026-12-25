@@ -1,23 +1,32 @@
 """Task 44: an admin adds an app with its developers, budgets and limits."""
 import asyncio
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
 
-from app import apps
-from tests.helpers import at_once, make_settings, query_rows, running_gateway, sign_up, viewer_of, wait_for_blocked
+from app.services import apps
+from tests.helpers import (
+    AUDIT,
+    at_once,
+    make_settings,
+    query_rows,
+    running_gateway,
+    sign_up,
+    viewer_of,
+    wait_for_blocked,
+)
 
 TODAY = date(2026, 12, 23)
 SAM = {"name": "Sam", "email": "sam@example.com"}
 LEA = {"name": "Lea", "email": "lea@example.com"}
 BUDGETS = [
-    {"company": "openai", "monthly_amount": "50.00", "alert_amount": "10.50"},
-    {"company": "anthropic", "monthly_amount": "20", "alert_amount": None},
-    {"company": "northwind", "monthly_amount": "0", "alert_amount": None},
+    {"provider": "openai", "monthly_amount": "50.00", "alert_amount": "10.50"},
+    {"provider": "anthropic", "monthly_amount": "20", "alert_amount": None},
+    {"provider": "northwind", "monthly_amount": "0", "alert_amount": None},
 ]
-TABLES = ["apps", "developers", "developer_app", "budgets", "budget_months", "audit_records"]
+TABLES = ["apps", "developers", "app_developers", "budgets", "budget_months", "audit_records"]
 TAKEN = {"error": {"type": "already_taken", "message": "app name already taken"}}
 
 
@@ -45,7 +54,7 @@ async def _assert_nothing_saved(engine):
 async def _developers(engine):
     return await query_rows(
         engine,
-        "SELECT a.name, d.name, d.email FROM developer_app JOIN developers d ON d.id = developer_id"
+        "SELECT a.name, d.name, d.email FROM app_developers JOIN developers d ON d.id = developer_id"
         " JOIN apps a ON a.id = app_id ORDER BY a.id, d.id",
     )
 
@@ -55,8 +64,8 @@ async def _change_name(conn, old_name, new_name):
     await conn.execute(text("UPDATE apps SET name = :new WHERE name = :old"), {"new": new_name, "old": old_name})
     await conn.execute(
         text(
-            'INSERT INTO audit_records (who, what, app_id, "from", "to", "when")'
-            " SELECT 'Raj', 'app renamed', id, :old, :new, now() FROM apps WHERE name = :new"
+            "INSERT INTO audit_records (done_by_id, action, app_id, old_value, new_value)"
+            " SELECT 1, 'app_renamed', id, :old, :new FROM apps WHERE name = :new"
         ),
         {"new": new_name, "old": old_name},
     )
@@ -76,38 +85,53 @@ async def test_app_is_saved_with_its_developers_budgets_and_limits(admin, engine
     )
     assert (answer.status_code, answer.json()) == (200, {"id": 1, "name": "Pilot"})
     assert await query_rows(
-        engine, "SELECT name, deleted, requests_per_minute, tokens_per_minute, max_running FROM apps"
+        engine,
+        "SELECT name, is_deleted, max_requests_per_minute, max_tokens_per_minute, max_running_requests FROM apps",
     ) == [("Pilot", False, 10, 2000, 1)]
     assert sorted(await _developers(engine)) == [
         ("Pilot", "Lea", "lea@example.com"), ("Pilot", "Sam", "sam@example.com"),
     ]
     assert await query_rows(
         engine,
-        "SELECT company, monthly_amount, alert_amount, starts_on, added, carried_over, spent, reserved"
-        " FROM budgets b JOIN budget_months m ON m.budget_id = b.id ORDER BY b.id",
+        "SELECT p.name, monthly_amount, alert_below_amount,"
+        " month_starts_on, added_amount, carried_over_amount, spent_amount, reserved_amount"
+        " FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id JOIN budget_months m ON m.budget_id = b.id"
+        " ORDER BY b.id",
     ) == [
         ("openai", 50, Decimal("10.50"), TODAY, 50, 0, 0, 0),
         ("anthropic", 20, None, TODAY, 20, 0, 0, 0),
         ("northwind", 0, None, TODAY, 0, 0, 0, 0),
     ]
-    assert await query_rows(engine, "SELECT * FROM keys") == []
+    assert await query_rows(engine, "SELECT * FROM gateway_keys") == []
 
 
 async def test_limits_that_are_left_out_start_at_60_60000_and_5(admin, engine):
     await _add(admin)
-    assert await query_rows(engine, "SELECT requests_per_minute, tokens_per_minute, max_running FROM apps") == [
-        (60, 60000, 5)
-    ]
+    assert await query_rows(
+        engine, "SELECT max_requests_per_minute, max_tokens_per_minute, max_running_requests FROM apps"
+    ) == [(60, 60000, 5)]
 
 
 async def test_audit_records_the_app_and_each_developer(admin, engine):
     await _add(admin, developers=[SAM, LEA])
-    records = await query_rows(engine, "SELECT who, what, app_id, developer_name, developer_email FROM audit_records")
+    records = await query_rows(engine, f"SELECT done_by, action, app_id, developer, email FROM {AUDIT}")
     assert sorted(records, key=str) == [
-        ("Raj", "app added", 1, None, None),
-        ("Raj", "developer added", 1, "Lea", "lea@example.com"),
-        ("Raj", "developer added", 1, "Sam", "sam@example.com"),
+        ("Raj", "app_added", 1, None, None),
+        ("Raj", "developer_added", 1, "Lea", "lea@example.com"),
+        ("Raj", "developer_added", 1, "Sam", "sam@example.com"),
     ]
+
+
+async def test_each_row_was_created_when_the_audit_says_it_was_added(admin, engine):
+    await _add(admin)
+    [(when,)] = await query_rows(engine, "SELECT DISTINCT created_at FROM audit_records")
+    for table in ("apps", "developers", "app_developers", "budgets"):
+        dates = await query_rows(engine, f"SELECT DISTINCT created_at, modified_at FROM {table}")
+        assert dates == [(when, when)], table
+    # A budget's month is as old as its first day.
+    day_began = datetime(TODAY.year, TODAY.month, TODAY.day).astimezone()
+    dates = await query_rows(engine, "SELECT DISTINCT created_at, modified_at FROM budget_months")
+    assert dates == [(day_began, day_began)]
 
 
 async def test_a_forced_error_saves_nothing(admin, engine, monkeypatch):
@@ -140,7 +164,7 @@ def _budgets_with(**changes):
 
 
 AMOUNT_RULE = "must be dollars from 0 to 1,000,000, with at most 2 decimals, like 50.00"
-EVERY_COMPANY = "budgets: each company needs a monthly amount, once: OpenAI, Anthropic, Northwind AI"
+EVERY_PROVIDER = "budgets: each provider needs a monthly amount, once: OpenAI, Anthropic, Northwind AI"
 
 
 @pytest.mark.parametrize(
@@ -153,9 +177,9 @@ EVERY_COMPANY = "budgets: each company needs a monthly amount, once: OpenAI, Ant
         ({"developers": [SAM | {"email": ""}]}, "email needed"),
         ({"developers": [SAM, LEA | {"email": "lea@example"}]}, "email: must look like name@company.com"),
         ({"developers": [SAM, LEA | {"email": " SAM@example.com"}]}, "developers: the same email is there twice"),
-        ({"budgets": BUDGETS[:2]}, EVERY_COMPANY),
-        ({"budgets": [*BUDGETS, BUDGETS[0]]}, EVERY_COMPANY),
-        ({"budgets": _budgets_with(company="acme")}, "company: Input should be 'openai', 'anthropic' or 'northwind'"),
+        ({"budgets": BUDGETS[:2]}, EVERY_PROVIDER),
+        ({"budgets": [*BUDGETS, BUDGETS[0]]}, EVERY_PROVIDER),
+        ({"budgets": _budgets_with(provider="acme")}, "provider: Input should be 'openai', 'anthropic' or 'northwind'"),
         *(
             ({"budgets": _budgets_with(monthly_amount=amount)}, f"monthly_amount: {AMOUNT_RULE}")
             for amount in [None, "", "-1", "1.005", "1000000.01", "9" * 400, "1e3", "NaN", 50]
@@ -185,7 +209,7 @@ async def test_a_missing_field_is_named(admin, field):
 
 
 async def test_a_missing_monthly_amount_is_named(admin):
-    budgets = [{"company": "openai", "alert_amount": None}, *BUDGETS[1:]]
+    budgets = [{"provider": "openai", "alert_amount": None}, *BUDGETS[1:]]
     answer = await _add(admin, budgets=budgets)
     assert (answer.status_code, answer.json()["error"]["message"]) == (400, "monthly_amount needed")
 
@@ -211,9 +235,9 @@ async def test_a_name_another_app_used_before_stays_taken(admin, engine):
 
 
 async def test_of_two_admins_adding_one_name_at_once_one_gets_it(admin, engine):
-    # Both wait for a company's row, or for the other one's app name.
+    # Both wait for a provider's row, or for the other one's app name.
     answers = await _add_at_once(
-        admin, _form(), _form("PILOT", developers=[LEA]), hold="SELECT 1 FROM companies FOR UPDATE"
+        admin, _form(), _form("PILOT", developers=[LEA]), hold="SELECT 1 FROM ai_providers FOR UPDATE"
     )
     assert sorted(answer.status_code for answer in answers) == [200, 409]
     assert next(answer.json() for answer in answers if answer.status_code == 409) == TAKEN
@@ -239,7 +263,7 @@ async def test_a_known_email_links_the_same_developer(admin, engine):
     await _add(admin, "Rocket", developers=[SAM | {"email": "SAM@Example.com"}])
     assert await query_rows(engine, "SELECT name, email FROM developers") == [("Sam", "sam@example.com")]
     assert await _developers(engine) == [("Pilot", "Sam", "sam@example.com"), ("Rocket", "Sam", "sam@example.com")]
-    assert await query_rows(engine, "SELECT id FROM audit_records WHERE what = 'developer name changed'") == []
+    assert await query_rows(engine, "SELECT id FROM audit_records WHERE action = 'developer_name_changed'") == []
 
 
 async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
@@ -250,12 +274,12 @@ async def test_a_known_email_with_another_name_changes_the_name(admin, engine):
     ]
     assert await query_rows(
         engine,
-        'SELECT who, what, app_id, developer_name, developer_email, "from", "to" FROM audit_records'
+        f"SELECT done_by, action, app_id, developer, email, old_value, new_value FROM {AUDIT}"
         " WHERE id > 2 ORDER BY id",
     ) == [
-        ("Raj", "app added", 2, None, None, None, None),
-        ("Raj", "developer name changed", None, "Sam", "sam@example.com", "Sam", "Samuel"),
-        ("Raj", "developer added", 2, "Samuel", "sam@example.com", None, None),
+        ("Raj", "app_added", 2, None, None, None, None),
+        ("Raj", "developer_name_changed", None, "Samuel", "sam@example.com", "Sam", "Samuel"),
+        ("Raj", "developer_added", 2, "Samuel", "sam@example.com", None, None),
     ]
 
 

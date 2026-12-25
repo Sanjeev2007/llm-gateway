@@ -1,15 +1,17 @@
 import { screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   answer,
   callsTo,
   dashboard,
   done,
+  fakeTimersForEachTest,
   follow,
   gateway,
   heading,
   held,
   loggedOut,
+  messageAt,
   notLoggedIn,
   open,
   pass,
@@ -22,14 +24,7 @@ import {
 const WAITING = { username: "raj", role: "viewer", status: "waiting", company_name: "Veridian Insights" };
 const APPROVED = { ...WAITING, status: "approved" };
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("opening the dashboard", () => {
   it("lands on Login, with no message, at any address when not logged in", async () => {
@@ -123,6 +118,145 @@ describe("Login", () => {
     await pass();
 
     expect(dashboard()).toBeInTheDocument();
+  });
+});
+
+describe("Login's boxes while typing", () => {
+  it("say only that they're empty, a second after typing stops, and send nothing", async () => {
+    const fetch = gateway({ "/api/me": [notLoggedIn] });
+    await open();
+
+    type("Username", "r");
+    type("Username", "");
+    await pass(999);
+    expect(messageAt("Username")).toBeUndefined();
+    await pass(1);
+    expect(messageAt("Username")).toBe("username needed");
+    expect(screen.getByLabelText("Username")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Username")).toHaveAccessibleDescription("username needed");
+    expect(messageAt("Password")).toBeUndefined();
+
+    type("Username", "r");
+    expect(messageAt("Username")).toBeUndefined();
+    // Sign-up's rule for a password isn't Login's to tell.
+    type("Password", "short");
+    await pass(1000);
+
+    expect(messageAt("Password")).toBeUndefined();
+    type("Password", "");
+    await pass(1000);
+    expect(messageAt("Password")).toBe("password needed");
+    expect(fetch).toHaveBeenCalledOnce(); // only "who am I"
+  });
+});
+
+describe("Sign up's boxes while typing", () => {
+  it.each([
+    ["Username", "  ", "username needed"],
+    ["Username", "a".repeat(255), "must be at most 254 characters"],
+    ["Password", "seven77", "must be at least 8 characters"],
+    ["Email", "abc", "must look like name@company.com"],
+  ])("say after a second what's wrong with %s %j, until it's typed in again", async (label, typed, message) => {
+    gateway({ "/api/me": [notLoggedIn] });
+    await open();
+    await follow("Sign up");
+
+    type(label, typed);
+    await pass(999);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+    expect(messageAt(label)).toBe(message);
+    expect(screen.getByLabelText(label, { selector: "input" })).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByRole("textbox").filter((box) => box.getAttribute("aria-invalid") === "true").length).toBeLessThan(2);
+
+    type(label, "raj@example.test");
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1000);
+    expect(messageAt(label)).toBeUndefined();
+  });
+});
+
+describe("Sign up asks whether a username or an email is taken", () => {
+  const CHECK = "/api/sign-up/check";
+  const BOXES = [
+    ["Username", "raj", { username: "raj" }],
+    ["Email", "raj@example.test", { email: "raj@example.test" }],
+  ] as const;
+
+  async function openSignUp(replies: Parameters<typeof gateway>[0] = {}) {
+    const fetch = gateway({ "/api/me": [notLoggedIn], ...replies });
+    await open();
+    await follow("Sign up");
+    return fetch;
+  }
+
+  it.each(BOXES)("%s: says so under its box a second after typing stops", async (label, typed, sent) => {
+    const fetch = await openSignUp({ [CHECK]: [answer({ problem: "already taken" })] });
+
+    type(label, ` ${typed} `);
+    await pass(999);
+    expect(callsTo(fetch, CHECK)).toHaveLength(0);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+
+    expect(messageAt(label)).toBe("already taken");
+    expect(JSON.parse(String(callsTo(fetch, CHECK)[0][1]?.body))).toEqual(sent);
+    type(label, `x${typed}`);
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each(BOXES)("%s: ignores an answer about an earlier text", async (label, typed) => {
+    const first = held();
+    await openSignUp({ [CHECK]: [first.reply, answer({ problem: null })] });
+
+    type(label, typed);
+    await pass(1000);
+    type(label, `x${typed}`);
+    await pass(1000);
+    await first.release(answer({ problem: "already taken" }));
+
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each(BOXES)("%s: stays quiet when the gateway can't be asked", async (label, typed) => {
+    const fetch = await openSignUp({ [CHECK]: [unreachable] });
+
+    type(label, typed);
+    await pass(1000);
+
+    expect(callsTo(fetch, CHECK)).toHaveLength(1);
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it("asks nothing about an empty or misshapen value", async () => {
+    const fetch = await openSignUp();
+
+    type("Username", "  ");
+    type("Email", "raj");
+    await pass(1000);
+
+    expect(callsTo(fetch, CHECK)).toHaveLength(0);
+  });
+
+  it("drops an answer that comes while the form is being sent", async () => {
+    const signingUp = held();
+    await openSignUp({ "/api/sign-up": [signingUp.reply], [CHECK]: [answer({ problem: "already taken" })] });
+
+    type("Username", "raj");
+    await press("Sign up");
+    await pass(1000);
+
+    expect(messageAt("Username")).toBeUndefined();
+  });
+
+  it("isn't done on Login", async () => {
+    const fetch = gateway({ "/api/me": [notLoggedIn] });
+    await open();
+
+    type("Username", "raj");
+    await pass(1000);
+
+    expect(fetch).toHaveBeenCalledOnce(); // only "who am I"
   });
 });
 

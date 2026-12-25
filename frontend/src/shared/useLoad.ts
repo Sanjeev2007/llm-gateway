@@ -16,7 +16,17 @@ export type Loaded<Data> =
  * an action has just said: that pop-up then says both. Once the page was left, nothing is said.
  */
 export function useLoad<Data>(load: () => Promise<Data>) {
-  const [answer, setAnswer] = useState<{ load: () => Promise<Data>; result: Loaded<Data> }>();
+  const { answer, reload } = useAnswer(load);
+  const shown: Loaded<Data> = answer?.load === load ? answer.result : { state: "loading" };
+  return [shown, reload] as const;
+}
+
+/**
+ * The asking behind useLoad and useList: the newest answer, with the `load` it came from and the number of
+ * that call. `asked` is the `load` asked last, so a newer one than `answer.load` while its answer is awaited.
+ */
+export function useAnswer<Data>(load: () => Promise<Data>) {
+  const [answer, setAnswer] = useState<{ load: () => Promise<Data>; result: Loaded<Data>; number: number }>();
   const current = useRef(load);
   const newest = useRef(0);
   const shownData = useRef<() => Promise<Data>>(undefined); // the `load` whose data is on screen, if any
@@ -32,8 +42,9 @@ export function useLoad<Data>(load: () => Promise<Data>) {
     if (mine !== newest.current || !onScreen.current) {
       return;
     }
-    // "not_found" isn't a failure to load: the gateway answered that what's shown is gone.
-    if (result.state === "failed" && result.error.type !== "not_found" && shownData.current === load) {
+    // These aren't failures to load: the gateway answered that what's shown is gone, or no longer for this person.
+    const gone = result.state === "failed" && ["not_found", "not_allowed"].includes(result.error.type);
+    if (result.state === "failed" && !gone && shownData.current === load) {
       popUp(
         done
           ? `${done.replace(/\.$/, "")}. The page couldn't be loaded again, so it may be out of date.`
@@ -42,7 +53,7 @@ export function useLoad<Data>(load: () => Promise<Data>) {
       return;
     }
     shownData.current = result.state === "loaded" ? load : undefined;
-    setAnswer({ load, result });
+    setAnswer({ load, result, number: mine });
   }, []);
 
   useEffect(() => {
@@ -50,6 +61,5 @@ export function useLoad<Data>(load: () => Promise<Data>) {
     reload();
   }, [load, reload]);
 
-  const shown: Loaded<Data> = answer?.load === load ? answer.result : { state: "loading" };
-  return [shown, reload] as const;
+  return { answer, setAnswer, reload, asked: current, onScreen };
 }

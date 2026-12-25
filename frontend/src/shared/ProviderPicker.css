@@ -1,0 +1,13 @@
+/* The provider stands right of the timeframe, also when that one has its two dates. */
+.page-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* As high and wide as the timeframe's list beside it. */
+.provider-pick [data-slot="select-trigger"] {
+  min-width: 160px;
+  min-height: 32px;
+}

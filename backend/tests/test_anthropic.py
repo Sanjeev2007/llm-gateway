@@ -7,11 +7,12 @@ import pytest
 from sqlalchemy import text
 
 from tests.helpers import (
-    StandInCompany,
+    ATTEMPTS,
+    StandInProvider,
     add_budget,
     budget_money,
     event_stream,
-    only_part,
+    only_attempt,
     post_chat,
     running_gateway,
     send,
@@ -51,7 +52,7 @@ def reply(stop_reason: str = "end_turn") -> httpx.Response:
 def anthropic(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", PRETEND_KEY)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-pretend-openai-key")
-    return StandInCompany(monkeypatch, reply())
+    return StandInProvider(monkeypatch, reply())
 
 
 @pytest.fixture
@@ -77,10 +78,10 @@ async def test_changing_only_the_model_name_gives_a_reply_in_the_same_format(eng
         del body["id"], body["created"]
     assert from_anthropic == from_openai
     async with engine.connect() as conn:
-        part = (await conn.execute(text("SELECT * FROM parts WHERE company = 'anthropic'"))).one()
-    assert (part.model, part.tokens_in, part.tokens_out) == (MODEL, 11, 3)
-    assert part.real_cost == Decimal("0.0000023")  # 11 and 3 tokens at the test price list
-    assert await budget_money(engine, "anthropic") == (part.real_cost, 0)
+        attempt = (await conn.execute(text(f"{ATTEMPTS} WHERE p.name = 'anthropic'"))).one()
+    assert (attempt.model_name, attempt.input_tokens, attempt.output_tokens) == (MODEL, 11, 3)
+    assert attempt.real_cost == Decimal("0.0000023")  # 11 and 3 tokens at the test price list
+    assert await budget_money(engine, "anthropic") == (attempt.real_cost, 0)
 
 
 async def test_what_anthropic_is_sent(anthropic_app_key, anthropic):
@@ -135,8 +136,8 @@ async def test_the_last_counts_reported_are_saved_and_not_added_up(engine, anthr
     async with running_gateway() as client:
         await send(client, anthropic_app_key, model=MODEL)
 
-    part = await only_part(engine)
-    assert (part.tokens_in, part.tokens_out) == (12, 6)
+    attempt = await only_attempt(engine)
+    assert (attempt.input_tokens, attempt.output_tokens) == (12, 6)
 
 
 @pytest.mark.parametrize(
@@ -183,8 +184,8 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(
 
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
-    part = await only_part(engine)
-    assert (part.failed, part.error) == (True, error)
+    attempt = await only_attempt(engine)
+    assert (attempt.is_failed, attempt.error_message) == (True, error)
     assert await budget_money(engine, "anthropic") == (0, 0)
     assert len(anthropic.sent) == 1  # no retry
 
@@ -201,6 +202,6 @@ async def test_without_a_key_the_gateway_starts_names_it_and_only_anthropic_fail
 
     assert response.status_code == 502
     async with engine.connect() as conn:
-        errors = await conn.scalars(text("SELECT error FROM parts WHERE failed"))
+        errors = await conn.scalars(text("SELECT error_message FROM request_attempts WHERE is_failed"))
         assert errors.all() == ["ANTHROPIC_API_KEY is missing in .env"]
     assert anthropic.sent == []

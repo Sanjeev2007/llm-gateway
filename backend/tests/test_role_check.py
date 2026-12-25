@@ -6,17 +6,24 @@ from fastapi import Depends
 from fastapi.routing import iter_route_contexts
 import pytest
 
-from app.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
-from app.role_check import Admin, check_role
-from tests.helpers import PASSWORD, running_gateway, set_person, sign_up
+from app.core.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
+from app.services.role_check import Admin, check_role
+from tests.helpers import PASSWORD, running_gateway, set_person, sign_up, sign_up_viewer
 
 FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json")
 NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
     (method, path) for method in ("GET", "HEAD") for path in FASTAPIS_OWN_PAGES
 }
-OPEN_WITHOUT_A_LOGIN = {("POST", "/api/sign-up"), ("POST", "/api/login"), ("POST", "/api/logout")}
+OPEN_WITHOUT_A_LOGIN = {
+    ("POST", "/api/sign-up"),
+    ("POST", "/api/sign-up/check"),  # says only whether what's typed is taken, as signing up would
+    ("POST", "/api/login"),
+    ("POST", "/api/logout"),
+}
 OPEN_WHILE_WAITING = {("GET", "/api/me")}
-FAKE_MODE = ("PUT", "/api/companies/northwind/mode")
+FAKE_MODE = ("PUT", "/api/providers/northwind/mode")
+# Changes nothing: a POST only to keep what's typed out of the address.
+LOOKS_BY_POST = {("POST", "/api/apps/search")}
 
 
 @pytest.fixture
@@ -26,11 +33,6 @@ async def client(engine):
         await sign_up(running)
         running.cookies.clear()
         yield running
-
-
-async def _log_in_mia_as_viewer(client, engine):
-    await sign_up(client, "Mia", "mia@example.com")
-    await set_person(engine, "Mia", "status", "approved")
 
 
 def _checked_addresses(app):
@@ -78,9 +80,25 @@ async def test_every_address_but_who_am_i_refuses_a_waiting_person(client):
 
 
 async def test_every_address_that_changes_something_refuses_a_viewer(client, engine):
-    await _log_in_mia_as_viewer(client, engine)
+    await sign_up_viewer(client, engine)
     changes = {(method, path) for method, path in _checked_addresses(client.app) if method != "GET"}
-    assert await _not_refused(client, changes, not_allowed()) == set()
+    assert await _not_refused(client, changes, not_allowed()) == LOOKS_BY_POST
+
+
+async def test_another_page_cannot_send_a_post_that_only_looks(client, engine):
+    await sign_up_viewer(client, engine)
+    answer = await client.post("/api/apps/search", json={}, headers={"Sec-Fetch-Site": "cross-site"})
+    assert (answer.status_code, answer.json()["error"]["message"]) == (
+        not_from_the_dashboard().http_status, not_from_the_dashboard().message
+    )
+
+
+async def test_every_people_address_refuses_a_viewer(client, engine):
+    await sign_up_viewer(client, engine)
+    addresses = {(method, path) for method, path in _checked_addresses(client.app) if path.startswith("/api/people")}
+    assert addresses >= {("GET", "/api/people"), ("GET", "/api/people/more"), ("GET", "/api/people/person"),
+                         ("GET", "/api/people/waiting")}  # so the walk does find addresses
+    assert await _not_refused(client, addresses, not_allowed()) == set()
 
 
 async def test_an_address_added_without_the_check_is_caught(client):
@@ -101,7 +119,7 @@ async def test_viewer_can_look_except_where_only_admins_can(client, engine):
     async def admin_page(admin: Admin):
         return admin.username
 
-    await _log_in_mia_as_viewer(client, engine)
+    await sign_up_viewer(client, engine)
     assert (await client.get("/api/page")).json() == "for everyone"
     assert await _not_refused(client, {("GET", "/api/admin-page")}, not_allowed()) == set()
     await set_person(engine, "Mia", "role", "admin")
@@ -109,7 +127,7 @@ async def test_viewer_can_look_except_where_only_admins_can(client, engine):
 
 
 async def test_changed_role_counts_at_the_next_request(client, engine):
-    await _log_in_mia_as_viewer(client, engine)
+    await sign_up_viewer(client, engine)
     for role, status in (("viewer", 403), ("admin", 200), ("viewer", 403)):
         await set_person(engine, "Mia", "role", role)
         answer = await client.request(*FAKE_MODE, json={"mode": "normal"})

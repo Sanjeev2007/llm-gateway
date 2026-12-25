@@ -4,7 +4,17 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from tests.helpers import query_rows, refusal_of, running_gateway, send, sign_up, viewer_of, wait_for_blocked
+from tests.helpers import (
+    AUDIT,
+    add_named_app,
+    query_rows,
+    refusal_of,
+    running_gateway,
+    send,
+    sign_up,
+    viewer_of,
+    wait_for_blocked,
+)
 
 TAKEN = {"error": {"type": "already_taken", "message": "app name already taken"}}
 
@@ -21,11 +31,6 @@ async def _rename(browser, name, app_id=1):
     return await browser.post(f"/api/apps/{app_id}/rename", json={"name": name})
 
 
-async def _add_app(engine, name):
-    async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO apps (name) VALUES (:n)"), {"n": name})
-
-
 async def _names(engine):
     return [name for (name,) in await query_rows(engine, "SELECT name FROM apps ORDER BY id")]
 
@@ -33,33 +38,36 @@ async def _names(engine):
 async def _renames(engine):
     return await query_rows(
         engine,
-        'SELECT who, app_id, "from", "to" FROM audit_records WHERE what = \'app renamed\' ORDER BY id',
+        f"SELECT done_by, app_id, old_value, new_value FROM {AUDIT} WHERE action = 'app_renamed' ORDER BY id",
     )
 
 
 def _new_app(name):
-    companies = ["openai", "anthropic", "northwind"]
+    providers = ["openai", "anthropic", "northwind"]
     return {
         "name": name,
         "developers": [{"name": "Sam", "email": "sam@example.com"}],
-        "budgets": [{"company": company, "monthly_amount": "1", "alert_amount": None} for company in companies],
+        "budgets": [{"provider": provider, "monthly_amount": "1", "alert_amount": None} for provider in providers],
     }
 
 
 async def test_old_requests_show_the_new_name_and_keep_their_ids(admin, engine, app_key):
     await send(admin, app_key)
-    query = "SELECT r.request_id, a.name FROM requests r JOIN keys k ON k.id = key_id JOIN apps a ON a.id = app_id"
-    [(request_id, _)] = await query_rows(engine, query)
-    assert request_id.startswith("survey-chat_")
+    query = (
+        "SELECT r.request_code, a.name FROM requests r"
+        " JOIN gateway_keys k ON k.id = gateway_key_id JOIN apps a ON a.id = app_id"
+    )
+    [(request_code, _)] = await query_rows(engine, query)
+    assert request_code.startswith("survey-chat_")
 
     answer = await _rename(admin, "Rocket")
     assert (answer.status_code, answer.json()) == (200, {"id": 1, "name": "Rocket"})
-    assert await query_rows(engine, query) == [(request_id, "Rocket")]
+    assert await query_rows(engine, query) == [(request_code, "Rocket")]
     assert await _renames(engine) == [("Raj", 1, "Survey chat", "Rocket")]
 
 
 async def test_old_names_stay_taken_for_other_apps_but_not_for_the_app_itself(admin, engine):
-    await _add_app(engine, "Pilot")
+    await add_named_app(engine, "Pilot")
     await _rename(admin, "Rocket")
     await _rename(admin, "Comet")
     for old_name in ["survey-chat", "ROCKET!"]:
@@ -94,14 +102,14 @@ async def test_the_same_name_again_changes_nothing(admin, engine):
     ],
 )
 async def test_a_name_that_cannot_be_had_is_refused(admin, engine, name, refusal):
-    await _add_app(engine, "Pilot")
+    await add_named_app(engine, "Pilot")
     assert refusal_of(await _rename(admin, name)) == refusal
     assert await _names(engine) == ["Survey chat", "Pilot"]
     assert await _renames(engine) == []
 
 
 async def test_of_two_renames_to_one_name_at_once_one_gets_it(admin, engine):
-    await _add_app(engine, "Pilot")
+    await add_named_app(engine, "Pilot")
     async with engine.connect() as other, engine.connect() as watcher:
         # The other app's rename has saved the name but isn't finished.
         await other.execute(text("UPDATE apps SET name = 'Rocket' WHERE id = 2"))

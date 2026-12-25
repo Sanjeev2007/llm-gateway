@@ -1,6 +1,5 @@
-import { toast } from "@ui-sdk/react/toast";
-import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { formatWhen } from "../shared/formatWhen";
 import {
   ADMIN,
@@ -9,6 +8,7 @@ import {
   callsTo,
   confirmWith,
   done,
+  fakeTimersForEachTest,
   follow,
   gateway,
   heading,
@@ -22,11 +22,21 @@ import {
   type,
   unreachable,
   whereAmI,
+  messageAt,
 } from "../test-gateway";
 
+// A People list without anyone, as the gateway answers it.
+const NONE = { people: [], total: 0, more: false };
+const EVERYONE = { waiting: 0, people: 2, blocked: 0 };
 const RAJ = "/api/people/person?username=raj";
 const PAGE = "/people/person?username=raj";
-const person = (status: string, role = "viewer") => ({ username: "raj", email: "raj@example.com", role, status });
+const person = (status: string, role = "viewer") => ({
+  username: "raj",
+  email: "raj@example.com",
+  role,
+  status,
+  recent_changes: [],
+});
 const CHANGE = {
   id: 7,
   when: "2026-12-20T09:10:00Z",
@@ -39,15 +49,7 @@ const CHANGE = {
 const buttons = () =>
   [...document.querySelectorAll(".person-actions button")].map((button) => button.textContent);
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  act(() => toast.dismiss());
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+fakeTimersForEachTest();
 
 describe("the Person page", () => {
   it.each([
@@ -81,38 +83,11 @@ describe("the Person page", () => {
     expect(reset).toHaveTextContent(/Set a new password for raj$/);
   });
 
-  it.each(["waiting", "approved", "removed", "rejected"])(
-    "gives a viewer no buttons and no recent changes for someone %s",
-    async (status) => {
-      gateway({ "/api/me": [answer(VIEWER)], [RAJ]: [answer(person(status))] });
-
-      await open(PAGE);
-
-      expect(screen.getByText("Role")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /Approve|Reject|Remove|Make|Reset/ })).not.toBeInTheDocument();
-      expect(screen.queryByText(/Recent changes/)).not.toBeInTheDocument();
-    }
-  );
-
-  it("drops the recent changes when the admin stops being one, also when the page can't be loaded again", async () => {
-    gateway({
-      "/api/me": [answer(ADMIN), answer(VIEWER)],
-      [RAJ]: [answer({ ...person("approved", "admin"), recent_changes: [CHANGE] }), unreachable],
-      "/api/people/role": [answer(person("approved"))],
-    });
-    await open(PAGE);
-    expect(heading("Recent changes about raj")).toBeInTheDocument();
-
-    await press("Make Viewer");
-
-    expect(heading("Recent changes about raj")).not.toBeInTheDocument();
-  });
-
   it.each([
     ["approved", "Remove", "Remove raj?", "They're logged out at once. Their username and email stay taken.",
       "/api/people/remove", "Removed: logged out at once"],
     ["waiting", "Reject and block", "Reject and block raj?",
-      "Their username and email can't sign up again until an admin removes them from the blocked list.",
+      "They can't log in, and their username and email can't be used for another sign-up. An admin can unblock them later.",
       "/api/people/reject", "Rejected and blocked"],
   ])("for someone %s, %s asks first and only Confirm does it", async (status, button, title, text, path, message) => {
     const fetch = gateway({
@@ -140,13 +115,13 @@ describe("the Person page", () => {
       "/api/me": [answer(ADMIN)],
       [RAJ]: [answer(person("rejected"))],
       "/api/people/unblock": [done],
-      "/api/people": [answer({ waiting: [], people: [], blocked: [] })],
+      "/api/people": [answer({ everyone: EVERYONE, waiting: NONE, people: NONE, blocked: NONE })],
     });
     await open(PAGE);
 
     await press("Remove from blocked list");
     expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
-      "Their old sign-up is deleted, and they can sign up again."
+      "They go back to waiting, and an admin has to approve them again."
     );
     await confirmWith("Cancel");
     expect(callsTo(fetch, "/api/people/unblock")).toHaveLength(0);
@@ -203,18 +178,22 @@ describe("the Person page", () => {
   it.each([
     ["after making themselves a viewer", answer(person("approved")), "raj is now a Viewer"],
     ["after being refused as no longer an admin", refused(403, "not_allowed", "only admins can"), "only admins can"],
-  ])("takes the buttons from an admin %s", async (_, reply, message) => {
+  ])("takes the page from an admin %s", async (_, reply, message) => {
+    const me = held();
     gateway({
-      "/api/me": [answer(ADMIN), answer(VIEWER)],
-      [RAJ]: [answer(person("approved", "admin")), answer(person("approved"))],
+      "/api/me": [answer(ADMIN), me.reply],
+      [RAJ]: [answer(person("approved", "admin")), refused(403, "not_allowed", "only admins can")],
       "/api/people/role": [reply],
     });
     await open(PAGE);
 
     await press("Make Viewer");
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+    await me.release(answer(VIEWER));
 
+    expect(heading("Only admins can see people")).toBeInTheDocument();
     expect(popUps()).toHaveTextContent(message);
-    expect(buttons()).toEqual([]);
+    expect(popUps()).not.toHaveTextContent("couldn't be loaded");
   });
 
   it("doesn't come back when the answer arrives after the page was left", async () => {
@@ -230,8 +209,23 @@ describe("the Person page", () => {
     expect(window.location.pathname).toBe("/usage");
   });
 
+  it("has one title: loading, then the name with its status and email, or that it can't be loaded", async () => {
+    const first = held();
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [first.reply, answer(person("waiting"))] });
+    const titles = () => screen.getAllByRole("heading", { level: 1 }).map((title) => title.textContent);
+    await open(PAGE);
+    expect(titles()).toEqual(["Person"]);
+
+    await first.release(() => new Response("", { status: 502 }));
+    expect(titles()).toEqual(["Can't reach the gateway"]);
+
+    await press("Try again");
+    expect(titles()).toEqual(["raj Waiting"]);
+    expect(screen.getByTitle("raj@example.com")).toBeInTheDocument();
+  });
+
   it("says when there are no recent changes", async () => {
-    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer({ ...person("waiting"), recent_changes: [] })] });
+    gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("waiting"))] });
 
     await open(PAGE);
 
@@ -256,7 +250,7 @@ describe("the Person page", () => {
     gateway({
       "/api/me": [answer(ADMIN)],
       [RAJ]: [refused(404, "not_found", "Nobody has this username")],
-      "/api/people": [answer({ waiting: [], people: [], blocked: [] })],
+      "/api/people": [answer({ everyone: EVERYONE, waiting: NONE, people: NONE, blocked: NONE })],
     });
     await open(PAGE);
 
@@ -269,11 +263,11 @@ describe("the Person page", () => {
 
   it("keeps a username with / and ? whole, from the list to the action", async () => {
     const username = "a/b?c d";
-    const odd = { username, email: "odd@example.com", role: "viewer", status: "approved" };
+    const odd = { username, email: "odd@example.com", role: "viewer", status: "approved", recent_changes: [] };
     const path = `/api/people/person?${new URLSearchParams({ username })}`;
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      "/api/people": [answer({ waiting: [], people: [odd, { ...odd, username: "asha" }], blocked: [] })],
+      "/api/people": [answer({ everyone: EVERYONE, waiting: NONE, people: { people: [odd, { ...odd, username: "asha" }], total: 2, more: false }, blocked: NONE })],
       [path]: [answer(odd)],
       "/api/people/role": [answer({ ...odd, role: "admin" })],
     });
@@ -295,6 +289,22 @@ describe("Reset password", () => {
     type("Password", password);
     await press("Save");
   }
+
+  it("says after a second that a password is too short, and sends nothing", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [RAJ]: [answer(person("approved"))] });
+    await open(PAGE);
+    await press("Reset password");
+
+    type("Password", "seven77");
+    await pass(999);
+    expect(messageAt("Password")).toBeUndefined();
+    await pass(1);
+    expect(messageAt("Password")).toBe("must be at least 8 characters");
+
+    type("Password", "eight888");
+    expect(messageAt("Password")).toBeUndefined();
+    expect(callsTo(fetch, "/api/people/password")).toHaveLength(0);
+  });
 
   it("saves the new password, closes and says so, and is empty the next time", async () => {
     const fetch = gateway({
@@ -358,6 +368,23 @@ describe("Reset password", () => {
 
     expect(within(box()!).getByRole("alert")).toHaveTextContent("raj isn't approved any more");
     expect(buttons()).toEqual(["Approve again (as Viewer)"]);
+  });
+
+  it("still says it was refused when the page goes, because the admin isn't one any more", async () => {
+    const notAllowed = refused(403, "not_allowed", "Only admins can do this");
+    gateway({
+      "/api/me": [answer(ADMIN), answer(VIEWER)],
+      [RAJ]: [answer(person("approved")), notAllowed],
+      "/api/people/password": [notAllowed],
+    });
+    await open(PAGE);
+
+    await typePassword("test-password");
+    await pass(500);
+
+    expect(heading("Only admins can see people")).toBeInTheDocument();
+    expect(box()).not.toBeInTheDocument();
+    expect(popUps()).toHaveTextContent("Only admins can do this");
   });
 
   it("can't be closed while saving, so the refusal is seen", async () => {

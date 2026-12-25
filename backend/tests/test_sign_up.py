@@ -1,12 +1,11 @@
-"""Task 28: the People table and sign-up."""
-import asyncio
+"""Task 28: signing up."""
 from collections import Counter
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DBAPIError
 
-from tests.helpers import PASSWORD, refusal_of, running_gateway, sign_up, wait_for_blocked
+from tests.helpers import PASSWORD, at_once, refusal_of, running_gateway, sign_up
 
 ALREADY_TAKEN = {"error": {"type": "already_taken", "message": "already taken"}}
 
@@ -19,17 +18,13 @@ async def client(engine):
 
 async def _people(engine):
     async with engine.connect() as conn:
-        return (await conn.execute(text("SELECT * FROM people ORDER BY signed_up_at"))).mappings().all()
+        return (await conn.execute(text("SELECT * FROM dashboard_users ORDER BY created_at"))).mappings().all()
 
 
 async def _sign_up_at_the_same_moment(client, engine, people):
-    """Hold every sign-up at the people table until all have got there, then let them go together."""
-    async with engine.connect() as gate, engine.connect() as watcher:
-        await gate.execute(text("LOCK TABLE people IN ACCESS EXCLUSIVE MODE"))
-        sign_ups = [asyncio.create_task(sign_up(client, **person)) for person in people]
-        await wait_for_blocked(watcher, sign_ups)
-        await gate.rollback()
-        return await asyncio.gather(*sign_ups)
+    """Hold every sign-up at the people's table until all have got there, then let them go together."""
+    hold = "LOCK TABLE dashboard_users IN ACCESS EXCLUSIVE MODE"
+    return await at_once(engine, hold, *(sign_up(client, **person) for person in people))
 
 
 async def test_first_person_is_admin_and_the_next_ones_wait(client):
@@ -78,7 +73,7 @@ async def test_password_is_not_readable_in_the_database(client, engine):
     await sign_up(client)
     [person] = await _people(engine)
     assert PASSWORD not in str(dict(person))
-    assert person["password"].startswith("$argon2id$")
+    assert person["password_hash"].startswith("$argon2id$")
 
 
 @pytest.mark.parametrize("field", ["username", "password", "email"])
@@ -172,26 +167,31 @@ async def test_body_that_is_not_json_is_a_bad_request_and_is_not_repeated(client
 
 async def test_other_dashboard_addresses_give_the_same_error_shape(client):
     await sign_up(client)
-    answer = await client.put("/api/companies/northwind/mode", json={"mode": "unknown"})
+    answer = await client.put("/api/providers/northwind/mode", json={"mode": "unknown"})
     assert answer.status_code == 400
     assert answer.json()["error"].keys() == {"type", "message"}
     assert answer.json()["error"]["type"] == "bad_request"
 
 
 @pytest.mark.parametrize(
-    ("username", "email", "role", "status"),
+    ("username", "email", "role", "status", "reason"),
     [
-        ("raj", "other@example.com", "viewer", "waiting"),
-        ("other", "RAJ@example.com", "viewer", "waiting"),
-        ("other", "other@example.com", "owner", "waiting"),
-        ("other", "other@example.com", "viewer", "blocked"),
+        ("raj", "other@example.com", "viewer", "waiting", "one_user_per_username"),
+        ("other", "RAJ@example.com", "viewer", "waiting", "one_user_per_email"),
+        ("other", "other@example.com", "owner", "waiting", "invalid input value for enum dashboard_user_role"),
+        ("other", "other@example.com", "viewer", "blocked", "invalid input value for enum dashboard_user_status"),
     ],
 )
-async def test_database_itself_refuses_a_second_raj_and_unknown_values(client, engine, username, email, role, status):
+async def test_database_itself_refuses_a_second_raj_and_unknown_values(
+    client, engine, username, email, role, status, reason
+):
     await sign_up(client)
-    with pytest.raises(IntegrityError):
+    with pytest.raises(DBAPIError, match=reason):
         async with engine.begin() as conn:
             await conn.execute(
-                text("INSERT INTO people VALUES (:username, :email, 'hash', :role, :status, now())"),
+                text(
+                    "INSERT INTO dashboard_users (username, email, password_hash, role, status) VALUES (:username,"
+                    " :email, 'hash', CAST(:role AS dashboard_user_role), CAST(:status AS dashboard_user_status))"
+                ),
                 {"username": username, "email": email, "role": role, "status": status},
             )

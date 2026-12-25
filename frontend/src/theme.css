@@ -1,50 +1,86 @@
-/* The v5 design (notes/ui/ui-prototype-v5.html): colours, radii and fonts, then ui-sdk's tokens pointed at them.
+/* The v6 design (notes/ui/ui-prototype-v6.html): colours and radii, the type (notes/ui/type-options), then ui-sdk's
+   tokens pointed at them.
    index.html starts with class="dark"; without that class the light values apply.
    The base styles of every screen are at the end. */
-@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/mona-sans/wdth.css";
 @import "@fontsource-variable/geist-mono";
 
 :root {
   color-scheme: light;
 
-  --bg: #fafafa;
-  --bg2: #fafafa;
-  --panel: #ffffff;
+  --bg: #ececee;
+  --bg2: #ececee;
+  --panel: #fbfbfc;
   --hover: #f2f2f2;
-  --border: #ebebeb;
-  --border2: #ebebeb;
+  --border: #e2e3e6;
+  --border2: #dcdde1;
   --text: #171717;
   --muted: #4d4d4d;
-  --faint: #6f6f6f;
+  --faint: #666666;
   --accent: #171717;
   --accent-2: #e6e6e6;
   --accent-ink: #ffffff;
   --btn: hsl(133, 50%, 32%);
   --btn-hover: hsl(133, 50%, 27%);
   --btn-ink: #ffffff;
-  --ok: hsl(133, 50%, 32%);
+  --ok: hsl(133, 50%, 29%);
   --ok-2: hsl(131, 41%, 46%, 0.12);
-  --ok-line: hsl(131, 41%, 46%);
-  --red: #c62a2f;
+  --red: #bd262b;
   --red-2: #fdecec;
   --amber: #a35200;
   --amber-2: #fdf3e6;
-  --c1: #3a72e8;
-  --c2: #2f8f4e;
-  --c3: #8a4fc4;
-  --c4: #b07614;
   --rank-rest: #d4d4d4;
   --chip: #efefef;
   --chip-ink: #666666;
   --row-hover: #f8f8f8;
   --shadow: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
 
+  /* Depth. One light, from the top right: lit edges are on top and on the right, shadows fall down and to the left. */
+  --rim: inset -1px 1px 0 #ffffffb3, inset 1px -1px 0 #1018280d;
+  --raise: -0.5px 1px 2px #1018281f, -1px 2px 4px #10182814;
+  --sunk: inset -0.5px 1px 3px #10182826;
+  --pressed: inset -1px 2px 4px #10182833;
+  /* Faces: a button's, the same under the pointer, what darkens a coloured one, and what only lights a pale red
+     one. */
+  --face: linear-gradient(200deg, #fbfbfc 0%, #f4f5f6 40%, #e9ebee 72%, #eeeff2 100%);
+  --tint: #0000000a;
+  --face-hover: linear-gradient(var(--tint), var(--tint)), var(--face);
+  --sheen: linear-gradient(200deg, #ffffff14, #ffffff00 40%, #00000024 75%, #ffffff05);
+  --glint: linear-gradient(200deg, #ffffff38, #ffffff00 60%);
+  --shine: #475569e6; /* a card's corner under the pointer */
+  --loop: #1e293b; /* the light that circles a selected box (LoopLight.tsx) */
+  /* A card: satin at the top, flat where the text and tables are, a lit edge and a fine layered shadow. A tile
+     under the pointer gets the deeper one. */
+  --card-face: linear-gradient(200deg, #ffffffb3, #ffffff00 100px), var(--panel);
+  --card-edge: var(--border);
+  --head-face: linear-gradient(to bottom, #10182800, #10182807); /* a card's title that has a line under it */
+  --card-shadow: var(--rim), -0.5px 1px 2px #10182812, -1px 2px 4px #10182812, -2px 4px 8px #10182812,
+    -4px 8px 16px #10182812, -8px 16px 32px #10182812;
+  --lift-up: -1px 2px 4px #10182814, -2px 4px 8px #10182814, -4px 8px 16px #10182814, -8px 16px 32px #10182814,
+    -16px 32px 64px #10182814;
+  --token: inset -1px 1px 0 #ffffff33, var(--raise); /* a logo, an initial */
+  /* What's sunk: a box to type in, a bar's track. */
+  --well: var(--panel);
+  --track: var(--hover);
+  --field: #8f8f8f; /* the edge of a form's box */
+  /* The side bar, its two lines, the top line, and the open page in the side bar. */
+  --side-face: linear-gradient(200deg, #f5f6f7, #ebecef 50%, #e7e8eb);
+  --side-edge: #d9dadd;
+  --side-shadow: 4px 0 14px -8px #10182840;
+  --seam: #ffffffa6;
+  --top-face: linear-gradient(200deg, #ffffff80, #ffffff00);
+  --top-shadow: 0 6px 12px -10px #10182866;
+  --open-face: var(--face);
+  --open-shadow: var(--rim), var(--raise), 0 0 0 1px var(--border);
+  --open-edge: none;
+
   --radius-card: 16px;
   --radius-in: 12px;
   --radius: 8px;
   --radius-chip: 6px;
   --mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --sans: "Mona Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --text-width: 108%; /* titles and numbers are wider still */
 
   --ui-font-sans: var(--sans);
   --ui-font-mono: var(--mono);
@@ -61,7 +97,7 @@
   --ui-primary: var(--btn);
   --ui-primary-foreground: var(--btn-ink);
   --ui-destructive: var(--red);
-  --ui-shadow: var(--shadow);
+  --ui-shadow: var(--rim), var(--shadow);
 }
 
 html.dark {
@@ -69,13 +105,13 @@ html.dark {
 
   --bg: #000000;
   --bg2: #000000;
-  --panel: #0a0a0a;
-  --hover: #1a1a1a;
-  --border: #2e2e2e;
-  --border2: #2e2e2e;
+  --panel: #070707;
+  --hover: #161616;
+  --border: #1d1d1d;
+  --border2: #2a2a2a;
   --text: #ededed;
   --muted: #a1a1a1;
-  --faint: #878787;
+  --faint: #8c8c8c;
   --accent: #ededed;
   --accent-2: #292929;
   --accent-ink: #0a0a0a;
@@ -84,20 +120,49 @@ html.dark {
   --btn-ink: #0a0a0a;
   --ok: hsl(131, 43%, 57%);
   --ok-2: hsl(131, 41%, 46%, 0.16);
-  --ok-line: hsl(131, 41%, 46%);
   --red: #ff6369;
   --red-2: #3b1719;
   --amber: #ffa057;
   --amber-2: #3a2513;
-  --c1: #5b8ffc;
-  --c2: #4cbb6f;
-  --c3: #a97ae0;
-  --c4: #d9a03f;
   --rank-rest: #454545;
-  --chip: #202020;
+  --chip: #1a1a1a;
   --chip-ink: #a1a1a1;
-  --row-hover: #121212;
+  --row-hover: #101010;
   --shadow: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+
+  --rim: inset -1px 1px 0 #ffffff24;
+  --raise: -0.5px 1px 2px #00000080, -1px 2px 4px #00000059;
+  --sunk: inset -0.5px 1px 3px #000000, inset 0 -1px 0 #ffffff1f;
+  --pressed: inset -1px 2px 4px #000000, inset 0 -1px 0 #ffffff17;
+  --face: linear-gradient(200deg, #1b1b1b, #111111);
+  --tint: #ffffff0d;
+  --sheen: linear-gradient(200deg, #ffffff1f, #ffffff00 55%, #0000001f);
+  --glint: linear-gradient(200deg, #ffffff1a, #ffffff00 60%);
+  --shine: #ffffffe6;
+  --loop: #ffffff;
+  /* On black no wash and no shadow: a sheen at the corner, and an edge that is lit there and fades out. */
+  --card-face:
+    radial-gradient(110px circle at 100% 0, #ffffff0a, transparent 70%) padding-box,
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    radial-gradient(360px 240px at 100% 0, #ffffff30, #ffffff00) border-box,
+    #171717;
+  --card-edge: transparent;
+  --card-shadow: none;
+  --lift-up: none;
+  --well: #000000; /* on black, what's sunk is darker than the card */
+  --track: #000000;
+  --field: #616161;
+  --side-face: linear-gradient(200deg, #080808, #030303 45%, #000000);
+  --side-edge: #1d1d1d;
+  --side-shadow: inset -1px 0 0 #ffffff12;
+  --seam: #ffffff0d;
+  --top-face: none;
+  --top-shadow: 0 1px 0 #ffffff0f;
+  /* The open page is marked by its edge alone: lit all round, brightest at the top right, with a small light inside
+     that corner. */
+  --open-face: radial-gradient(90px 46px at 100% 0, #ffffff30, #ffffff00);
+  --open-shadow: none;
+  --open-edge: radial-gradient(260px 100px at 100% 0, #ffffff, #ffffff00), linear-gradient(#ffffff57, #ffffff57);
 }
 
 *,
@@ -109,7 +174,7 @@ html.dark {
 body {
   margin: 0;
   font: 14px/1.5 var(--sans);
-  font-optical-sizing: auto;
+  font-stretch: var(--text-width);
   -webkit-font-smoothing: antialiased;
   background: var(--bg);
   color: var(--text);
@@ -124,6 +189,47 @@ b {
   font-weight: 500;
 }
 
+/* Digits are the font's own, each as wide as it is: its equal-width ones look typed, with a struck zero. ui-sdk asks
+   for those in buttons, date boxes and the calendar. */
+[data-slot] {
+  font-variant-numeric: normal;
+}
+
+/* What several pages' files share of the type: titles, the product's name and pick lists. What one place has alone
+   is in its file, and a tile's number and label are in shared/tiles.css. */
+
+/* A page's title, also a log-in card's. */
+.topbar :is(h1, .here, #crumb-end > b),
+.auth h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-stretch: 112%;
+}
+
+/* A card's title, also a section's, a dialog's and an empty box's. */
+:is(.card-h h2, .section-title, .state-box :is(h1, h2), [data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  font-stretch: 112%;
+}
+
+/* The product's name, in the side bar and over a log-in card. */
+.brand b,
+.auth-brand b {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  font-stretch: 118%;
+}
+
+/* A pick list's button, the timeframe's among them. */
+[data-slot="select-trigger"] {
+  font-weight: 550;
+  font-stretch: 110%;
+}
+
 .faint {
   color: var(--faint);
 }
@@ -132,4 +238,150 @@ b {
   outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: var(--radius);
+}
+
+/* Buttons and pick lists stand up, and go in when pressed. A flat one (the side bar's, an icon's) stays flat. */
+:is(
+    .btn,
+    [data-slot="button"]:not(.side-btn, [data-variant="ghost"]),
+    [data-slot="select-trigger"],
+    [data-slot="dialog-close"],
+    [data-slot="alert-dialog-close"]
+  ):not([data-disabled], :disabled) {
+  box-shadow: var(--rim), var(--raise);
+
+  &:active {
+    translate: 0 1px;
+    box-shadow: var(--pressed);
+  }
+}
+
+/* The face of one that isn't coloured. It covers ui-sdk's colour under the pointer, so that has a face of its own. */
+:is(.btn, [data-slot="button"]:not([data-variant], .side-btn), [data-slot="select-trigger"], [data-slot="dialog-close"], [data-slot="alert-dialog-close"]:not(:last-child)):not(
+    [data-disabled],
+    :disabled
+  ) {
+  background-image: var(--face);
+
+  &:hover {
+    background-image: var(--face-hover);
+  }
+}
+
+[data-slot="button"][data-variant="solid"]:not([data-disabled]) {
+  background-image: var(--sheen);
+}
+
+/* A red button's face is pale, so it only catches light: darkening would muddy it. */
+[data-slot="button"][data-variant="destructive"]:not([data-disabled]) {
+  background-image: var(--glint);
+}
+
+/* Boxes to type in, switches and tracks are sunk in. */
+:is(
+  [data-slot="input"]:not([readonly]),
+  [data-slot="combobox-input"],
+  [data-slot="date-picker-input"],
+  [data-slot="password-input"],
+  [data-slot="switch"],
+  [data-slot="segmented-control"],
+  [data-slot="slider-track"]
+) {
+  box-shadow: var(--sunk);
+}
+
+:is([data-slot="input"]:not([readonly]), [data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="password-input"]) {
+  background-color: var(--well);
+}
+
+:is([data-slot="segmented-control"], [data-slot="slider-track"]) {
+  background-color: var(--track);
+}
+
+/* Of a few choices side by side, the picked one is inverted. */
+[data-slot="segmented-control-indicator"] {
+  border-color: var(--text);
+  background: var(--sheen), var(--text);
+  box-shadow: var(--raise);
+}
+
+[data-slot="segmented-control-item"][data-checked] {
+  color: var(--bg);
+}
+
+/* A form's box is often empty, or holds only a faint example: then little but its edge says it's there. */
+:is([data-slot="field"] [data-slot="input"], [data-slot="password-input"]) {
+  --ui-input: var(--field);
+}
+
+[data-slot="switch-thumb"] {
+  box-shadow: -1px 1px 2px #00000059, inset -1px 1px 0 #ffffffb3;
+}
+
+[data-slot="slider-indicator"] {
+  background-image: var(--beam);
+}
+
+/* Lists to pick from and the calendar are lit as cards are. */
+:is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="date-picker-content"]) {
+  border-color: var(--card-edge);
+  background: var(--card-face);
+}
+
+[data-slot="calendar-day"][data-selected] {
+  background-image: var(--sheen);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, [data-slot="button"], [data-slot="select-trigger"], [data-slot="dialog-close"], [data-slot="alert-dialog-close"]) {
+    transition: translate 0.08s;
+  }
+}
+
+/* Graphs and bars appear once, as they're drawn: a line and the map's bands from left to right, columns from the
+   bottom, bars from the left. Pointing, resizing and dark or light replace no element, so nothing plays again then.
+   A drawing with other numbers gets another key, so it's a new element and plays. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A sweep goes from --from to --to, both from the left of the svg, or over all of it. */
+  .sweep {
+    animation: sweep 0.8s ease-out backwards;
+  }
+
+  .bands .sweep {
+    animation-duration: 0.7s;
+  }
+
+  /* --at: the column's place, from 0 for the first to 1 for the last, so that all of them take the same time. */
+  .rise {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: rise 0.4s ease-out calc(var(--at) * 0.4s) backwards;
+  }
+
+  .widen {
+    transform-origin: left;
+    animation: widen 0.5s ease-out backwards;
+  }
+}
+
+@keyframes sweep {
+  from {
+    clip-path: inset(0 calc(100% - var(--from, 0px)) 0 0) view-box;
+  }
+
+  to {
+    clip-path: inset(0 calc(100% - var(--to, 100%)) 0 0) view-box;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes widen {
+  from {
+    transform: scaleX(0);
+  }
 }

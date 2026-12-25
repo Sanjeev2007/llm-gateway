@@ -134,10 +134,10 @@ async def test_missing_field_is_a_bad_request(client, body):
     assert PASSWORD not in answer.text
 
 
-@pytest.mark.parametrize("change", ["status = 'removed'", "password = 'another hash'"])
+@pytest.mark.parametrize("change", ["status = 'removed'", "password_hash = 'another hash'"])
 async def test_person_changed_during_the_password_check_is_not_logged_in(client, engine, change):
     before = await _count_logins(engine)
-    answer = await answer_when_overtaken(engine, f"UPDATE people SET {change}", _log_in(client))
+    answer = await answer_when_overtaken(engine, f"UPDATE dashboard_users SET {change}", _log_in(client))
     assert (answer.status_code, answer.json()) == (401, WRONG_DETAILS)
     assert await _count_logins(engine) == before
 
@@ -149,12 +149,12 @@ async def test_signing_up_logs_in_also_while_waiting(client):
 
 
 async def test_sign_up_whose_login_cannot_be_saved_leaves_no_person(client, engine, monkeypatch):
-    monkeypatch.setattr("app.logins.secrets.token_urlsafe", lambda: "same id")
+    monkeypatch.setattr("app.services.logins.secrets.token_urlsafe", lambda: "same id")
     await _log_in(client)
     with pytest.raises(IntegrityError):
         await sign_up(client, "Mia", "mia@example.com")
     async with engine.connect() as conn:
-        assert (await conn.scalars(text("SELECT username FROM people"))).all() == ["Raj"]
+        assert (await conn.scalars(text("SELECT username FROM dashboard_users"))).all() == ["Raj"]
 
 
 async def test_who_am_i_without_a_cookie_is_not_logged_in(client):

@@ -1,4 +1,4 @@
-"""Task 66: one request's page: what was asked, what came back and what each part cost."""
+"""Task 66: one request's page: what was asked, what came back and what each attempt cost."""
 from datetime import timedelta
 from decimal import Decimal
 import json
@@ -6,11 +6,10 @@ import json
 import pytest
 from sqlalchemy import text
 
-from app.audit import add_audit_record
-from app.db import create_session_factory
-from app.models import Company
-from tests.helpers import make_settings, post_chat, running_gateway, send, sign_up
-from tests.test_requests_page import SENT_AT, add_request, listed, part, prompt_for
+from app.core.db import create_session_factory
+from app.services.audit import add_audit_record
+from tests.helpers import make_settings, post_chat, running_gateway, save_provider, send, sign_up
+from tests.test_requests_page import SENT_AT, add_request, attempt, listed, prompt_for
 
 
 @pytest.fixture
@@ -55,7 +54,7 @@ async def test_a_finished_request_shows_what_was_asked_answered_and_charged(demo
     assert page["reply"] == "Northwind AI (northwind-1) received: How are you?"
     assert page["took_ms"] >= 0
     [only] = page["parts"]
-    assert (only["company"], only["model"], only["failed"], only["running"]) == ("northwind", "northwind-1", False, False)
+    assert (only["provider"], only["model"], only["failed"], only["running"]) == ("northwind", "northwind-1", False, False)
 
 
 async def test_input_and_output_add_up_to_the_requests_cost(demo_client, app_key):
@@ -79,78 +78,83 @@ async def test_with_real_prices_there_is_no_demo_cost(client, app_key):
 
 
 async def test_demo_prices_changed_since_give_no_split_and_keep_the_saved_total(client, engine):
-    await add_request(engine, "a", part("northwind", demo_cost=Decimal("0.123")))
+    await add_request(engine, "a", attempt("northwind", demo_cost=Decimal("0.123")))
     [only] = (await opened(client, "a"))["parts"]
     assert (only["input"]["demo"], only["output"]["demo"], only["total"]["demo"]) == (None, None, "0.123")
     assert (only["input"]["tokens"], only["input"]["real"]) == (100, "0.00001")
 
 
 async def test_a_model_since_removed_from_the_settings_gives_no_demo_split(client, engine):
-    await add_request(engine, "a", part("northwind", model="northwind-0", demo_cost=Decimal("0.009")))
+    await add_request(engine, "a", attempt("northwind", model_name="northwind-0", demo_cost=Decimal("0.009")))
     [only] = (await opened(client, "a"))["parts"]
     assert (only["input"]["demo"], only["total"]["demo"], only["input"]["real"]) == (None, "0.009", "0.00001")
 
 
-async def test_two_parts_are_both_shown_and_add_up(client, engine):
+async def test_two_attempts_are_both_shown_and_add_up(client, engine):
     await add_request(
         engine,
         "a",
-        part("openai", failed=True, error="500 server error", demo_cost=Decimal("0.01")),
-        part("anthropic", tokens_in=200, tokens_out=40, real_cost=Decimal("0.000036"), demo_cost=Decimal("0.02")),
+        attempt("openai", is_failed=True, error_message="500 server error", demo_cost=Decimal("0.01")),
+        attempt(
+            "anthropic",
+            input_tokens=200,
+            output_tokens=40,
+            real_cost=Decimal("0.000036"),
+            demo_cost=Decimal("0.02"),
+        ),
         prompt=prompt_for("gpt-6-luna"),
     )
     page = await opened(client, "a")
 
-    assert [entry["company"] for entry in page["parts"]] == ["openai", "anthropic"]
+    assert [entry["provider"] for entry in page["parts"]] == ["openai", "anthropic"]
     assert [entry["total"]["tokens"] for entry in page["parts"]] == [120, 240]
     for name in ("real", "demo"):
         assert sum(money(entry["total"][name]) for entry in page["parts"]) == money(page[f"{name}_cost"])
 
 
-async def switch(engine, company, what, when):
+async def switch(engine, provider, action, when):
     async with create_session_factory(engine)() as session, session.begin():
-        await session.merge(Company(name=company))
-        await session.flush()
-        add_audit_record(session, who="Raj", what=what, company=company, when=when)
+        provider_id = await save_provider(session, provider)
+        add_audit_record(session, done_by_id=1, action=action, ai_provider_id=provider_id, when=when)
 
 
 @pytest.mark.parametrize(
     "records, reason",
     [
-        ([("openai", "company marked down", -60)], "OpenAI was marked down"),
-        ([("openai", "company marked up", -120), ("openai", "company marked down", -60)], "OpenAI was marked down"),
-        ([("openai", "company marked down", -120), ("openai", "company marked up", -60)], None),
-        ([("openai", "company marked down", -60), ("openai", "company marked up", 60)], "OpenAI was marked down"),
-        ([("openai", "company marked down", 60)], None),
+        ([("openai", "provider_marked_down", -60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_up", -120), ("openai", "provider_marked_down", -60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", -120), ("openai", "provider_marked_up", -60)], None),
+        ([("openai", "provider_marked_down", -60), ("openai", "provider_marked_up", 60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", 60)], None),
         # The gateway looks at the switch after the request has arrived (0 s), just before the try begins (2 s).
-        ([("openai", "company marked down", 1)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", 1)], "OpenAI was marked down"),
         # Two switches at once: the one saved last counts, though its time is the earlier one.
-        ([("openai", "company marked up", -59), ("openai", "company marked down", -60)], "OpenAI was marked down"),
-        ([("openai", "company marked down", -59), ("openai", "company marked up", -60)], None),
-        ([("anthropic", "company marked down", -60)], None),
+        ([("openai", "provider_marked_up", -59), ("openai", "provider_marked_down", -60)], "OpenAI was marked down"),
+        ([("openai", "provider_marked_down", -59), ("openai", "provider_marked_up", -60)], None),
+        ([("anthropic", "provider_marked_down", -60)], None),
         ([], None),
     ],
 )
 async def test_a_backup_says_why_by_the_audit_of_when_it_was_sent(client, engine, records, reason):
-    for company, what, seconds in records:
-        await switch(engine, company, what, SENT_AT + timedelta(seconds=seconds))
-    tried = part("anthropic", started_at=SENT_AT + timedelta(seconds=2))
+    for provider, what, seconds in records:
+        await switch(engine, provider, what, SENT_AT + timedelta(seconds=seconds))
+    tried = attempt("anthropic", created_at=SENT_AT + timedelta(seconds=2))
     await add_request(engine, "a", tried, prompt=prompt_for("gpt-6-luna"))
 
     page = await opened(client, "a")
 
     assert (page["backup"], page["backup_reason"]) == (True, reason)
-    assert [(entry["company"], entry["model"]) for entry in page["parts"]] == [("anthropic", "claude-haiku-5-5")]
+    assert [(entry["provider"], entry["model"]) for entry in page["parts"]] == [("anthropic", "claude-haiku-5-5")]
 
 
 async def test_no_reason_for_a_backup_without_one(client, engine):
-    await switch(engine, "openai", "company marked down", SENT_AT - timedelta(seconds=1))
-    await add_request(engine, "a", part("openai"), prompt=prompt_for("gpt-6-luna"))
+    await switch(engine, "openai", "provider_marked_down", SENT_AT - timedelta(seconds=1))
+    await add_request(engine, "a", attempt("openai"), prompt=prompt_for("gpt-6-luna"))
     page = await opened(client, "a")
     assert (page["backup"], page["backup_reason"]) == (False, None)
 
 
-async def test_a_refused_request_shows_its_reason_and_no_part(client, app_key):
+async def test_a_refused_request_shows_its_reason_and_no_attempt(client, app_key):
     page = await sent_and_opened(client, app_key, model="gpt-6-luna")
     assert (page["status"], page["reason"]) == ("refused", "no budget for OpenAI")
     assert page["messages"] == [{"role": "user", "content": "Hi"}]
@@ -164,13 +168,13 @@ async def test_a_failed_request_shows_its_reason_and_the_try(client, app_key):
 
     assert (page["status"], page["reason"], page["reply"]) == ("failed", "provider failed", None)
     [only] = page["parts"]
-    assert (only["company"], only["model"], only["failed"], only["running"]) == ("northwind", None, True, False)
+    assert (only["provider"], only["model"], only["failed"], only["running"]) == ("northwind", None, True, False)
     assert only["error"] == "500 server error"
     assert only["total"] == {"tokens": 0, "real": "0.00", "demo": None}
 
 
 async def test_a_running_request_has_no_tokens_or_cost_yet(client, engine):
-    unfinished = part("northwind", ended_at=None, tokens_in=None, tokens_out=None, real_cost=None)
+    unfinished = attempt("northwind", ended_at=None, input_tokens=None, output_tokens=None, real_cost=None)
     await add_request(engine, "a", unfinished, status="started")
 
     page = await opened(client, "a")
@@ -191,8 +195,8 @@ async def test_an_unknown_key_has_no_app_and_no_key(client, app_key):
 async def test_a_deleted_apps_request_with_a_cancelled_key_says_both(client, engine, app_key):
     await send(client, app_key)
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE apps SET name = 'Old survey', deleted = true"))
-        await conn.execute(text("UPDATE keys SET cancelled = true"))
+        await conn.execute(text("UPDATE apps SET name = 'Old survey', is_deleted = true"))
+        await conn.execute(text("UPDATE gateway_keys SET is_cancelled = true"))
     [row] = (await listed(client))["requests"]
 
     page = await opened(client, row["request_id"])

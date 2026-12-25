@@ -1,0 +1,73 @@
+"""The request log: each request, and each try at a provider."""
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, Numeric, Text, UniqueConstraint, false
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, HasDates
+
+
+class Request(HasDates, Base):
+    """One row per request an app sends, whatever happened to it. `created_at` is when it arrived."""
+
+    __tablename__ = "requests"
+
+    # Only for links inside the database. Apps and the dashboard know a request by its `request_code`.
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Which key sent it. Empty for a made-up key. The app is read through the key,
+    # so the two can never disagree.
+    gateway_key_id: Mapped[int | None] = mapped_column(ForeignKey("gateway_keys.id"))
+    budget_month_id: Mapped[int | None] = mapped_column(ForeignKey("budget_months.id"))
+    # e.g. survey-chat_20261221_101500_8f3k. Never changes, even if the app is renamed.
+    request_code: Mapped[str] = mapped_column(Text, nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    reply: Mapped[str | None] = mapped_column(Text)
+    # Empty when nothing was reserved (e.g. refused before the budget check passed).
+    reserved_amount: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Empty when no reply came back. Time taken is worked out from the two times, not stored.
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(
+        Enum("started", "done", "failed", "refused", name="request_status"), nullable=False
+    )
+    # Why it was refused or failed, in plain words.
+    status_reason: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("request_code", name="one_request_per_code"),
+        Index("requests_status", "status"),
+        Index("requests_key_created_at", "gateway_key_id", "created_at"),
+        Index("requests_created_at", "created_at"),
+    )
+
+
+class RequestAttempt(HasDates, Base):
+    """One try at a provider, from `created_at` to `ended_at`.
+
+    A retry, or a try at the backup, is an attempt of its own, with its own cost.
+    """
+
+    __tablename__ = "request_attempts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("requests.id"), nullable=False)
+    ai_provider_id: Mapped[int] = mapped_column(ForeignKey("ai_providers.id"), nullable=False)
+    # Model and prices are empty when the try failed before writing anything: no model answered.
+    model_name: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    # Real prices when the request was sent, in dollars, as in settings.yaml.
+    # Numeric without a size keeps every decimal.
+    input_price_per_million: Mapped[Decimal | None] = mapped_column(Numeric)
+    output_price_per_million: Mapped[Decimal | None] = mapped_column(Numeric)
+    real_cost: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Empty when the real price list is in use.
+    demo_cost: Mapped[Decimal | None] = mapped_column(Numeric)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_failed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+
+    __table_args__ = (
+        Index("request_attempts_request", "request_id"),
+        Index("request_attempts_created_at", "created_at"),
+    )

@@ -4,13 +4,13 @@ import asyncio
 import pytest
 from sqlalchemy import text
 
-from app.providers import northwind
+from app.services.providers import northwind
 from tests.helpers import running_gateway, send, sign_up
 
 
 async def _set_mode(client, mode):
     await sign_up(client)  # the first person is an admin
-    return await client.put("/api/companies/northwind/mode", json={"mode": mode})
+    return await client.put("/api/providers/northwind/mode", json={"mode": mode})
 
 
 @pytest.mark.parametrize(
@@ -28,7 +28,7 @@ async def test_modes_that_refuse(engine, app_key, mode, error):
         response = await send(client, app_key)
     assert response.status_code == 502
     async with engine.connect() as conn:
-        saved = await conn.scalar(text("SELECT error FROM parts"))
+        saved = await conn.scalar(text("SELECT error_message FROM request_attempts"))
     assert saved.startswith(error)
 
 

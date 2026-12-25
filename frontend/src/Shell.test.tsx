@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "./api";
 import Shell from "./Shell";
-import { whereAmI } from "./test-gateway";
+import { ADMIN, answer, follow, gateway, held, open as openApp, refused, unreachable, whereAmI } from "./test-gateway";
 
 const admin: Me = {
   username: "raj",
@@ -13,7 +13,7 @@ const admin: Me = {
 };
 const viewer: Me = { ...admin, username: "maria", role: "viewer" };
 
-const ALL_PAGES = ["Live map", "Usage", "Requests", "Apps", "Companies", "People", "Audit"];
+const ALL_PAGES = ["Live map", "Usage", "Requests", "Apps", "Providers", "People", "Audit"];
 
 function open(me: Me, address = "/", onLogOut = () => {}) {
   render(
@@ -67,19 +67,154 @@ describe("Dashboard frame", () => {
     expect(menu().getByRole("link", { current: "page" })).toHaveTextContent(section);
   });
 
-  it("gives a viewer 6 pages, without Audit", () => {
+  it("has one title on each list page: loading, loaded and after moving on", async () => {
+    vi.useFakeTimers();
+    const app = { id: 1, name: "Survey chat", developers: 1 };
+    // Every number the gateway sends: a graph can't be drawn from a missing one.
+    const total = {
+      requests: 1,
+      done: 1,
+      refused: 0,
+      failed: 0,
+      tokens_in: 1,
+      tokens_out: 1,
+      real_cost: "0.01",
+      demo_cost: "0.00",
+      median_ms: 900,
+      p95_ms: 900,
+    };
+    const openai = { name: "openai", label: "OpenAI", is_down: false, models: ["gpt-6-luna"], mode: null };
+    const person = { username: "maria", email: "maria@example.com", role: "viewer", status: "approved" };
+    const loaded: [name: string, address: string, data: object][] = [
+      ["Live map", "/api/live-map?measure=budget&timeframe=3-days", {
+        tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "1.00", budget: "5.00" } },
+        apps: [{ ...app, requests: 1, refused: 0, failed: 0 }],
+        other_apps: [],
+        gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0 },
+        providers: [{ ...openai, answered: 1, failed: 0 }],
+      }],
+      ["Usage", "/api/usage?timeframe=month", {
+        price_list: "real",
+        step: "day",
+        total,
+        series: [{ ...total, starts_at: "2026-12-20T00:00:00Z" }],
+        models: [],
+        reasons: [],
+        apps: [{ ...total, app, last_request: "2026-12-20T09:10:00Z" }],
+      }],
+      ["Requests", "/api/requests", {
+        price_list: "real",
+        more: false,
+        requests: [{ request_id: "a", app: null, status: "done", reason: null, backup: false, sent_at: "2026-12-20T09:10:00Z" }],
+      }],
+      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", found_by_developers: [], requests_7d: 0, spent: "0", last_used: null }] }],
+      ["Providers", "/api/providers", { providers: [openai] }],
+      ["People", "/api/people", {
+        waiting: { people: [], total: 0, more: false },
+        people: { people: [person, { ...person, username: "raj" }], total: 2, more: false },
+        everyone: { waiting: 0, people: 2, blocked: 0 },
+        blocked: { people: [], total: 0, more: false },
+      }],
+      ["Audit", "/api/audit?timeframe=week", { total: 1, records: [{ id: 1, when: "2026-12-20T09:10:00Z", who: "raj", kind: "App", what: "Added Survey chat", from: null, to: null }] }],
+    ];
+    const waiting = loaded.map(() => held());
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
+      ...Object.fromEntries(loaded.map(([, address], page) => [address, [waiting[page].reply]])),
+    });
+    const titles = () => screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent!.trim());
+    await openApp("/");
+
+    for (const [page, [name, , data]] of loaded.entries()) {
+      await follow(name);
+      expect(titles()).toEqual([name]);
+
+      await waiting[page].release(answer(data));
+      expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
+      expect(titles()).toEqual([name === "Audit" ? "Audit 1 entry" : name]);
+      expect(whereAmI()).toHaveTextContent(name);
+    }
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["can't be loaded", () => unreachable],
+    ["is empty", (data: object) => answer(data)],
+  ])("has one title on each page when what's asked for %s", async (how, reply) => {
+    vi.useFakeTimers();
+    const nothing = { price_list: "real", total: 0, more: false };
+    const pages: [name: string, address: string, data: object, box: string][] = [
+      ["Live map", "/api/live-map?measure=budget&timeframe=3-days", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
+      ["Usage", "/api/usage?timeframe=month", { ...nothing, total: { requests: 0 }, apps: [] }, "No usage in this timeframe"],
+      ["Requests", "/api/requests", { ...nothing, requests: [] }, "No requests yet"],
+      ["Apps", "/api/apps", { ...nothing, apps: [] }, "No apps yet"],
+      ["Providers", "/api/providers", { providers: [] }, "Can't reach the gateway"],
+      ["People", "/api/people", {
+        waiting: { people: [], total: 0, more: false },
+        people: { people: [ADMIN], total: 1, more: false },
+        everyone: { waiting: 0, people: 1, blocked: 0 },
+        blocked: { people: [], total: 0, more: false },
+      }, "Only you so far"],
+      ["Audit", "/api/audit?timeframe=week", { total: 0, records: [] }, "Nothing has changed yet"],
+    ];
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
+      ...Object.fromEntries(pages.map(([, address, data]) => [address, [reply(data)]])),
+    });
+    await openApp("/");
+
+    for (const [name, , , box] of pages) {
+      await follow(name);
+
+      expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent!.trim())).toEqual([name]);
+      const said = how === "is empty" ? box : "Can't reach the gateway";
+      expect(screen.getByRole("heading", { level: 2, name: said })).toBeInTheDocument();
+    }
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["/apps/3", "App not found", refused(404, "not_found", "no such app")],
+    ["/requests/abc", "Request not found", refused(404, "not_found", "no such request")],
+    ["/requests/abc", "Can't reach the gateway", unreachable],
+    ["/people/person?username=raj", "Person not found", refused(404, "not_found", "Nobody has this username")],
+    ["/people/person?username=raj", "Can't reach the gateway", unreachable],
+  ])("has the box's heading as the one title of %s: %s", async (address, name, reply) => {
+    vi.useFakeTimers();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps/3": [reply],
+      "/api/requests/abc": [reply],
+      "/api/people/person?username=raj": [reply],
+    });
+
+    await openApp(address);
+
+    expect(screen.getAllByRole("heading", { level: 1 })).toEqual([screen.getByRole("heading", { name })]);
+    vi.useRealTimers();
+  });
+
+  it("gives a viewer 5 pages, without People and Audit", () => {
     open(viewer);
 
     expect(menu().getAllByRole("link").map((link) => link.textContent)).toEqual(
-      ALL_PAGES.filter((name) => name !== "Audit")
+      ALL_PAGES.filter((name) => name !== "People" && name !== "Audit")
     );
   });
 
-  it("doesn't show the audit to a viewer who types its address", () => {
-    open(viewer, "/audit");
+  it.each([
+    ["/people", "People", "Only admins can see people"],
+    ["/People", "People", "Only admins can see people"],
+    ["/people/person?username=raj", "People", "Only admins can see people"],
+    ["/audit", "Audit", "Only admins can see the audit"],
+  ])("tells a viewer who types %s that it's for admins", (address, name, text) => {
+    open(viewer, address);
 
-    expect(title()).toHaveTextContent("Only admins can see the audit");
-    expect(screen.queryByText("Who did what and when. Kept forever.")).not.toBeInTheDocument();
+    expect(title()).toHaveTextContent(text);
+    expect(whereAmI()).toHaveTextContent(name);
+    expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Go to Live map" }));
     expect(title()).toHaveTextContent("Live map");
   });

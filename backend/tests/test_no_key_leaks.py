@@ -10,9 +10,10 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.key_cleaning import without_real_keys
+from app.core.key_cleaning import without_real_keys
+from app.core.key_lock import fingerprint_of
 from app.models import Base
-from tests.helpers import StandInCompany, add_budget, event_stream, only_part, running_gateway, send, sign_up
+from tests.helpers import StandInProvider, add_budget, event_stream, only_attempt, running_gateway, send, sign_up
 from tests.test_anthropic import START, STOP, ending, words
 from tests.test_openai import USAGE, piece, stream
 
@@ -23,10 +24,10 @@ ERROR = {"type": "error", "error": {"message": f"These keys have no access: {BOT
 
 
 @pytest.fixture
-def company(monkeypatch):
+def stand_in(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", OPENAI_KEY)
     monkeypatch.setenv("ANTHROPIC_API_KEY", ANTHROPIC_KEY)
-    return StandInCompany(monkeypatch, httpx.Response(500))
+    return StandInProvider(monkeypatch, httpx.Response(500))
 
 
 @pytest.fixture
@@ -42,7 +43,7 @@ def full_server_log(caplog, monkeypatch):
 
 @pytest.fixture
 async def full_app_key(engine, app_key):
-    """The seeded app, with a budget at both real companies too."""
+    """The seeded app, with a budget at both real providers too."""
     await add_budget(engine, "openai")
     await add_budget(engine, "anthropic")
     return app_key
@@ -75,7 +76,7 @@ def assert_no_key(text: str) -> None:
 
 
 async def test_no_real_key_in_the_replies_the_database_or_the_server_log(
-    engine, full_app_key, company, full_server_log, capsys
+    engine, full_app_key, stand_in, full_server_log, capsys
 ):
     responses = []
     async with running_gateway() as client:
@@ -88,9 +89,9 @@ async def test_no_real_key_in_the_replies_the_database_or_the_server_log(
                 event_stream([f"data: {httpx.Response(200, json=ERROR).text}"]),
                 connection_error(),
             ):
-                company.reply = reply
+                stand_in.reply = reply
                 responses.append(await send(client, full_app_key, model=model))
-        # An app that still sends the company's key instead of its gateway key.
+        # An app that still sends the provider's key instead of its gateway key.
         responses.append(await send(client, OPENAI_KEY, model="gpt-6-luna"))
 
     assert [response.status_code for response in responses] == [200, 200, 502, 502, 502, 502] * 2 + [401]
@@ -100,7 +101,7 @@ async def test_no_real_key_in_the_replies_the_database_or_the_server_log(
     logged = full_server_log.text + printed.out + printed.err
     for text in (replies, saved, logged):
         assert_no_key(text)
-    # The rest of the company's words is kept, so the search above looked at the right texts.
+    # The rest of the provider's words is kept, so the search above looked at the right texts.
     assert "Your keys: [key removed] and [key removed]" in replies
     for text in (saved, logged):
         assert text.count("These keys have no access: [key removed] and [key removed].") >= 4
@@ -108,13 +109,13 @@ async def test_no_real_key_in_the_replies_the_database_or_the_server_log(
 
 @pytest.mark.parametrize("reply", [httpx.Response(403, json=ERROR), connection_error()])
 async def test_no_real_key_in_the_traceback_if_saving_the_failure_fails_too(
-    full_app_key, company, monkeypatch, reply
+    full_app_key, stand_in, monkeypatch, reply
 ):
     async def database_down(*args, **kwargs):
         raise RuntimeError("the database is down")
 
-    monkeypatch.setattr("app.gateway.fail_part", database_down)
-    company.reply = reply
+    monkeypatch.setattr("app.services.gateway.fail_attempt", database_down)
+    stand_in.reply = reply
     async with running_gateway() as client:
         with pytest.raises(RuntimeError) as crash:
             await send(client, full_app_key, model="gpt-6-luna")
@@ -125,13 +126,13 @@ async def test_no_real_key_in_the_traceback_if_saving_the_failure_fails_too(
     assert_no_key(printed)
 
 
-async def test_an_empty_key_leaves_the_companys_words_as_they_are(engine, full_app_key, company, monkeypatch):
+async def test_an_empty_key_leaves_the_providers_words_as_they_are(engine, full_app_key, stand_in, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
-    company.reply = httpx.Response(429, json={"error": {"message": "Too many requests."}})
+    stand_in.reply = httpx.Response(429, json={"error": {"message": "Too many requests."}})
     async with running_gateway() as client:
         await send(client, full_app_key, model="claude-haiku-5-5")
 
-    assert (await only_part(engine)).error == "429: Too many requests."
+    assert (await only_attempt(engine)).error_message == "429: Too many requests."
 
 
 def test_a_key_typed_with_a_space_around_it_is_found_without_it(monkeypatch):
@@ -157,6 +158,10 @@ async def test_no_gateway_key_in_the_database_the_server_log_or_a_refusal(engine
     for text in everything:
         assert app_key not in text
         assert new_key not in text
+    # A fingerprint is only where it finds the key.
+    for text in everything[1:]:
+        assert fingerprint_of(app_key) not in text
+        assert fingerprint_of(new_key) not in text
 
 
 async def test_no_searched_part_of_a_key_in_the_database_the_server_log_or_a_refusal(
@@ -167,11 +172,16 @@ async def test_no_searched_part_of_a_key_in_the_database_the_server_log_or_a_ref
         await sign_up(client)
         found = await client.post("/api/keys/search", json={"part": part})
         refused = await client.post("/api/keys/search", json={"part": [part]})
+        # The same text typed in the box, before Enter.
+        typed = await client.post("/api/apps/search", json={"search": part})
+        refused_typed = await client.post("/api/apps/search", json={"search": [part]})
 
-    assert found.json() == {"matches": [{"app_id": 1, "cancelled": False}]}
-    assert refused.status_code == 400
+    assert found.json()["matches"] == [{"app_id": 1, "cancelled": False}]
+    assert typed.json()["apps"] == []
+    assert (refused.status_code, refused_typed.status_code) == (400, 400)
     printed = capsys.readouterr()
     saved = await everything_saved(engine)
-    assert "key looked at" in saved
-    for text in (found.text, refused.text, saved, full_server_log.text, printed.out, printed.err):
+    assert "key_looked_at" in saved
+    answers = (found.text, refused.text, typed.text, refused_typed.text)
+    for text in (*answers, saved, full_server_log.text, printed.out, printed.err):
         assert part not in text

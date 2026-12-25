@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.key_lock import lock_key
-from tests.helpers import refusal_of, running_gateway, sign_up, viewer_of
+from app.core.key_lock import lock_key
+from tests.helpers import AUDIT, query_rows, refusal_of, running_gateway, save_key, sign_up, viewer_of
 
 OLD_KEY = "gw_oldAAAAsharedBBBB"
 KEY = "gw_newCCCCsharedDDDD"
@@ -17,12 +17,11 @@ TOO_SHORT = (400, "bad_request", "Type at least 3 characters of the key, not cou
 async def admin(engine, key_secret):
     """Raj's browser. App 1 has a cancelled key (1) and a working one (2). App 2 is deleted, with key 3."""
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO apps (name, deleted) VALUES ('Survey chat', false), ('Old pilot', true)"))
-        for key, app_id, cancelled in ((OLD_KEY, 1, True), (KEY, 1, False), (DELETED_APPS_KEY, 2, True)):
-            await conn.execute(
-                text("INSERT INTO keys (key, app_id, cancelled) VALUES (:k, :a, :c)"),
-                {"k": lock_key(key), "a": app_id, "c": cancelled},
-            )
+        await conn.execute(
+            text("INSERT INTO apps (name, is_deleted) VALUES ('Survey chat', false), ('Old pilot', true)")
+        )
+    for key, app_id, cancelled in ((OLD_KEY, 1, True), (KEY, 1, False), (DELETED_APPS_KEY, 2, True)):
+        await save_key(engine, app_id, key, cancelled=cancelled)
     async with running_gateway() as running:
         await sign_up(running)
         yield running
@@ -39,22 +38,21 @@ async def _matches(browser, part):
 
 
 async def _looks(engine):
-    async with engine.connect() as conn:
-        rows = await conn.execute(text("SELECT who, what, app_id, key_id FROM audit_records ORDER BY id"))
-        return [tuple(row) for row in rows]
+    return await query_rows(engine, f"SELECT done_by, action, app_id, gateway_key_id FROM {AUDIT} ORDER BY id")
 
 
 @pytest.mark.parametrize("part", ["CCsh", "gw_new", "DDD", KEY, f"  {KEY}\n", "w_newC", "_newC"])
 async def test_any_part_of_a_key_finds_its_app_and_is_one_look(admin, engine, part):
     answer = await _search(admin, part)
 
-    assert (answer.status_code, answer.json()) == (200, {"matches": [{"app_id": 1, "cancelled": False}]})
-    assert await _looks(engine) == [("Raj", "key looked at", 1, 2)]
+    assert (answer.status_code, answer.json()["matches"]) == (200, [{"app_id": 1, "cancelled": False}])
+    assert [app["name"] for app in answer.json()["apps"]] == ["Survey chat"]
+    assert await _looks(engine) == [("Raj", "key_looked_at", 1, 2)]
 
 
 async def test_every_key_that_matches_is_found_and_is_a_look_of_its_own(admin, engine):
     assert await _matches(admin, "shared") == [(1, True), (1, False)]
-    assert await _looks(engine) == [("Raj", "key looked at", 1, 1), ("Raj", "key looked at", 1, 2)]
+    assert await _looks(engine) == [("Raj", "key_looked_at", 1, 1), ("Raj", "key_looked_at", 1, 2)]
 
 
 async def test_the_key_of_a_deleted_app_is_found(admin):
@@ -83,8 +81,8 @@ async def test_a_viewer_is_refused(admin, engine):
 
 async def test_a_key_locked_with_another_secret_is_skipped(admin, engine):
     async with engine.begin() as conn:
-        locked = lock_key("gw_otherXXXXshared", Fernet.generate_key().decode())
-        await conn.execute(text("UPDATE keys SET key = :k WHERE id = 1"), {"k": locked})
+        locked = lock_key("gw_otherXXXXshared", Fernet.generate_key().decode())["encrypted_key"]
+        await conn.execute(text("UPDATE gateway_keys SET encrypted_key = :k WHERE id = 1"), {"k": locked})
 
     assert await _matches(admin, "shared") == [(1, False)]
 

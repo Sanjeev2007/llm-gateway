@@ -1,0 +1,17 @@
+/* A budget's bar, on both tabs of an app's page: left, then reserved. Each tab spaces it itself. */
+.app-page .bar {
+  display: flex;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--track);
+  box-shadow: var(--sunk);
+
+  & span {
+    display: flex;
+    flex: 1;
+  }
+
+  & i {
+    background: var(--beam);
+  }
+}

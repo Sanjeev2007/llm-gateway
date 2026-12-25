@@ -10,7 +10,8 @@
   & h3 {
     margin: 8px 0 -4px;
     font-size: 14px;
-    font-weight: 500;
+    font-weight: 600;
+    font-stretch: 110%;
   }
 
   & small {
@@ -20,7 +21,7 @@
     font-weight: 400;
   }
 
-  & :is(.two, .three, .company) {
+  & :is(.two, .three, .provider) {
     display: grid;
     gap: 12px;
     align-items: start;
@@ -34,8 +35,13 @@
     grid-template-columns: repeat(3, 1fr);
   }
 
-  & .company {
+  & .provider {
     grid-template-columns: 120px 1fr 1fr;
+
+    /* Under the two boxes. */
+    & > .alert-slider {
+      grid-column: 2 / -1;
+    }
 
     /* Level with the boxes, under their labels. */
     & > b {
@@ -50,6 +56,7 @@
   & .dialog-buttons {
     position: sticky;
     bottom: -24px;
+    z-index: 2; /* over the light of a box that scrolls under it */
     margin: 0 0 -24px;
     padding: 12px 0 24px;
     border-top: 1px solid var(--border);

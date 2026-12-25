@@ -1,266 +1,257 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
-import { getLiveMap, type LiveMap, type Me } from "../api";
-import { MODE_WORDS } from "../shared/companies";
-import { CompanyIcon } from "../shared/CompanyIcon";
+import { useAsyncOptions } from "@ui-sdk/react/async-options";
+import {
+  Combobox,
+  ComboboxClear,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxStatus,
+} from "@ui-sdk/react/combobox";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import {
+  getApps,
+  getLiveMap,
+  type AppName,
+  type AppRow,
+  type LiveMap,
+  type MapView,
+  type Me,
+  type Measure,
+} from "../api";
+import Icon from "../Icon";
+import { appIdOf } from "../shared/appIdOf";
+import { FieldWords } from "../shared/FieldWords";
+import { foundBy } from "../shared/foundBy";
+import { counted } from "../shared/formatCount";
 import { LoadingCards } from "../shared/LoadingCards";
+import { MEASURES, measureOf } from "../shared/measures";
+import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
+import { DemoTag } from "../shared/DemoTag";
+import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
+import { APP_FIELDS } from "../shared/searchFields";
+import { NotCounted, ProviderPicker, useProvider } from "../shared/ProviderPicker";
+import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
-import { useLoad } from "../shared/useLoad";
+import { useKeptAddress } from "../shared/useKept";
+import { useList } from "../shared/useList";
+import { LiveMapBands } from "./LiveMapBands";
+import { Tiles } from "./LiveMapTiles";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
 
+// The app the search added to the map, in the page's address (?also=…) beside the timeframe, and remembered too.
+function useAddedApp(): [number | undefined, (app: number | undefined) => void] {
+  const [read, pick] = useKeptAddress("live map added app", "also");
+  const also = appIdOf(read("also")); // a wrong address shows the map without it
+
+  const setAlso = (app: number | undefined) => pick({ also: app?.toString() }); // the timeframe stays
+
+  return [also, setAlso];
+}
+
+// What the bands' thickness stands for, in the page's address too (?bands=…).
+function useMeasure(): [Measure, (measure: Measure) => void] {
+  const [read, pick] = useKeptAddress("live map bands", "bands");
+  return [measureOf(read("bands")), (bands) => pick({ bands })];
+}
+
 export default function LiveMapPage({ role }: { role: Me["role"] }) {
-  const [page, reload] = useLoad(getLiveMap);
+  const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
+  const [provider, setProvider] = useProvider("live map");
+  const [measure, setMeasure] = useMeasure();
+  const [also, setAlso] = useAddedApp();
+  const [picked, setPicked] = useState<AppName | null>(null);
+  // They come back with their numbers, so the words and marks on the page are always those of the map shown.
+  const load = useCallback(async () => {
+    const view = { timeframe, provider, measure, also };
+    const map = await getLiveMap(view);
+    // The map of one provider can have no app while there are some, so then the list of apps says it.
+    const noApps = !map.apps.length && !(provider && (await hasApps()));
+    return { ...map, ...view, noApps };
+  }, [timeframe, provider, measure, also]);
+  // As for a searched list: another pick keeps the map until its answer comes, and a late one is dropped.
+  const { list: page, reload } = useList(load);
+  const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
+  // The search box names the added app: from the map, or as it was picked while that map is on its way. A map that
+  // came without it, as when it's deleted by now, leaves the box empty.
+  const shown = page.state === "loaded" ? page.data : undefined;
+  const onItsWay = shown?.also !== also && picked?.id === also;
+  const added = shown?.apps.find((app) => app.id === also) ?? (onItsWay ? picked : null);
+
+  function add(app: AppName | null) {
+    setPicked(app);
+    setAlso(app?.id);
+  }
 
   return (
     <div className="live-map">
       <PageHead
         title="Live map"
-        description="Which apps are calling, and which AI company is answering. Shows the last hour, as of when you opened this page."
+        description="Which apps are calling, and which provider is answering, as of when it was loaded."
       />
+      <div className="page-picks">
+        <TimeframePicker value={timeframe} onPick={setTimeframe} />
+        <ProviderPicker value={provider} onPick={setProvider} />
+      </div>
       {page.state === "loading" && <LoadingCards />}
-      {page.state === "failed" && <Unreachable onTryAgain={reload} />}
+      {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
-        (page.data.apps.length ? <Traffic {...page.data} /> : <NoApps isAdmin={role === "admin"} />)}
+        (page.data.noApps ? (
+          <NoApps isAdmin={role === "admin"} />
+        ) : (
+          <>
+            {page.data.provider && <NotCounted />}
+            {page.data.price_list === "demo" && <DemoTag />}
+            <Tiles tiles={page.data.tiles} before={words.before} />
+            <Traffic {...page.data} words={words}>
+              <AppSearch added={added} onPick={add} />
+              <MeasurePick value={measure} onPick={setMeasure} />
+            </Traffic>
+          </>
+        ))}
     </div>
   );
 }
 
-function Traffic(traffic: LiveMap) {
+type Words = ReturnType<typeof periodWords>;
+type Shown = LiveMap & MapView & { words: Words };
+
+// Whether there's an app that isn't deleted. Deleted ones come last, so the first one tells.
+async function hasApps() {
+  const [first] = (await getApps()).apps;
+  return first !== undefined && first.status !== "deleted";
+}
+
+// The apps with this text in their name, or in a developer's name or email, as many as the gateway gives at once.
+// A deleted one is never on the map. They come last, so with one among them there's no other app left to ask for.
+async function findApps(words: string) {
+  const { apps, more } = await getApps(words.trim());
+  return {
+    items: apps.filter((app) => app.status !== "deleted"),
+    hasMore: more && apps.at(-1)?.status !== "deleted",
+  };
+}
+
+// A cut name or developer shows whole on hover.
+const optionTitle = ({ name, found_by_developers }: AppRow) =>
+  [name, foundBy(found_by_developers)].filter(Boolean).join(". ");
+
+// A search whose pick is added to the map. The box names the added app, and its button takes it off again.
+function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: AppName | null) => void }) {
+  // As every list's search box: after typing stops, and at once when it's emptied.
+  const search = useAsyncOptions(findApps, { debounce: SEARCH_PAUSE_MS, minLength: 1 });
+  // After a failed search, what an earlier one found isn't offered.
+  const found = search.status === "error" ? [] : search.items;
+  const input = useRef<HTMLInputElement>(null);
+
+  // After a pick the box keeps the focus. The name in it is selected, so that typing on replaces it.
+  function selectName() {
+    if (document.activeElement === input.current) input.current?.select();
+  }
+
+  function status() {
+    if (!search.query.trim()) return "Type part of an app's name, or of a developer's name or email";
+    if (search.status === "loading") return "Searching…";
+    if (search.status === "error") return "Couldn't search the apps";
+    if (!found.length) return "No apps match";
+    if (search.hasMore) return `The first ${found.length} apps. Type more to narrow them down`;
+    return counted(found.length, "app");
+  }
+
+  return (
+    <Combobox<AppName>
+      filter={false} // the gateway has searched
+      status={search.status}
+      value={added}
+      onValueChange={onPick}
+      onQueryChange={search.setQuery}
+      onOpenChangeComplete={(open) => open || selectName()}
+      itemToLabel={(app) => app.name}
+      itemToValue={(app) => String(app.id)}
+      isItemEqualToValue={(app, other) => app.id === other.id}
+    >
+      <div className="app-search">
+        <ComboboxInput
+          ref={input}
+          aria-label="Add an app to the map"
+          placeholder="Add an app: name or developer"
+          maxLength={SEARCH_MAX_LENGTH}
+          autoComplete="off"
+          spellCheck={false}
+          // The box holds the added app's name, which typing should replace. Tabbing into it selects the name by
+          // itself, and this does it for a click. A part of the name that was dragged over stays selected.
+          onMouseUp={(event) => {
+            const { value, selectionStart, selectionEnd } = event.currentTarget;
+            const chosen = selectionEnd! - selectionStart!;
+            // All of it is still selected when the click was inside a selection, which only goes after this.
+            if (value !== added?.name || (chosen > 0 && chosen < value.length)) return;
+            event.preventDefault();
+            event.currentTarget.select();
+          }}
+          // Enter doesn't wait for the pause, and asks again after a failed search.
+          onKeyDown={(event) => event.key === "Enter" && search.status !== "idle" && search.reload()}
+        />
+        <FieldWords input={input} fields={APP_FIELDS} />
+        <ComboboxClear aria-label={added ? `Take ${added.name} off the map` : "Clear the search"}>
+          <Icon>
+            <path d="M18 6 6 18M6 6l12 12" />
+          </Icon>
+        </ComboboxClear>
+      </div>
+      <ComboboxContent className="app-found">
+        <ComboboxStatus>{status()}</ComboboxStatus>
+        <ComboboxList>
+          {search.query.trim() &&
+            found.map((app) => (
+              <ComboboxItem key={app.id} value={app} label={app.name} title={optionTitle(app)}>
+                <span>{app.name}</span>
+                {app.found_by_developers.length > 0 && (
+                  <span className="found-by">{foundBy(app.found_by_developers)}</span>
+                )}
+              </ComboboxItem>
+            ))}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
+function MeasurePick({ value, onPick }: { value: Measure; onPick: (measure: Measure) => void }) {
+  return (
+    <SegmentedControl
+      aria-label="What the bands show"
+      value={value}
+      onValueChange={(next) => onPick(next as Measure)}
+    >
+      <SegmentedControlIndicator />
+      {Object.entries(MEASURES).map(([measure, { label }]) => (
+        <SegmentedControlItem key={measure} value={measure}>
+          {label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  );
+}
+
+// `children`: what's picked in the card's head.
+function Traffic({ children, words, ...traffic }: Shown & { children: ReactNode }) {
+  const { heading, followsTimeframe, thicker } = MEASURES[traffic.measure];
   return (
     <section className="card traffic">
       <div className="card-h">
-        <h2>Traffic, last hour</h2>
-        <div className="legend">
-          <span>
-            <i />
-            Requests flowing
-          </span>
-          <span>
-            <i className="down" />
-            Company down
-          </span>
-          <span>
-            <i className="quiet" />
-            No traffic
-          </span>
-        </div>
+        <h2>{followsTimeframe ? `${heading}, ${words.heading}` : heading}</h2>
+        {children}
+        <span className="thicker">Thicker = {thicker}</span>
       </div>
-      <TrafficMap {...traffic} />
+      <LiveMapBands {...traffic} />
     </section>
-  );
-}
-
-// Where things sit on the map, in pixels. The columns follow the map's width.
-const NODE_WIDTH = 212;
-const GATEWAY_WIDTH = 240;
-const SIDE_GAP = 28;
-const TOP = 40; // for the columns' titles
-const APP_ROW_HEIGHT = 124;
-const COMPANY_ROW_HEIGHT = 146; // the fake company's card has one row more
-// The lines meet the gateway's card this far apart, or closer when there are so many that they'd leave it.
-const LINE_GAP = 18;
-const LINES_REACH = 100;
-// An app's label starts right after its card. Halfway, the lines of many apps run too close to tell whose it is.
-const APP_LABEL_MIDDLE = 50;
-
-type Point = [x: number, y: number];
-
-interface Line {
-  id: string;
-  look: "flowing" | "down" | "quiet";
-  from: Point;
-  to: Point;
-  label?: string;
-  labelAt: Point; // its middle
-}
-
-function counted(count: number, word: string) {
-  return `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
-}
-
-function TrafficMap({ apps, gateway, companies }: LiveMap) {
-  const map = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-
-  useLayoutEffect(() => {
-    const measure = () => setWidth(map.current?.clientWidth ?? 0);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, []);
-
-  const gatewayLeft = (width - GATEWAY_WIDTH) / 2;
-  const companiesLeft = width - SIDE_GAP - NODE_WIDTH;
-  const rowsHeight = Math.max(apps.length * APP_ROW_HEIGHT, companies.length * COMPANY_ROW_HEIGHT);
-  const middle = TOP + rowsHeight / 2;
-  // How far down the i-th of `count` things is, with all of them centred on the map's middle.
-  const spread = (i: number, count: number, gap: number) => middle + (i - (count - 1) / 2) * gap;
-  const appRow = (i: number) => spread(i, apps.length, APP_ROW_HEIGHT);
-  const companyRow = (i: number) => spread(i, companies.length, COMPANY_ROW_HEIGHT);
-  const lineEnd = (i: number, count: number) => spread(i, count, Math.min(LINE_GAP, LINES_REACH / count));
-
-  const lines: Line[] = [
-    ...apps.map((app, i): Line => ({
-      id: `app ${app.id}`,
-      look: app.requests ? "flowing" : "quiet",
-      from: [SIDE_GAP + NODE_WIDTH, appRow(i)],
-      to: [gatewayLeft, lineEnd(i, apps.length)],
-      label: app.refused ? `${app.refused.toLocaleString("en-US")} refused` : undefined,
-      labelAt: [SIDE_GAP + NODE_WIDTH + APP_LABEL_MIDDLE, appRow(i)],
-    })),
-    ...companies.map((company, i): Line => ({
-      id: company.name,
-      look: company.is_down ? "down" : company.requests ? "flowing" : "quiet",
-      from: [gatewayLeft + GATEWAY_WIDTH, lineEnd(i, companies.length)],
-      to: [companiesLeft, companyRow(i)],
-      label: company.requests ? counted(company.requests, "request") : "no traffic",
-      // Halfway, and a little above the line.
-      labelAt: [
-        (gatewayLeft + GATEWAY_WIDTH + companiesLeft) / 2,
-        (lineEnd(i, companies.length) + companyRow(i)) / 2 - 12,
-      ],
-    })),
-  ];
-
-  return (
-    <div className="map-wrap" ref={map} style={{ height: TOP + rowsHeight }}>
-      <div className="col-label" style={{ left: SIDE_GAP }}>
-        Apps
-      </div>
-      <div className="col-label" style={{ left: gatewayLeft }}>
-        Gateway
-      </div>
-      <div className="col-label" style={{ left: companiesLeft }}>
-        AI companies
-      </div>
-
-      <svg className="lines" aria-hidden="true">
-        {lines.map((line) => (
-          <LineDrawing key={line.id} {...line} />
-        ))}
-      </svg>
-
-      {apps.map((app, i) => (
-        <Node
-          key={app.id}
-          left={SIDE_GAP}
-          top={appRow(i)}
-          icon={<Initial of={app.name} />}
-          name={
-            <Link to={`/apps/${app.id}`} title={app.name}>
-              {app.name}
-            </Link>
-          }
-          detail={counted(app.developers, "developer")}
-          rows={{ "Last hour": app.requests ? counted(app.requests, "request") : "none" }}
-        />
-      ))}
-
-      <Node
-        className="gateway"
-        left={gatewayLeft}
-        top={middle}
-        icon={<Initial of="Gateway" />}
-        name="Gateway"
-        detail="checks key and budget"
-        rows={{
-          "Running now": gateway.running.toLocaleString("en-US"),
-          "Requests, last hour": gateway.requests.toLocaleString("en-US"),
-          "Refused, last hour": gateway.refused.toLocaleString("en-US"),
-        }}
-      />
-
-      {companies.map((company, i) => (
-        <Node
-          key={company.name}
-          left={companiesLeft}
-          top={companyRow(i)}
-          icon={<CompanyIcon {...company} />}
-          name={company.label}
-          detail={company.models.join(", ")}
-          pill={
-            company.mode ? (
-              <span className="pill">Fake</span>
-            ) : (
-              <span className={`pill ${company.is_down ? "bad" : "ok"}`}>{company.is_down ? "Down" : "Up"}</span>
-            )
-          }
-          rows={{
-            ...(company.mode && { Mode: MODE_WORDS[company.mode] }),
-            "Failed, last hour": company.failed.toLocaleString("en-US"),
-          }}
-        />
-      ))}
-
-      {lines.map(
-        ({ id, label, labelAt: [left, top] }) =>
-          label && (
-            <div className="line-label" key={id} style={{ left, top }}>
-              {label}
-            </div>
-          )
-      )}
-    </div>
-  );
-}
-
-function LineDrawing({ look, from: [ax, ay], to: [bx, by] }: Line) {
-  const middle = (ax + bx) / 2;
-  const path = `M${ax},${ay} C${middle},${ay} ${middle},${by} ${bx},${by}`;
-  return (
-    <g>
-      <path className={`line ${look}`} d={path} />
-      {look === "flowing" && (
-        <circle className="dot" r="3.5">
-          <animateMotion dur="2s" repeatCount="indefinite" path={path} />
-        </circle>
-      )}
-    </g>
-  );
-}
-
-function Initial({ of }: { of: string }) {
-  const [initial] = of; // the first whole character, also when it takes two code units
-  return (
-    <span className="node-icon" aria-hidden="true">
-      {initial.toUpperCase()}
-    </span>
-  );
-}
-
-interface NodeProps {
-  className?: string;
-  left: number;
-  top: number; // the card's middle, where its line arrives
-  icon: ReactNode;
-  name: ReactNode;
-  detail: string;
-  pill?: ReactNode;
-  rows: Record<string, string>;
-}
-
-function Node({ className = "", left, top, icon, name, detail, pill, rows }: NodeProps) {
-  return (
-    <div className={`node ${className}`} style={{ left, top }}>
-      <div className="node-head">
-        {icon}
-        <div className="node-name">
-          <b>{name}</b>
-          <div className="sub" title={detail}>
-            {detail}
-          </div>
-        </div>
-        {pill}
-      </div>
-      {Object.entries(rows).map(([label, value]) => (
-        <div className="node-row" key={label}>
-          <span>{label}</span>
-          <b>{value}</b>
-        </div>
-      ))}
-    </div>
   );
 }

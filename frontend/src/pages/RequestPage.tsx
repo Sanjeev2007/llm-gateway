@@ -1,17 +1,17 @@
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
-import { COMPANY_LABELS } from "../shared/companies";
-import { Crumb } from "../shared/Crumb";
 import { DemoTag } from "../shared/DemoTag";
+import { formatCount } from "../shared/formatCount";
 import { formatCost } from "../shared/formatMoney";
 import { formatAgo, formatFullTime } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
 import { popUp } from "../shared/PopUp";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { formatTook, StatusPills } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
@@ -30,8 +30,12 @@ export default function RequestPage() {
   }
   return (
     <div className="request-page">
-      <PageHead title="Request" description="What was asked, what came back and what it cost." />
-      {page.state === "loading" && <LoadingCards count={2} />}
+      {page.state === "loading" && (
+        <>
+          <PageHead title="Request" description="What was asked, what came back and what it cost." />
+          <LoadingCards count={2} />
+        </>
+      )}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
       {page.state === "loaded" && <Details request={page.data} />}
     </div>
@@ -41,29 +45,29 @@ export default function RequestPage() {
 function Details({ request }: { request: RequestDetails }) {
   return (
     <>
-      {request.demo_cost !== null && <DemoTag top />}
-      <Crumb name={request.request_id} />
+      <PageHead inner title={request.request_id} />
+      {request.demo_cost !== null && <DemoTag />}
       <Facts request={request} />
-      <div className="columns">
-        <div className="said">
-          <div className="card">
-            <div className="card-h">
-              <h2>Prompt</h2>
-            </div>
-            <Prompt request={request} />
+      <div className="two-col">
+        <div className="card section">
+          <div className="card-h">
+            <h2>Prompt</h2>
           </div>
-          <div className="card">
+          <Prompt request={request} />
+        </div>
+        <div>
+          <div className="card section">
             <div className="card-h">
               <h2>Reply</h2>
             </div>
             <div className="card-b">
-              <div className="codebox">
+              <div className="codebox reply">
                 {request.reply ?? <span className="faint">No reply: {request.reason ?? "still running"}</span>}
               </div>
             </div>
           </div>
+          <TokensAndCost request={request} />
         </div>
-        <TokensAndCost request={request} />
       </div>
     </>
   );
@@ -105,7 +109,16 @@ function Facts({ request }: { request: RequestDetails }) {
         </Button>
       </Fact>
       <Fact label="App">
-        {app ? app.name : <span className="faint">unknown key</span>}
+        {app ? (
+          <Link className="to-app" to={`/apps/${app.id}`}>
+            <span>{app.name}</span>
+            <Icon>
+              <path d="M7 17 17 7M8 7h9v9" />
+            </Icon>
+          </Link>
+        ) : (
+          <span className="faint">unknown key</span>
+        )}
         {app?.deleted && <span className="pill">Deleted</span>}
       </Fact>
       <Fact label="Key" note={request.key_cancelled ? "cancelled" : undefined}>
@@ -141,16 +154,16 @@ function Fact({ label, note, children }: { label: string; note?: string | null; 
   );
 }
 
-/** The company and, under it, the model that answered. */
+/** The provider and, under it, the model that answered. */
 function whoAnswered({ parts, status }: RequestDetails): [string, string?] {
   const last = parts[parts.length - 1];
-  if (!last) return ["No company", "stopped before one was called"];
+  if (!last) return ["No provider", "stopped before one was called"];
   if (status === "failed") {
-    const tried = [...new Set(parts.map((part) => COMPANY_LABELS[part.company]))];
+    const tried = [...new Set(parts.map((part) => PROVIDER_LABELS[part.provider]))];
     return ["Nobody", `${tried.join(" and ")} ${tried.length > 1 ? "were" : "was"} tried`];
   }
-  const company = COMPANY_LABELS[last.company];
-  return [status === "started" ? `Waiting for ${company}` : company, last.model ?? undefined];
+  const provider = PROVIDER_LABELS[last.provider];
+  return [status === "started" ? `Waiting for ${provider}` : provider, last.model ?? undefined];
 }
 
 // Why it was refused or failed, and why the backup was used.
@@ -175,7 +188,7 @@ function Reasons({ request }: { request: RequestDetails }) {
           <Icon>{info}</Icon>
           <span>
             <b>{status === "done" ? "Answered by the backup." : "Sent to the backup."}</b>{" "}
-            {backup_reason ? `${backup_reason}, so the` : "The"} request went to {COMPANY_LABELS[last.company]}.
+            {backup_reason ? `${backup_reason}, so the` : "The"} request went to {PROVIDER_LABELS[last.provider]}.
           </span>
         </div>
       )}
@@ -224,7 +237,7 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
           {!request.parts.length && (
             <tr>
               <td className="muted part" colSpan={columns}>
-                No tokens used: the request stopped before reaching an AI company.
+                No tokens used: the request stopped before reaching a provider.
               </td>
             </tr>
           )}
@@ -237,7 +250,7 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
   );
 }
 
-// One try at a company: what happened, then its tokens and costs if it used any.
+// One try at a provider: what happened, then its tokens and costs if it used any.
 function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; columns: number }) {
   const lines: [string, Amounts][] = [
     ["Input", part.input],
@@ -249,7 +262,7 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
       <tr className={part.total.tokens ? "head" : undefined}>
         <td className="part" colSpan={columns}>
           <b>
-            {COMPANY_LABELS[part.company]}
+            {PROVIDER_LABELS[part.provider]}
             {part.model && ` · ${part.model}`}
           </b>
           <span className="faint">{whatHappened(part)}</span>
@@ -259,7 +272,7 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
         lines.map(([label, amounts]) => (
           <tr key={label} className={label === "Total" ? "total" : undefined}>
             <td>{label}</td>
-            <td className="num">{amounts.tokens?.toLocaleString("en-US")}</td>
+            <td className="num">{amounts.tokens !== null && formatCount(amounts.tokens)}</td>
             {demo && <td className="num">{formatCost(amounts.demo)}</td>}
             <td className="num muted">{formatCost(amounts.real)}</td>
           </tr>

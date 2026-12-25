@@ -1,19 +1,26 @@
 import { Button } from "@ui-sdk/react/button";
+import { useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./api";
 import Icon from "./Icon";
 import AppPage from "./pages/AppPage";
 import AppsPage from "./pages/AppsPage";
 import AuditPage from "./pages/AuditPage";
-import CompaniesPage from "./pages/CompaniesPage";
 import LiveMapPage from "./pages/LiveMapPage";
 import PeoplePage from "./pages/PeoplePage";
 import PersonPage from "./pages/PersonPage";
+import ProvidersPage from "./pages/ProvidersPage";
 import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
-import { CRUMB_END } from "./shared/Crumb";
+import { Logo } from "./shared/Logo";
+import { AdminRoutes } from "./shared/OnlyAdmins";
+import { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
+import { ROLE_WORDS } from "./shared/roles";
 import { Unreachable } from "./shared/Unreachable";
+import { Keeper } from "./shared/useKept";
+import { useWaitingCount } from "./shared/useWaitingCount";
+import "./shared/tables.css"; // the count's look
 import "./Shell.css";
 import ThemeSwitch from "./ThemeSwitch";
 
@@ -54,8 +61,8 @@ const PAGES = [
     ),
   },
   {
-    path: "companies",
-    name: "Companies",
+    path: "providers",
+    name: "Providers",
     icon: (
       <>
         <path d="M10 12h4M10 8h4M14 21v-3a2 2 0 0 0-4 0v3" />
@@ -67,6 +74,7 @@ const PAGES = [
   {
     path: "people",
     name: "People",
+    adminsOnly: true,
     icon: (
       <>
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744" />
@@ -78,6 +86,7 @@ const PAGES = [
   {
     path: "audit",
     name: "Audit",
+    adminsOnly: true,
     icon: (
       <>
         <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
@@ -96,19 +105,20 @@ interface ShellProps {
 
 // The dashboard around every page: the sidebar, the "where you are" line, and the page itself.
 export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
-  const [, section, inner] = useLocation().pathname.split("/"); // `inner`: one thing of a list is open
+  // In small letters, because the routes don't mind capitals either. `inner`: one thing of a list is open.
+  const { pathname, key } = useLocation();
+  const [, section, inner] = pathname.toLowerCase().split("/");
+  const [loadedAt] = useState(key);
   const list = PAGES.find((page) => page.path === section)?.name;
-  const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => page.path !== "audit");
+  const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => !page.adminsOnly);
+  const inMenu = shown.some((page) => page.path === section);
+  const waiting = useWaitingCount(me.role === "admin");
 
   return (
     <div className="app">
       <aside>
         <div className="brand">
-          <div className="logo">
-            <Icon>
-              <path d="M4 7h7M4 17h7M13 12h7M11 7l2 5-2 5" />
-            </Icon>
-          </div>
+          <Logo />
           <div>
             <b>LLM Gateway</b>
             <span>{me.company_name}</span>
@@ -119,6 +129,14 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             <NavLink key={page.path} to={`/${page.path}`}>
               <Icon>{page.icon}</Icon>
               {page.name}
+              {page.path === "people" && waiting > 0 && (
+                <>
+                  <span className="count" aria-hidden="true">
+                    {waiting}
+                  </span>
+                  <span data-slot="visually-hidden">, {waiting} waiting for approval</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -129,7 +147,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             </div>
             <div>
               <div>{me.username}</div>
-              <div className="role">{me.role === "admin" ? "Admin" : "Viewer"}</div>
+              <div className="role">{ROLE_WORDS[me.role]}</div>
             </div>
           </div>
           <ThemeSwitch />
@@ -142,28 +160,42 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
         </div>
       </aside>
       <main>
-        <nav className="topbar" aria-label="Where you are">
-          {inner ? <Link to={`/${section}`}>{list}</Link> : list}
-          <span id={CRUMB_END} />
-        </nav>
+        {/* One line: where you are, then what the page puts there (PageHead.tsx). */}
+        <div className="topbar">
+          <nav aria-label="Where you are">
+            {inMenu && inner && <Link to={`/${section}`}>{list}</Link>}
+            {/* A list's page says its name with its title. The error and "Only admins" boxes have none there. */}
+            {(!inMenu || (tryAgain && !inner)) && <span className="here">{list}</span>}
+            <span id={CRUMB_END} />
+          </nav>
+          <div id={PAGE_TITLE} />
+          <div id={PAGE_SIDE} />
+        </div>
         <div className="content">
-          {tryAgain ? (
-            <Unreachable onTryAgain={tryAgain} />
-          ) : (
-            <Routes>
-              <Route index element={<LiveMapPage role={me.role} />} />
-              <Route path="usage" element={<UsagePage />} />
-              <Route path="requests" element={<RequestsPage />} />
-              <Route path="requests/:requestId" element={<RequestPage />} />
-              <Route path="apps" element={<AppsPage role={me.role} />} />
-              <Route path="apps/:appId" element={<AppPage role={me.role} />} />
-              <Route path="companies" element={<CompaniesPage role={me.role} />} />
-              <Route path="people" element={<PeoplePage role={me.role} />} />
-              <Route path="people/person" element={<PersonPage role={me.role} />} />
-              <Route path="audit" element={<AuditPage role={me.role} />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          )}
+          {/* By name, so that nobody gets what another person searched, also after a change of login in another tab. */}
+          <Keeper key={me.username} loadedAt={loadedAt}>
+            {tryAgain ? (
+              <Unreachable onTryAgain={tryAgain} />
+            ) : (
+              <Routes>
+                <Route index element={<LiveMapPage role={me.role} />} />
+                <Route path="usage" element={<UsagePage />} />
+                <Route path="requests" element={<RequestsPage />} />
+                <Route path="requests/:requestId" element={<RequestPage />} />
+                <Route path="apps" element={<AppsPage role={me.role} />} />
+                <Route path="apps/:appId" element={<AppPage role={me.role} />} />
+                <Route path="providers" element={<ProvidersPage role={me.role} />} />
+                <Route path="people" element={<AdminRoutes role={me.role} what="people" />}>
+                  <Route index element={<PeoplePage />} />
+                  <Route path="person" element={<PersonPage />} />
+                </Route>
+                <Route path="audit" element={<AdminRoutes role={me.role} what="the audit" />}>
+                  <Route index element={<AuditPage />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            )}
+          </Keeper>
         </div>
       </main>
     </div>
