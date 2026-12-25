@@ -4,6 +4,7 @@ import { useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import type { AppTraffic, LiveMap } from "../api";
 import { formatCount } from "../shared/formatCount";
+import { cut } from "../shared/formatPercent";
 import { MODE_WORDS } from "../shared/providers";
 import { useWidth } from "../shared/useWidth";
 
@@ -209,8 +210,7 @@ export function LiveMapBands(traffic: Traffic) {
     if (!gateway.requests) return "No requests in this timeframe.";
     const own = apps.filter((app) => app.requests);
     if (!own.length) return "Point at a band for its numbers.";
-    // Cut, not rounded. The tiny addition keeps 29 of 100, which computes as 28.999…, from being cut to 28.
-    const share = Math.floor((sum(own.map((app) => app.requests)) / gateway.requests) * 100 + 1e-6);
+    const share = cut((sum(own.map((app) => app.requests)) / gateway.requests) * 100);
     return (
       `${counted(own.length, "app")} ${own.length === 1 ? "has its" : "have their"} own band: ` +
       `${share || "<1"}% of all requests. Point at a band for its numbers.`
