@@ -98,11 +98,20 @@ LAST_NAMES = (
     "lopez", "iyer", "wang", "okafor", "weber", "rossi", "sato", "haddad", "garcia", "novak", "farouk", "nair",
     "larsen", "karimi", "silva", "berg", "adeyemi", "petrova", "mehta", "kim", "dubois",
 )
-APP_NAMES = (
-    "Invoice helper", "Survey summaries", "Support replies", "Contract reader", "Meeting notes", "Report writer",
-    "Ticket sorter", "Product copy", "Translation desk", "Interview coder", "Review digest", "Email drafts",
-    "Research search", "Onboarding guide", "Release notes", "Lead scoring", "Policy finder", "Call summaries",
-    "Data cleaner",
+APP_SUBJECTS = (
+    "Invoice", "Survey", "Support", "Contract", "Meeting", "Refund", "Payroll", "Interview", "Warehouse", "Clinic",
+    "Recipe", "Shipping", "Podcast", "Grant", "Tender", "Loyalty", "Warranty", "Travel", "Onboarding", "Policy",
+    "Release", "Lead", "Ticket", "Product", "Research", "Email", "Call", "Data", "Enquiry", "Catalogue", "Licence",
+    "Complaint", "Booking", "Delivery", "Order", "Supplier", "Customer", "Vendor", "Expense", "Budget", "Audit",
+    "Claim", "Tax", "Pension", "Insurance", "Lease", "Property", "Factory", "Fleet", "Inventory", "Purchase",
+    "Freight", "Marketing", "Campaign", "Newsletter", "Webinar", "Event", "Conference", "Training", "Course",
+    "Hiring", "Candidate", "Safety", "Quality", "Maintenance", "Energy", "Return", "Patent", "Brand", "Donation",
+    "Library",
+)
+APP_JOBS = (
+    "helper", "summaries", "replies", "reader", "notes", "sorter", "drafts", "translator", "digest", "search",
+    "writer", "checker", "finder", "assistant", "tagger", "planner", "tracker", "reviewer", "insights", "desk",
+    "triage", "answers", "bot", "lookup", "alerts", "briefings", "extractor", "guide", "reminders",
 )
 QUESTIONS = (
     "Summarise the comments about delivery times",
@@ -139,6 +148,11 @@ def _marked_name(number: int) -> str:
     """A dummy's username, also the first part of a dummy developer's email."""
     name, surname = _person(number)
     return f"{name}.{surname}-d{number:04}"
+
+
+def _app_name(index: int, number: int) -> str:
+    """A dummy app's name with its mark. Subjects and jobs pair up as first and last names do."""
+    return f"{APP_SUBJECTS[index % len(APP_SUBJECTS)]} {APP_JOBS[index % len(APP_JOBS)]} (dummy {number:04})"
 
 
 async def _insert(session: AsyncSession, model, rows: list[dict]) -> list[int]:
@@ -199,7 +213,7 @@ async def _add_apps(session: AsyncSession, first: int, count: int, now: datetime
     for index, number in enumerate(range(first, first + count)):
         # 31 to 85 days old: older than any dummy request, and too young for its budgets to have stopped.
         created_at = now - timedelta(days=31 + index * 7 % 55, minutes=index % 600)
-        apps.append({"name": f"{APP_NAMES[index % len(APP_NAMES)]} (dummy {number:04})", "created_at": created_at})
+        apps.append({"name": _app_name(index, number), "created_at": created_at})
     for app, app_id in zip(apps, await _insert(session, App, apps)):
         app["id"] = app_id
 

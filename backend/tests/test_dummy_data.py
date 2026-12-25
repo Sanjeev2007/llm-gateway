@@ -2,6 +2,7 @@
 import asyncio
 import os
 from pathlib import Path
+import re
 import sys
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy import make_url
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Base
-from scripts.dummy_data import DummyError, add_dummies, remove_dummies
+from scripts.dummy_data import APP_MARK, APPS, DummyError, _app_name, add_dummies, remove_dummies
 from scripts.seed import seed
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
@@ -59,6 +60,11 @@ async def own_data(engine, key_secret):
         )
     await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('Own', 'own.dev-d0001@veridian.com')")
     return await everything(engine)
+
+
+def test_every_dummy_app_has_a_name_of_its_own():
+    names = {re.sub(APP_MARK, "", _app_name(index, index + 1)) for index in range(APPS)}
+    assert len(names) == APPS
 
 
 async def test_add_then_remove_leaves_every_table_as_it_was(engine, own_data):
