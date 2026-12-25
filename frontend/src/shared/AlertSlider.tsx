@@ -1,0 +1,53 @@
+import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
+import { amountProblem } from "./boxChecks";
+import { formatMoney } from "./formatMoney";
+import "./AlertSlider.css";
+
+// The dollars written in a box, as whole cents, so that no sum is off by a float's error. Null when it's no amount.
+function toCents(typed: string) {
+  const [, dollars, cents = ""] = /^(\d+)(?:\.(\d{0,2}))?$/.exec(typed.trim()) ?? [];
+  return dollars === undefined ? null : Number(dollars) * 100 + Number(cents.padEnd(2, "0"));
+}
+
+interface AlertSliderProps {
+  monthly: string; // as typed in its box
+  alert: string; // as typed in its box. Empty: no alert
+  "aria-label": string;
+  // What the alert's box then says.
+  onChange: (alert: string) => void;
+}
+
+// Sets the alert's dollar amount as a part of the monthly amount. The box stays what counts: a typed amount
+// only moves the slider, and one above the monthly amount leaves it at its right end.
+export default function AlertSlider({ monthly, alert, onChange, "aria-label": label }: AlertSliderProps) {
+  const month = amountProblem(monthly.trim()) ? null : toCents(monthly);
+  const cents = toCents(alert);
+  const percent = month && cents !== null ? (cents * 100) / month : null;
+  const amount = cents === null ? alert.trim() : formatMoney(alert.trim());
+  const share = percent === null ? "" : `${Math.round(percent)}% of the monthly amount`;
+
+  return (
+    <div className="alert-slider">
+      <Slider<number>
+        value={Math.min(percent ?? 0, 100)}
+        disabled={!month}
+        thumbAlignment="edge"
+        // What a screen reader says for the thumb, in place of the number.
+        format={() => (amount ? [amount, share].filter(Boolean).join(", ") : "No alert")}
+        onValueChange={(part) => onChange(part ? (Math.round((month! * part) / 100) / 100).toFixed(2) : "")}
+      >
+        <SliderControl>
+          <SliderTrack>
+            <SliderIndicator />
+            <SliderThumb aria-label={label} />
+          </SliderTrack>
+        </SliderControl>
+      </Slider>
+      <div className="ends">
+        <span>No alert</span>
+        <span>{share && `${amount} · ${share}`}</span>
+        <span>{month !== null && formatMoney(monthly.trim())}</span>
+      </div>
+    </div>
+  );
+}

@@ -37,6 +37,11 @@
   & .provider {
     grid-template-columns: 120px 1fr 1fr;
 
+    /* Under the two boxes. */
+    & > .alert-slider {
+      grid-column: 2 / -1;
+    }
+
     /* Level with the boxes, under their labels. */
     & > b {
       padding-top: 24px;

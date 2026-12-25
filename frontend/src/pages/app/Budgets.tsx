@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
 import { setBudgets, type AppBudget, type BudgetChange, type Provider } from "../../api";
+import AlertSlider from "../../shared/AlertSlider";
 import { amountProblem } from "../../shared/boxChecks";
 import { CheckedBox } from "../../shared/CheckedBox";
 import { formatMoney } from "../../shared/formatMoney";
@@ -126,14 +127,26 @@ export default function Budgets({ app, canChange, act }: PartProps) {
             </b>
             <div>
               {canChange ? (
-                <AmountBoxes
-                  provider={provider}
-                  boxes={boxes}
-                  refused={problems}
-                  typing={typing}
-                  onChange={(box, text) => edit(provider, box, text, saved[box])}
-                  onLeave={(box) => leave(provider, box, saved[box])}
-                />
+                <>
+                  <AmountBoxes
+                    provider={provider}
+                    boxes={boxes}
+                    refused={problems}
+                    typing={typing}
+                    onChange={(box, text) => edit(provider, box, text, saved[box])}
+                    onLeave={(box) => leave(provider, box, saved[box])}
+                  />
+                  <AlertSlider
+                    aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`}
+                    monthly={boxes.monthly_amount}
+                    alert={boxes.alert_amount}
+                    onChange={(text) => {
+                      edit(provider, "alert_amount", text, saved.alert_amount);
+                      // Moved back to the saved amount, the box shows it as it's saved again.
+                      leave(provider, "alert_amount", saved.alert_amount);
+                    }}
+                  />
+                </>
               ) : (
                 budget && <Amounts budget={budget} />
               )}

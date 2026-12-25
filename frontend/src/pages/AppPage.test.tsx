@@ -895,6 +895,102 @@ describe("an app's page: budgets", () => {
   });
 });
 
+describe("an app's page: the alert slider", () => {
+  const five = (alert_amount: string | null) => app({ budgets: [budget({ monthly_amount: "5.00", alert_amount })] });
+  const slider = () => screen.getByRole("slider", { name: "OpenAI alert, part of the monthly amount" });
+  const drag = (part: number) => fireEvent.change(slider(), { target: { value: String(part) } });
+  const alertBox = () => box("OpenAI alert when left drops to");
+
+  async function openWith(alert: string | null) {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(five(alert))],
+      [`${APP}/budgets`]: [answer({ budgets: [] })],
+    });
+    await open(PAGE);
+    return fetch;
+  }
+
+  it("writes dollars in the box, and Save saves those", async () => {
+    const fetch = await openWith(null);
+
+    drag(20);
+    expect(alertBox()).toHaveValue("1.00");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", alert_amount: "1.00" }] });
+  });
+
+  it("follows what's typed in the box, without rewriting it", async () => {
+    await openWith(null);
+
+    type("OpenAI alert when left drops to", "2.5");
+
+    expect(slider()).toHaveValue("50");
+    expect(alertBox()).toHaveValue("2.5");
+  });
+
+  it("saves no alert from its left end", async () => {
+    const fetch = await openWith("1.00");
+
+    drag(0);
+    expect(alertBox()).toHaveValue("");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", alert_amount: null }] });
+  });
+
+  it("moves for a new monthly amount, and leaves the alert's dollars alone", async () => {
+    const fetch = await openWith("1.00");
+
+    type("OpenAI monthly amount", "10");
+    expect(slider()).toHaveValue("10");
+    expect(alertBox()).toHaveValue("1.00");
+    await pressSave("Budgets");
+
+    expect(bodyOf(fetch, `${APP}/budgets`)).toEqual({ budgets: [{ provider: "openai", monthly_amount: "10" }] });
+  });
+
+  it("leaves nothing to save once it's back at the saved amount", async () => {
+    await openWith("1.00");
+
+    drag(40);
+    expect(save("Budgets")).toBeInTheDocument();
+    drag(20);
+
+    expect(alertBox()).toHaveValue("1.00");
+    expect(save("Budgets")).not.toBeInTheDocument();
+  });
+
+  it("clears what Save said about the box it fills", async () => {
+    await openWith(null);
+    type("OpenAI alert when left drops to", "x");
+    await pressSave("Budgets");
+    expect(alertBox()).toHaveAttribute("aria-invalid", "true");
+
+    drag(20);
+
+    expect(alertBox()).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("isn't there for a viewer", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(five("1.00"))] });
+
+    await open(PAGE);
+
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(block("OpenAI").getByText("$1.00")).toBeInTheDocument();
+  });
+
+  it("isn't there for a deleted app", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer({ ...five("1.00"), deleted: true })] });
+
+    await open(PAGE);
+
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+});
+
 describe("an app's page: what's invalid shows while typing", () => {
   async function openApp(changes: Partial<AppDetails>) {
     const fetch = gateway({

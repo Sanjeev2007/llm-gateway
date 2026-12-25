@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
 import { createApp, GatewayError, type NewApp, type Provider } from "../api";
 import Icon, { PLUS_SHAPE } from "../Icon";
+import AlertSlider from "../shared/AlertSlider";
 import { amountProblem, appNameProblem, emailProblem, textProblem } from "../shared/boxChecks";
 import { CheckedBox } from "../shared/CheckedBox";
 import { areYouSure } from "../shared/ConfirmBox";
@@ -131,6 +132,12 @@ export default function NewAppForm() {
     form.current?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus();
   }
 
+  // A box was typed in, or set by its slider.
+  function typedInto(box: string) {
+    setProblems((shown) => withoutTyped(shown, box, typed));
+    setTypedIn((before) => new Set(before).add(box));
+  }
+
   function start() {
     setTyped(EMPTY);
     setProblems({});
@@ -187,9 +194,9 @@ export default function NewAppForm() {
             noValidate
             // Every box's change comes through here, under the name its message is kept by.
             onChange={(event) => {
-              const box = (event.target as Element).getAttribute("name")!;
-              setProblems((shown) => withoutTyped(shown, box, typed));
-              setTypedIn((before) => new Set(before).add(box));
+              const box = (event.target as Element).getAttribute("name");
+              // A slider has no name. It says itself which box it set.
+              if (box) typedInto(box);
             }}
             onSubmit={(event) => {
               event.preventDefault();
@@ -211,7 +218,12 @@ export default function NewAppForm() {
               boxes={boxes}
               onChange={(developers) => setTyped({ ...typed, developers })}
             />
-            <Budgets budgets={typed.budgets} boxes={boxes} onChange={(budgets) => setTyped({ ...typed, budgets })} />
+            <Budgets
+              budgets={typed.budgets}
+              boxes={boxes}
+              onChange={(budgets) => setTyped({ ...typed, budgets })}
+              onSlide={typedInto}
+            />
             <Limits limits={typed.limits} boxes={boxes} onChange={(limits) => setTyped({ ...typed, limits })} />
 
             <div className="dialog-buttons">
@@ -276,7 +288,9 @@ function Developers({ developers, boxes, onChange }: GroupProps<Typed["developer
   );
 }
 
-function Budgets({ budgets, boxes, onChange }: GroupProps<Typed["budgets"]> & Pick<Typed, "budgets">) {
+type BudgetsProps = GroupProps<Typed["budgets"]> & Pick<Typed, "budgets"> & { onSlide: (box: string) => void };
+
+function Budgets({ budgets, boxes, onChange, onSlide }: BudgetsProps) {
   function change(provider: Provider, typed: Partial<Typed["budgets"][Provider]>) {
     onChange({ ...budgets, [provider]: { ...budgets[provider], ...typed } });
   }
@@ -312,6 +326,15 @@ function Budgets({ budgets, boxes, onChange }: GroupProps<Typed["budgets"]> & Pi
             boxes={boxes}
             value={budgets[provider].alert}
             onChange={(event) => change(provider, { alert: event.currentTarget.value })}
+          />
+          <AlertSlider
+            aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`}
+            monthly={budgets[provider].monthly}
+            alert={budgets[provider].alert}
+            onChange={(alert) => {
+              change(provider, { alert });
+              onSlide(`${provider}-alert`);
+            }}
           />
         </div>
       ))}
