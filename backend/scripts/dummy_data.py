@@ -56,10 +56,10 @@ from app.services.top_ups import _find_due_budgets, add_months, bring_budget_up_
 
 PASSWORD_ENV_NAME = "DUMMY_PASSWORD"
 APPS, PEOPLE, BUSY_APPS, REQUESTS = 1000, 1000, 100, 10_000
-USAGE_REQUESTS = 20_000
-# The most `add-usage` gives an app: many a handful, one in ten a hundred or so. That's fewer than each of the 20
-# busiest that `add` made sends, so those stay on top.
-USAGE_SHARES = (2, 3, 4, 6, 8, 10, 15, 30, 60, 120)
+USAGE_REQUESTS = 2_000
+# How many requests `add-usage` gives an app: most of them few. Even the most is fewer than each of the 20 busiest
+# that `add` made sends, also over 3 days, so those stay on top and keep their own bands on the Live map.
+USAGE_SHARES = (1, 1, 1, 2, 2, 2, 3, 3, 4, 6)
 
 # The marks. `remove` finds the dummies by these and the audit. Each is a whole shape, so that something of the
 # user's own that merely looks similar is left alone. A real request code ends in 4 characters, a dummy's in 5 or more.

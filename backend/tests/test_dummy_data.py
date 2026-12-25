@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.key_lock import lock_key, make_key
 from app.models import Base
-from scripts.dummy_data import APP_MARK, APPS, DummyError, _app_name, add_dummies, add_usage, remove_dummies
+from scripts.dummy_data import APP_MARK, APPS, BUSY_APPS, DummyError, _app_name, add_dummies, add_usage, remove_dummies
 from scripts.seed import seed
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
@@ -389,11 +389,25 @@ async def test_usage_goes_to_the_free_dummies_that_have_none(engine, own_data):
     # Requests with a made-up key are no app's.
     made_up = (await query_rows(engine, "SELECT count(*) FROM requests WHERE gateway_key_id IS NULL"))[0][0]
     assert sum(has.values()) + made_up - len(own_data["requests"]) == FEW["requests"] + added
-    assert all(2 <= has[name] <= 120 for name in changed)
+    assert all(1 <= has[name] <= 6 for name in changed)
+    assert len({has[name] for name in changed}) > 1
 
     after = await everything(engine)
     assert await add_usage(engine, make_settings()) == (0, 0, 2)
     assert await everything(engine) == after
+
+
+async def test_usage_puts_no_app_among_the_20_busiest_of_the_live_map(engine, own_data):
+    await add_dummies(engine, make_settings(), DUMMY_PASSWORD)  # in full size: how many each app sends matters here
+    await add_usage(engine, make_settings())
+
+    async with running_gateway() as client:
+        await log_in_as(client, "Raj", PASSWORD)
+        for timeframe in ("month", "3-days"):
+            busiest = (await client.get("/api/live-map", params={"timeframe": timeframe})).json()["apps"]
+            # Only the first 100 dummies are the ones `add` gave requests.
+            assert len(busiest) == 20
+            assert all(int(app["name"][-5:-1]) <= BUSY_APPS for app in busiest), timeframe
 
 
 async def test_usage_is_charged_to_the_months_also_to_one_that_was_due(engine, own_data):
