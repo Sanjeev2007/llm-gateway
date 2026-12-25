@@ -158,15 +158,34 @@ describe("Usage page: the tiles", () => {
     expect(tableOf("By app")[0].slice(4, 6)).toEqual(["–", "–"]);
   });
 
-  // The last step isn't over yet.
-  it.each([
-    [DAYS, 2],
-    [DAYS.slice(0, 1), 1],
-  ])("leaves the last step out of the small lines, unless it's the only one", async (series, points) => {
-    await openUsage(answer(report({ series })));
+  /** The points of the small line in the Tokens tile, each as [x, y]. */
+  const smallLine = () =>
+    screen
+      .getByText("Tokens", { selector: ".tile .label" })
+      .closest(".tile")!
+      .querySelector("polyline")!
+      .getAttribute("points")!
+      .split(" ")
+      .map((point) => point.split(",").map(Number));
 
-    const line = screen.getByText("Tokens", { selector: ".tile .label" }).closest(".tile")!.querySelector("polyline")!;
-    expect(line.getAttribute("points")!.split(" ")).toHaveLength(points);
+  // While the timeframe runs, its last step isn't over yet.
+  it.each([
+    ["timeframe=month", 2],
+    ["timeframe=custom&from=2026-11-26&to=2026-12-23", 2],
+    ["timeframe=custom&from=2026-11-26&to=2026-11-28", 3],
+  ])("leaves the last step out of the small lines only of a timeframe that runs: %s", async (query, points) => {
+    await openOn(query);
+
+    expect(smallLine()).toHaveLength(points);
+  });
+
+  it("draws a short flat line for the only step there is", async () => {
+    await openUsage(answer(report({ series: DAYS.slice(0, 1) })));
+
+    const [[from, height], [to, sameHeight]] = smallLine();
+    expect(to - from).toBeGreaterThan(0);
+    expect(to - from).toBeLessThan(20);
+    expect(sameHeight).toBe(height);
   });
 });
 

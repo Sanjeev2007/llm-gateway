@@ -7,9 +7,10 @@ import { SmallLine } from "../../shared/SmallLine";
 import "../../shared/tiles.css";
 import { answeredShare, costLabel, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usageWords";
 
-export default function UsageTiles({ total, series, price_list }: UsageReport) {
-  // The last step isn't over yet, so it would always seem to drop.
-  const past = series.length > 1 ? series.slice(0, -1) : series;
+// `running`: the timeframe goes on up to now.
+export default function UsageTiles({ total, series, price_list, running }: UsageReport & { running: boolean }) {
+  // The last step of a running timeframe isn't over yet, so it would always seem to drop.
+  const past = running && series.length > 1 ? series.slice(0, -1) : series;
   const lineOf = (value: (step: UsageStep) => number | null) => past.map(value);
 
   return (

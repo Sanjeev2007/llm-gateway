@@ -19,6 +19,12 @@ export function SmallLine({ values, tone = "", stretch }: SmallLineProps) {
     return [[x.toFixed(1), y.toFixed(1)]];
   });
   const last = points.at(-1);
+  // Stretched, there's no dot, so a value alone is a short flat line.
+  if (stretch && points.length === 1) {
+    const [[x, y]] = points;
+    const end = Math.min(LINE.width - 2, Number(x) + 8);
+    points.splice(0, 1, [(end - 8).toFixed(1), y], [end.toFixed(1), y]);
+  }
 
   return (
     <svg
