@@ -1,11 +1,18 @@
 // The usage graphs, in plain SVG: the axes, and a line or columns over them. Pointing at a step shows its numbers.
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { useWidth } from "../../shared/useWidth";
 
 const LEFT = 52; // room for the numbers beside the grid
 const NARROWEST = 240; // below this the drawing is scaled down
 const NAME_ROOM = 80; // the longest name under a graph, "23 Dec 14:35", and a gap
 const MARGIN = 16; // free in the card beside a graph, as usage.css has it
+// A column's colour across it, as [where, how strong], so that it looks like a tube.
+const SHEEN = [
+  [0, 0.85],
+  [0.3, 1],
+  [0.72, 0.52],
+  [1, 0.85],
+];
 
 export interface Step {
   axis: string; // its name under the graph
@@ -150,6 +157,7 @@ export function LineGraph({ lines, ...graph }: Omit<GraphProps, "most"> & { line
                   {lines.length === 1 && (
                     <path className="area" d={`M${points}L${x(last)} ${graph.height}L${x(first)} ${graph.height}Z`} />
                   )}
+                  <path className="cast" d={`M${points}`} transform="translate(-2 3)" />
                   <path className="line" d={`M${points}`} />
                 </g>
               );
@@ -175,6 +183,9 @@ function unbroken(values: (number | null)[]) {
 export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone: string; values: number[] }[] }) {
   const { columns, ...graph } = props;
   const [below, above] = columns;
+  // One gradient a colour, so that Safari shows the sheen too: it ignores a CSS mask on SVG.
+  const id = useId();
+  const fill = (tone: string) => ({ fill: `url("#${id}${tone}")` });
   // At least 4, so that the grid's numbers are whole.
   const most = Math.max(4, ...below.values.map((value, step) => value + above.values[step]));
 
@@ -182,7 +193,7 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
     <Graph {...graph} most={most}>
       {(x, y, width) => {
         const wide = Math.min(12, ((width - LEFT) / graph.steps.length) * 0.62);
-        return graph.steps.map((_, step) => {
+        const bars = graph.steps.map((_, step) => {
           // At least 2 high, so that one failure beside thousands can be seen.
           const tall = (count: number) => (count ? Math.max(2, y(0) - y(count)) : 0);
           const first = tall(below.values[step]);
@@ -191,12 +202,21 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
           const at = { "--at": step / Math.max(1, graph.steps.length - 1) } as CSSProperties;
           return (
             <g key={step} className="rise" style={at}>
-              {first > 0 && <rect {...bar} className={below.tone} y={graph.height - first} height={first} />}
+              {first > 0 && (
+                <rect
+                  {...bar}
+                  className={below.tone}
+                  style={fill(below.tone)}
+                  y={graph.height - first}
+                  height={first}
+                />
+              )}
               {/* A gap of 2 between the two. */}
               {second > 0 && (
                 <rect
                   {...bar}
                   className={above.tone}
+                  style={fill(above.tone)}
                   y={graph.height - first - second - (first > 0 ? 2 : 0)}
                   height={second}
                 />
@@ -204,6 +224,20 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
             </g>
           );
         });
+        return (
+          <>
+            <defs>
+              {columns.map(({ tone }) => (
+                <linearGradient key={tone} id={`${id}${tone}`} className={tone}>
+                  {SHEEN.map(([offset, opacity]) => (
+                    <stop key={offset} offset={offset} stopOpacity={opacity} />
+                  ))}
+                </linearGradient>
+              ))}
+            </defs>
+            {bars}
+          </>
+        );
       }}
     </Graph>
   );

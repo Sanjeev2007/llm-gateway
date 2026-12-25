@@ -38,6 +38,8 @@ export function SmallLine({ values, tone = "", stretch }: SmallLineProps) {
     >
       {/* Keyed by its points, so another line is traced anew. */}
       <g key={drawn} className="sweep">
+        {/* Its shadow, where a page's styles give it one. */}
+        <polyline className="cast" points={drawn} transform="translate(-1 3)" />
         <polyline points={drawn} />
         {last && !stretch && <circle cx={last[0]} cy={last[1]} r="2.5" />}
       </g>

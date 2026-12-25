@@ -6,7 +6,12 @@
     grid-template-columns: 2fr 1fr 1fr 1.2fr;
     gap: 1px;
     overflow: hidden;
-    background: var(--border);
+    background: linear-gradient(var(--border), var(--border)) padding-box, var(--card-face);
+
+    /* Inside the edge, as what's outside is cut off here. */
+    &::after {
+      inset: 0;
+    }
 
     & > div {
       min-width: 0;
@@ -116,6 +121,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg2);
+    box-shadow: var(--sunk);
     font-family: var(--mono);
     font-size: 13px;
     line-height: 1.55;

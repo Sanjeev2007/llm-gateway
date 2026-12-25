@@ -7,25 +7,25 @@
 :root {
   color-scheme: light;
 
-  --bg: #fafafa;
-  --bg2: #fafafa;
-  --panel: #ffffff;
+  --bg: #ececee;
+  --bg2: #ececee;
+  --panel: #fbfbfc;
   --hover: #f2f2f2;
-  --border: #ebebeb;
-  --border2: #ebebeb;
+  --border: #e2e3e6;
+  --border2: #dcdde1;
   --text: #171717;
   --muted: #4d4d4d;
-  --faint: #6f6f6f;
+  --faint: #666666;
   --accent: #171717;
   --accent-2: #e6e6e6;
   --accent-ink: #ffffff;
   --btn: hsl(133, 50%, 32%);
   --btn-hover: hsl(133, 50%, 27%);
   --btn-ink: #ffffff;
-  --ok: hsl(133, 50%, 32%);
+  --ok: hsl(133, 50%, 29%);
   --ok-2: hsl(131, 41%, 46%, 0.12);
   --ok-line: hsl(131, 41%, 46%);
-  --red: #c62a2f;
+  --red: #bd262b;
   --red-2: #fdecec;
   --amber: #a35200;
   --amber-2: #fdf3e6;
@@ -38,6 +38,46 @@
   --chip-ink: #666666;
   --row-hover: #f8f8f8;
   --shadow: 0 0 0 1px #00000014, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+
+  /* Depth. One light, from the top right: lit edges are on top and on the right, shadows fall down and to the left. */
+  --rim: inset -1px 1px 0 #ffffffb3, inset 1px -1px 0 #1018280d;
+  --raise: -0.5px 1px 2px #1018281f, -1px 2px 4px #10182814;
+  --sunk: inset -0.5px 1px 3px #10182826;
+  --pressed: inset -1px 2px 4px #10182833;
+  /* Faces: a button's, the same under the pointer, what darkens a coloured one, what only lights a pale red one, and
+     the tube-like sheen of a bar. */
+  --face: linear-gradient(200deg, #fbfbfc 0%, #f4f5f6 40%, #e9ebee 72%, #eeeff2 100%);
+  --tint: #0000000a;
+  --face-hover: linear-gradient(var(--tint), var(--tint)), var(--face);
+  --sheen: linear-gradient(200deg, #ffffff14, #ffffff00 40%, #00000024 75%, #ffffff05);
+  --glint: linear-gradient(200deg, #ffffff38, #ffffff00 60%);
+  --tube: linear-gradient(to bottom, #00000014, #ffffff66 30%, #ffffff00 60%, #00000040);
+  --cast: #10182814; /* the shadow under a drawn line */
+  --shine: #475569e6; /* a card's corner under the pointer */
+  /* A card: satin at the top, flat where the text and tables are, a lit edge and a fine layered shadow. A tile
+     under the pointer gets the deeper one. */
+  --card-face: linear-gradient(200deg, #ffffffb3, #ffffff00 100px), var(--panel);
+  --card-edge: var(--border);
+  --head-face: linear-gradient(to bottom, #10182800, #10182807); /* a card's title that has a line under it */
+  --card-shadow: var(--rim), -0.5px 1px 2px #10182812, -1px 2px 4px #10182812, -2px 4px 8px #10182812,
+    -4px 8px 16px #10182812, -8px 16px 32px #10182812;
+  --lift-up: -1px 2px 4px #10182814, -2px 4px 8px #10182814, -4px 8px 16px #10182814, -8px 16px 32px #10182814,
+    -16px 32px 64px #10182814;
+  --token: inset -1px 1px 0 #ffffff33, var(--raise); /* a logo, an initial */
+  /* What's sunk: a box to type in, a bar's track. */
+  --well: var(--panel);
+  --track: var(--hover);
+  --field: #8f8f8f; /* the edge of a form's box */
+  /* The side bar, its two lines, the top line, and the open page in the side bar. */
+  --side-face: linear-gradient(200deg, #f5f6f7, #ebecef 50%, #e7e8eb);
+  --side-edge: #d9dadd;
+  --side-shadow: 4px 0 14px -8px #10182840;
+  --seam: #ffffffa6;
+  --top-face: linear-gradient(200deg, #ffffff80, #ffffff00);
+  --top-shadow: 0 6px 12px -10px #10182866;
+  --open-face: var(--face);
+  --open-shadow: var(--rim), var(--raise), 0 0 0 1px var(--border);
+  --open-edge: none;
 
   --radius-card: 16px;
   --radius-in: 12px;
@@ -61,7 +101,7 @@
   --ui-primary: var(--btn);
   --ui-primary-foreground: var(--btn-ink);
   --ui-destructive: var(--red);
-  --ui-shadow: var(--shadow);
+  --ui-shadow: var(--rim), var(--shadow);
 }
 
 html.dark {
@@ -69,13 +109,13 @@ html.dark {
 
   --bg: #000000;
   --bg2: #000000;
-  --panel: #0a0a0a;
-  --hover: #1a1a1a;
-  --border: #2e2e2e;
-  --border2: #2e2e2e;
+  --panel: #070707;
+  --hover: #161616;
+  --border: #1d1d1d;
+  --border2: #2a2a2a;
   --text: #ededed;
   --muted: #a1a1a1;
-  --faint: #878787;
+  --faint: #8c8c8c;
   --accent: #ededed;
   --accent-2: #292929;
   --accent-ink: #0a0a0a;
@@ -94,10 +134,44 @@ html.dark {
   --c3: #a97ae0;
   --c4: #d9a03f;
   --rank-rest: #454545;
-  --chip: #202020;
+  --chip: #1a1a1a;
   --chip-ink: #a1a1a1;
-  --row-hover: #121212;
+  --row-hover: #101010;
   --shadow: 0 0 0 1px #ffffff25, 0px 1px 1px #00000005, 0px 4px 8px -4px #0000000a, 0px 16px 24px -8px #0000000f;
+
+  --rim: inset -1px 1px 0 #ffffff24;
+  --raise: -0.5px 1px 2px #00000080, -1px 2px 4px #00000059;
+  --sunk: inset -0.5px 1px 3px #000000, inset 0 -1px 0 #ffffff1f;
+  --pressed: inset -1px 2px 4px #000000, inset 0 -1px 0 #ffffff17;
+  --face: linear-gradient(200deg, #1b1b1b, #111111);
+  --tint: #ffffff0d;
+  --sheen: linear-gradient(200deg, #ffffff1f, #ffffff00 55%, #0000001f);
+  --glint: linear-gradient(200deg, #ffffff1a, #ffffff00 60%);
+  --cast: #00000073;
+  --shine: #ffffffe6;
+  /* On black no wash and no shadow: a sheen at the corner, and an edge that is lit there and fades out. */
+  --card-face:
+    radial-gradient(110px circle at 100% 0, #ffffff0a, transparent 70%) padding-box,
+    linear-gradient(var(--panel), var(--panel)) padding-box,
+    radial-gradient(360px 240px at 100% 0, #ffffff30, #ffffff00) border-box,
+    #171717;
+  --card-edge: transparent;
+  --card-shadow: none;
+  --lift-up: none;
+  --well: #000000; /* on black, what's sunk is darker than the card */
+  --track: #000000;
+  --field: #616161;
+  --side-face: linear-gradient(200deg, #080808, #030303 45%, #000000);
+  --side-edge: #1d1d1d;
+  --side-shadow: inset -1px 0 0 #ffffff12;
+  --seam: #ffffff0d;
+  --top-face: none;
+  --top-shadow: 0 1px 0 #ffffff0f;
+  /* The open page is marked by its edge alone: lit all round, brightest at the top right, with a small light inside
+     that corner. */
+  --open-face: radial-gradient(90px 46px at 100% 0, #ffffff30, #ffffff00);
+  --open-shadow: none;
+  --open-edge: radial-gradient(260px 100px at 100% 0, #ffffff, #ffffff00), linear-gradient(#ffffff57, #ffffff57);
 }
 
 *,
@@ -132,6 +206,93 @@ b {
   outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: var(--radius);
+}
+
+/* Buttons and pick lists stand up, and go in when pressed. A flat one (the side bar's, an icon's) stays flat. */
+:is(
+    .btn,
+    [data-slot="button"]:not(.side-btn, [data-variant="ghost"]),
+    [data-slot="select-trigger"],
+    [data-slot="dialog-close"],
+    [data-slot="alert-dialog-close"]
+  ):not([data-disabled], :disabled) {
+  box-shadow: var(--rim), var(--raise);
+
+  &:active {
+    translate: 0 1px;
+    box-shadow: var(--pressed);
+  }
+}
+
+/* The face of one that isn't coloured. It covers ui-sdk's colour under the pointer, so that has a face of its own. */
+:is(.btn, [data-slot="button"]:not([data-variant], .side-btn), [data-slot="select-trigger"], [data-slot="dialog-close"], [data-slot="alert-dialog-close"]:not(:last-child)):not(
+    [data-disabled],
+    :disabled
+  ) {
+  background-image: var(--face);
+
+  &:hover {
+    background-image: var(--face-hover);
+  }
+}
+
+[data-slot="button"][data-variant="solid"]:not([data-disabled]) {
+  background-image: var(--sheen);
+}
+
+/* A red button's face is pale, so it only catches light: darkening would muddy it. */
+[data-slot="button"][data-variant="destructive"]:not([data-disabled]) {
+  background-image: var(--glint);
+}
+
+/* Boxes to type in, switches and tracks are sunk in. */
+:is(
+  [data-slot="input"]:not([readonly]),
+  [data-slot="combobox-input"],
+  [data-slot="date-picker-input"],
+  [data-slot="password-input"],
+  [data-slot="switch"],
+  [data-slot="segmented-control"],
+  [data-slot="slider-track"]
+) {
+  box-shadow: var(--sunk);
+}
+
+:is([data-slot="input"]:not([readonly]), [data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="password-input"]) {
+  background-color: var(--well);
+}
+
+:is([data-slot="segmented-control"], [data-slot="slider-track"]) {
+  background-color: var(--track);
+}
+
+/* A form's box is often empty, or holds only a faint example: then little but its edge says it's there. */
+:is([data-slot="field"] [data-slot="input"], [data-slot="password-input"]) {
+  --ui-input: var(--field);
+}
+
+[data-slot="switch-thumb"] {
+  box-shadow: -1px 1px 2px #00000059, inset -1px 1px 0 #ffffffb3;
+}
+
+[data-slot="slider-indicator"] {
+  background-image: var(--tube);
+}
+
+/* Lists to pick from and the calendar are lit as cards are. */
+:is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="date-picker-content"]) {
+  border-color: var(--card-edge);
+  background: var(--card-face);
+}
+
+[data-slot="calendar-day"][data-selected] {
+  background-image: var(--sheen);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, [data-slot="button"], [data-slot="select-trigger"], [data-slot="dialog-close"], [data-slot="alert-dialog-close"]) {
+    transition: translate 0.08s;
+  }
 }
 
 /* Graphs and bars appear once, as they're drawn: a line and the map's bands from left to right, columns from the
