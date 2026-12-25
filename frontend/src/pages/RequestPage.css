@@ -43,6 +43,31 @@
       margin: 0;
     }
 
+    /* The app's name opens its page. */
+    & .to-app {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: inherit;
+      text-decoration: none;
+
+      &:hover span {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      & svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        color: var(--faint);
+      }
+
+      &:hover svg {
+        color: var(--text);
+      }
+    }
+
     & .copy {
       flex: none;
       height: 28px;
