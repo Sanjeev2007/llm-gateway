@@ -25,6 +25,7 @@ export function SmallLine({ values, tone = "", stretch }: SmallLineProps) {
     const end = Math.min(LINE.width - 2, Number(x) + 8);
     points.splice(0, 1, [(end - 8).toFixed(1), y], [end.toFixed(1), y]);
   }
+  const drawn = points.map((point) => point.join(",")).join(" ");
 
   return (
     <svg
@@ -35,8 +36,11 @@ export function SmallLine({ values, tone = "", stretch }: SmallLineProps) {
       preserveAspectRatio={stretch ? "none" : undefined}
       aria-hidden="true"
     >
-      <polyline points={points.map((point) => point.join(",")).join(" ")} />
-      {last && !stretch && <circle cx={last[0]} cy={last[1]} r="2.5" />}
+      {/* Keyed by its points, so another line is traced anew. */}
+      <g key={drawn} className="sweep">
+        <polyline points={drawn} />
+        {last && !stretch && <circle cx={last[0]} cy={last[1]} r="2.5" />}
+      </g>
     </svg>
   );
 }

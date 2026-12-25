@@ -133,3 +133,51 @@ b {
   outline-offset: 2px;
   border-radius: var(--radius);
 }
+
+/* Graphs and bars appear once, as they're drawn: a line and the map's bands from left to right, columns from the
+   bottom, bars from the left. Pointing, resizing and dark or light replace no element, so nothing plays again then.
+   A drawing with other numbers gets another key, so it's a new element and plays. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A sweep goes from --from to --to, both from the left of the svg, or over all of it. */
+  .sweep {
+    animation: sweep 0.8s ease-out backwards;
+  }
+
+  .bands .sweep {
+    animation-duration: 0.7s;
+  }
+
+  /* --at: the column's place, from 0 for the first to 1 for the last, so that all of them take the same time. */
+  .rise {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: rise 0.4s ease-out calc(var(--at) * 0.4s) backwards;
+  }
+
+  .widen {
+    transform-origin: left;
+    animation: widen 0.5s ease-out backwards;
+  }
+}
+
+@keyframes sweep {
+  from {
+    clip-path: inset(0 calc(100% - var(--from, 0px)) 0 0) view-box;
+  }
+
+  to {
+    clip-path: inset(0 calc(100% - var(--to, 100%)) 0 0) view-box;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes widen {
+  from {
+    transform: scaleX(0);
+  }
+}

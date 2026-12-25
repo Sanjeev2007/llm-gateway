@@ -5,6 +5,11 @@
   border-radius: 99px;
   background: var(--hover);
 
+  & span {
+    display: flex;
+    flex: 1;
+  }
+
   & i:first-child {
     background: var(--ok-line);
   }

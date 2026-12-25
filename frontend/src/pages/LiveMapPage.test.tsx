@@ -556,6 +556,31 @@ describe("the Live map", () => {
     expect(words("Pilot:")).toEqual(["Pilot", "40"]);
   });
 
+  // The bands animate with CSS when their elements appear, so a new element is what plays.
+  it.each([
+    ["draws the bands anew for other numbers", 40, false],
+    ["keeps the bands when the same numbers come again", 3, true],
+  ])("%s, and keeps the rows", async (_, requests, kept) => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [MAP]: [traffic([app(1, "Pilot")])],
+      [DAY]: [traffic([app(1, "Pilot", { requests })])],
+    });
+    await open();
+    const row = flow("Pilot:");
+    const drawn = () => [...theMap().querySelectorAll("path.band")];
+    const before = drawn();
+
+    fireEvent.pointerEnter(row);
+    widthIs(900);
+    fireEvent.resize(window);
+    drawn().forEach((band, i) => expect(band).toBe(before[i])); // neither draws anew
+
+    await pickFrom("Timeframe", "1 day");
+    expect(flow("Pilot:")).toBe(row);
+    drawn().forEach((band, i) => expect(band === before[i]).toBe(kept));
+  });
+
   it("drops an older timeframe's answer that comes late", async () => {
     const slow = held();
     gateway({ "/api/me": [answer(ADMIN)], [MAP]: [traffic([app(1, "Pilot")])], [DAY]: [slow.reply] });

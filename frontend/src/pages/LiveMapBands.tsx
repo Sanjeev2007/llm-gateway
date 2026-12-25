@@ -193,6 +193,8 @@ export function LiveMapBands(traffic: Traffic) {
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
   const x = columns(width);
+  // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus.
+  const drawn = JSON.stringify([left, right]);
 
   const gatewayNumbers =
     `Gateway: ${counted(gateway.requests, "request")}, ${formatCount(gateway.refused)} refused, ` +
@@ -230,6 +232,8 @@ export function LiveMapBands(traffic: Traffic) {
       <div className="map-box" ref={box}>
         <svg
           className={`bands ${said && pointed !== "gateway" ? "one" : ""}`}
+          // The bands' one sweep: from where the apps' begin to where the providers' end.
+          style={{ "--from": `${x.start}px`, "--to": `${x.end}px` } as CSSProperties}
           width={width}
           height={HEIGHT}
           role="group"
@@ -243,6 +247,7 @@ export function LiveMapBands(traffic: Traffic) {
               x={x}
               index={i}
               events={flow(row.key)}
+              drawn={drawn}
             />
           ))}
           <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
@@ -258,7 +263,15 @@ export function LiveMapBands(traffic: Traffic) {
             </text>
           </g>
           {right.map((row, i) => (
-            <RightBand key={row.key} row={row} place={rightPlaces[i]} x={x} width={width} events={flow(row.key)} />
+            <RightBand
+              key={row.key}
+              row={row}
+              place={rightPlaces[i]}
+              x={x}
+              width={width}
+              events={flow(row.key)}
+              drawn={drawn}
+            />
           ))}
         </svg>
       </div>
@@ -272,10 +285,11 @@ interface RowProps<Row> {
   place: Place;
   x: ReturnType<typeof columns>;
   events: DOMAttributes<Element> & { className: string }; // for pointing at it and focusing it
+  drawn: string; // the key of its bands
 }
 
 // `index`: the row's place from the top, which gives it its colour.
-function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index: number }) {
+function LeftBand({ row, index, place, x, events, drawn }: RowProps<LeftRow> & { index: number }) {
   const { band, room, middle, atGateway } = place;
   const from = [x.start, middle - band / 2];
   const to = [x.gateway, atGateway];
@@ -287,9 +301,9 @@ function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index:
       {/* Only as far as the bands begin, so that a band is pointed at by its own shape. */}
       <rect x={0} y={middle - room / 2} width={x.start} height={room} fill="transparent" />
       {row.threads ? (
-        <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={index} />
+        <Threads key={drawn} apps={row.threads} total={row.requests} from={from} to={to} height={band} after={index} />
       ) : (
-        band > 0 && <path className="band" d={bandPath(from, to, band)} />
+        band > 0 && <path key={drawn} className="band sweep" d={bandPath(from, to, band)} />
       )}
       <foreignObject x={16} y={middle - 9.5} width={x.start - 28} height={19}>
         <div className="map-label">
@@ -314,7 +328,7 @@ function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index:
   );
 }
 
-function RightBand({ row, place, x, width, events }: RowProps<RightRow> & { width: number }) {
+function RightBand({ row, place, x, width, events, drawn }: RowProps<RightRow> & { width: number }) {
   const { band, middle, atGateway } = place;
   const second = `${formatCount(row.requests)} · ${row.under}`;
 
@@ -327,7 +341,11 @@ function RightBand({ row, place, x, width, events }: RowProps<RightRow> & { widt
       style={colour(row.bad ? "red" : "ok")}
     >
       {band > 0 && (
-        <path className="band" d={bandPath([x.gateway + GATEWAY.width, atGateway], [x.end, middle - band / 2], band)} />
+        <path
+          key={drawn}
+          className="band sweep"
+          d={bandPath([x.gateway + GATEWAY.width, atGateway], [x.end, middle - band / 2], band)}
+        />
       )}
       <foreignObject x={x.end + 14} y={middle - 16} width={width - x.end - 22} height={34}>
         <div className="map-end">
@@ -362,6 +380,6 @@ function Threads({ apps, total, from, to, height, after }: ThreadsProps) {
     const thread = (height * app.requests) / total;
     const path = bandPath([from[0], from[1] + done], [to[0], to[1] + done], thread);
     done += thread;
-    return <path key={app.id} className="band" style={colour(bandColour(after + i))} d={path} />;
+    return <path key={app.id} className="band sweep" style={colour(bandColour(after + i))} d={path} />;
   });
 }

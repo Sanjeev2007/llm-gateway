@@ -25,8 +25,11 @@ export function BudgetBar({ budget, deleted, alert }: BudgetBarProps) {
 
   return (
     <div className="bar" aria-hidden="true">
-      <i style={{ width: along(Number(left) - Number(reserved)) }} />
-      <i style={{ width: along(Number(reserved)) }} />
+      {/* One box around the two, so that they grow from the bar's left end as one. */}
+      <span className="widen">
+        <i style={{ width: along(Number(left) - Number(reserved)) }} />
+        <i style={{ width: along(Number(reserved)) }} />
+      </span>
       {alert && budget.alert_amount !== null && <u style={{ left: along(Number(budget.alert_amount)) }} />}
     </div>
   );
