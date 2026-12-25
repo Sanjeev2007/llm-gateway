@@ -238,10 +238,40 @@ describe("the Live map", () => {
     expect(thickness("OpenAI, ") / thickness("Anthropic, ")).toBeCloseTo(2);
   });
 
-  it("never draws a band thinner than 2 pixels", async () => {
-    await openBands([app(1, "Big", { requests: 100_000 }), app(2, "Small", { requests: 1 })]);
+  it("never draws a band thinner than 2 pixels, on either side", async () => {
+    // A deleted app sent 300, and one request had an unknown key.
+    await openBands([app(1, "Quiet", { requests: 0 })], {
+      requests: 301,
+      unknown_key: 1,
+      refused: 1,
+      providers: [openai({ answered: 300 }), anthropic(), northwind()],
+    });
 
-    expect(thickness("Small:")).toBeCloseTo(2);
+    expect(thickness("Unknown key:")).toBeCloseTo(2);
+    expect(thickness("Refused")).toBeCloseTo(2);
+  });
+
+  it("keeps one scale when deleted apps' requests are in the gateway's number", async () => {
+    // A deleted app sent 5,000, which were refused.
+    await openBands([app(1, "Pilot", { requests: 51, failed: 1 })], {
+      requests: 5051,
+      refused: 5000,
+      providers: [openai({ answered: 50 }), anthropic({ failed: 1 }), northwind()],
+    });
+
+    expect(thickness("OpenAI, ") / thickness("Pilot:")).toBeCloseTo(50 / 51);
+    expect(thickness("Refused") / thickness("Pilot:")).toBeCloseTo(5000 / 51, 0);
+    expect(thickness("Anthropic, failed")).toBeCloseTo(2);
+  });
+
+  it("doesn't thicken the right side for requests that are still running", async () => {
+    await openBands([app(1, "Pilot", { requests: 1000 })], {
+      requests: 1000,
+      refused: 0,
+      providers: [openai({ answered: 500 }), anthropic(), northwind()],
+    });
+
+    expect(thickness("OpenAI, ") / thickness("Pilot:")).toBeCloseTo(0.5);
   });
 
   it("draws a few requests at 2 pixels each, not as thick as thousands", async () => {
@@ -251,7 +281,7 @@ describe("the Live map", () => {
     expect(thickness("Bot:")).toBeCloseTo(2);
   });
 
-  it("draws the right side's bands to the gateway's height, also with more tries than requests", async () => {
+  it("draws more tries than requests to the gateway's height", async () => {
     await openBands([app(1, "Pilot", { requests: 1000 })], {
       requests: 1000,
       refused: 100,
@@ -347,10 +377,17 @@ describe("the Live map", () => {
     expect(said()).toBe("No requests in this timeframe.");
   });
 
-  it("draws what the providers answered also when only deleted apps sent it", async () => {
-    await openBands([app(1, "Pilot", { requests: 0 })], { requests: 3 });
+  it("makes the gateway as high as the right side when only deleted apps sent something", async () => {
+    await openBands([app(1, "Pilot", { requests: 0 })], {
+      requests: 300,
+      refused: 0,
+      providers: [openai({ answered: 300 }), anthropic(), northwind()],
+    });
 
-    expect(thickness("OpenAI, ")).toBeGreaterThan(0);
+    const box = Number(flow("Gateway:").querySelector("rect")!.getAttribute("height"));
+    expect(thickness("OpenAI, ")).toBeGreaterThan(300);
+    expect(box).toBeGreaterThan(thickness("OpenAI, "));
+    expect(box).toBeLessThanOrEqual(560);
     expect(theMap().innerHTML).not.toMatch(/NaN|Infinity/);
   });
 

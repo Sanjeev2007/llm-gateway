@@ -100,34 +100,36 @@ function rightRows({ gateway, providers }: Traffic): RightRow[] {
   return rows;
 }
 
-// How thick each band is and how much room each row takes, at `scale` pixels a request.
-function sizes(left: LeftRow[], right: RightRow[], scale: number) {
-  const thickness = ({ requests }: { requests: number }) => requests && Math.max(THINNEST, requests * scale);
+// How thick each band is and how much room each row takes, at `scale` pixels a request, on both sides alike.
+function sizes(left: LeftRow[], right: RightRow[], gateway: number, scale: number) {
+  // One request can be two tries (a backup, a retry). The right side is then drawn no higher than the gateway's
+  // number is.
+  const onRight = sum(right.map((row) => row.requests));
+  const rightScale = onRight > gateway ? (scale * gateway) / onRight : scale;
+  // The thinnest band is seen to last, so that no band with a request ends up thinner.
+  const thickness = (pixels: number) => (row: { requests: number }) =>
+    row.requests && Math.max(THINNEST, row.requests * pixels);
   const room = (row: typeof APP_ROW) => (band: number) => Math.max(band + row.gap, row.least);
-  const leftBands = left.map(thickness);
-  const unscaled = right.map(thickness);
-  // The bands on the right are drawn to the gateway's height: one request can be two tries, and one still
-  // running is in none of them.
-  const toGateway = sum(leftBands) && sum(unscaled) ? sum(leftBands) / sum(unscaled) : 1;
-  const rightBands = unscaled.map((band) => band * toGateway);
+  const leftBands = left.map(thickness(scale));
+  const rightBands = right.map(thickness(rightScale));
   return { leftBands, leftRooms: leftBands.map(room(APP_ROW)), rightBands, rightRooms: rightBands.map(room(END_ROW)) };
 }
 
 // The largest scale at which every row still fits. Never more than the thinnest band's pixels for one request, or a
 // few requests would be drawn as thick as thousands.
-function fittingSizes(left: LeftRow[], right: RightRow[]) {
+function fittingSizes(left: LeftRow[], right: RightRow[], gateway: number) {
   let fits = 0;
   let tooBig = THINNEST;
   for (let step = 0; step < 40; step++) {
     const scale = (fits + tooBig) / 2;
-    const { leftRooms, rightRooms } = sizes(left, right, scale);
+    const { leftRooms, rightRooms } = sizes(left, right, gateway, scale);
     if (sum(leftRooms) > HEIGHT - 2 * TOP || sum(rightRooms) > HEIGHT) {
       tooBig = scale;
     } else {
       fits = scale;
     }
   }
-  return sizes(left, right, fits);
+  return sizes(left, right, gateway, fits);
 }
 
 // Where each row of one side is, and where its band meets the gateway. The rows are centred on the map, and their
@@ -199,7 +201,7 @@ export function LiveMapBands(traffic: Traffic) {
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
-  const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right);
+  const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, gateway.requests);
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
   const x = columns(width);
@@ -232,7 +234,8 @@ export function LiveMapBands(traffic: Traffic) {
     onBlur: () => setPointed(null),
   });
   const flow = (key: string) => ({ className: `flow ${pointed === key ? "hit" : ""}`, ...point(key) });
-  const boxHeight = Math.max(sum(leftBands) + 16, GATEWAY.least);
+  // As high as the thicker side: deleted apps' requests have a band on the right only.
+  const boxHeight = Math.max(sum(leftBands) + 16, sum(rightBands) + 16, GATEWAY.least);
   const centre = x.gateway + GATEWAY.width / 2;
 
   return (
