@@ -112,6 +112,7 @@ describe("Dashboard frame", () => {
       ["People", "/api/people", {
         waiting: { people: [], total: 0, more: false },
         people: { people: [person, { ...person, username: "raj" }], total: 2, more: false },
+        everyone: { waiting: 0, people: 2, blocked: 0 },
         blocked: { people: [], total: 0, more: false },
       }],
       ["Audit", "/api/audit?timeframe=week", { total: 1, records: [{ id: 1, when: "2026-12-20T09:10:00Z", who: "raj", kind: "App", what: "Added Survey chat", from: null, to: null }] }],
@@ -152,6 +153,7 @@ describe("Dashboard frame", () => {
       ["People", "/api/people", {
         waiting: { people: [], total: 0, more: false },
         people: { people: [ADMIN], total: 1, more: false },
+        everyone: { waiting: 0, people: 1, blocked: 0 },
         blocked: { people: [], total: 0, more: false },
       }, "Only you so far"],
       ["Audit", "/api/audit?timeframe=week", { total: 0, records: [] }, "Nothing has changed yet"],

@@ -1,3 +1,34 @@
+.people-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+
+  /* A tile is a button: it keeps the page's letters, not a button's. */
+  & button {
+    font-family: inherit;
+    font-stretch: inherit;
+    line-height: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /* The ring round a focused tile keeps its corners, not a small button's. */
+  & button:focus-visible {
+    border-radius: var(--radius-card);
+  }
+
+  /* Someone waits for approval. */
+  & .warn .figure {
+    color: var(--amber);
+  }
+}
+
+/* A tile brings the page here: a little room stays above the list. */
+.people .card-h {
+  scroll-margin-top: 16px;
+}
+
 .people-search {
   margin-bottom: 16px;
 }

@@ -27,6 +27,11 @@ export interface PeopleLists {
   blocked: PeoplePart<{ username: string; email: string; blocked_by: string | null; blocked_at: string | null }>;
 }
 
+// The People page: its lists, and how many are in each whatever is searched.
+export interface PeopleAnswer extends PeopleLists {
+  everyone: Record<keyof PeopleLists, number>;
+}
+
 export interface AuditRecord {
   id: number;
   when: string;
@@ -369,7 +374,7 @@ export function whoAmI() {
 }
 
 export function getPeople(search = "") {
-  return callGateway<PeopleLists>("GET", search ? `/api/people?${new URLSearchParams({ search })}` : "/api/people");
+  return callGateway<PeopleAnswer>("GET", search ? `/api/people?${new URLSearchParams({ search })}` : "/api/people");
 }
 
 // `after` is the last row's username, for "Load more".

@@ -24,12 +24,14 @@ const me = { username: "asha", email: "asha@example.com", role: "admin", status:
 // One list as the gateway answers it.
 const part = (people: object[], total = people.length, more = false) => ({ people, total, more });
 const LISTS = {
+  everyone: { waiting: 1, people: 2, blocked: 1 },
   waiting: part([{ username: "raj", email: "raj@example.com", signed_up_at: "2026-12-20T09:10:00Z" }]),
   people: part([me, { username: "old.sam", email: "sam@example.com", role: "viewer", status: "removed" }]),
   blocked: part([{ username: "eve", email: "eve@example.com", blocked_by: "asha", blocked_at: "2026-12-19T08:00:00Z" }]),
 };
-const ONLY_ME = { waiting: part([]), people: part([me]), blocked: part([]) };
+const ONLY_ME = { everyone: { waiting: 0, people: 1, blocked: 0 }, waiting: part([]), people: part([me]), blocked: part([]) };
 
+const tile = (title: string, count: number) => new RegExp(`^${title} ?${count}$`);
 const list = (title: string) => within(screen.getByRole("heading", { name: title, level: 2 }).closest(".card") as HTMLElement);
 const row = (title: string, name: RegExp) => list(title).getByRole("link", { name }).closest("tr")!;
 
@@ -97,6 +99,7 @@ describe("the People page", () => {
 
     expect(heading("Only you so far")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Invite/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: tile("People", 1) })).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
@@ -156,7 +159,7 @@ describe("the People page", () => {
   const person = (username: string) => ({ username, email: `${username}@example.com`, role: "viewer", status: "approved" });
 
   it("shows during a search only the lists with a match", async () => {
-    const found = { waiting: part([]), people: part([person("vic")]), blocked: part([]) };
+    const found = { ...LISTS, waiting: part([]), people: part([person("vic")]), blocked: part([]) };
     gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=vic": [answer(found)] });
     await open("/people");
     expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
@@ -171,7 +174,7 @@ describe("the People page", () => {
   });
 
   it("says No one matches once, with no list, when none has a match", async () => {
-    const none = { waiting: part([]), people: part([]), blocked: part([]) };
+    const none = { ...LISTS, waiting: part([]), people: part([]), blocked: part([]) };
     gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=zz": [answer(none)] });
     await open("/people");
 
@@ -184,7 +187,7 @@ describe("the People page", () => {
 
   it("doesn't say No one matches while a newer search is awaited", async () => {
     const later = held();
-    const none = { waiting: part([]), people: part([]), blocked: part([]) };
+    const none = { ...LISTS, waiting: part([]), people: part([]), blocked: part([]) };
     gateway({
       "/api/me": [answer(ADMIN)],
       "/api/people": [answer(LISTS)],
@@ -244,7 +247,7 @@ describe("the People page", () => {
   });
 
   it("keeps a list collapsed during a search, with the number that matches", async () => {
-    const found = { waiting: part([]), people: part([me]), blocked: part([]) };
+    const found = { ...LISTS, waiting: part([]), people: part([me]), blocked: part([]) };
     gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=asha": [answer(found)] });
     await open("/people");
     await press("People");
@@ -258,7 +261,7 @@ describe("the People page", () => {
 
   it("says nothing about only you while searching, also not before the answer is there", async () => {
     const later = held();
-    const none = { waiting: part([]), people: part([]), blocked: part([]) };
+    const none = { ...LISTS, waiting: part([]), people: part([]), blocked: part([]) };
     gateway({
       "/api/me": [answer(ADMIN)],
       "/api/people": [answer(ONLY_ME), later.reply],
@@ -281,6 +284,112 @@ describe("the People page", () => {
     await later.release(answer(ONLY_ME));
     expect(heading("Only you so far")).toBeInTheDocument();
     expect(screen.getByLabelText("Search people")).toBeInTheDocument();
+  });
+
+  const tileOf = (title: string, count: number) => screen.getByRole("button", { name: tile(title, count) });
+  const pressTile = async (title: string, count: number) => {
+    await act(async () => tileOf(title, count).click());
+    await pass();
+  };
+  // jsdom can't scroll: what the page was moved to is noted instead.
+  function moves() {
+    const moved = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      moved(this.textContent, options);
+    };
+    return moved;
+  }
+
+  it("has a tile for each list, which keeps its number while I search", async () => {
+    const found = { ...LISTS, waiting: part([]), people: part([me]), blocked: part([]) };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=asha": [answer(found)] });
+    await open("/people");
+
+    await search("Search people", "asha");
+
+    expect(tileOf("Waiting for approval", 1)).toBeInTheDocument();
+    expect(tileOf("People", 2)).toBeInTheDocument();
+    expect(tileOf("Blocked", 1)).toBeInTheDocument();
+  });
+
+  it("marks the waiting tile only while someone waits", async () => {
+    const nobody = { ...LISTS, everyone: { waiting: 0, people: 2, blocked: 1 } };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS), answer(nobody)] });
+    await open("/people");
+    expect(tileOf("Waiting for approval", 1)).toHaveClass("warn");
+    expect(tileOf("Blocked", 1)).not.toHaveClass("warn");
+
+    await followInMenu("Usage");
+    await followInMenu("People");
+
+    expect(tileOf("Waiting for approval", 0)).not.toHaveClass("warn");
+  });
+
+  it("opens a collapsed list from its tile, moves there and puts the focus on its heading", async () => {
+    const moved = moves();
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)] });
+    await open("/people");
+    await press("Blocked");
+
+    await pressTile("Blocked", 1);
+
+    expect(toggle("Blocked")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Blocked")).toHaveFocus();
+    expect(moved).toHaveBeenCalledExactlyOnceWith("Blocked1", { behavior: "smooth" });
+
+    // Again, also for a list that's open.
+    await pressTile("Blocked", 1);
+    expect(moved).toHaveBeenCalledTimes(2);
+  });
+
+  it("moves at once for someone who turned animations off", async () => {
+    const moved = moves();
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes("reduced-motion") }) as MediaQueryList);
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)] });
+    await open("/people");
+
+    await pressTile("People", 2);
+
+    expect(moved).toHaveBeenCalledExactlyOnceWith("People2", { behavior: "auto" });
+    delete (window as Partial<Window>).matchMedia;
+  });
+
+  it("empties a search that hides the tile's list, and moves once the list is there", async () => {
+    const moved = moves();
+    const later = held();
+    const found = { ...LISTS, waiting: part([]), people: part([me]), blocked: part([]) };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer(LISTS), later.reply],
+      "/api/people?search=asha": [answer(found)],
+    });
+    await open("/people");
+    await press("Blocked");
+    await search("Search people", "asha");
+
+    await pressTile("Blocked", 1);
+
+    expect(screen.getByLabelText("Search people")).toHaveValue("");
+    expect(moved).not.toHaveBeenCalled();
+
+    await later.release(answer(LISTS));
+
+    expect(toggle("Blocked")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Blocked")).toHaveFocus();
+    expect(moved).toHaveBeenCalledExactlyOnceWith("Blocked1", { behavior: "smooth" });
+  });
+
+  it("keeps a search that has a match in the tile's list", async () => {
+    const moved = moves();
+    const found = { ...LISTS, waiting: part([]), people: part([me]), blocked: part([]) };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=asha": [answer(found)] });
+    await open("/people");
+    await search("Search people", "asha");
+
+    await pressTile("People", 2);
+
+    expect(screen.getByLabelText("Search people")).toHaveValue("asha");
+    expect(moved).toHaveBeenCalledExactlyOnceWith("People1", { behavior: "smooth" });
   });
 
   it("adds the next rows to the one list that Load more was pressed under", async () => {

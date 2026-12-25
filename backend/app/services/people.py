@@ -22,6 +22,13 @@ RECENT_CHANGES = 50
 ROLE_WORDS = {"admin": "Admin", "viewer": "Viewer"}
 STATUS_WORDS = {"waiting": "Waiting", "approved": "Approved", "removed": "Removed", "rejected": "Blocked"}
 
+# Who is in each list of the People page. Its tiles count by the same.
+IN_LIST = {
+    "waiting": DashboardUser.status == "waiting",
+    "people": DashboardUser.status.in_(("approved", "removed")),
+    "blocked": DashboardUser.status == "rejected",
+}
+
 
 def _has_role(word: str) -> ColumnElement[bool]:
     # No page shows a role for someone who is waiting or blocked, so their role isn't searched.
@@ -67,7 +74,7 @@ def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None
         )
         .outerjoin(last_block, last_block.c.done_to_id == DashboardUser.id)
         .outerjoin(blocked_by, blocked_by.id == last_block.c.done_by_id)
-        .where(DashboardUser.status == "rejected")
+        .where(IN_LIST["blocked"])
         .order_by(order.desc())
     )
     # Their block stays in the audit after they're unblocked.
@@ -94,7 +101,7 @@ def _people_list(name: str, after: str | None) -> tuple[Select, ColumnElement[bo
         order = (DashboardUser.created_at, DashboardUser.username)  # longest waiting first
         query = (
             select(DashboardUser.username, DashboardUser.email, DashboardUser.created_at.label("signed_up_at"))
-            .where(DashboardUser.status == "waiting")
+            .where(IN_LIST[name])
             .order_by(*order)
         )
         signed_up_at = select(DashboardUser.created_at).where(DashboardUser.username == after).scalar_subquery()
@@ -103,7 +110,7 @@ def _people_list(name: str, after: str | None) -> tuple[Select, ColumnElement[bo
         order = func.lower(DashboardUser.username)  # no two have the same
         query = (
             select(DashboardUser.username, DashboardUser.email, DashboardUser.role, DashboardUser.status)
-            .where(DashboardUser.status.in_(("approved", "removed")))
+            .where(IN_LIST[name])
             .order_by(order)
         )
         return query, None if after is None else order > func.lower(after)
@@ -122,9 +129,11 @@ async def _page(session: AsyncSession, name: str, search: str, after: str | None
 
 
 async def list_people(session_factory: async_sessionmaker[AsyncSession], search: str) -> dict[str, dict]:
-    """The first page of each of the three lists."""
+    """The first page of each of the three lists, and how many are in each when nothing is searched."""
+    everyone = select(*(func.count().filter(in_it).label(name) for name, in_it in IN_LIST.items()))
     async with session_factory() as session:
-        return {name: await _page(session, name, search) for name in ("waiting", "people", "blocked")}
+        lists = {name: await _page(session, name, search) for name in IN_LIST}
+        return lists | {"everyone": (await session.execute(everyone)).one()._asdict()}
 
 
 async def more_people(

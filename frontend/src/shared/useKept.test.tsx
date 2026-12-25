@@ -70,7 +70,7 @@ const KEY_FOUND = answer({ matches: [{ app_id: 9, cancelled: false }], apps: [ap
 const people = (username: string) => {
   const person = { username, email: `${username}@example.com`, role: "viewer", status: "approved" };
   const none = { people: [], total: 0, more: false };
-  return answer({ waiting: none, people: { people: [person], total: 1, more: false }, blocked: none });
+  return answer({ everyone: { waiting: 0, people: 1, blocked: 0 }, waiting: none, people: { people: [person], total: 1, more: false }, blocked: none });
 };
 
 const record = {

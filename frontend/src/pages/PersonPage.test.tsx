@@ -27,6 +27,7 @@ import {
 
 // A People list without anyone, as the gateway answers it.
 const NONE = { people: [], total: 0, more: false };
+const EVERYONE = { waiting: 0, people: 2, blocked: 0 };
 const RAJ = "/api/people/person?username=raj";
 const PAGE = "/people/person?username=raj";
 const person = (status: string, role = "viewer") => ({
@@ -114,7 +115,7 @@ describe("the Person page", () => {
       "/api/me": [answer(ADMIN)],
       [RAJ]: [answer(person("rejected"))],
       "/api/people/unblock": [done],
-      "/api/people": [answer({ waiting: NONE, people: NONE, blocked: NONE })],
+      "/api/people": [answer({ everyone: EVERYONE, waiting: NONE, people: NONE, blocked: NONE })],
     });
     await open(PAGE);
 
@@ -249,7 +250,7 @@ describe("the Person page", () => {
     gateway({
       "/api/me": [answer(ADMIN)],
       [RAJ]: [refused(404, "not_found", "Nobody has this username")],
-      "/api/people": [answer({ waiting: NONE, people: NONE, blocked: NONE })],
+      "/api/people": [answer({ everyone: EVERYONE, waiting: NONE, people: NONE, blocked: NONE })],
     });
     await open(PAGE);
 
@@ -266,7 +267,7 @@ describe("the Person page", () => {
     const path = `/api/people/person?${new URLSearchParams({ username })}`;
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      "/api/people": [answer({ waiting: NONE, people: { people: [odd, { ...odd, username: "asha" }], total: 2, more: false }, blocked: NONE })],
+      "/api/people": [answer({ everyone: EVERYONE, waiting: NONE, people: { people: [odd, { ...odd, username: "asha" }], total: 2, more: false }, blocked: NONE })],
       [path]: [answer(odd)],
       "/api/people/role": [answer({ ...odd, role: "admin" })],
     });

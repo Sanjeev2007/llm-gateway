@@ -41,10 +41,17 @@ async def _act(admin, action, username, **extra):
     assert answer.status_code in (200, 204), answer.text
 
 
-async def _lists(browser, search=""):
+async def _answer(browser, search=""):
     answer = await browser.get("/api/people", params={"search": search})
     assert answer.status_code == 200, answer.text
     return answer.json()
+
+
+async def _lists(browser, search=""):
+    """The three lists, without the numbers for the tiles."""
+    answer = await _answer(browser, search)
+    del answer["everyone"]
+    return answer
 
 
 async def _page(browser, username):
@@ -124,6 +131,17 @@ async def test_each_person_is_in_the_right_list_with_the_fields_the_page_shows(a
         "username": "Dan", "email": "dan@example.com", "blocked_by": "Raj", "blocked_at": None,
     }
     assert START < _time(dan["blocked_at"]) <= admin.app.state.clock.now.time
+
+
+async def test_the_tiles_count_everyone_whatever_is_searched(admin, engine):
+    await _add(engine, "waiting", [f"w{number:02}" for number in range(51)])
+    await _add(engine, "removed", ["old"])
+    await _add(engine, "rejected", ["eve", "mia"])
+
+    # More than a page holds, and a removed person is in "People", as in the lists.
+    everyone = {"waiting": 51, "people": 2, "blocked": 2}
+    for search in ("", "eve", "nobody"):
+        assert (await _answer(admin, search))["everyone"] == everyone
 
 
 async def test_blocked_list_shows_the_last_block_newest_first(admin):
