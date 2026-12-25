@@ -1,45 +1,212 @@
 # LLM Gateway
 
-One place that all of a company's apps call instead of calling OpenAI or Anthropic directly. It controls who gets in, limits spending, switches to a backup when a provider fails, and shows what happened.
+One place that all of a company's apps call, instead of calling OpenAI or Anthropic directly. It decides who gets in, limits what each app can spend, switches to the backup model when a provider is marked down, and shows what happened. It is a Python (FastAPI) gateway with a React dashboard and a PostgreSQL database.
 
-> **Status:** Phase 1 is built, and tested with the real OpenAI and Anthropic (23 Dec). A fake provider, Northwind AI, works without any key.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/live-map-light.webp">
+  <img src="docs/images/live-map-dark.webp" width="100%" alt="The Live map: bands from twelve apps run through the gateway to OpenAI, Anthropic and the fake provider, with four number tiles above">
+</picture>
 
-## Planned features
+<sub>The Live map with sample data and demo prices. The light on the bands runs about four times faster here than in the app.</sub>
 
-**Phase 1: it works and it's controlled**
-- One endpoint for every app, with OpenAI and Anthropic behind it
-- Provider keys stay on the server; each app gets its own gateway key
-- Cost per request, and a budget per app that blocks when it runs out
-- A log of every request
-- A fake provider that fails on command, for testing
-- Login with admin approval, admin and viewer roles, and an audit log
-- A live map of the last hour and a usage page for the last 7 days, both in a small version
+> **Status:** Phase 1 is built, and was tried with the real OpenAI and Anthropic. A fake provider, Northwind AI, works without any key. Phase 2 is [not built yet](#not-built-yet-phase-2).
 
-**Phase 2: it survives and explains itself**
-- Early timeouts, retries, and switching to a backup provider
-- Request and token limits per minute
-- A step-by-step trace of each request
-- Usage charts, a live map that moves by itself, and request search
+## What it does
 
-## Database schema
+- **One endpoint** for every app, in OpenAI's chat format, with OpenAI, Anthropic and the fake provider behind it.
+- **Keys:** provider keys stay on the server. Each app gets its own gateway key, stored encrypted. An admin can see it again, and each look is recorded.
+- **Budgets:** a monthly amount for each app and provider. A request that may not fit is refused. Unspent money carries over. Top-ups stop after 3 unused months.
+- **Request log:** every request, also refused and failed ones, with prompt, reply, tokens, cost and time.
+- **Outage switch:** an admin marks a provider as down, and its requests go to the backup model.
+- **Fake provider** that can be slow, stay silent, stop halfway or return errors on command.
+- **Dashboard:** Live map, Usage, Requests, Apps, Providers, People and Audit, in dark and light.
+- **People:** the first account is the admin. Others wait for approval. Admins change things, viewers only look.
+- **Audit:** who changed what and when. The database refuses to change or delete an entry.
 
-[![Database schema: tables, keys and how they connect](notes/design/07-schema-diagram.svg)](notes/design/07-schema-diagram.svg)
+<p><img src="docs/images/usage.webp" width="100%" alt="Usage page: cost, tokens, requests, answered and reply time, with graphs per day"></p>
 
-What each column holds and why: [07-schema](notes/design/07-schema.md).
+<p>
+  <img src="docs/images/apps.webp" width="49%" alt="Apps page: each app with its key's first letters, requests and spending">
+  <img src="docs/images/app-settings.webp" width="49%" alt="One app's settings: its key, developers and a budget for each provider">
+</p>
+<p>
+  <img src="docs/images/requests.webp" width="49%" alt="Requests page: every request with status, tokens, cost and time">
+  <img src="docs/images/audit.webp" width="49%" alt="Audit page: who did what and when">
+</p>
 
-## Setup
+## How a request flows
 
-Runs locally. Copy `.env.example` to `.env`, add your provider keys and make the key secret as the file says. `.env` is never committed.
+```mermaid
+flowchart TD
+    A["App sends POST /v1/chat/completions"] --> K{"Key works and<br>request is valid?"}
+    K -- no --> R["Refused, and saved in the log"]
+    K -- yes --> M{"Provider<br>marked down?"}
+    M -- no --> C{"Enough budget?"}
+    M -- yes --> B["Use the backup model"]
+    B --> C
+    B -- "backup is down too" --> R
+    C -- no --> R
+    C -- yes --> S["Reserve the most it can cost<br>and save it as started"]
+    S --> P["Call the provider"]
+    P -- reply --> D["Charge the real cost,<br>free the rest, save as done"]
+    P -- error --> F["Free the reserve,<br>save as failed"]
+```
 
-With PostgreSQL running and the database named in `settings.yaml` created, make the tables and start the gateway:
+1. The app sends its gateway key as `Authorization: Bearer gw_...`.
+2. The budget row is locked only while money is reserved, never while waiting for a provider. So two requests at once can't both spend the same money.
+3. The cost is tokens in and tokens out at the model's price in [`settings.yaml`](settings.yaml). There are two price lists, `real` and `demo`. The demo prices are much higher, so that budgets visibly fill up.
+4. Every answer and every refusal has a request ID, like `app-1_20261225_101500_8f3k`, to search for in the dashboard.
+5. If the gateway stops in the middle of a request, the next start marks it failed and frees its money.
+
+The backup model is used only while a provider is marked down. Switching by itself when a call fails is Phase 2.
+
+## Database
+
+```mermaid
+erDiagram
+    apps ||--o{ gateway_keys : has
+    apps ||--o{ app_developers : has
+    developers ||--o{ app_developers : "works on"
+    apps ||--o{ budgets : has
+    ai_providers ||--o{ budgets : "paid from"
+    budgets ||--o{ budget_months : has
+    gateway_keys o|--o{ requests : sends
+    budget_months o|--o{ requests : "charged to"
+    requests ||--o{ request_attempts : "tried as"
+    ai_providers ||--o{ request_attempts : answers
+    dashboard_users ||--o{ logins : has
+    dashboard_users o|--o{ audit_records : "did or received"
+
+    apps {
+        int id PK
+        text name
+        bool is_deleted
+    }
+    developers {
+        int id PK
+        text name
+        text email
+    }
+    app_developers {
+        int id PK
+        int app_id FK
+        int developer_id FK
+    }
+    gateway_keys {
+        int id PK
+        int app_id FK
+        text encrypted_key
+        text key_fingerprint
+        bool is_cancelled
+    }
+    ai_providers {
+        int id PK
+        text name
+        bool is_down
+    }
+    budgets {
+        int id PK
+        int app_id FK
+        int ai_provider_id FK
+        numeric monthly_amount
+        numeric alert_below_amount
+    }
+    budget_months {
+        int id PK
+        int budget_id FK
+        date month_starts_on
+        numeric added_amount
+        numeric carried_over_amount
+        numeric spent_amount
+        numeric reserved_amount
+    }
+    requests {
+        int id PK
+        int gateway_key_id FK
+        int budget_month_id FK
+        text request_code
+        text prompt
+        text reply
+        enum status
+        text status_reason
+    }
+    request_attempts {
+        int id PK
+        int request_id FK
+        int ai_provider_id FK
+        text model_name
+        int input_tokens
+        int output_tokens
+        numeric real_cost
+        numeric demo_cost
+        bool is_failed
+    }
+    dashboard_users {
+        int id PK
+        text username
+        text email
+        text password_hash
+        enum role
+        enum status
+    }
+    logins {
+        int id PK
+        int dashboard_user_id FK
+        text cookie_secret
+        timestamptz last_used_at
+    }
+    audit_records {
+        int id PK
+        int done_by_id FK
+        int done_to_id FK
+        int developer_id FK
+        int app_id FK
+        int ai_provider_id FK
+        int gateway_key_id FK
+        enum action
+        text old_value
+        text new_value
+    }
+```
+
+The main columns are shown. All of them, and why they're there: [07-schema](notes/design/07-schema.md) ([as a picture](notes/design/07-schema-diagram.svg)). The models are in [`backend/app/models/`](backend/app/models/).
+
+## Set it up
+
+It runs on your own computer. You need [uv](https://docs.astral.sh/uv/) (it gets Python 3.11 or newer), Node 22 or newer, and a running PostgreSQL (tested with 17).
+
+**1. Get the code and make the database**
+
+```sh
+git clone https://github.com/Sanjeev2007/llm-gateway.git
+cd llm-gateway
+cp .env.example .env
+createdb llm_gateway
+```
+
+In `settings.yaml`, put your PostgreSQL user (and password, if it has one) in `database_url` in place of `sanjeev`.
+
+**2. Fill in `.env`**
+
+This prints a new secret, which locks the gateway keys in the database:
 
 ```sh
 cd backend
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Put it after `GATEWAY_KEY_SECRET=` in `.env`. Put a password of at least 8 characters after `DUMMY_PASSWORD=`, for the sample data. The provider keys can stay empty. `.env` is never committed.
+
+**3. Start the gateway** (still in `backend/`)
+
+```sh
 uv run alembic upgrade head
 uv run python -m app.main
 ```
 
-Then start the dashboard in a second terminal:
+It warns that the OpenAI and Anthropic keys are missing. That is fine for the fake provider.
+
+**4. Start the dashboard**, in a second terminal in the `llm-gateway` folder
 
 ```sh
 cd frontend
@@ -49,20 +216,85 @@ npm run dev
 
 Open http://localhost:5173 and sign up. The first person to sign up is the admin.
 
-To try the pages with a lot of data, put `DUMMY_PASSWORD` in `.env` and add 1,000 dummy apps and 1,000 dummy people to the database named in `settings.yaml`, after your own sign-up:
+**5. Add sample data**, after signing up, in a third terminal in the `llm-gateway` folder
 
 ```sh
 cd backend
-uv run python -m scripts.dummy_data add      # approved dummies log in with DUMMY_PASSWORD
-uv run python -m scripts.dummy_data remove   # takes them out again; what the audit names stays, as deleted or removed
+uv run python -m scripts.dummy_data add
 ```
 
-## Layout
+This adds 1,000 apps, 1,000 people and about 10,000 requests to the fake provider. Reload the dashboard. Approved sample people log in with your `DUMMY_PASSWORD`. Some of them are admins, so keep that password to yourself. `uv run python -m scripts.dummy_data remove` takes the sample data out again.
+
+**6. Send a first request** (still in `backend/`)
+
+```sh
+uv run python -m scripts.seed
+```
+
+It adds an app, `App 1`, with a budget for the fake provider, and prints its key. Use that key here:
+
+```sh
+curl http://127.0.0.1:8000/v1/chat/completions \
+  -H "Authorization: Bearer PASTE_THE_KEY_HERE" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "northwind-1", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+The answer is in OpenAI's format, and the request is at the top of the Requests page. Your own apps connect the same way: they swap OpenAI's address and key for the gateway's. Streaming isn't supported yet.
+
+**Real providers:** add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env`, restart the gateway, and give the app a budget for them in the dashboard. To see costs fill budgets quickly, set `price_list: demo` in `settings.yaml`.
+
+## Run the tests
+
+With steps 1 and 4 done, in the `llm-gateway` folder:
+
+```sh
+export TEST_DATABASE_URL="postgresql+asyncpg://$(whoami)@localhost:5432/llm_gateway_test"
+./test.sh
+```
+
+The tests create that database if it's missing, and **empty it** each time. They never call a real provider. `test.sh` checks and tests the gateway, Survey chat and the dashboard.
+
+## Survey chat, the demo app
+
+A small app that asks a doctor survey questions, one at a time, and gets each next question through the gateway. In the `llm-gateway` folder:
+
+```sh
+cd demo/survey_chat
+cp .env.example .env
+```
+
+Put a gateway key after `GATEWAY_KEY=` in this new `.env` (the one from step 6 works), then:
+
+```sh
+uv run python server.py
+```
+
+Open http://127.0.0.1:8101. It uses the fake provider, so its "questions" repeat your answer back. For real questions, set `MODEL` to a real model and give its app a budget for that provider.
+
+## Folders
 
 | Path | What's in it |
 |---|---|
-| `backend/` | Python API, database migrations, tests |
-| `frontend/` | Dashboard |
+| `backend/` | The gateway: `app/` (API, services, models), `alembic/` (database changes), `scripts/`, `tests/` |
+| `frontend/` | The dashboard |
+| `demo/survey_chat/` | The demo app |
+| `docs/images/` | The pictures on this page |
 | `notes/` | Design, UI, tasks and logs ([index](notes/README.md)) |
-| `settings.yaml` | Models and prices |
+| `settings.yaml` | Company name, port, database, models and prices |
 | `test.sh` | Runs every test |
+
+## Not built yet (Phase 2)
+
+**None of this works today.**
+
+- One retry, switching to the backup when a call fails, and giving up on a silent provider
+- Limits on requests, tokens and requests at once. Each app's limits are saved but not enforced.
+- Protection against floods and password guessing
+- Streaming replies
+- A step-by-step trace of each request, and request filters by app and status
+- Budget warnings and emails. An alert level can be set, but nothing is sent.
+- A Live map that updates by itself. Today it shows the moment it was loaded.
+- More on the Usage page, such as CSV download
+- Choosing an app's model in the dashboard or in Survey chat
+- Forgot password
