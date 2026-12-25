@@ -550,10 +550,14 @@ export function getRequest(requestId: string) {
   return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
 }
 
-export function getUsage(timeframe: Timeframe) {
-  return callGateway<Usage>("GET", `/api/usage?${new URLSearchParams({ ...timeframe })}`);
+// Without a provider: all of them.
+const usageQuery = (timeframe: Timeframe, provider?: Provider) =>
+  new URLSearchParams({ ...timeframe, ...(provider && { provider }) });
+
+export function getUsage(timeframe: Timeframe, provider?: Provider) {
+  return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
 }
 
-export function getAppUsage(appId: AppId, timeframe: Timeframe) {
-  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${new URLSearchParams({ ...timeframe })}`);
+export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider) {
+  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${usageQuery(timeframe, provider)}`);
 }

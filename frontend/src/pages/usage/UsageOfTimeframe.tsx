@@ -1,7 +1,8 @@
-// The timeframe list and the usage of what's picked: what the Usage page shows for all apps, and an app's page for one.
+// The lists for the timeframe and the provider, and the usage of what's picked: what the Usage page shows for all apps, and an app's page for one.
 import { useCallback, type ReactNode } from "react";
-import type { UsageReport } from "../../api";
+import type { Provider, UsageReport } from "../../api";
 import { LoadingCards } from "../../shared/LoadingCards";
+import { ProviderPicker } from "../../shared/ProviderPicker";
 import { TimeframePicker, isLongerThanADay, isRunning, useTimeframe, type Timeframe } from "../../shared/TimeframePicker";
 import { Unreachable } from "../../shared/Unreachable";
 import { useList } from "../../shared/useList";
@@ -26,15 +27,20 @@ interface UsageOfTimeframeProps<Report> {
   page: string; // who remembers what's picked on the big graph
   timeframe: Timeframe;
   onPick: (timeframe: Timeframe) => void;
-  ask: (timeframe: Timeframe) => Promise<Report>; // the same function between drawings
+  provider?: Provider; // none: all of them
+  onPickProvider: (provider?: Provider) => void;
+  ask: (timeframe: Timeframe, provider?: Provider) => Promise<Report>; // the same function between drawings
   children?: (report: Report) => ReactNode; // what a page shows of the report besides
 }
 
 export default function UsageOfTimeframe<Report extends UsageReport>(props: UsageOfTimeframeProps<Report>) {
-  const { page: name, timeframe, onPick, ask, children } = props;
-  // The timeframe comes back with its numbers, so the words are always those of the numbers shown.
-  const load = useCallback(() => ask(timeframe).then((report) => ({ report, timeframe })), [ask, timeframe]);
-  // As for a searched list: another timeframe keeps the numbers until its own are there.
+  const { page: name, timeframe, onPick, provider, onPickProvider, ask, children } = props;
+  // The picks come back with their numbers, so the words are always those of the numbers shown.
+  const load = useCallback(
+    () => ask(timeframe, provider).then((report) => ({ report, timeframe, provider })),
+    [ask, timeframe, provider]
+  );
+  // As for a searched list: another pick keeps the numbers until its own are there.
   const { list: page, reload } = useList(load);
 
   function numbers() {
@@ -43,6 +49,10 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
     const { report } = page.data;
     return (
       <>
+        {/* They're most of what's refused, so a low "refused" would mislead without this. */}
+        {page.data.provider && (
+          <p className="faint">Requests refused before any provider was called aren't in these numbers.</p>
+        )}
         {report.total.requests ? (
           <>
             <UsageTiles {...report} running={isRunning(page.data.timeframe)} />
@@ -67,7 +77,10 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
   return (
     <>
       {/* Always the first row, so it stays where it is, with what's typed in it, whatever is under it. */}
-      <TimeframePicker value={timeframe} onPick={onPick} />
+      <div className="usage-picks">
+        <TimeframePicker value={timeframe} onPick={onPick} />
+        <ProviderPicker value={provider} onPick={onPickProvider} />
+      </div>
       {numbers()}
     </>
   );

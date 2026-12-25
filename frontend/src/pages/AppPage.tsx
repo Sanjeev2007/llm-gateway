@@ -1,11 +1,12 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { getApp, getAppUsage, type AppDetails, type Me } from "../api";
+import { getApp, getAppUsage, type AppDetails, type Me, type Provider } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
+import { useProvider } from "../shared/ProviderPicker";
 import { TimeAgo } from "../shared/TimeAgo";
 import type { Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
@@ -55,8 +56,12 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   const onScreen = useOnScreen();
   const [address, changeAddress] = useAddress();
   const tab = address.get("tab") === "settings" ? "settings" : "usage";
-  const askUsage = useCallback((timeframe: Timeframe) => getAppUsage(app.id, timeframe), [app.id]);
+  const askUsage = useCallback(
+    (timeframe: Timeframe, provider?: Provider) => getAppUsage(app.id, timeframe, provider),
+    [app.id]
+  );
   const [timeframe, setTimeframe] = useUsageTimeframe("app usage");
+  const [provider, setProvider] = useProvider("app usage");
   // Counts the removals that replaced the key. The key section then starts again, without any key it held.
   const [newKeys, setNewKeys] = useState(0);
 
@@ -108,7 +113,14 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
         </TabsList>
         <TabsPanel value="usage">
           <div className="usage">
-            <UsageOfTimeframe page="app usage" timeframe={timeframe} onPick={setTimeframe} ask={askUsage} />
+            <UsageOfTimeframe
+              page="app usage"
+              timeframe={timeframe}
+              onPick={setTimeframe}
+              provider={provider}
+              onPickProvider={setProvider}
+              ask={askUsage}
+            />
             <BudgetThisMonth app={app} />
           </div>
         </TabsPanel>

@@ -1348,6 +1348,24 @@ describe("an app's page: the two tabs", () => {
     expect(requestsTile()).toHaveTextContent("12");
   });
 
+  it("asks for one provider's usage of this app, and leaves the budget as it is", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS }))],
+      [USAGE]: [answer(usage())],
+      [`${USAGE}&provider=openai`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+    const budget = () => heading("Budget this month")!.closest("section")!.textContent;
+    const before = budget();
+
+    await pickFrom("Provider", "OpenAI");
+
+    expect(screen.getByText("Requests", { selector: ".tile .label" }).nextSibling).toHaveTextContent("12");
+    expect(window.location.search).toBe("?provider=openai");
+    expect(budget()).toBe(before);
+  });
+
   it("still has Settings when the usage can't be loaded", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))], [USAGE]: [unreachable] });
     await open(USAGE_PAGE);
