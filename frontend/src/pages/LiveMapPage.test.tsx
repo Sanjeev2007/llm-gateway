@@ -174,15 +174,42 @@ describe("the Live map", () => {
     expect(sizes("Quiet:")).toEqual(["13px", "450", "12.5px"]);
   });
 
-  it("sizes the other busy apps and the unknown keys by the same rule as an app", async () => {
+  it("sets the sizes by the busiest app, and stops the other busy apps at the largest", async () => {
     await openBands([app(1, "Pilot", { requests: 100 })], {
       otherApps: [{ id: 30, requests: 400, refused: 0, failed: 0 }],
       unknown_key: 25,
     });
 
+    expect(sizes("Pilot:")).toEqual(["17px", "620", "15px"]);
     expect(sizes("1 other busy app:")).toEqual(["17px", "620", "15px"]);
+    expect(sizes("Unknown key:")).toEqual(["15px", "535", "13.75px"]);
+  });
+
+  it("stops the unknown keys at the largest too", async () => {
+    await openBands([app(1, "Pilot", { requests: 100 })], { unknown_key: 900 });
+
+    expect(sizes("Pilot:")).toEqual(["17px", "620", "15px"]);
+    expect(sizes("Unknown key:")).toEqual(["17px", "620", "15px"]);
+  });
+
+  it("gives the other busy apps and unknown keys the largest size when no app of its own sent anything", async () => {
+    await openBands([app(1, "Pilot", { requests: 0 })], {
+      otherApps: [{ id: 30, requests: 4, refused: 0, failed: 0 }],
+      unknown_key: 2,
+    });
+
+    expect(sizes("Pilot:")).toEqual(["13px", "450", "12.5px"]);
+    expect(sizes("1 other busy app:")).toEqual(["17px", "620", "15px"]);
+    expect(sizes("Unknown key:")).toEqual(["17px", "620", "15px"]);
+  });
+
+  it("counts an app added by the search like any other in the sizes", async () => {
+    const added = traffic([app(1, "Pilot", { requests: 100 }), app(7, "Invoice bot", { requests: 400 })]);
+    gateway({ "/api/me": [answer(ADMIN)], [`${MAP}&also=7`]: [added] });
+    await open("/?also=7");
+
+    expect(sizes("Invoice bot:")).toEqual(["17px", "620", "15px"]);
     expect(sizes("Pilot:")).toEqual(["15px", "535", "13.75px"]);
-    expect(sizes("Unknown key:")).toEqual(["14px", "493", "13.125px"]);
   });
 
   it("writes every name at its smallest when nothing has sent a request", async () => {

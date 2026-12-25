@@ -231,7 +231,7 @@ export function LiveMapBands(traffic: Traffic) {
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
-  const busiest = Math.max(1, ...left.map((row) => row.requests));
+  const busiest = Math.max(1, ...apps.map((app) => app.requests)); // of the apps with a band of their own
   const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, gateway.requests);
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
@@ -294,7 +294,7 @@ export function LiveMapBands(traffic: Traffic) {
                 place={leftPlaces[i]}
                 x={x}
                 band={leftDrawn[i]}
-                size={Math.sqrt(row.requests / busiest)}
+                size={Math.min(1, Math.sqrt(row.requests / busiest))}
                 events={flow(row.key)}
                 drawn={drawn}
               />
@@ -345,8 +345,9 @@ function Sweeping({ band }: { band: DrawnBand }) {
   );
 }
 
-// `size`: the square root of the row's requests beside the busiest row's, from 0 to 1. With the square root, a
-// quiet app's name stays easy to read beside a busy one's.
+// `size`: the square root of the row's requests beside the busiest app's, from 0 to 1. With the square root, a
+// quiet app's name stays easy to read beside a busy one's. The other busy apps together and the unknown keys don't
+// set the scale, or they'd make every app's name small, and they stop at 1.
 function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow> & { size: number }) {
   const { room, middle } = place;
   const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
