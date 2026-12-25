@@ -147,7 +147,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
                 budget && <Amounts budget={budget} />
               )}
               {budget ? (
-                <BudgetMoney budget={budget} />
+                <BudgetMoney budget={budget} deleted={app.deleted} />
               ) : (
                 <p className="help">No budget, so the app can't use {PROVIDER_LABELS[provider]}.</p>
               )}

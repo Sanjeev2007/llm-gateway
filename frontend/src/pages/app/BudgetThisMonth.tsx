@@ -2,7 +2,7 @@
 import type { AppBudget, AppDetails } from "../../api";
 import { formatCost, formatMoney } from "../../shared/formatMoney";
 import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
-import { BudgetBar } from "./BudgetMoney";
+import { BudgetBar, spentThisMonth } from "./BudgetMoney";
 import "./BudgetThisMonth.css";
 
 export default function BudgetThisMonth({ app }: { app: AppDetails }) {
@@ -29,17 +29,14 @@ export default function BudgetThisMonth({ app }: { app: AppDetails }) {
 }
 
 function Money({ budget, deleted }: { budget: AppBudget; deleted: boolean }) {
-  const [newest] = budget.months;
-  // A budget that stopped or is $0 gets no new month, so its newest one is long over. A deleted app's counts as
-  // ended at once, and what it spent in it stays.
-  const spent = newest.ended && !deleted ? "0" : newest.spent;
+  const spent = spentThisMonth(budget, deleted);
   // Under 10 cents, two decimals would say little.
   const saidSpent = Number(spent) > 0 && Number(spent) < 0.1 ? formatCost(spent) : formatMoney(spent);
   const alert = budget.alert_amount === null ? "no alert" : `alert at ${formatMoney(budget.alert_amount)}`;
 
   return (
     <>
-      <BudgetBar budget={budget} spent={spent} alert />
+      <BudgetBar budget={budget} deleted={deleted} alert />
       <p>
         <b>{formatMoney(budget.left)} left</b>{" "}
         <span>
