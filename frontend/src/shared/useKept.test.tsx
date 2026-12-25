@@ -532,6 +532,19 @@ describe("a timeframe that stays", () => {
     expect(address()).toBe("?timeframe=custom&from=2026-12-01&to=2026-12-05");
   });
 
+  it.each([
+    ["Audit", "/audit?timeframe=custom&from=2026-12-01&to=2026-12-05"],
+    ["Live map", "/?timeframe=week&also=1"],
+  ])("is kept on %s after a reload, whose address has it", async (name, loaded) => {
+    timeframesWith({ [`/api/audit${loaded.slice(6)}`]: [records], [`/api/live-map${loaded.slice(1)}`]: [map] });
+    await open(loaded);
+
+    await followInMenu("Apps");
+    await followInMenu(name);
+
+    expect(window.location.pathname + address()).toBe(loaded);
+  });
+
   it("keeps what's picked on a usage graph, each page its own", async () => {
     timeframesWith();
     await open("/usage");

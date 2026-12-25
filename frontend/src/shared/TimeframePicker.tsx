@@ -83,7 +83,7 @@ export function useTimeframe(
   page: string,
   fallback: Exclude<Choice, "custom">
 ): [Timeframe, (next: Timeframe) => void] {
-  const [read, keep] = useKeptAddress(`${page} timeframe`, "timeframe");
+  const [read, keep] = useKeptAddress(`${page} timeframe`, "timeframe", "from", "to");
   const asked = read("timeframe");
   const from = read("from");
   const to = read("to");

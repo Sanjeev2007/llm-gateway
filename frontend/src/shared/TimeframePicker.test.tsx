@@ -24,7 +24,7 @@ function open(search = "") {
   window.history.pushState({}, "", `/audit${search}`);
   return render(
     <BrowserRouter>
-      <Keeper>
+      <Keeper loadedAt="">
         <Page />
       </Keeper>
     </BrowserRouter>,
