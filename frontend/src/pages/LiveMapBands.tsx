@@ -1,10 +1,11 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
 // "refused". The thicker a band, the more requests, on one scale for the whole map.
-import { useLayoutEffect, useRef, useState, type CSSProperties, type DOMAttributes } from "react";
+import { useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import type { AppTraffic, LiveMap } from "../api";
 import { formatCount } from "../shared/formatCount";
 import { MODE_WORDS } from "../shared/providers";
+import { useWidth } from "../shared/useWidth";
 
 // Sizes in pixels, as in the mockup (notes/ui/live-map-flow-bands.html), which is 1131 wide.
 const MOCKUP_WIDTH = 1131;
@@ -177,25 +178,11 @@ function rightNumbers({ name, under, requests }: RightRow) {
   return `${name}, ${under}: ${counted(requests, "request")}`;
 }
 
-// The width the map has, which is measured: the letters keep their size, and the bands stretch.
-function useWidth() {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-
-  // After every drawing too: a longer page can get a scrollbar, which takes width without a resize.
-  useLayoutEffect(() => {
-    const measure = () => setWidth(box.current?.clientWidth ?? 0);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  });
-
-  return [box, Math.max(width, NARROWEST)] as const;
-}
-
 export function LiveMapBands(traffic: Traffic) {
   const { apps, gateway } = traffic;
-  const [box, width] = useWidth();
+  // The letters keep their size, and the bands stretch.
+  const [box, measured] = useWidth();
+  const width = Math.max(measured, NARROWEST);
   // The row under the mouse, and the one with the keyboard's focus. They're kept apart, so that the mouse passing
   // over another row doesn't lose the focused one.
   const [hovered, setHovered] = useState<string | null>(null);

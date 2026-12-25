@@ -15,6 +15,7 @@ import {
   pickFrom,
   press,
   unreachable,
+  widthIs,
 } from "../test-gateway";
 
 const MAP = "/api/live-map?timeframe=hour";
@@ -58,9 +59,6 @@ const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
   return open();
 };
-
-// The map at the mockup's width, or another: jsdom lays nothing out.
-const widthIs = (width: number) => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
 
 const MAP_NAME = "Requests from apps through the gateway to providers";
 const theMap = () => screen.queryByRole("group", { name: MAP_NAME }) as unknown as SVGSVGElement;

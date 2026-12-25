@@ -17,6 +17,7 @@ import {
   pickFrom,
   press,
   unreachable,
+  widthIs,
   type Reply,
 } from "../test-gateway";
 
@@ -288,6 +289,30 @@ describe("Usage page: the graphs", () => {
 
     expect(axis("Cost per hour")).toEqual([name]);
     expect(axis("Reply time per hour")).toEqual([name]);
+  });
+
+  // The card has 16px on each side of a graph.
+  it.each([
+    [150, 240], // narrower than the least, so it's scaled down
+    [426, 394], // half of a window of about 1150px
+    [1157, 1125], // the whole width of a window of 1440px
+  ])("draws a graph in a box %ipx wide as %spx, so that its letters keep their size", async (box, drawn) => {
+    widthIs(box);
+    await openUsage();
+
+    expect(graph("Cost per day")).toHaveAttribute("viewBox", `0 0 ${drawn} 224`);
+  });
+
+  it("names fewer steps under a narrower graph, and none on top of another", async () => {
+    widthIs(426);
+    // 72 hours: the last step is 3 after the one named before it, which would be too close.
+    await openUsage(answer(report({ step: "hour", series: hourly(72) })));
+
+    const places = [...graph("Cost per hour").querySelectorAll('text[text-anchor="middle"]')].map((name) =>
+      Number(name.getAttribute("x"))
+    );
+    expect(places).toHaveLength(5);
+    places.slice(1).forEach((place, i) => expect(place - places[i]).toBeGreaterThanOrEqual(75));
   });
 
   it("keeps what's pointed at inside the graph, also with few steps", async () => {

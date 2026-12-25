@@ -88,7 +88,6 @@ function MainGraph({ report, period, steps, per }: GraphsProps & { steps: Step[]
         steps={steps}
         tips={report.series.map((step) => [[picked, say(step, report.price_list)]])}
         lines={[{ tone: "main", values: report.series.map((step) => value(step, report.price_list)) }]}
-        width={1080}
         height={200}
         least={least}
         sayTick={tick}
@@ -119,7 +118,6 @@ function Unanswered({ report, steps, per }: { report: UsageReport; steps: Step[]
           { tone: "refused", values: series.map((step) => step.refused) },
           { tone: "failed", values: series.map((step) => step.failed) },
         ]}
-        width={530}
         height={130}
         sayTick={formatCount}
       />
@@ -157,7 +155,6 @@ function ReplyTimes({ series, steps, per }: { series: UsageStep[]; steps: Step[]
           { tone: "p95", values: p95 },
           { tone: "main", values: median },
         ]}
-        width={530}
         height={130}
         least={400}
         sayTick={seconds}

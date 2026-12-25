@@ -56,6 +56,9 @@ export function held() {
 
 export const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+/** jsdom lays nothing out, so how wide a box is on the screen has to be said. */
+export const widthIs = (width: number) => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+
 // Called at the top of a test file. Each test has fake timers, which show `now` if it's given, and leaves no
 // pop-up or spy behind.
 export function fakeTimersForEachTest(now?: Date) {
