@@ -331,11 +331,76 @@ async def test_a_search_filters_all_three_lists(admin, engine, search, waiting, 
     }
 
 
+async def _one_of_each(engine):
+    """Besides Raj, the admin who signed up: a person of each kind a search can tell apart."""
+    await _add(engine, "waiting", ["Walt"])
+    await _add(engine, "approved", ["Raj Iyer", "Ada"], role="admin")
+    await _add(engine, "approved", ["Vic"])
+    await _add(engine, "removed", ["Gone"])
+    await _add(engine, "rejected", ["Bea"])
+    await _block_all(engine, ["Bea"])
+
+
+@pytest.mark.parametrize(
+    "search, found",
+    [
+        ("name:AL", ["Walt"]),
+        ("name:veridian", []),  # not the email
+        ("email:ada@", ["Ada"]),
+        ("email:veridian.com", ["Walt", "Ada", "Gone", "Raj Iyer", "Vic", "Bea"]),  # not Raj's example.com
+        ("role:admin", ["Ada", "Raj", "Raj Iyer"]),
+        ("role:adm", ["Ada", "Raj", "Raj Iyer"]),
+        ("role:dmin", []),  # from the word's start
+        ("role:viewer", ["Gone", "Vic"]),  # not who is waiting or blocked
+        ("role:ada", []),
+        ("status:blocked", ["Bea"]),
+        ("status:approved", ["Ada", "Raj", "Raj Iyer", "Vic"]),
+        ("status:rejected", []),
+        ("role:admin status:approved", ["Ada", "Raj", "Raj Iyer"]),
+        ("role:admin status:removed", []),
+        ("role:admin raj", ["Raj", "Raj Iyer"]),
+        ("role:admin raj iyer", ["Raj Iyer"]),
+        ('name:"raj iyer"', ["Raj Iyer"]),
+        ("ROLE: Admin name:ada", ["Ada"]),
+        ("role:admin role:", ["Ada", "Raj", "Raj Iyer"]),  # the second isn't finished
+        ("team:admin", []),
+        ("ſtatus:blocked", []),  # a long s is no s: no such field
+        ("name:%", []),
+        ("name:_a", []),
+    ],
+)
+async def test_a_search_by_field_looks_only_there_and_every_part_has_to_fit(admin, engine, search, found):
+    await _one_of_each(engine)
+
+    lists = await _lists(admin, search)
+
+    assert [name for listed in lists.values() for name in _names(listed)] == found
+    assert sum(listed["total"] for listed in lists.values()) == len(found)
+
+
+async def test_a_field_that_isnt_finished_is_left_out(admin, engine):
+    await _one_of_each(engine)
+
+    assert await _lists(admin, "role:") == await _lists(admin)
+
+
+async def test_load_more_searches_by_field_too(admin, engine):
+    await _add(engine, "approved", [f"aaa{number:03}" for number in range(60)])
+    admins = [f"zed{number:03}" for number in range(70)]
+    await _add(engine, "approved", admins, role="admin")
+
+    first = (await _lists(admin, "role:admin zed"))["people"]
+
+    assert (first["total"], first["more"], _names(first)) == (70, True, admins[:50])
+    assert await _every_name(admin, "people", "role:admin zed") == admins
+
+
 @pytest.mark.parametrize("sign", ["%", "_", "\\"])
 async def test_a_wildcard_in_a_search_is_a_plain_character(admin, engine, sign):
     await _add(engine, "approved", [f"a{sign}b", "axb"])
 
     assert _names((await _lists(admin, sign))["people"]) == [f"a{sign}b"]
+    assert _names((await _lists(admin, f"name:{sign}"))["people"]) == [f"a{sign}b"]
 
 
 async def test_a_search_finds_people_past_the_first_50_and_load_more_keeps_it(admin, engine):

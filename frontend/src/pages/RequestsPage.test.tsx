@@ -15,8 +15,8 @@ import {
   pass,
   press,
   refused,
+  search,
   rows,
-  type,
   type Reply,
 } from "../test-gateway";
 
@@ -47,12 +47,6 @@ function requests(replies: Record<string, Reply[]>) {
 }
 
 const searchBox = () => screen.getByRole("textbox", { name: "Search requests" });
-
-/** Types in the search box and waits until it has searched. */
-async function search(words: string) {
-  type("Search requests", words);
-  await pass(500);
-}
 
 const NO_MATCH = "No requests match";
 
@@ -178,7 +172,7 @@ describe("Requests page", () => {
     });
     await open("/requests");
 
-    await search(" old reply ");
+    await search("Search requests", " old reply ");
     expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chaty"]);
     await press("Load more");
 
@@ -191,12 +185,12 @@ describe("Requests page", () => {
     requests({ "/api/requests": [list([row("a")])], "/api/requests?search=zebra": [list([])] });
     await open("/requests");
 
-    await search("zebra");
+    await search("Search requests", "zebra");
     expect(screen.getByRole("cell", { name: NO_MATCH })).toBeInTheDocument();
     expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
     expect(searchBox()).toHaveValue("zebra");
 
-    await search("");
+    await search("Search requests", "");
     expect(rows()).toHaveLength(1);
     expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
   });
@@ -212,11 +206,11 @@ describe("Requests page", () => {
     await open("/requests");
 
     // The empty list on screen isn't this search's answer.
-    await search("a");
+    await search("Search requests", "a");
     expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
     expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
 
-    await search("ab");
+    await search("Search requests", "ab");
     await second.release(list([row("newer")]));
     await first.release(list([row("older")]));
 
@@ -232,7 +226,7 @@ describe("Requests page", () => {
     await open("/requests");
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
 
-    await search("zebra");
+    await search("Search requests", "zebra");
     expect(heading("Can't reach the gateway")).toBeInTheDocument();
     expect(searchBox()).toHaveValue("zebra");
 

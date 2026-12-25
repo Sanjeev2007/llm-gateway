@@ -1,4 +1,5 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { useCallback, type ReactNode } from "react";
 import { getMorePeople, getPeople, type PeopleLists } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import { LinkRow } from "../shared/LinkRow";
@@ -10,13 +11,14 @@ import PageHead from "../shared/PageHead";
 import { ROLE_WORDS } from "../shared/roles";
 import { SearchBox } from "../shared/SearchBox";
 import { StatusPill } from "../shared/StatusPill";
-import { NoneRow, TableBox } from "../shared/TableBox";
+import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
+import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import "./PeoplePage.css";
 
 export default function PeoplePage() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("people search", "");
   const load = useCallback(() => getPeople(search), [search]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
 
@@ -45,7 +47,7 @@ export default function PeoplePage() {
       />
       {/* Above what loads, so that it keeps what's typed. */}
       <div className="filters people-search">
-        <SearchBox label="Search people" placeholder="Name, email, role or status" onSearch={setSearch} />
+        <SearchBox label="Search people" placeholder="Name, email, or e.g. role:admin" start={search} onSearch={setSearch} />
       </div>
       {page.state === "loading" && <LoadingCards count={3} />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
@@ -73,8 +75,15 @@ function Lists({ waiting, people, blocked, search, firstPage, more }: ListsProps
       </div>
     );
   }
+  if (search && !waiting.total && !people.total && !blocked.total) {
+    return (
+      <div className="state-box">
+        <h2>No one matches</h2>
+      </div>
+    );
+  }
   const shared = (name: keyof PeopleLists) => ({
-    noMatch: !!search,
+    hideEmpty: search !== "", // during a search, only the lists with a match
     loadMore: { firstPage, onPress: () => more(name) },
   });
   return (
@@ -133,34 +142,42 @@ interface ListProps {
   title: string;
   columns: string[];
   part: { total: number; more: boolean };
-  noMatch: boolean; // there's a search, so an empty list says that nothing matches
+  hideEmpty: boolean;
   loadMore: { firstPage: number | null; onPress: () => Promise<void> };
   children: ReactNode;
 }
 
-function List({ title, columns, part, noMatch, loadMore, children }: ListProps) {
+// A list that its heading collapses. Its number stays.
+function List({ title, columns, part, hideEmpty, loadMore, children }: ListProps) {
+  // Kept like a search.
+  const [open, setOpen] = useKept(`people list ${title}`, true);
+  if (hideEmpty && !part.total) {
+    return null;
+  }
   return (
-    <div className="card section people">
+    <Collapsible className="card section people" open={open} onOpenChange={setOpen}>
       <div className="card-h">
-        <h2>{title}</h2>
+        <h2>
+          <CollapsibleTrigger>{title}</CollapsibleTrigger>
+        </h2>
         <span className="count">{part.total}</span>
       </div>
-      <TableBox>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
-            ))}
-            <th className="go" />
-          </tr>
-        </thead>
-        <tbody>
-          {noMatch && !part.total && <NoneRow columns={columns.length + 1}>No one matches</NoneRow>}
-          {children}
-        </tbody>
-      </TableBox>
-      {part.more && <LoadMore {...loadMore} />}
-    </div>
+      {/* Kept while closed, so that "Load more" still waits for its answer when the list is opened again. */}
+      <CollapsiblePanel className="inner" keepMounted>
+        <TableBox>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column}>{column}</th>
+              ))}
+              <th className="go" />
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </TableBox>
+        {part.more && <LoadMore {...loadMore} />}
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 

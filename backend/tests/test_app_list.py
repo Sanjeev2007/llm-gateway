@@ -1,4 +1,4 @@
-"""Tasks 53 and 138: the list of apps on the Apps page, its search box, and 50 at a time."""
+"""Tasks 53, 138 and 148: the list of apps on the Apps page, its search box, and 50 at a time."""
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -11,6 +11,7 @@ from sqlalchemy import make_url, select, text
 from app.core.text import money_text
 from app.models import Budget
 from app.services.app_budgets import set_budgets
+from app.services.app_list import list_apps
 from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
@@ -300,6 +301,114 @@ async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin
     assert await query_rows(engine, "SELECT id FROM audit_records WHERE action = 'key_looked_at'") == []
 
 
+@pytest.mark.parametrize(
+    ("search", "found"),
+    [
+        ("name:pil", ["Pilot", "Old pilot"]),
+        ("name:ravi", []),  # not a developer's name
+        ("developer:ravi", ["Survey chat"]),
+        ("developer:ACME.in", ["Survey chat"]),
+        ("developer:pilot", []),  # not the app's name
+        ("developer:lea", ["Pilot", "Old pilot"]),
+        ("developer:sam", []),  # taken off the app
+        ("developer:lea status:active", ["Pilot"]),
+        ("developer:lea old", ["Old pilot"]),
+        ('name:"survey chat"', ["Survey chat"]),
+        ("status:active", ["Pilot", "Survey chat"]),
+        ("status:ACT", ["Pilot", "Survey chat"]),
+        ("status:unused", ["Forgotten"]),
+        ("status:deleted", ["Old pilot"]),
+        ("status:used", []),  # from the word's start
+        ("status:nonsense", []),
+        ("status:active status:unused", []),
+        ("status:", ["Forgotten", "Pilot", "Survey chat", "Old pilot"]),
+        ("team:red", []),
+    ],
+)
+async def test_a_search_by_field_looks_only_there_and_every_part_has_to_fit(admin, engine, search, found):
+    survey, pilot = await _add_app(engine, "Survey chat"), await _add_app(engine, "Pilot")
+    old = await _add_app(engine, "Old pilot", deleted=True)
+    await _add_app(engine, "Forgotten", added=datetime(2026, 1, 1).astimezone())
+    await _add_developer(engine, survey, "Ravi Kumar", "ravi@acme.in")
+    for app_id in (pilot, old):
+        await _add_developer(engine, app_id, "Lea", "lea@example.com")
+    await _add_developer(engine, pilot, "Sam", "sam@example.com")
+    await run_sql(
+        engine,
+        "DELETE FROM app_developers WHERE developer_id = (SELECT id FROM developers WHERE name = 'Sam')",
+    )
+
+    assert await _found(admin, search) == found
+
+
+def _day(day, hour=12, minute=0):
+    return datetime(day.year, day.month, day.day, hour, minute).astimezone()
+
+
+async def _names_of(admin, today, search=""):
+    """The list as it is on the day `today`: each app's name and status."""
+    listed = await list_apps(admin.app.state.session_factory, _day(today), today, search, None)
+    return {app["name"]: app["status"] for app in listed["apps"]}
+
+
+@pytest.mark.parametrize(
+    ("today", "first_in_use"),
+    [
+        (TODAY, date(2026, 9, 24)),
+        # 3 months after 28, 29 and 30 November is the last day of February.
+        (date(2027, 2, 27), date(2026, 11, 28)),
+        (date(2027, 2, 28), date(2026, 12, 1)),
+        (date(2027, 3, 1), date(2026, 12, 2)),
+        (date(2028, 2, 28), date(2027, 11, 29)),
+        (date(2028, 2, 29), date(2027, 12, 1)),
+        (date(2027, 4, 29), date(2027, 1, 30)),
+        (date(2027, 4, 30), date(2027, 2, 1)),  # 3 months after 31 January too
+        (date(2027, 5, 31), date(2027, 3, 1)),
+    ],
+)
+async def test_status_unused_finds_the_apps_whose_row_says_so_also_at_a_months_ends(admin, engine, today, first_in_use):
+    last_unused = first_in_use - timedelta(days=1)
+    # Never used: the day it was added counts.
+    await _add_app(engine, "Added before", added=_day(last_unused, 23, 59))
+    await _add_app(engine, "Added since", added=_day(first_in_use, 0, 0))
+    # Used, through a cancelled key: only the last use counts.
+    for name, used in (("Used before", _day(last_unused, 23, 59)), ("Used since", _day(first_in_use, 0, 0))):
+        app_id = await _add_app(engine, name, added=_day(date(2026, 1, 1)))
+        [month] = await _add_budget(engine, app_id, monthly="0")
+        await add_request(engine, await _add_key(engine, app_id, cancelled=True), used, month_id=month)
+        await _add_key(engine, app_id, f"gw_new of app {app_id}")
+    # A refused request is no use.
+    refused = await _add_app(engine, "Refused since", added=_day(date(2026, 1, 1)))
+    await add_request(engine, await _add_key(engine, refused), _day(today))
+    await _add_app(engine, "Deleted", added=_day(date(2026, 1, 1)), deleted=True)
+
+    rows = await _names_of(admin, today)
+
+    unused = {"Added before", "Used before", "Refused since"}
+    assert {name for name, status in rows.items() if status == "unused"} == unused
+    assert set(await _names_of(admin, today, "status:unused")) == unused
+    assert set(await _names_of(admin, today, "status:active")) == {"Added since", "Used since"}
+
+
+async def test_a_viewer_can_search_by_field_too(admin, engine):
+    await _add_app(engine, "Pilot", deleted=True)
+    async with viewer_of(admin, engine) as viewer:
+
+        assert await _found(viewer, "status:deleted") == ["Pilot"]
+
+
+async def test_a_field_search_looks_through_all_apps_and_loads_more_of_what_it_found(admin, engine):
+    await _add_many(engine, 60)
+    await _add_many(engine, 55, "zulu")
+    await run_sql(engine, "UPDATE apps SET created_at = '2026-01-01' WHERE name LIKE 'zulu%'")
+
+    first = await _search(admin, "status:unused")
+
+    assert [app["name"] for app in first["apps"]] == _names(1, 50, "zulu")
+    assert first["more"] is True
+    assert await _after(admin, first["apps"][-1]["id"], "status:unused") == (_names(51, 55, "zulu"), False)
+
+
 async def _add_many(engine, count, name="app", *, deleted=False):
     """Apps called "app 001" and on."""
     await run_sql(
@@ -484,6 +593,7 @@ async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine)
     stopped = await _add_stopped_app(engine, "Stopped")
     for_one_of_each = len(await queries_of(admin, _list))
     for_a_search = len(await queries_of(admin, lambda browser: _search(browser, "o")))
+    for_a_field_search = len(await queries_of(admin, lambda browser: _search(browser, "status:active")))
 
     for name in ("Two", "Three", "Four"):
         await _add_full_app(engine, name)
@@ -491,6 +601,7 @@ async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine)
 
     assert len(await queries_of(admin, _list)) == for_one_of_each
     assert len(await queries_of(admin, lambda browser: _search(browser, "o"))) == for_a_search
+    assert len(await queries_of(admin, lambda browser: _search(browser, "status:active"))) == for_a_field_search
     assert await _months(engine, stopped) == [
         date(2026, month, 1) for month in (8, 8, 9, 9, 10, 10, 11)
     ]

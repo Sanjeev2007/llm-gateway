@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { getAudit, getAuditFilters, type AuditFilters, type AuditRecord } from "../api";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
@@ -9,6 +9,7 @@ import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { formatWhen } from "../shared/formatWhen";
+import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import { useLoad } from "../shared/useLoad";
 import "./AuditPage.css";
@@ -16,7 +17,7 @@ import "./AuditPage.css";
 const DESCRIPTION = "Who did what and when. Kept forever.";
 
 export default function AuditPage() {
-  const [filters, setFilters] = useState<AuditFilters>({});
+  const [filters, setFilters] = useKept<AuditFilters>("audit filters", {});
   const [timeframe, setTimeframe] = useTimeframe("week");
   // The filters come back with their records, so what the page says about an empty list fits the list shown.
   const load = useCallback(
@@ -88,6 +89,7 @@ export default function AuditPage() {
           <SearchBox
             label="Search the audit"
             placeholder="Search by what happened"
+            start={filters.search}
             onSearch={(search) => narrow({ search })}
           />
           <Pick

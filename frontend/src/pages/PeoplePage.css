@@ -17,3 +17,25 @@
     white-space: normal;
   }
 }
+
+/* A list's heading is the button that collapses it, in the look of a heading. */
+.people [data-slot="collapsible-trigger"] {
+  font-size: inherit;
+}
+
+/* Collapsed, the heading is the whole card. */
+.people[data-closed] .card-h {
+  padding-bottom: 12px;
+}
+
+/* The panel fills the card (.inner, Shell.css): its text and table look as they would without it. */
+.people [data-slot="collapsible-panel"] {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+
+  & > .tbl {
+    border: 0;
+    border-radius: 0;
+  }
+}

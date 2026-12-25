@@ -155,8 +155,8 @@ describe("the Apps page", () => {
   });
 
   it.each([
-    [ADMIN, "App name, developer, or any part of a key", 1],
-    [VIEWER, "App name or developer", 0],
+    [ADMIN, "Name, developer, key, or status:unused", 1],
+    [VIEWER, "Name, developer, or status:unused", 0],
   ])("lists the same apps for $role, with the search box and buttons that fit", async (me, placeholder, buttons) => {
     gateway({ "/api/me": [answer(me)], "/api/apps": [answer(LIST)] });
 

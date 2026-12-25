@@ -7,7 +7,7 @@ from sqlalchemy import Text, column, select, text, values
 
 from app.core.dashboard_errors import add_error_answers
 from app.core.db import create_engine_for_url
-from app.core.search import Search, contains, starts_with
+from app.core.search import Search, contains, field_conditions, starts_with
 from tests.conftest import TEST_DATABASE_URL
 
 SAVED = [
@@ -142,3 +142,37 @@ async def test_a_search_in_a_body_that_isnt_text_is_refused(value):
     assert status == 400
     assert answer["error"]["type"] == "bad_request"
     assert answer["error"]["message"].startswith("search: ")
+
+
+def read(search: str) -> list[tuple[str, str]]:
+    """What a search of a list with the fields name and role asks for, as (field, value)."""
+    fields = {name: lambda value, name=name: (name, value) for name in ("name", "role")}
+    return field_conditions(search, fields, lambda words: ("plain", words))
+
+
+@pytest.mark.parametrize(
+    "search, asked",
+    [
+        ("", []),
+        ("raj  iyer", [("plain", "raj  iyer")]),  # no field: as it was typed
+        ("role:admin", [("role", "admin")]),
+        ("ROLE:Admin", [("role", "Admin")]),
+        ("role: admin", [("role", "admin")]),
+        ("role:admin name:raj", [("role", "admin"), ("name", "raj")]),
+        ("role:admin role:viewer", [("role", "admin"), ("role", "viewer")]),
+        ("role:admin raj iyer", [("role", "admin"), ("plain", "raj iyer")]),
+        ("raj role:admin iyer", [("role", "admin"), ("plain", "raj iyer")]),  # the order doesn't matter
+        ('name:"raj iyer"', [("name", "raj iyer")]),
+        ('name: "raj iyer" sam', [("name", "raj iyer"), ("plain", "sam")]),
+        ('name:"raj iyer', [("name", "raj iyer")]),  # without the second quote
+        ('name:""', []),
+        ("role:", []),  # not finished yet
+        ("role: role:", []),
+        ("role: name:raj", [("name", "raj")]),
+        ("team:red", [("plain", "team:red")]),  # no such field
+        ("myrole:admin", [("plain", "myrole:admin")]),
+        ('"raj iyer"', [("plain", '"raj iyer"')]),
+    ],
+)
+def test_fields_are_read_from_what_is_typed_and_the_other_words_stay_one_text(search, asked):
+    assert read(search) == asked

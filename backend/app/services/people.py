@@ -1,6 +1,7 @@
 """People: everyone with a dashboard account."""
 from collections.abc import Sequence
 from datetime import datetime
+from functools import partial
 
 from sqlalchemy import ColumnElement, Row, Select, Text, and_, case, cast, func, or_, select, text, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on, insert
@@ -10,7 +11,7 @@ from sqlalchemy.orm import aliased
 from app.core.dashboard_errors import already_taken, blocked, last_admin, not_found, out_of_date
 from app.core.paging import ROWS_TO_READ, first_page
 from app.core.passwords import hash_password
-from app.core.search import contains, starts_with
+from app.core.search import contains, field_conditions, starts_with
 from app.models import IS_APPROVED_ADMIN, AuditRecord, DashboardUser
 from app.services.audit import add_audit_record, audit_rows
 from app.services.logins import add_login, end_all_logins
@@ -22,18 +23,26 @@ ROLE_WORDS = {"admin": "Admin", "viewer": "Viewer"}
 STATUS_WORDS = {"waiting": "Waiting", "approved": "Approved", "removed": "Removed", "rejected": "Blocked"}
 
 
-def _matches(words: str) -> ColumnElement[bool]:
-    """Any part of the username or email, or the start of the status or role."""
-    return or_(
-        contains(DashboardUser.username, words),
-        contains(DashboardUser.email, words),
-        starts_with(case(STATUS_WORDS, value=cast(DashboardUser.status, Text)), words),
-        # No page shows a role for someone who is waiting or blocked, so their role isn't searched.
-        and_(
-            DashboardUser.status.in_(("approved", "removed")),
-            starts_with(case(ROLE_WORDS, value=cast(DashboardUser.role, Text)), words),
-        ),
+def _has_role(word: str) -> ColumnElement[bool]:
+    # No page shows a role for someone who is waiting or blocked, so their role isn't searched.
+    return and_(
+        DashboardUser.status.in_(("approved", "removed")),
+        starts_with(case(ROLE_WORDS, value=cast(DashboardUser.role, Text)), word),
     )
+
+
+# What the search box takes as name:, email:, role: and status:.
+SEARCH_FIELDS = {
+    "name": partial(contains, DashboardUser.username),
+    "email": partial(contains, DashboardUser.email),
+    "role": _has_role,
+    "status": partial(starts_with, case(STATUS_WORDS, value=cast(DashboardUser.status, Text))),
+}
+
+
+def _anywhere(words: str) -> ColumnElement[bool]:
+    """Any part of the username or email, or the start of the status or role."""
+    return or_(*(fits(words) for fits in SEARCH_FIELDS.values()))
 
 
 def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None]:
@@ -104,8 +113,7 @@ def _people_list(name: str, after: str | None) -> tuple[Select, ColumnElement[bo
 async def _page(session: AsyncSession, name: str, search: str, after: str | None = None) -> dict:
     """50 rows of one list, how many there are in all for this search, and whether there are more behind these."""
     query, behind = _people_list(name, after)
-    if search:
-        query = query.where(_matches(search))
+    query = query.where(*field_conditions(search, SEARCH_FIELDS, _anywhere))
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     if behind is not None:
         query = query.where(behind)

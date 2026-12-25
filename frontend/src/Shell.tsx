@@ -17,6 +17,7 @@ import { AdminRoutes } from "./shared/OnlyAdmins";
 import { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { ROLE_WORDS } from "./shared/roles";
 import { Unreachable } from "./shared/Unreachable";
+import { Keeper } from "./shared/useKept";
 import { useWaitingCount } from "./shared/useWaitingCount";
 import "./shared/tables.css"; // the count's look
 import "./Shell.css";
@@ -168,27 +169,30 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
           <div id={PAGE_SIDE} />
         </div>
         <div className="content">
-          {tryAgain ? (
-            <Unreachable onTryAgain={tryAgain} />
-          ) : (
-            <Routes>
-              <Route index element={<LiveMapPage role={me.role} />} />
-              <Route path="usage" element={<UsagePage />} />
-              <Route path="requests" element={<RequestsPage />} />
-              <Route path="requests/:requestId" element={<RequestPage />} />
-              <Route path="apps" element={<AppsPage role={me.role} />} />
-              <Route path="apps/:appId" element={<AppPage role={me.role} />} />
-              <Route path="providers" element={<ProvidersPage role={me.role} />} />
-              <Route path="people" element={<AdminRoutes role={me.role} what="people" />}>
-                <Route index element={<PeoplePage />} />
-                <Route path="person" element={<PersonPage />} />
-              </Route>
-              <Route path="audit" element={<AdminRoutes role={me.role} what="the audit" />}>
-                <Route index element={<AuditPage />} />
-              </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          )}
+          {/* By name, so that nobody gets what another person searched, also after a change of login in another tab. */}
+          <Keeper key={me.username}>
+            {tryAgain ? (
+              <Unreachable onTryAgain={tryAgain} />
+            ) : (
+              <Routes>
+                <Route index element={<LiveMapPage role={me.role} />} />
+                <Route path="usage" element={<UsagePage />} />
+                <Route path="requests" element={<RequestsPage />} />
+                <Route path="requests/:requestId" element={<RequestPage />} />
+                <Route path="apps" element={<AppsPage role={me.role} />} />
+                <Route path="apps/:appId" element={<AppPage role={me.role} />} />
+                <Route path="providers" element={<ProvidersPage role={me.role} />} />
+                <Route path="people" element={<AdminRoutes role={me.role} what="people" />}>
+                  <Route index element={<PeoplePage />} />
+                  <Route path="person" element={<PersonPage />} />
+                </Route>
+                <Route path="audit" element={<AdminRoutes role={me.role} what="the audit" />}>
+                  <Route index element={<AuditPage />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            )}
+          </Keeper>
         </div>
       </main>
     </div>

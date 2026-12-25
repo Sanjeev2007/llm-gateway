@@ -437,37 +437,46 @@ export function getApp(appId: AppId) {
   return callGateway<AppDetails>("GET", appPath(appId));
 }
 
+// How many changes to apps have gone through, so that what was loaded before one can be told as out of date.
+let appChanges = 0;
+export const appChangeCount = () => appChanges;
+
+async function changeApp<Answer>(path: string, body?: object) {
+  const answer = await callGateway<Answer>("POST", path, body);
+  appChanges += 1;
+  return answer;
+}
+
 export function createApp(app: NewApp) {
   return callGateway<AppName>("POST", "/api/apps", app);
 }
 
 export function renameApp(appId: AppId, name: string) {
-  return callGateway<AppName>("POST", `${appPath(appId)}/rename`, { name });
+  return changeApp<AppName>(`${appPath(appId)}/rename`, { name });
 }
 
 export function deleteApp(appId: AppId) {
-  return callGateway<void>("POST", `${appPath(appId)}/delete`);
+  return changeApp<void>(`${appPath(appId)}/delete`);
 }
 
 export function addDeveloper(appId: AppId, name: string, email: string) {
-  return callGateway<{ developers: Developer[] }>("POST", `${appPath(appId)}/developers`, { name, email });
+  return changeApp<{ developers: Developer[] }>(`${appPath(appId)}/developers`, { name, email });
 }
 
 // `keyId` is the app's working key as the admin saw it, null for none: if it changed meanwhile, nobody is removed.
 export function removeDeveloper(appId: AppId, developerId: number, keyId: number | null) {
-  return callGateway<{ developers: Developer[]; new_key_made: boolean }>(
-    "POST",
+  return changeApp<{ developers: Developer[]; new_key_made: boolean }>(
     `${appPath(appId)}/developers/${developerId}/remove`,
     { key_id: keyId }
   );
 }
 
 export function changeDeveloperEmail(developerId: number, email: string) {
-  return callGateway<Developer>("POST", `/api/developers/${developerId}/email`, { email });
+  return changeApp<Developer>(`/api/developers/${developerId}/email`, { email });
 }
 
 export function createKey(appId: AppId) {
-  return callGateway<{ key: string }>("POST", `${appPath(appId)}/key/create`);
+  return changeApp<{ key: string }>(`${appPath(appId)}/key/create`);
 }
 
 // Also for Copy: each call is saved as a look.
@@ -477,7 +486,7 @@ export function showKey(appId: AppId) {
 
 // `keyId` is the key the page shows. If a new one has replaced it, the gateway refuses.
 export function cancelKey(appId: AppId, keyId: number) {
-  return callGateway<void>("POST", `${appPath(appId)}/key/cancel`, { key_id: keyId });
+  return changeApp<void>(`${appPath(appId)}/key/cancel`, { key_id: keyId });
 }
 
 // In the body, so that no part of a key ends up in an address.
@@ -489,7 +498,7 @@ export function searchKeys(part: string) {
 export type BudgetChange = Partial<Budget> & Pick<Budget, "provider">;
 
 export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
-  return callGateway<{ budgets: Budget[] }>("POST", `${appPath(appId)}/budgets`, { budgets });
+  return changeApp<{ budgets: Budget[] }>(`${appPath(appId)}/budgets`, { budgets });
 }
 
 export function getProviders() {

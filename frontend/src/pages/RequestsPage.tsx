@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { getRequests, type PriceList, type RequestRow } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCost } from "../shared/formatMoney";
@@ -12,11 +12,12 @@ import { SearchBox } from "../shared/SearchBox";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
+import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import "./RequestsPage.css";
 
 export default function RequestsPage() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("requests search", "");
   const load = useCallback(() => getRequests(search), [search]);
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);
   const list = first.state === "loaded" ? first.data : undefined;
@@ -36,7 +37,12 @@ export default function RequestsPage() {
       {/* The search box stays whatever the list does, so that it keeps what's typed. */}
       <div className="card section requests">
         <div className="filters">
-          <SearchBox label="Search requests" placeholder="Request ID, or words in a message" onSearch={setSearch} />
+          <SearchBox
+            label="Search requests"
+            placeholder="Request ID, or words in a message"
+            start={search}
+            onSearch={setSearch}
+          />
         </div>
         {list && !noneYet && (
           <Requests requests={list.requests} priceList={list.price_list} noMatch={!asking && !!search} />
