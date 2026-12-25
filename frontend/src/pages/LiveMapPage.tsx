@@ -12,6 +12,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { getApps, getLiveMap, type AppName, type AppRow, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
 import { appIdOf } from "../shared/appIdOf";
+import { FieldWords } from "../shared/FieldWords";
 import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -19,6 +20,7 @@ import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
 import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
+import { APP_FIELDS } from "../shared/searchFields";
 import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useKeptAddress } from "../shared/useKept";
@@ -157,6 +159,7 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
           // Enter doesn't wait for the pause, and asks again after a failed search.
           onKeyDown={(event) => event.key === "Enter" && search.status !== "idle" && search.reload()}
         />
+        <FieldWords input={input} fields={APP_FIELDS} />
         <ComboboxClear aria-label={added ? `Take ${added.name} off the map` : "Clear the search"}>
           <Icon>
             <path d="M18 6 6 18M6 6l12 12" />
