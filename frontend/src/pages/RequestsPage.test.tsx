@@ -298,7 +298,7 @@ describe("Requests in groups", () => {
     expect(rows()).toHaveLength(1);
   });
 
-  it("searches the groups and inside them", async () => {
+  it("closes the open groups for a new search, and searches inside one that is opened again", async () => {
     const calls = requests({
       "/api/requests": [list([row("a")])],
       "/api/requests/groups?by=app": [byApp([survey, unknown])],
@@ -313,6 +313,10 @@ describe("Requests in groups", () => {
 
     await search("Search requests", "developer:raj");
     expect(groupNames()).toEqual(["Survey chat61"]);
+    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "false");
+    expect(callsTo(calls, "/api/requests?app=1&search=developer%3Araj")).toHaveLength(0);
+
+    await openGroup("Survey chat");
     expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chats2"]);
 
     await search("Search requests", "giraffe");
@@ -321,17 +325,18 @@ describe("Requests in groups", () => {
     expect(callsTo(calls, "/api/requests/groups?by=app&search=giraffe")).toHaveLength(1);
   });
 
-  it("loads more apps behind those shown, without one that's shown already", async () => {
+  it("asks for more apps from the start, so that one that moved up is there too", async () => {
     requests({
       "/api/requests": [list([row("a")])],
       "/api/requests/groups?by=app": [byApp([survey, unknown], true)],
-      "/api/requests/groups?by=app&after=2": [byApp([unknown, old])],
+      // "Old pilot app" has overtaken both meanwhile.
+      "/api/requests/groups?by=app&show=100": [byApp([{ ...old, requests: 70 }, survey, unknown])],
     });
     await open("/requests");
     await pickBy("By app");
     await press("Load more");
 
-    expect(groupNames()).toEqual(["Survey chat61", "Unknown key2", "Old pilot app(deleted)1"]);
+    expect(groupNames()).toEqual(["Old pilot app(deleted)70", "Survey chat61", "Unknown key2"]);
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
@@ -350,23 +355,41 @@ describe("Requests in groups", () => {
     expect(rows()).toHaveLength(1);
   });
 
-  it("keeps the pick and the open groups when the page is opened again", async () => {
+  it("closes the open groups for another grouping", async () => {
     requests({
       "/api/requests": [list([row("a")])],
       "/api/requests/groups?by=app": [byApp([survey])],
       "/api/requests?app=1": [list([row("s1")])],
+    });
+    await open("/requests");
+    await pickBy("By app");
+    await openGroup("Survey chat");
+
+    await pickBy("All");
+    await pickBy("By app");
+
+    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the pick, the open groups and how many are shown when the page is opened again", async () => {
+    requests({
+      "/api/requests": [list([row("a")])],
+      "/api/requests/groups?by=app": [byApp([survey], true)],
+      "/api/requests/groups?by=app&show=100": [byApp([survey, old])],
+      "/api/requests?app=2": [list([row("s1")])],
       "/api/audit": [answer({ records: [], total: 0, more: false })],
       "/api/audit?timeframe=week": [answer({ records: [], total: 0, more: false })],
       "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
     });
     await open("/requests");
     await pickBy("By app");
-    await openGroup("Survey chat");
+    await press("Load more");
+    await openGroup("Old pilot app");
 
     await followInMenu("Audit");
     await followInMenu("Requests");
 
-    expect(group("Survey chat")).toHaveAttribute("aria-expanded", "true");
+    expect(group("Old pilot app")).toHaveAttribute("aria-expanded", "true");
     expect(rows()).toHaveLength(1);
   });
 });

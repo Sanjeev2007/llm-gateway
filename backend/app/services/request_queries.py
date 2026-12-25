@@ -7,7 +7,6 @@ from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, func
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.paging import ROWS_TO_READ, first_page
 from app.core.search import contains, field_conditions
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
 from app.services.app_list import has_developer
@@ -100,10 +99,12 @@ def of_provider(name: str | None) -> ColumnElement[bool]:
 
 
 async def app_groups(
-    session: AsyncSession, conditions: list[ColumnElement[bool]], after: int
+    session: AsyncSession, conditions: list[ColumnElement[bool]], show: int
 ) -> tuple[Sequence[Row], bool]:
-    """50 apps with how many of these requests each sent, the most first, after the `after` first ones. One row
-    without an app is all made-up keys together. Also whether there are more behind these."""
+    """The first `show` apps with how many of these requests each sent, the most first. One row without an app is
+    all made-up keys together. Also whether there are more behind these.
+
+    Always from the start: the counts change, so a later page could miss an app that has moved up meanwhile."""
     count = func.count().label("requests")
     query = (
         select(App.id, App.name, App.is_deleted, count)
@@ -113,10 +114,10 @@ async def app_groups(
         .where(*conditions)
         .group_by(App.id)
         .order_by(count.desc(), func.lower(App.name), App.id)
-        .offset(after)
-        .limit(ROWS_TO_READ)
+        .limit(show + 1)  # one more than shown, to tell if there's more
     )
-    return first_page((await session.execute(query)).all())
+    rows = (await session.execute(query)).all()
+    return rows[:show], len(rows) > show
 
 
 async def provider_groups(session: AsyncSession, conditions: list[ColumnElement[bool]]) -> Sequence[Row]:

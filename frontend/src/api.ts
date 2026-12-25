@@ -562,9 +562,9 @@ export function getRequests(search: string, before?: string, group?: RequestFilt
   return callGateway<RequestList>("GET", query.size ? `/api/requests?${query}` : "/api/requests");
 }
 
-// `after` is how many groups are shown already, for "Load more".
-export function getRequestGroups(by: Grouping, search: string, after?: number) {
-  const query = new URLSearchParams({ by, ...(search && { search }), ...(after !== undefined && { after: String(after) }) });
+// `show` is how many apps, when more than the first 50: "Load more" asks for them all again.
+export function getRequestGroups(by: Grouping, search: string, show?: number) {
+  const query = new URLSearchParams({ by, ...(search && { search }), ...(show && show > 50 && { show: String(show) }) });
   return callGateway<RequestGroups>("GET", `/api/requests/groups?${query}`);
 }
 

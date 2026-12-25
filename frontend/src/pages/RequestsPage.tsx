@@ -37,13 +37,17 @@ const GROUPINGS = [
   { value: "provider", label: "By provider" },
 ] as const;
 
+const MORE_GROUPS = 50; // the gateway's page size
+
 export default function RequestsPage() {
   const [search, setSearch] = useKept("requests search", "");
   const [by, setBy] = useKept<Grouping | "all">("requests grouping", "all");
   const [opened, setOpened] = useKept<string[]>("requests open groups", []);
-  // The requests themselves, or their groups.
+  const [show, setShow] = useKept("requests groups shown", MORE_GROUPS);
+  // The requests themselves, or their groups. Not asked again when only `show` grows: "Load more" does that.
   const load = useCallback(
-    (): Promise<RequestList | RequestGroups> => (by === "all" ? getRequests(search) : getRequestGroups(by, search)),
+    (): Promise<RequestList | RequestGroups> =>
+      by === "all" ? getRequests(search) : getRequestGroups(by, search, show),
     [by, search]
   );
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);
@@ -57,17 +61,22 @@ export default function RequestsPage() {
 
   const more = () =>
     loadMore<RequestList | RequestGroups>(
-      (shown) =>
-        "groups" in shown
-          ? getRequestGroups(by as Grouping, search, shown.groups.length)
-          : getRequests(search, shown.requests[shown.requests.length - 1].request_id),
+      async (shown) => {
+        if ("requests" in shown) return getRequests(search, shown.requests[shown.requests.length - 1].request_id);
+        const next = await getRequestGroups(by as Grouping, search, show + MORE_GROUPS);
+        setShow(show + MORE_GROUPS);
+        return next;
+      },
+      // Groups come from the start again, in place of those shown. Requests come behind those shown.
       (shown, next) =>
-        "groups" in shown && "groups" in next
-          ? { ...next, groups: withNew(shown.groups, next.groups) }
-          : "requests" in shown && "requests" in next
-            ? { ...next, requests: [...shown.requests, ...next.requests] }
-            : shown
+        "requests" in shown && "requests" in next ? { ...next, requests: [...shown.requests, ...next.requests] } : next
     );
+
+  // Another search or grouping starts with every group closed: each open one would search all messages itself.
+  function closeGroups() {
+    setOpened([]);
+    setShow(MORE_GROUPS);
+  }
 
   function toggle(key: string) {
     setOpened(opened.includes(key) ? opened.filter((other) => other !== key) : [...opened, key]);
@@ -84,10 +93,21 @@ export default function RequestsPage() {
             label="Search requests"
             placeholder="Request ID, words, App: or Developer:"
             start={search}
-            onSearch={setSearch}
+            onSearch={(words) => {
+              closeGroups();
+              setSearch(words);
+            }}
             fields={REQUEST_FIELDS}
           />
-          <PickList label="Grouping" items={[...GROUPINGS]} value={by} onPick={setBy} />
+          <PickList
+            label="Grouping"
+            items={[...GROUPINGS]}
+            value={by}
+            onPick={(next) => {
+              closeGroups();
+              setBy(next);
+            }}
+          />
         </div>
         {requests && !noneYet && <Requests requests={requests} priceList={list!.price_list} noMatch={noMatch} />}
         {groups && noMatch && <p className="no-groups muted">No requests match</p>}
@@ -115,12 +135,6 @@ export default function RequestsPage() {
       )}
     </>
   );
-}
-
-// The next groups behind those shown. Counts change while the page is open, so one that's shown can come again.
-function withNew(shown: RequestGroup[], next: RequestGroup[]) {
-  const keys = new Set(shown.map(keyOf));
-  return [...shown, ...next.filter((group) => !keys.has(keyOf(group)))];
 }
 
 // Which requests are a group's, as the gateway is asked for them.

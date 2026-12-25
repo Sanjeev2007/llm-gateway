@@ -9,7 +9,7 @@ from sqlalchemy import Row, select, tuple_
 from app.core.dashboard_errors import bad_request, not_found
 from app.core.db import LARGEST_INTEGER, PositiveInteger
 from app.core.errors import provider_label
-from app.core.paging import ROWS_TO_READ, first_page
+from app.core.paging import PAGE_SIZE, ROWS_TO_READ, first_page
 from app.core.search import Search
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
@@ -114,7 +114,7 @@ async def list_groups(
     request: Request,
     by: Literal["app", "provider"],
     search: Search = "",
-    after: Annotated[int, Query(ge=0, le=LARGEST_INTEGER)] = 0,  # for apps: how many are shown already
+    show: Annotated[int, Query(ge=1, le=LARGEST_INTEGER)] = PAGE_SIZE,  # how many apps
 ) -> dict:
     async with request.app.state.session_factory() as session:
         conditions = [await matches_search(session, search)] if search else []
@@ -122,7 +122,7 @@ async def list_groups(
             rows, more = await provider_groups(session, conditions), False
             groups = [{"provider": row.provider, "requests": row.requests} for row in rows]
         else:
-            rows, more = await app_groups(session, conditions, after)
+            rows, more = await app_groups(session, conditions, show)
             groups = [
                 {
                     "app": None if row.id is None else {"id": row.id, "name": row.name, "deleted": row.is_deleted},

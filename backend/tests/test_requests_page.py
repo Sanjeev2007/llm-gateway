@@ -527,7 +527,7 @@ async def test_load_more_in_a_group_pages_within_it(client, engine, key_secret):
     assert ids == [f"r{number:03}" for number in reversed(range(1, 120, 2))]
 
 
-async def test_the_groups_of_apps_come_50_at_a_time_in_as_many_queries_as_one(client, engine, key_secret):
+async def test_the_groups_of_apps_come_50_more_at_a_time_in_as_many_queries_as_one(client, engine, key_secret):
     async def asked(browser):
         return await groups(browser, "app")
 
@@ -539,12 +539,23 @@ async def test_the_groups_of_apps_come_50_at_a_time_in_as_many_queries_as_one(cl
         await add_request(engine, f"r{number:02}", gateway_key_id=key)
 
     first = await groups(client, "app")
-    second = await groups(client, "app", after=50)
+    all_of_them = await groups(client, "app", show=100)
 
-    assert (len(first["groups"]), first["more"], len(second["groups"]), second["more"]) == (50, True, 5, False)
-    names = [name for name, _ in app_counts(first) + app_counts(second)]
-    assert names == [f"app {number:02}" for number in range(55)]
+    assert (len(first["groups"]), first["more"], len(all_of_them["groups"]), all_of_them["more"]) == (50, True, 55, False)
+    assert [name for name, _ in app_counts(all_of_them)] == [f"app {number:02}" for number in range(55)]
     assert len(await queries_of(client, asked)) == for_one
+
+
+async def test_an_app_that_moves_up_before_load_more_is_not_left_out(client, engine, key_secret):
+    for number in range(51):
+        _, key = await add_app(engine, f"app {number:02}")
+        await add_request(engine, f"r{number:02}", gateway_key_id=key)
+    assert "app 50" not in [name for name, _ in app_counts(await groups(client, "app"))]
+    await add_request(engine, "another", gateway_key_id=key)  # the last one is now the first
+
+    names = [name for name, _ in app_counts(await groups(client, "app", show=100))]
+
+    assert names == ["app 50", *(f"app {number:02}" for number in range(50))]
 
 
 @pytest.mark.parametrize(
@@ -555,7 +566,7 @@ async def test_the_groups_of_apps_come_50_at_a_time_in_as_many_queries_as_one(cl
         "/api/requests?app=surveys",
         "/api/requests/groups",
         "/api/requests/groups?by=model",
-        "/api/requests/groups?by=app&after=-1",
+        "/api/requests/groups?by=app&show=0",
     ],
 )
 async def test_an_unknown_group_is_refused(client, address):
