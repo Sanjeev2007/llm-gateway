@@ -49,7 +49,8 @@ const rows = () => screen.getAllByRole("row").slice(1);
 const texts = () => rows().map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
 const names = () => rows().map((row) => row.querySelector("b")?.textContent);
 const box = () => screen.getByRole("textbox", { name: "Search apps" });
-const noMatch = () => screen.queryByRole("cell", { name: "No apps match" });
+const noMatch = () => screen.queryByRole("cell", { name: /^No apps match/ });
+const HINT = "No apps match. Press Enter to search the keys.";
 const bodies = (fetch: ReturnType<typeof gateway>, path: string) => callsTo(fetch, path).map(([, init]) => init?.body);
 
 fakeTimersForEachTest(new Date("2026-12-23T12:00:00Z"));
@@ -439,6 +440,64 @@ describe("the key search", () => {
     await enter();
 
     expect(sent(fetch)).toEqual([]);
+  });
+
+  it.each(["key:8f3k", " KEY: 8f3k "])("takes '%s' for the key part 8f3k", async (typed) => {
+    const fetch = keysOnly(matches([1, false]));
+    await open("/apps");
+    type("Search apps", typed);
+
+    await enter();
+
+    expect(sent(fetch)).toEqual(['{"part":"8f3k"}']);
+    expect(appNames()).toEqual(["Survey chat"]);
+    expect(window.location.href).not.toContain("8f3k");
+  });
+
+  it("asks nothing for key: with nothing behind it", async () => {
+    const fetch = keysOnly();
+    await open("/apps");
+    type("Search apps", "key: ");
+
+    await enter();
+
+    expect(sent(fetch)).toEqual([]);
+  });
+
+  it("tells an admin to press Enter, until the keys were asked", async () => {
+    const search = held();
+    keysOnly(search.reply);
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await pass(500);
+    expect(noMatch()).toHaveTextContent(HINT);
+
+    await enter();
+    expect(noMatch()).toHaveTextContent(/^No apps match$/);
+    await search.release(matches());
+
+    expect(noMatch()).toHaveTextContent(/^No apps match$/);
+    type("Search apps", "8f3kx");
+    expect(noMatch()).toHaveTextContent(HINT);
+  });
+
+  it("tells to press Enter again after a refusal", async () => {
+    keysOnly(refused(400, "bad_request", "too short"));
+    await open("/apps");
+    type("Search apps", "8f");
+
+    await enter();
+
+    expect(noMatch()).toHaveTextContent(HINT);
+  });
+
+  it("never tells a viewer to press Enter", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], "/api/apps": [answer(LIST)], [NAMES]: [answer(list([]))] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+
+    expect(noMatch()).toHaveTextContent(/^No apps match$/);
   });
 
   it("asks the browser to keep and check nothing that's typed", async () => {

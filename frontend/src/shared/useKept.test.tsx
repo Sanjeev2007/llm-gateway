@@ -100,6 +100,9 @@ function dashboardWith(replies: Record<string, Reply[]> = {}) {
   });
 }
 
+// The empty Apps list, to an admin whose keys weren't asked for.
+const ASK_WITH_ENTER = "No apps match. Press Enter to search the keys.";
+
 const box = (label: string) => screen.getByRole("textbox", { name: label });
 const names = () => screen.getAllByRole("row").slice(1).map((row) => row.querySelector("b > span")?.textContent);
 const rowText = () => screen.getAllByRole("row").slice(1).map((row) => row.textContent).join(" ");
@@ -272,7 +275,7 @@ describe("a search that stays", () => {
     await followInMenu("Apps");
 
     expect(box("Search apps")).toHaveValue("PART8f3k");
-    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: ASK_WITH_ENTER })).toBeInTheDocument();
     expect(callsTo(fetch, "/api/keys/search")).toHaveLength(1);
     await enter("Search apps");
     expect(callsTo(fetch, "/api/keys/search")).toHaveLength(2);
@@ -300,7 +303,7 @@ describe("a search that stays", () => {
     await followInMenu("Requests");
     await followInMenu("Apps");
 
-    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: ASK_WITH_ENTER })).toBeInTheDocument();
   });
 
   it("drops a key search answered after the page was left, so that Enter asks again", async () => {
@@ -311,7 +314,7 @@ describe("a search that stays", () => {
     await followInMenu("Requests");
     await late.release(KEY_FOUND);
     await followInMenu("Apps");
-    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: ASK_WITH_ENTER })).toBeInTheDocument();
     await enter("Search apps");
 
     expect(callsTo(fetch, "/api/keys/search")).toHaveLength(2);

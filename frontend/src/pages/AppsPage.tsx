@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { appChangeCount, getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -31,7 +31,7 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
   const [search, setSearch] = useKept("apps search", "");
   const load = useCallback(() => getApps(search), [search]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
-  const { found, dropFound, findKeys } = useKeySearch(isAdmin);
+  const { found, asked, dropFound, findKeys } = useKeySearch(isAdmin);
   const loaded = page.state === "loaded" ? page.data : undefined;
 
   // The apps a key was found in come first, then those found by name or developer, each app once. While a newer
@@ -78,7 +78,9 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
               onEnter={findKeys}
             />
           </div>
-          {loaded && <Apps apps={apps} matches={found.matches} none={!asking} />}
+          {loaded && (
+            <Apps apps={apps} matches={found.matches} none={!asking} enterHint={isAdmin && !asked} />
+          )}
           {loaded?.more && !stale && <LoadMore firstPage={firstPage} onPress={more} />}
         </div>
       )}
@@ -99,7 +101,7 @@ function useKeySearch(isAdmin: boolean) {
   // Dropped after a change to an app, or a row could show it as it was. Only Enter asks again.
   const current = kept.changes === appChangeCount() ? kept : NOT_ASKED;
   // The text whose keys were asked for, until something else is typed.
-  const asked = useRef(current.part);
+  const [asked, setAsked] = useState(current.part);
   // Numbered, so that a late answer to an older search is dropped, also one for the same text.
   const newest = useRef(0);
   const onScreen = useOnScreen();
@@ -107,17 +109,18 @@ function useKeySearch(isAdmin: boolean) {
   // What was found belongs to the text as it was.
   function dropFound() {
     keep(NOT_ASKED);
-    asked.current = "";
+    setAsked("");
     newest.current += 1;
   }
 
   // Once per text.
   async function findKeys(typed: string) {
-    const part = typed.trim();
-    if (!isAdmin || !part || asked.current === part) {
+    // "key:8f3k" asks for 8f3k, as the part alone does.
+    const part = typed.trim().replace(/^key:\s*/i, "");
+    if (!isAdmin || !part || asked === part) {
       return;
     }
-    asked.current = part;
+    setAsked(part);
     const changes = appChangeCount();
     const mine = ++newest.current;
     // Also dropped once the page was left, or it could be kept beside what's searched by then.
@@ -129,18 +132,24 @@ function useKeySearch(isAdmin: boolean) {
       }
     } catch (refusal) {
       if (wanted()) {
-        asked.current = ""; // so that Enter tries again
+        setAsked(""); // so that Enter tries again
         popUpRefusal(refusal);
       }
     }
   }
 
   // A viewer, who may have been an admin when it was found, sees none of it.
-  return { found: isAdmin ? current.found : NO_KEYS, dropFound, findKeys };
+  return { found: isAdmin ? current.found : NO_KEYS, asked, dropFound, findKeys };
 }
 
-// `none`: an empty list says that nothing matches. Not while the answer is still awaited.
-function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["matches"]; none: boolean }) {
+interface AppsProps {
+  apps: AppRow[];
+  matches: KeyMatches["matches"];
+  none: boolean; // an empty list says that nothing matches. Not while the answer is still awaited.
+  enterHint: boolean; // and that Enter would search the keys, which nothing else on the page says
+}
+
+function Apps({ apps, matches, none, enterHint }: AppsProps) {
   return (
     <TableBox>
       <thead>
@@ -158,7 +167,9 @@ function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["ma
         {apps.map((app) => (
           <Row key={app.id} app={app} matches={matches.filter((match) => match.app_id === app.id)} />
         ))}
-        {none && !apps.length && <NoneRow columns={7}>No apps match</NoneRow>}
+        {none && !apps.length && (
+          <NoneRow columns={7}>{enterHint ? "No apps match. Press Enter to search the keys." : "No apps match"}</NoneRow>
+        )}
       </tbody>
     </TableBox>
   );

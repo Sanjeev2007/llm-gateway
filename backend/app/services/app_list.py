@@ -66,12 +66,12 @@ NEWEST_USE = (
 )
 
 
-def _has_developer(words: str) -> ColumnElement[bool]:
-    """A developer who is on the app now has these words in their name or email."""
+def _has_developer(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
+    """A developer who is on the app now has these words in one of these columns: by default name or email."""
     by_developer = (
         select(AppDeveloper.app_id)
         .join(Developer, Developer.id == AppDeveloper.developer_id)
-        .where(or_(contains(Developer.name, words), contains(Developer.email, words)))
+        .where(or_(*(contains(column, words) for column in columns)))
     )
     return App.id.in_(by_developer)
 
@@ -88,17 +88,26 @@ def _has_status(word: str, today: date) -> ColumnElement[bool]:
     return or_(false(), *(fits for status, fits in statuses.items() if status.startswith(word.lower())))
 
 
+def _named(words: str) -> ColumnElement[bool]:
+    """Any part of the app's name, or of the name of a developer who is on it now."""
+    return or_(contains(App.name, words), _has_developer(words, (Developer.name,)))
+
+
 def _found_by(words: str) -> ColumnElement[bool]:
     """Any part of the app's name, or of the name or email of a developer who is on it now."""
     return or_(contains(App.name, words), _has_developer(words))
 
 
 def _matches(search: str, today: date) -> list[ColumnElement[bool]]:
-    """What the search box takes: name:, developer: and status:, and words for a name or a developer."""
+    """What the search box takes: these fields, and words for an app's name or a developer."""
     fields = {
-        "name": partial(contains, App.name),
+        "name": _named,
+        "email": partial(_has_developer, columns=(Developer.email,)),
         "developer": _has_developer,
+        "people": _has_developer,
         "status": partial(_has_status, today=today),
+        # Keys are only looked through on Enter, by the address for admins, which saves the look (keys.py).
+        "key": lambda _: false(),
     }
     return field_conditions(search, fields, _found_by)
 

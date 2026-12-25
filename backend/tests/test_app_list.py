@@ -295,10 +295,13 @@ async def test_a_viewer_can_search(admin, engine):
         assert await _found(viewer, "pil") == ["Pilot"]
 
 
-async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin, engine):
+@pytest.mark.parametrize("search", ["secretPART", "key:secretPART", "key:gw_secretPART123456"])
+async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin, engine, search):
     await _add_key(engine, await _add_app(engine, "Pilot"), "gw_secretPART123456")
 
-    assert await _found(admin, "secretPART") == []
+    assert await _found(admin, search) == []
+    async with viewer_of(admin, engine) as viewer:
+        assert await _found(viewer, search) == []
     assert await query_rows(engine, "SELECT id FROM audit_records WHERE action = 'key_looked_at'") == []
 
 
@@ -306,7 +309,25 @@ async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin
     ("search", "found"),
     [
         ("name:pil", ["Pilot", "Old pilot"]),
-        ("name:ravi", []),  # not a developer's name
+        ("name:ravi", ["Survey chat"]),  # a developer's name too
+        ("name:kumar", ["Survey chat"]),
+        ('name:"ravi kumar"', ["Survey chat"]),
+        ("NAME: Lea", ["Pilot", "Old pilot"]),
+        ("name:acme", []),  # not a developer's email
+        ("name:sam", []),  # taken off the app
+        ("kumar", ["Survey chat"]),  # a second name alone
+        ("email:ravi@", ["Survey chat"]),
+        ("email:ACME.in", ["Survey chat"]),
+        ("email:kumar", []),  # not the name
+        ("email:sam", []),  # taken off the app
+        ("people:kumar", ["Survey chat"]),
+        ("people:acme.in", ["Survey chat"]),
+        ("people:pilot", []),  # not the app's name
+        ("people:sam", []),  # taken off the app
+        ("key:8f3k", []),  # keys are only searched on Enter
+        ("KEY: 8f3k", []),
+        ("key:pilot", []),  # not the app's name either
+        ("key:", ["Forgotten", "Pilot", "Survey chat", "Old pilot"]),
         ("developer:ravi", ["Survey chat"]),
         ("developer:ACME.in", ["Survey chat"]),
         ("developer:pilot", []),  # not the app's name
