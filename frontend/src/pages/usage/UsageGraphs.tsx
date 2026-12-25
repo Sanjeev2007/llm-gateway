@@ -4,11 +4,11 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { useState } from "react";
 import type { PriceList, UsageReport, UsageStep, UsageTotals } from "../../api";
 import { formatCount } from "../../shared/formatCount";
 import { formatCost, formatMoney } from "../../shared/formatMoney";
 import { formatTook } from "../../shared/requestLooks";
+import { useKept } from "../../shared/useKept";
 import { ColumnGraph, LineGraph, type Step } from "./Graph";
 import { PER_STEP, costOf, formatUsageCost, stepName, tokensOf } from "./usageWords";
 
@@ -42,13 +42,14 @@ interface GraphsProps {
   period: string; // the timeframe in words, like "in 30 days"
 }
 
-export default function UsageGraphs({ report, period, dated }: GraphsProps & { dated: boolean }) {
+// `page` remembers what was picked on the big graph.
+export default function UsageGraphs({ page, report, period, dated }: GraphsProps & { page: string; dated: boolean }) {
   const steps = report.series.map((step) => stepName(report.step, step.starts_at, dated));
   const per = PER_STEP[report.step];
 
   return (
     <>
-      <MainGraph report={report} period={period} steps={steps} per={per} />
+      <MainGraph page={page} report={report} period={period} steps={steps} per={per} />
       <div className="usage-two">
         <Unanswered report={report} steps={steps} per={per} />
         <ReplyTimes series={report.series} steps={steps} per={per} />
@@ -57,8 +58,8 @@ export default function UsageGraphs({ report, period, dated }: GraphsProps & { d
   );
 }
 
-function MainGraph({ report, period, steps, per }: GraphsProps & { steps: Step[]; per: string }) {
-  const [picked, setPicked] = useState<Measure>("Cost");
+function MainGraph({ page, report, period, steps, per }: GraphsProps & { page: string; steps: Step[]; per: string }) {
+  const [picked, setPicked] = useKept<Measure>(`${page} graph`, "Cost");
   const { value, say, tick, least } = PICKS[picked];
   // The gateway's own sum: adding up rounded steps could differ from the tile.
   const sum = `${say(report.total, report.price_list)} ${period}`;

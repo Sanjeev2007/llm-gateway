@@ -1,5 +1,15 @@
 /* v6's apps list. */
 .apps {
+  /* What the list is kept to, when it's the Live map's other busy apps, with the way back to all. */
+  & .from-map {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px 0;
+  }
+
   /* A very long name is cut, and the "Key match" mark goes under it when there's no room beside it, so that the
      other columns stay in view. */
   & .name b {

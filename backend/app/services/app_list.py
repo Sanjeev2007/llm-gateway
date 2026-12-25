@@ -66,12 +66,17 @@ NEWEST_USE = (
 )
 
 
-def _has_developer(words: str) -> ColumnElement[bool]:
-    """A developer who is on the app now has these words in their name or email."""
+def _holds(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
+    """A developer has these words in one of these columns: by default name or email."""
+    return or_(*(contains(column, words) for column in columns))
+
+
+def _has_developer(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
+    """A developer who is on the app now holds these words."""
     by_developer = (
         select(AppDeveloper.app_id)
         .join(Developer, Developer.id == AppDeveloper.developer_id)
-        .where(or_(contains(Developer.name, words), contains(Developer.email, words)))
+        .where(_holds(words, columns))
     )
     return App.id.in_(by_developer)
 
@@ -88,19 +93,46 @@ def _has_status(word: str, today: date) -> ColumnElement[bool]:
     return or_(false(), *(fits for status, fits in statuses.items() if status.startswith(word.lower())))
 
 
+def _named(words: str) -> ColumnElement[bool]:
+    """Any part of the app's name, or of the name of a developer who is on it now."""
+    return or_(contains(App.name, words), _has_developer(words, (Developer.name,)))
+
+
 def _found_by(words: str) -> ColumnElement[bool]:
     """Any part of the app's name, or of the name or email of a developer who is on it now."""
     return or_(contains(App.name, words), _has_developer(words))
 
 
 def _matches(search: str, today: date) -> list[ColumnElement[bool]]:
-    """What the search box takes: name:, developer: and status:, and words for a name or a developer."""
+    """What the search box takes: these fields, and words for an app's name or a developer."""
     fields = {
-        "name": partial(contains, App.name),
+        "name": _named,
+        "email": partial(_has_developer, columns=(Developer.email,)),
         "developer": _has_developer,
+        "people": _has_developer,
         "status": partial(_has_status, today=today),
+        # Keys are only looked through on Enter, by the address for admins, which saves the look (keys.py).
+        "key": lambda _: false(),
     }
     return field_conditions(search, fields, _found_by)
+
+
+def _why_found(search: str) -> list[ColumnElement[bool]]:
+    """What makes a developer of a found app the reason it was found: any one of these. For name: and plain words
+    only if the app's own name doesn't hold them, or a search like "a" would name a developer on every row."""
+
+    def beside_the_apps_name(words, columns=(Developer.name, Developer.email)):
+        return and_(~contains(App.name, words), _holds(words, columns))
+
+    fields = {
+        "name": partial(beside_the_apps_name, columns=(Developer.name,)),
+        "email": partial(_holds, columns=(Developer.email,)),
+        "developer": _holds,
+        "people": _holds,
+        "status": lambda _: false(),
+        "key": lambda _: false(),
+    }
+    return field_conditions(search, fields, beside_the_apps_name)
 
 
 async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, datetime | None]:
@@ -123,17 +155,29 @@ def newest_months() -> Select:
 
 
 async def list_apps(
-    session_factory: async_sessionmaker[AsyncSession], now: datetime, today: date, search: str, after: int | None
+    session_factory: async_sessionmaker[AsyncSession],
+    now: datetime,
+    today: date,
+    search: str,
+    after: int | None,
+    only: ColumnElement[bool] | None = None,
 ) -> dict:
-    """50 apps, and whether there are more behind these. `after` is the id of the last app shown."""
-    query = select(App).where(*_matches(search, today)).order_by(*ORDER).limit(ROWS_TO_READ)
+    """50 apps, and whether there are more behind these. `after` is the id of the last app shown.
+
+    `only` keeps the list to some of the apps, and then "of" says how many those are, whatever is searched.
+    """
+    kept_to = [] if only is None else [only]
+    query = select(App).where(*kept_to, *_matches(search, today)).order_by(*ORDER).limit(ROWS_TO_READ)
     if after is not None:
         # Behind where that app is now, also if it was renamed or deleted and no longer matches.
         last = aliased(App)
         query = query.where(last.id == after, tuple_(*ORDER) > tuple_(last.is_deleted, func.lower(last.name)))
     async with session_factory() as session:
         apps, more = first_page((await session.scalars(query)).all())
-    return {"apps": await _rows(session_factory, apps, now, today), "more": more}
+        total = {}
+        if only is not None:
+            total = {"of": await session.scalar(select(func.count()).select_from(App).where(only))}
+    return {"apps": await _rows(session_factory, apps, now, today, search), "more": more, **total}
 
 
 async def list_apps_by_id(
@@ -146,9 +190,10 @@ async def list_apps_by_id(
 
 
 async def _rows(
-    session_factory: async_sessionmaker[AsyncSession], apps: Sequence[App], now: datetime, today: date
+    session_factory: async_sessionmaker[AsyncSession], apps: Sequence[App], now: datetime, today: date, search: str = ""
 ) -> list[dict]:
-    """What the page shows of these apps, in the same few queries however many there are."""
+    """What the page shows of these apps, in the same few queries however many there are. `search` is what found
+    them: each row then names the developers it was found by."""
     if not apps:
         return []
     app_ids = [app.id for app in apps]
@@ -176,6 +221,17 @@ async def _rows(
             session,
             select(months.c.app_id, func.sum(months.c.spent_amount)).group_by(months.c.app_id),
         )
+        found_by = {}
+        if search:
+            matched = (
+                select(AppDeveloper.app_id, Developer.name)
+                .join(Developer, Developer.id == AppDeveloper.developer_id)
+                .join(App, App.id == AppDeveloper.app_id)
+                .where(AppDeveloper.app_id.in_(app_ids), or_(false(), *_why_found(search)))
+                .order_by(func.lower(Developer.name), Developer.id)
+            )
+            for app_id, name in await session.execute(matched):
+                found_by.setdefault(app_id, []).append(name)
 
     rows = []
     for app in apps:
@@ -187,6 +243,7 @@ async def _rows(
                 "status": _status(app, last_used or app.created_at, today),
                 **_describe_key(keys.get(app.id)),
                 "developers": developers.get(app.id, 0),
+                "found_by_developers": found_by.get(app.id, []),
                 "requests_7d": in_last_week.get(app.id, 0),
                 "spent": money_text(spent.get(app.id, Decimal(0))),
                 "last_used": last_used,

@@ -4,12 +4,13 @@ import { BrowserRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 import { fakeTimersForEachTest, pass, pickFrom, typeDate } from "../test-gateway";
 import { TimeframePicker, useTimeframe, type Timeframe } from "./TimeframePicker";
+import { Keeper } from "./useKept";
 
 /** What the page would send now. */
 let sent: Timeframe;
 
 function Page() {
-  const [timeframe, setTimeframe] = useTimeframe("week");
+  const [timeframe, setTimeframe] = useTimeframe("audit", "week");
   sent = timeframe;
   return (
     <>
@@ -23,7 +24,9 @@ function open(search = "") {
   window.history.pushState({}, "", `/audit${search}`);
   return render(
     <BrowserRouter>
-      <Page />
+      <Keeper>
+        <Page />
+      </Keeper>
     </BrowserRouter>,
   );
 }

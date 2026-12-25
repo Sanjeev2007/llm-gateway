@@ -18,7 +18,7 @@ const DESCRIPTION = "Who did what and when. Kept forever.";
 
 export default function AuditPage() {
   const [filters, setFilters] = useKept<AuditFilters>("audit filters", {});
-  const [timeframe, setTimeframe] = useTimeframe("week");
+  const [timeframe, setTimeframe] = useTimeframe("audit", "week");
   // The filters come back with their records, so what the page says about an empty list fits the list shown.
   const load = useCallback(
     () => getAudit({ ...filters, ...timeframe }).then((list) => ({ ...list, filters })),

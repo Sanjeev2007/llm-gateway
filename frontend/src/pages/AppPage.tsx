@@ -18,7 +18,7 @@ import BudgetThisMonth from "./app/BudgetThisMonth";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
-import UsageOfTimeframe, { UsagePicker } from "./usage/UsageOfTimeframe";
+import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
 import "./AppPage.css";
 
 export interface PartProps {
@@ -56,6 +56,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   const [address, changeAddress] = useAddress();
   const tab = address.get("tab") === "settings" ? "settings" : "usage";
   const askUsage = useCallback((timeframe: Timeframe) => getAppUsage(app.id, timeframe), [app.id]);
+  const [timeframe, setTimeframe] = useUsageTimeframe("app usage");
   // Counts the removals that replaced the key. The key section then starts again, without any key it held.
   const [newKeys, setNewKeys] = useState(0);
 
@@ -94,9 +95,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             "Never used"
           )
         }
-      >
-        {tab === "usage" && <UsagePicker />}
-      </PageHead>
+      />
 
       <Tabs
         value={tab}
@@ -109,7 +108,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
         </TabsList>
         <TabsPanel value="usage">
           <div className="usage">
-            <UsageOfTimeframe ask={askUsage} />
+            <UsageOfTimeframe page="app usage" timeframe={timeframe} onPick={setTimeframe} ask={askUsage} />
             <BudgetThisMonth app={app} />
           </div>
         </TabsPanel>

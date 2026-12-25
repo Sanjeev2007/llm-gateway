@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   ADMIN,
@@ -7,6 +7,7 @@ import {
   callsTo,
   columns,
   fakeTimersForEachTest,
+  followInMenu,
   gateway,
   heading,
   held,
@@ -26,6 +27,7 @@ const app = (id: number, name: string, changes = {}) => ({
   key_start: "gw_8f3k…",
   key_state: "working",
   developers: 2,
+  found_by_developers: [],
   requests_7d: 1284,
   spent: "18.42",
   last_used: "2026-12-23T11:58:00Z",
@@ -49,7 +51,8 @@ const rows = () => screen.getAllByRole("row").slice(1);
 const texts = () => rows().map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
 const names = () => rows().map((row) => row.querySelector("b")?.textContent);
 const box = () => screen.getByRole("textbox", { name: "Search apps" });
-const noMatch = () => screen.queryByRole("cell", { name: "No apps match" });
+const noMatch = () => screen.queryByRole("cell", { name: /^No apps match/ });
+const HINT = "No apps match. Press Enter to search the keys.";
 const bodies = (fetch: ReturnType<typeof gateway>, path: string) => callsTo(fetch, path).map(([, init]) => init?.body);
 
 fakeTimersForEachTest(new Date("2026-12-23T12:00:00Z"));
@@ -201,6 +204,46 @@ describe("the Apps page", () => {
   });
 });
 
+describe("the developers a row was found by", () => {
+  const omar = { found_by_developers: ["Omar Farouk"] };
+  const both = { found_by_developers: ["Omar Farouk", "Omar Garcia"], key_state: "none", key_start: null };
+  const lines = () => rows().map((row) => row.querySelector(".sub")?.textContent);
+
+  it("are named before the key, only on the rows a developer found", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [NAMES]: [answer(list([app(1, "Survey chat", omar), app(2, "Pilot", both), app(3, "Omar's app")]))],
+    });
+    await open("/apps");
+
+    type("Search apps", "omar");
+    await pass(500);
+
+    expect(lines()).toEqual([
+      "Developer: Omar Farouk · gw_8f3k…",
+      "Developers: Omar Farouk, Omar Garcia · no key yet",
+      "gw_8f3k…",
+    ]);
+    expect(screen.getByRole("link", { name: /Developer: Omar Farouk/ })).toHaveAttribute("href", "/apps/1");
+  });
+
+  it("are named on the rows Load more adds", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [NAMES]: [answer(list(many(1, 50), { more: true })), answer(list(many(51, 51, omar)))],
+    });
+    await open("/apps");
+    type("Search apps", "omar");
+    await pass(500);
+
+    await press("Load more");
+
+    expect(lines().at(-1)).toBe("Developer: Omar Farouk · gw_8f3k…");
+  });
+});
+
 describe("Load more on the Apps page", () => {
   const first = list(many(1, 50), { more: true });
 
@@ -247,6 +290,141 @@ describe("Load more on the Apps page", () => {
 
     expect(names()).toHaveLength(51);
     expect(names().slice(-2)).toEqual(["app 050 b", "app 051"]);
+  });
+});
+
+describe("the Live map's other busy apps", () => {
+  const MONTH = "/api/apps?others=true&timeframe=month";
+  const WITHIN = "/api/apps/search?others=true&timeframe=month";
+  const OTHERS = "/apps?others=true&timeframe=month";
+  const some = (apps: object[], of = apps.length, changes = {}) => answer(list(apps, { of, ...changes }));
+  const said = () => document.querySelector(".from-map p")?.textContent;
+  const openLink = async (name: RegExp) => {
+    fireEvent.click(screen.getByRole("link", { name }));
+    await pass();
+  };
+  // The map with one app of its own and one other, whose line leads to the list.
+  const map = answer({
+    price_list: "real",
+    tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "0.00", budget: "0.00" } },
+    apps: [{ id: 1, name: "Survey chat", requests: 9, refused: 0, failed: 0 }],
+    other_apps: [{ id: 2, requests: 1, refused: 0, failed: 0 }],
+    gateway: { running: 0, requests: 10, refused: 0, unknown_key: 0 },
+    providers: [],
+  });
+  const server = (replies: Record<string, Reply[]> = {}) =>
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      "/api/apps/2": [unreachable],
+      "/api/live-map?timeframe=3-days": [map],
+      "/api/apps?others=true&timeframe=3-days": [some([APPS[1]])],
+      ...replies,
+    });
+
+  it("are the only ones listed, under a line that says so, with the way back to all", async () => {
+    const fetch = server({ [MONTH]: [some([APPS[1], APPS[2]], 893)] });
+    await open(OTHERS);
+
+    expect(said()).toBe("893 other busy apps from the Live map, last 30 days");
+    expect(names()).toEqual(["Report writer", "Summariser"]);
+    expect(callsTo(fetch, "/api/apps")).toHaveLength(0);
+
+    await press("Show all apps");
+
+    expect(window.location.pathname + window.location.search).toBe("/apps");
+    expect(names()).toHaveLength(5);
+    expect(said()).toBeUndefined();
+  });
+
+  it("are named by a custom timeframe's dates", async () => {
+    const query = "others=true&timeframe=custom&from=2026-12-14&to=2026-12-20&also=7";
+    server({ [`/api/apps?${query}`]: [some([APPS[1]])] });
+
+    await open(`/apps?${query}`);
+
+    expect(said()).toBe("1 other busy app from the Live map, 14 Dec 2026 to 20 Dec 2026");
+  });
+
+  it("load 50 more at a time, of the same map", async () => {
+    server({
+      [MONTH]: [some(many(1, 50), 52, { more: true })],
+      [`${MONTH}&after=50`]: [some(many(51, 52), 52)],
+    });
+    await open(OTHERS);
+
+    await press("Load more");
+
+    expect(names()).toHaveLength(52);
+  });
+
+  it("are searched with a box of their own, and the plain page keeps what was searched on it", async () => {
+    const fetch = server({
+      [NAMES]: [answer(list([APPS[0]]))],
+      "/api/apps/search?others=true&timeframe=3-days": [some([APPS[2]], 1)],
+    });
+    await open("/apps");
+    type("Search apps", "surv");
+    await pass(500);
+    await followInMenu("Live map");
+    await openLink(/^1 other busy app/);
+    expect(box()).toHaveValue("");
+
+    type("Search apps", "summ");
+    await pass(500);
+    expect(names()).toEqual(["Summariser"]);
+    expect(bodies(fetch, "/api/apps/search?others=true&timeframe=3-days")).toEqual(['{"search":"summ"}']);
+    expect(window.location.href).not.toContain("summ");
+
+    await followInMenu("Apps");
+
+    expect(window.location.search).toBe("");
+    expect(box()).toHaveValue("surv");
+    expect(names()).toEqual(["Survey chat"]);
+    await followInMenu("Live map");
+    await openLink(/^1 other busy app/);
+    expect(box()).toHaveValue("");
+  });
+
+  it("are the same list again, with what was searched in it, on Back from an app's page", async () => {
+    server({ [MONTH]: [some([APPS[1]])], [WITHIN]: [some([APPS[1]])] });
+    await open(OTHERS);
+    type("Search apps", "writer");
+    await pass(500);
+    await openLink(/Report writer/);
+    expect(window.location.pathname).toBe("/apps/2");
+
+    act(() => window.history.back());
+    await pass(100);
+
+    expect(window.location.pathname + window.location.search).toBe(OTHERS);
+    expect(box()).toHaveValue("writer");
+    expect(names()).toEqual(["Report writer"]);
+  });
+
+  it("show on Enter the apps whose key matches, as the plain page does", async () => {
+    server({
+      [MONTH]: [some([APPS[1]])],
+      [WITHIN]: [some([], 1)],
+      "/api/keys/search": [answer({ matches: [{ app_id: 1, cancelled: false }], apps: [APPS[0]] })],
+    });
+    await open(OTHERS);
+    type("Search apps", "8f3k");
+
+    fireEvent.submit(box());
+    await pass();
+
+    expect(names()).toEqual(["Survey chat Key match"]);
+  });
+
+  it("say when none are left, and not that there are no apps", async () => {
+    server({ [MONTH]: [some([])] });
+
+    await open(OTHERS);
+
+    expect(screen.getByRole("cell", { name: "No other busy apps in this period any more" })).toBeInTheDocument();
+    expect(said()).toBe("0 other busy apps from the Live map, last 30 days");
+    expect(heading("No apps yet")).not.toBeInTheDocument();
   });
 });
 
@@ -439,6 +617,64 @@ describe("the key search", () => {
     await enter();
 
     expect(sent(fetch)).toEqual([]);
+  });
+
+  it.each(["key:8f3k", " KEY: 8f3k "])("takes '%s' for the key part 8f3k", async (typed) => {
+    const fetch = keysOnly(matches([1, false]));
+    await open("/apps");
+    type("Search apps", typed);
+
+    await enter();
+
+    expect(sent(fetch)).toEqual(['{"part":"8f3k"}']);
+    expect(appNames()).toEqual(["Survey chat"]);
+    expect(window.location.href).not.toContain("8f3k");
+  });
+
+  it("asks nothing for key: with nothing behind it", async () => {
+    const fetch = keysOnly();
+    await open("/apps");
+    type("Search apps", "key: ");
+
+    await enter();
+
+    expect(sent(fetch)).toEqual([]);
+  });
+
+  it("tells an admin to press Enter, until the keys were asked", async () => {
+    const search = held();
+    keysOnly(search.reply);
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await pass(500);
+    expect(noMatch()).toHaveTextContent(HINT);
+
+    await enter();
+    expect(noMatch()).toHaveTextContent(/^No apps match$/);
+    await search.release(matches());
+
+    expect(noMatch()).toHaveTextContent(/^No apps match$/);
+    type("Search apps", "8f3kx");
+    expect(noMatch()).toHaveTextContent(HINT);
+  });
+
+  it("tells to press Enter again after a refusal", async () => {
+    keysOnly(refused(400, "bad_request", "too short"));
+    await open("/apps");
+    type("Search apps", "8f");
+
+    await enter();
+
+    expect(noMatch()).toHaveTextContent(HINT);
+  });
+
+  it("never tells a viewer to press Enter", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], "/api/apps": [answer(LIST)], [NAMES]: [answer(list([]))] });
+    await open("/apps");
+    type("Search apps", "8f3k");
+    await enter();
+
+    expect(noMatch()).toHaveTextContent(/^No apps match$/);
   });
 
   it("asks the browser to keep and check nothing that's typed", async () => {

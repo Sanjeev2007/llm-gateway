@@ -1,10 +1,10 @@
-// The timeframe of a page: a list of choices, and for "Custom" a From and a To. The choice is kept in the
-// page's address (?timeframe=…&from=…&to=…), so a reload keeps it.
+// The timeframe of a page: a list of choices, and for "Custom" a From and a To. The choice is in the page's
+// address (?timeframe=…&from=…&to=…), so a reload keeps it, and each page remembers it until the login ends.
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@ui-sdk/react/date-picker";
 import { Field, FieldError } from "@ui-sdk/react/field";
 import { useEffect, useMemo, useState } from "react";
 import { PickList } from "./PickList";
-import { useAddress } from "./useAddress";
+import { useKeptAddress } from "./useKept";
 import "./TimeframePicker.css";
 
 const CHOICES = [
@@ -59,22 +59,39 @@ function whyNot(from: string, to: string): string | undefined {
   }
 }
 
-/** The timeframe in the page's address, and how to change it. `fallback` is the page's default. */
-export function useTimeframe(fallback: Exclude<Choice, "custom">): [Timeframe, (next: Timeframe) => void] {
-  const [address, changeAddress] = useAddress();
-  const asked = address.get("timeframe");
-  const from = address.get("from") ?? undefined;
-  const to = address.get("to") ?? undefined;
+/** The timeframe that these parameters of an address say, or `fallback` when they say none, or a wrong one. */
+export function timeframeOf(
+  asked: string | null | undefined,
+  from: string | null | undefined,
+  to: string | null | undefined,
+  fallback: Exclude<Choice, "custom">
+): Timeframe {
+  if (asked === "custom") {
+    const days = { from: from ?? undefined, to: to ?? undefined };
+    return isDay(days.from) && isDay(days.to) && !whyNot(days.from, days.to)
+      ? { timeframe: asked, ...days }
+      : { timeframe: fallback };
+  }
+  return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
+}
 
-  const timeframe = useMemo((): Timeframe => {
-    if (asked === "custom") {
-      return isDay(from) && isDay(to) && !whyNot(from, to) ? { timeframe: asked, from, to } : { timeframe: fallback };
-    }
-    return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
-  }, [asked, from, to, fallback]);
+/**
+ * The page's timeframe, and how to pick another: the one in its address, or else the one picked on it last, or else
+ * `fallback`. `page` names who remembers it.
+ */
+export function useTimeframe(
+  page: string,
+  fallback: Exclude<Choice, "custom">
+): [Timeframe, (next: Timeframe) => void] {
+  const [read, keep] = useKeptAddress(`${page} timeframe`, "timeframe");
+  const asked = read("timeframe");
+  const from = read("from");
+  const to = read("to");
+
+  const timeframe = useMemo(() => timeframeOf(asked, from, to, fallback), [asked, from, to, fallback]);
 
   function pick({ timeframe, from, to }: Timeframe) {
-    changeAddress({ timeframe, from, to }); // the page's other parameters stay
+    keep({ timeframe, from, to }); // the page's other parameters stay
   }
 
   return [timeframe, pick];

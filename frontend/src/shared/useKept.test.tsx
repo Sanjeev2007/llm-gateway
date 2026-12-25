@@ -1,4 +1,5 @@
-// Task 145: a search stays until it's cleared, inside the whole app with a stand-in gateway.
+// Task 145: a search stays until it's cleared, and a timeframe until another is picked, inside the whole app with a
+// stand-in gateway.
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -28,8 +29,11 @@ import {
   refused,
   search,
   type,
+  typeDate,
   type Reply,
+  follow,
   followInMenu,
+  USAGE_TOTAL,
 } from "../test-gateway";
 
 const request = (id: string) => ({
@@ -54,6 +58,7 @@ const app = (id: number, name: string) => ({
   key_start: "gw_8f3k…",
   key_state: "working",
   developers: 1,
+  found_by_developers: [],
   requests_7d: 0,
   spent: "0.00",
   last_used: null,
@@ -99,6 +104,9 @@ function dashboardWith(replies: Record<string, Reply[]> = {}) {
     ...replies,
   });
 }
+
+// The empty Apps list, to an admin whose keys weren't asked for.
+const ASK_WITH_ENTER = "No apps match. Press Enter to search the keys.";
 
 const box = (label: string) => screen.getByRole("textbox", { name: label });
 const names = () => screen.getAllByRole("row").slice(1).map((row) => row.querySelector("b > span")?.textContent);
@@ -272,7 +280,7 @@ describe("a search that stays", () => {
     await followInMenu("Apps");
 
     expect(box("Search apps")).toHaveValue("PART8f3k");
-    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: ASK_WITH_ENTER })).toBeInTheDocument();
     expect(callsTo(fetch, "/api/keys/search")).toHaveLength(1);
     await enter("Search apps");
     expect(callsTo(fetch, "/api/keys/search")).toHaveLength(2);
@@ -300,7 +308,7 @@ describe("a search that stays", () => {
     await followInMenu("Requests");
     await followInMenu("Apps");
 
-    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: ASK_WITH_ENTER })).toBeInTheDocument();
   });
 
   it("drops a key search answered after the page was left, so that Enter asks again", async () => {
@@ -311,7 +319,7 @@ describe("a search that stays", () => {
     await followInMenu("Requests");
     await late.release(KEY_FOUND);
     await followInMenu("Apps");
-    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: ASK_WITH_ENTER })).toBeInTheDocument();
     await enter("Search apps");
 
     expect(callsTo(fetch, "/api/keys/search")).toHaveLength(2);
@@ -387,5 +395,202 @@ describe("a kept search is forgotten", () => {
 
     expect(box("Search requests")).toHaveValue("");
     expect(rowText()).toContain("all-1");
+  });
+});
+
+// An app's page, the two usage reports and a map with one app, each the same for every timeframe asked.
+const appPage = (id: number) =>
+  answer({
+    id,
+    name: `App ${id}`,
+    deleted: false,
+    last_used: null,
+    price_list: "real",
+    key: null,
+    cancelled_keys: [],
+    developers: [],
+    budgets: [],
+    limits: { requests_per_minute: 60, tokens_per_minute: 60000, max_running: 5 },
+  });
+const report = answer({
+  price_list: "real",
+  step: "day",
+  total: USAGE_TOTAL,
+  series: [{ ...USAGE_TOTAL, starts_at: "2026-12-20T00:00:00Z" }],
+  models: [],
+  reasons: [],
+  apps: [{ ...USAGE_TOTAL, app: { id: 1, name: "App 1", deleted: false }, last_request: "2026-12-20T09:10:00Z" }],
+});
+const map = answer({
+  price_list: "real",
+  tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "0.00", budget: "0.00" } },
+  apps: [{ id: 1, name: "Survey chat", requests: 1, refused: 0, failed: 0 }],
+  other_apps: [],
+  gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0 },
+  providers: [],
+});
+const records = answer({ records: [record], total: 1, more: false });
+
+// Whatever timeframe is asked: the addresses are built from the same words the page sends.
+function timeframesWith(replies: Record<string, Reply[]> = {}) {
+  const each = (path: string, reply: Reply, queries = ["month", "week", "day", "3-days", "hour"]) =>
+    Object.fromEntries(queries.map((timeframe) => [`${path}?timeframe=${timeframe}`, [reply]]));
+  return dashboardWith({
+    ...each("/api/live-map", map),
+    ...each("/api/usage", report),
+    ...each("/api/audit", records),
+    ...each("/api/apps/1/usage", report),
+    ...each("/api/apps/2/usage", report),
+    "/api/apps/1": [appPage(1)],
+    "/api/apps/2": [appPage(2)],
+    "/api/apps": [apps("App 1", "App 2")],
+    ...replies,
+  });
+}
+
+const picker = () => screen.getByRole("combobox", { name: "Timeframe" });
+const address = () => window.location.search;
+
+async function openApp(name: string) {
+  await followInMenu("Apps");
+  fireEvent.click(screen.getByRole("link", { name: new RegExp(name) }));
+  await pass();
+}
+
+describe("a timeframe that stays", () => {
+  it.each([
+    ["Live map", "/", "/api/live-map", "3-days"],
+    ["Usage", "/usage", "/api/usage", "month"],
+    ["Audit", "/audit", "/api/audit", "week"],
+  ])("is kept on %s, in the address again, with nothing loaded twice", async (name, path, api, fallback) => {
+    const fetch = timeframesWith();
+    await open(path);
+    await pickFrom("Timeframe", "1 day");
+    await followInMenu("Apps");
+    const entries = window.history.length;
+
+    await followInMenu(name);
+
+    expect(picker()).toHaveTextContent("1 day");
+    expect(address()).toBe("?timeframe=day");
+    expect(window.history.length).toBe(entries + 1); // the menu's click, and no step of its own
+    expect(callsTo(fetch, `${api}?timeframe=day`)).toHaveLength(2);
+    expect(callsTo(fetch, `${api}?timeframe=${fallback}`)).toHaveLength(1); // the first opening only
+  });
+
+  it("is kept also when the menu is clicked on the page itself", async () => {
+    timeframesWith();
+    await open("/");
+    await pickFrom("Timeframe", "1 week");
+
+    await followInMenu("Live map");
+
+    expect(picker()).toHaveTextContent("1 week");
+    expect(address()).toBe("?timeframe=week");
+  });
+
+  it("is one for all apps' pages, and another one on Usage", async () => {
+    const fetch = timeframesWith();
+    await open("/apps/1");
+    await pickFrom("Timeframe", "1 week");
+
+    await followInMenu("Usage");
+    expect(picker()).toHaveTextContent("1 month");
+    await openApp("App 2");
+
+    expect(picker()).toHaveTextContent("1 week");
+    expect(callsTo(fetch, "/api/apps/2/usage?timeframe=week")).toHaveLength(1);
+    expect(callsTo(fetch, "/api/apps/2/usage?timeframe=month")).toHaveLength(0);
+  });
+
+  it("gives way to the one in a link's address, which isn't remembered", async () => {
+    timeframesWith();
+    await open("/apps/1");
+    await pickFrom("Timeframe", "1 week");
+    await followInMenu("Usage");
+
+    await follow("App 1"); // the "By app" row, on Usage's 30 days
+    expect(picker()).toHaveTextContent("1 month");
+    await openApp("App 1");
+
+    expect(picker()).toHaveTextContent("1 week");
+  });
+
+  it("keeps a custom one with its dates", async () => {
+    const custom = "/api/audit?timeframe=custom&from=2026-12-01&to=2026-12-05";
+    timeframesWith({ [custom]: [records] });
+    await open("/audit");
+    await pickFrom("Timeframe", "Custom");
+    await typeDate("From date", "01/12/2026");
+    await typeDate("To date", "05/12/2026");
+
+    await followInMenu("Apps");
+    await followInMenu("Audit");
+
+    expect(screen.getByRole("textbox", { name: "From date" })).toHaveValue("01/12/2026");
+    expect(screen.getByRole("textbox", { name: "To date" })).toHaveValue("05/12/2026");
+    expect(address()).toBe("?timeframe=custom&from=2026-12-01&to=2026-12-05");
+  });
+
+  it("keeps what's picked on a usage graph, each page its own", async () => {
+    timeframesWith();
+    await open("/usage");
+    fireEvent.click(screen.getByRole("radio", { name: "Tokens" }));
+
+    await followInMenu("Apps");
+    await followInMenu("Usage");
+    expect(screen.getByRole("radio", { name: "Tokens" })).toBeChecked();
+    await openApp("App 1");
+
+    expect(screen.getByRole("radio", { name: "Cost" })).toBeChecked();
+  });
+
+  // The Live map on 1 week, with an app added by the search.
+  async function addToMap() {
+    const fetch = timeframesWith({
+      "/api/live-map?timeframe=week&also=1": [map],
+      "/api/live-map?timeframe=3-days&also=1": [map],
+      "/api/apps/search": [apps("Survey chat")],
+      "/api/live-map?timeframe=day&also=1": [loggedOut], // only asked by the test of an ended login
+    });
+    await open("/");
+    await pickFrom("Timeframe", "1 week");
+    const search = screen.getByRole("combobox", { name: "Add an app to the map" });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: "survey" } });
+    await pass(500);
+    fireEvent.click(screen.getByRole("option", { name: "Survey chat" }));
+    await pass(500);
+    return fetch;
+  }
+  const added = () => screen.getByRole("combobox", { name: "Add an app to the map" });
+
+  it("comes back with the app that was added to the Live map", async () => {
+    const fetch = await addToMap();
+    await followInMenu("Usage");
+
+    await followInMenu("Live map");
+
+    expect(added()).toHaveValue("Survey chat");
+    expect(picker()).toHaveTextContent("1 week");
+    expect(address()).toBe("?timeframe=week&also=1");
+    expect(callsTo(fetch, "/api/live-map?timeframe=week&also=1")).toHaveLength(2);
+    expect(callsTo(fetch, "/api/live-map?timeframe=week")).toHaveLength(1);
+  });
+
+  it.each([
+    ["a log out", () => press("Log out")],
+    ["an ended login", () => pickFrom("Timeframe", "1 day")], // whose answer says so
+  ])("is at its default again after %s", async (_, end) => {
+    await addToMap();
+
+    await end();
+    await logInAgain();
+
+    expect(picker()).toHaveTextContent("3 days");
+    expect(added()).toHaveValue("");
+    expect(address()).toBe("");
+    await followInMenu("Usage");
+    expect(picker()).toHaveTextContent("1 month");
   });
 });

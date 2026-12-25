@@ -1,17 +1,22 @@
-import { useCallback, useRef } from "react";
-import { appChangeCount, getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
+import { Button } from "@ui-sdk/react/button";
+import { useCallback, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { appChangeCount, getApps, otherAppsQuery, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
-import { formatCount } from "../shared/formatCount";
+import { foundBy } from "../shared/foundBy";
+import { counted, formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { periodWords } from "../shared/periodWords";
 import { popUpRefusal } from "../shared/PopUp";
 import { SearchBox } from "../shared/SearchBox";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
+import { timeframeOf, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
@@ -26,12 +31,35 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
   deleted: { word: "Deleted", tone: "" },
 };
 
+// The Apps list kept to the Live map's "other busy apps", as a click on that line opens it.
+interface OtherApps {
+  timeframe: Timeframe; // the map's
+  also?: number; // the app that was added to it
+  visit: string; // this visit from the map, by its place in the browser's history
+}
+
 export default function AppsPage({ role }: { role: Me["role"] }) {
+  const [address] = useSearchParams();
+  const { key } = useLocation();
+  // Each list is a page of its own, with its own box, so that neither shows what was searched in another.
+  if (address.get("others") !== "true") {
+    return <AppList key="all" role={role} />;
+  }
+  const timeframe = timeframeOf(address.get("timeframe"), address.get("from"), address.get("to"), "3-days");
+  const also = Number(address.get("also")) || undefined;
+  return <AppList key={key} role={role} others={{ timeframe, also, visit: key }} />;
+}
+
+function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   const isAdmin = role === "admin";
-  const [search, setSearch] = useKept("apps search", "");
-  const load = useCallback(() => getApps(search), [search]);
+  const navigate = useNavigate();
+  // What's searched is kept for the whole list, and apart from it for each visit from the map, so Back finds it.
+  const visit = others ? ` ${others.visit}` : "";
+  const query = others ? otherAppsQuery(others.timeframe, others.also) : "";
+  const [search, setSearch] = useKept(`apps search${visit}`, "");
+  const load = useCallback(() => getApps(search, undefined, query), [search, query]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
-  const { found, dropFound, findKeys } = useKeySearch(isAdmin);
+  const { found, asked, dropFound, findKeys } = useKeySearch(isAdmin, `apps key search${visit}`);
   const loaded = page.state === "loaded" ? page.data : undefined;
 
   // The apps a key was found in come first, then those found by name or developer, each app once. While a newer
@@ -46,7 +74,7 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
 
   const more = () =>
     loadMore(
-      (shown) => getApps(search, shown.apps[shown.apps.length - 1].id),
+      (shown) => getApps(search, shown.apps[shown.apps.length - 1].id, query),
       (shown, next) => {
         // An app that was renamed or deleted meanwhile can come again. It moves down, so that none shows twice.
         const again = new Set(next.apps.map((app) => app.id));
@@ -55,7 +83,13 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
     );
 
   // No apps at all, which isn't the same as a search that finds none.
-  const noApps = loaded && !search && !asking && !apps.length;
+  const noApps = !others && loaded && !search && !asking && !apps.length;
+
+  // What an empty list says. An admin is told about Enter, which nothing else on the page says.
+  function nothing() {
+    if (loaded?.of === 0) return "No other busy apps in this period any more";
+    return isAdmin && !asked ? "No apps match. Press Enter to search the keys." : "No apps match";
+  }
 
   return (
     <>
@@ -68,6 +102,14 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
         // The box keeps what's typed, so it stays while the list is loading, empty or can't be loaded.
         <div className="card section apps">
           {loaded?.price_list === "demo" && <DemoTag />}
+          {others && loaded && (
+            <div className="from-map">
+              <p>
+                {counted(loaded.of!, "other busy app")} from the Live map, {periodWords(others.timeframe).heading}
+              </p>
+              <Button onClick={() => navigate("/apps")}>Show all apps</Button>
+            </div>
+          )}
           <div className="filters">
             <SearchBox
               label="Search apps"
@@ -78,7 +120,8 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
               onEnter={findKeys}
             />
           </div>
-          {loaded && <Apps apps={apps} matches={found.matches} none={!asking} />}
+          {/* Nothing is said while an answer is still awaited. */}
+          {loaded && <Apps apps={apps} matches={found.matches} none={asking ? undefined : nothing()} />}
           {loaded?.more && !stale && <LoadMore firstPage={firstPage} onPress={more} />}
         </div>
       )}
@@ -93,13 +136,13 @@ const NO_KEYS: KeyMatches = { matches: [], apps: [] };
 const NOT_ASKED = { part: "", found: NO_KEYS, changes: 0 };
 
 // Whose keys hold what's typed. Only for admins, and only on Enter: each match is saved as a look in the audit.
-function useKeySearch(isAdmin: boolean) {
+function useKeySearch(isAdmin: boolean, name: string) {
   // Kept with the search, so that coming back to the page doesn't ask again: that would be another look.
-  const [kept, keep] = useKept("apps key search", NOT_ASKED);
+  const [kept, keep] = useKept(name, NOT_ASKED);
   // Dropped after a change to an app, or a row could show it as it was. Only Enter asks again.
   const current = kept.changes === appChangeCount() ? kept : NOT_ASKED;
   // The text whose keys were asked for, until something else is typed.
-  const asked = useRef(current.part);
+  const [asked, setAsked] = useState(current.part);
   // Numbered, so that a late answer to an older search is dropped, also one for the same text.
   const newest = useRef(0);
   const onScreen = useOnScreen();
@@ -107,17 +150,18 @@ function useKeySearch(isAdmin: boolean) {
   // What was found belongs to the text as it was.
   function dropFound() {
     keep(NOT_ASKED);
-    asked.current = "";
+    setAsked("");
     newest.current += 1;
   }
 
   // Once per text.
   async function findKeys(typed: string) {
-    const part = typed.trim();
-    if (!isAdmin || !part || asked.current === part) {
+    // "key:8f3k" asks for 8f3k, as the part alone does.
+    const part = typed.trim().replace(/^key:\s*/i, "");
+    if (!isAdmin || !part || asked === part) {
       return;
     }
-    asked.current = part;
+    setAsked(part);
     const changes = appChangeCount();
     const mine = ++newest.current;
     // Also dropped once the page was left, or it could be kept beside what's searched by then.
@@ -129,18 +173,18 @@ function useKeySearch(isAdmin: boolean) {
       }
     } catch (refusal) {
       if (wanted()) {
-        asked.current = ""; // so that Enter tries again
+        setAsked(""); // so that Enter tries again
         popUpRefusal(refusal);
       }
     }
   }
 
   // A viewer, who may have been an admin when it was found, sees none of it.
-  return { found: isAdmin ? current.found : NO_KEYS, dropFound, findKeys };
+  return { found: isAdmin ? current.found : NO_KEYS, asked, dropFound, findKeys };
 }
 
-// `none`: an empty list says that nothing matches. Not while the answer is still awaited.
-function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["matches"]; none: boolean }) {
+// `none`: what an empty list says, if it says something.
+function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["matches"]; none?: string }) {
   return (
     <TableBox>
       <thead>
@@ -158,13 +202,13 @@ function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["ma
         {apps.map((app) => (
           <Row key={app.id} app={app} matches={matches.filter((match) => match.app_id === app.id)} />
         ))}
-        {none && !apps.length && <NoneRow columns={7}>No apps match</NoneRow>}
+        {none && !apps.length && <NoneRow columns={7}>{none}</NoneRow>}
       </tbody>
     </TableBox>
   );
 }
 
-// The line under an app's name.
+// What the quieter line of an app's name says of its key.
 function keyLine({ key_state, key_start }: AppRow) {
   if (key_state === "none") return "no key yet";
   if (key_state === "cancelled") return "key cancelled";
@@ -183,6 +227,7 @@ function KeyMarks({ matches }: Pick<KeyMatches, "matches">) {
 
 function Row({ app, matches }: { app: AppRow } & Pick<KeyMatches, "matches">) {
   const status = STATUSES[app.status];
+  const developers = foundBy(app.found_by_developers);
 
   return (
     <LinkRow
@@ -191,7 +236,12 @@ function Row({ app, matches }: { app: AppRow } & Pick<KeyMatches, "matches">) {
       // A long name is cut, so the whole of it shows on hover.
       first={
         <div title={app.name}>
-          <NameCell name={app.name} detail={keyLine(app)} mark={matches.length > 0 && <KeyMarks matches={matches} />} />
+          <NameCell
+            name={app.name}
+            // A long one is cut, so the whole of it shows on hover.
+            detail={developers ? <span title={developers}>{`${developers} · ${keyLine(app)}`}</span> : keyLine(app)}
+            mark={matches.length > 0 && <KeyMarks matches={matches} />}
+          />
         </div>
       }
     >

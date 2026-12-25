@@ -399,7 +399,7 @@ describe("Usage page: by app", () => {
 
     expect(tableOf("By app").map(([app]) => app)).toEqual(["OOld pilot (deleted)", "PPilot", "?No appunknown key"]);
     const links = card("By app").getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/apps/3", "/apps/7"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/apps/3?timeframe=month", "/apps/7?timeframe=month"]);
   });
 
   it("shows 12 apps, then 50 more each time, without asking again", async () => {
@@ -422,7 +422,7 @@ describe("Usage page: by app", () => {
     await follow("Pilot");
 
     expect(window.location.pathname).toBe("/apps/7");
-    expect(window.location.search).toBe("");
+    expect(window.location.search).toBe("?timeframe=month");
   });
 
   it.each(["?timeframe=week", "?timeframe=custom&from=2026-11-26&to=2026-11-28"])(
@@ -500,5 +500,22 @@ describe("Usage page: who and when", () => {
 
     await press("Try again");
     expect(tile("Requests")[0]).toBe("648");
+  });
+});
+
+describe("Usage page: where the timeframe list is", () => {
+  const list = () => screen.getByRole("combobox", { name: "Timeframe" });
+  // The first thing under the page's head, so before the keyboard or a screen reader gets to any number.
+  const firstOfPage = () => list().closest(".usage")!.firstElementChild!.contains(list());
+
+  it.each([
+    ["while it loads", () => held().reply],
+    ["when it can't be loaded", () => unreachable],
+    ["without usage", () => answer(report({ total: { ...TOTAL, requests: 0 }, series: [], apps: [] }))],
+    ["with numbers", () => answer(report())],
+  ])("is the first row of the page %s", async (_, reply) => {
+    await openUsage(reply());
+
+    expect(firstOfPage()).toBe(true);
   });
 });

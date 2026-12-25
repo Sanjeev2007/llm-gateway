@@ -9,17 +9,18 @@ import {
   ComboboxStatus,
 } from "@ui-sdk/react/combobox";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { getApps, getLiveMap, type AppName, type LiveMap, type Me } from "../api";
+import { getApps, getLiveMap, type AppName, type AppRow, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
+import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
-import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
+import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
 import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
 import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
-import { useAddress } from "../shared/useAddress";
+import { useKeptAddress } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import { LiveMapBands } from "./LiveMapBands";
 import { Tiles } from "./LiveMapTiles";
@@ -27,37 +28,20 @@ import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
 
-// How the page says each choice, and the period just as long before it, which the tiles compare with. A custom one
-// has its dates in the card's heading, and "this period" beside each number.
-const PERIODS = {
-  hour: ["last hour", "hour"],
-  day: ["last 24 hours", "24 hours"],
-  "3-days": ["last 3 days", "3 days"],
-  week: ["last 7 days", "7 days"],
-  month: ["last 30 days", "30 days"],
-  custom: ["this period", "period"],
-};
-
-function periodWords({ timeframe, from, to }: Timeframe) {
-  const [period, length] = PERIODS[timeframe];
-  const dates = from && to && (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
-  return { heading: dates || period, period, before: `vs the ${length} before` };
-}
-
-// The app the search added to the map, kept in the page's address (?also=…) beside the timeframe.
+// The app the search added to the map, in the page's address (?also=…) beside the timeframe, and remembered too.
 function useAddedApp(): [number | undefined, (app: number | undefined) => void] {
-  const [address, changeAddress] = useAddress();
-  const asked = Number(address.get("also"));
+  const [read, pick] = useKeptAddress("live map added app", "also");
+  const asked = Number(read("also"));
   // What can't be an app's id isn't sent on, so a wrong address shows the map without it.
   const also = Number.isInteger(asked) && asked > 0 && asked < 2 ** 31 ? asked : undefined;
 
-  const setAlso = (app: number | undefined) => changeAddress({ also: app?.toString() }); // the timeframe stays
+  const setAlso = (app: number | undefined) => pick({ also: app?.toString() }); // the timeframe stays
 
   return [also, setAlso];
 }
 
 export default function LiveMapPage({ role }: { role: Me["role"] }) {
-  const [timeframe, setTimeframe] = useTimeframe("hour");
+  const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
   // Both come back with their numbers, so the words and marks on the page are always those of the map shown.
@@ -84,9 +68,8 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
       <PageHead
         title="Live map"
         description="Which apps are calling, and which provider is answering, as of when it was loaded."
-      >
-        <TimeframePicker value={timeframe} onPick={setTimeframe} />
-      </PageHead>
+      />
+      <TimeframePicker value={timeframe} onPick={setTimeframe} />
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
@@ -104,7 +87,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
 }
 
 type Words = ReturnType<typeof periodWords>;
-type Shown = LiveMap & { words: Words; also?: number };
+type Shown = LiveMap & { words: Words; timeframe: Timeframe; also?: number };
 
 // The apps with this text in their name, or in a developer's name or email, as many as the gateway gives at once.
 // A deleted one is never on the map. They come last, so with one among them there's no other app left to ask for.
@@ -115,6 +98,10 @@ async function findApps(words: string) {
     hasMore: more && apps.at(-1)?.status !== "deleted",
   };
 }
+
+// A cut name or developer shows whole on hover.
+const optionTitle = ({ name, found_by_developers }: AppRow) =>
+  [name, foundBy(found_by_developers)].filter(Boolean).join(". ");
 
 // A search whose pick is added to the map. The box names the added app, and its button takes it off again.
 function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: AppName | null) => void }) {
@@ -182,8 +169,11 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
         <ComboboxList>
           {search.query.trim() &&
             found.map((app) => (
-              <ComboboxItem key={app.id} value={app} label={app.name} title={app.name}>
+              <ComboboxItem key={app.id} value={app} label={app.name} title={optionTitle(app)}>
                 <span>{app.name}</span>
+                {app.found_by_developers.length > 0 && (
+                  <span className="found-by">{foundBy(app.found_by_developers)}</span>
+                )}
               </ComboboxItem>
             ))}
         </ComboboxList>

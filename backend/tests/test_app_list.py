@@ -1,4 +1,5 @@
-"""Tasks 53, 138 and 148: the list of apps on the Apps page, its search box, and 50 at a time."""
+"""Tasks 53, 138, 148 and 150: the list of apps on the Apps page, its search box, 50 at a time, and the list kept to the
+Live map's "other busy apps"."""
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -131,6 +132,7 @@ async def test_an_app_shows_its_key_developers_requests_spending_and_last_use(ad
         "key_state": "working",
         "key_start": "gw_8f3k…",
         "developers": 2,
+        "found_by_developers": [],
         "requests_7d": 3,
         "spent": money_text(Decimal("3.5000008")),
     }
@@ -147,6 +149,7 @@ async def test_an_app_with_nothing_yet(admin, engine):
             "key_state": "none",
             "key_start": None,
             "developers": 0,
+            "found_by_developers": [],
             "requests_7d": 0,
             "spent": "0.00",
             "last_used": None,
@@ -295,10 +298,13 @@ async def test_a_viewer_can_search(admin, engine):
         assert await _found(viewer, "pil") == ["Pilot"]
 
 
-async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin, engine):
+@pytest.mark.parametrize("search", ["secretPART", "key:secretPART", "key:gw_secretPART123456"])
+async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin, engine, search):
     await _add_key(engine, await _add_app(engine, "Pilot"), "gw_secretPART123456")
 
-    assert await _found(admin, "secretPART") == []
+    assert await _found(admin, search) == []
+    async with viewer_of(admin, engine) as viewer:
+        assert await _found(viewer, search) == []
     assert await query_rows(engine, "SELECT id FROM audit_records WHERE action = 'key_looked_at'") == []
 
 
@@ -306,7 +312,25 @@ async def test_typing_part_of_a_key_in_the_box_finds_no_key_and_is_no_look(admin
     ("search", "found"),
     [
         ("name:pil", ["Pilot", "Old pilot"]),
-        ("name:ravi", []),  # not a developer's name
+        ("name:ravi", ["Survey chat"]),  # a developer's name too
+        ("name:kumar", ["Survey chat"]),
+        ('name:"ravi kumar"', ["Survey chat"]),
+        ("NAME: Lea", ["Pilot", "Old pilot"]),
+        ("name:acme", []),  # not a developer's email
+        ("name:sam", []),  # taken off the app
+        ("kumar", ["Survey chat"]),  # a second name alone
+        ("email:ravi@", ["Survey chat"]),
+        ("email:ACME.in", ["Survey chat"]),
+        ("email:kumar", []),  # not the name
+        ("email:sam", []),  # taken off the app
+        ("people:kumar", ["Survey chat"]),
+        ("people:acme.in", ["Survey chat"]),
+        ("people:pilot", []),  # not the app's name
+        ("people:sam", []),  # taken off the app
+        ("key:8f3k", []),  # keys are only searched on Enter
+        ("KEY: 8f3k", []),
+        ("key:pilot", []),  # not the app's name either
+        ("key:", ["Forgotten", "Pilot", "Survey chat", "Old pilot"]),
         ("developer:ravi", ["Survey chat"]),
         ("developer:ACME.in", ["Survey chat"]),
         ("developer:pilot", []),  # not the app's name
@@ -340,6 +364,70 @@ async def test_a_search_by_field_looks_only_there_and_every_part_has_to_fit(admi
     )
 
     assert await _found(admin, search) == found
+
+
+async def _found_by(browser, search, **more):
+    """Each found app with the developers its row names."""
+    return {app["name"]: app["found_by_developers"] for app in (await _search(browser, search, **more))["apps"]}
+
+
+@pytest.mark.parametrize(
+    ("search", "named"),
+    [
+        ("omar", ["Omar Farouk", "omar Garcia"]),  # every matched one, once, and not Lea
+        ("farouk", ["Omar Farouk"]),
+        ("name:farouk", ["Omar Farouk"]),
+        ("developer:farouk", ["Omar Farouk"]),
+        ("people:farouk", ["Omar Farouk"]),
+        ("email:of@", ["Omar Farouk"]),  # by the email alone, shown by name
+        ("of@acme", ["Omar Farouk"]),
+        ("developer:omar people:farouk email:of@", ["Omar Farouk", "omar Garcia"]),
+        ("name:assistant", []),  # in the app's own name
+        ("assistant", []),
+        ("developer:assistant", ["Ann Assistant"]),  # asked for by developer: it's said even so
+        ("email:assistant", ["Ann Assistant"]),
+        ("name:assistant developer:lea", ["Lea"]),
+        ("status:active", []),
+    ],
+)
+async def test_each_row_names_the_developers_it_was_found_by(admin, engine, search, named):
+    app_id = await _add_app(engine, "Admissions assistant")
+    for name, email in (
+        ("Omar Farouk", "of@acme.in"),
+        ("omar Garcia", "garcia@acme.in"),
+        ("Lea", "lea@example.com"),
+        ("Ann Assistant", "assistant@example.com"),
+    ):
+        await _add_developer(engine, app_id, name, email)
+
+    assert await _found_by(admin, search) == {"Admissions assistant": named}
+
+
+async def test_a_developer_taken_off_is_not_named(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    for name, email in (("Omar Farouk", "of@acme.in"), ("Omar Garcia", "og@acme.in")):
+        await _add_developer(engine, app_id, name, email)
+    await run_sql(engine, "DELETE FROM app_developers WHERE developer_id = (SELECT max(id) FROM developers)")
+
+    assert await _found_by(admin, "omar") == {"Pilot": ["Omar Farouk"]}
+
+
+async def test_no_developer_is_named_without_a_search(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    await _add_developer(engine, app_id, "Omar", "omar@acme.in")
+    await _add_key(engine, app_id)
+
+    assert [app["found_by_developers"] for app in (await _list(admin))["apps"]] == [[]]
+    by_key = (await admin.post("/api/keys/search", json={"part": "8f3k"})).json()
+    assert [app["found_by_developers"] for app in by_key["apps"]] == [[]]
+
+
+async def test_load_more_names_the_developers_too(admin, engine):
+    await _add_many(engine, 51)
+    await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('Sam', 'sam@example.com')")
+    await run_sql(engine, "INSERT INTO app_developers (app_id, developer_id) SELECT id, 1 FROM apps")
+
+    assert await _found_by(admin, "sam", after=await _id_of(engine, "app 050")) == {"app 051": ["Sam"]}
 
 
 def _day(day, hour=12, minute=0):
@@ -753,3 +841,119 @@ async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(ad
         assert len(found) == len(by_the_rule)
         # Both answers come up, also among those that were $0.
         assert by_the_rule & was_zero and was_zero - by_the_rule, today
+
+
+async def _send(engine, name, requests, *, at=None, deleted=False):
+    """An app that sent this many requests."""
+    app_id = await _add_app(engine, name, deleted=deleted)
+    key = await _add_key(engine, app_id)
+    for _ in range(requests):
+        await add_request(engine, key, at or NOW - timedelta(hours=1))
+    return app_id
+
+
+async def _others(browser, query, search=""):
+    """The Apps list behind the map's line, and the names on the map's side of it."""
+    if search:
+        answer = await browser.post(f"/api/apps/search?others=true&{query}", json={"search": search})
+    else:
+        answer = await browser.get(f"/api/apps?others=true&{query}")
+    assert answer.status_code == 200, answer.json()
+    return answer.json()
+
+
+async def _map(browser, query):
+    return (await browser.get(f"/api/live-map?{query}")).json()
+
+
+async def _busy_and_others(engine):
+    """20 apps that are drawn, 3 behind them, and some that the line doesn't stand for."""
+    for n in range(1, 21):
+        await _send(engine, f"busy {n:02}", 3)
+    ids = {name: await _send(engine, name, 1) for name in ("other a", "other b", "other c")}
+    await _send(engine, "quiet", 0)
+    await _send(engine, "deleted and busy", 9, deleted=True)
+    await _send(engine, "last week only", 2, at=NOW - timedelta(days=5))
+    return ids
+
+
+@pytest.mark.parametrize(
+    ("query", "others"),
+    [
+        ("timeframe=day", ["other a", "other b", "other c"]),
+        ("timeframe=week", ["last week only", "other a", "other b", "other c"]),
+        ("timeframe=custom&from=2026-12-18&to=2026-12-18", []),  # one app, which is one of the 20 busiest then
+        ("timeframe=custom&from=2026-12-18&to=2026-12-23", ["last week only", "other a", "other b", "other c"]),
+    ],
+)
+async def test_the_other_busy_apps_are_the_ones_the_map_counts(admin, engine, query, others):
+    await _busy_and_others(engine)
+
+    listed = await _others(admin, query)
+
+    assert [app["name"] for app in listed["apps"]] == others
+    assert listed["of"] == len(others) == len((await _map(admin, query))["other_apps"])
+    assert {app["id"] for app in listed["apps"]} == {app["id"] for app in (await _map(admin, query))["other_apps"]}
+
+
+async def test_the_app_added_to_the_map_is_not_one_of_the_others(admin, engine):
+    ids = await _busy_and_others(engine)
+    query = f"timeframe=day&also={ids['other b']}"
+
+    listed = await _others(admin, query)
+
+    assert [app["name"] for app in listed["apps"]] == ["other a", "other c"]
+    assert listed["of"] == len((await _map(admin, query))["other_apps"]) == 2
+
+
+async def test_a_search_narrows_the_other_busy_apps_down(admin, engine):
+    ids = await _busy_and_others(engine)
+    for app_id in (ids["other c"], await _id_of(engine, "busy 01"), await _id_of(engine, "quiet")):
+        await _add_developer(engine, app_id, "Sam", "sam@example.com")
+
+    found = await _others(admin, "timeframe=day", "sam")
+
+    assert [(app["name"], app["found_by_developers"]) for app in found["apps"]] == [("other c", ["Sam"])]
+    assert found["of"] == 3  # the line's own number, not the search's
+    assert (await _others(admin, "timeframe=day", "busy"))["apps"] == []
+
+
+async def test_the_other_busy_apps_load_50_at_a_time(admin, engine):
+    for n in range(1, 21):
+        await _send(engine, f"busy {n:02}", 2)
+    for n in range(1, 53):
+        await _send(engine, f"other {n:02}", 1)
+
+    first = await _others(admin, "timeframe=day")
+    rest = await _others(admin, f"timeframe=day&after={first['apps'][-1]['id']}")
+
+    assert (len(first["apps"]), first["more"], first["of"]) == (50, True, 52)
+    assert ([app["name"] for app in rest["apps"]], rest["more"]) == (["other 51", "other 52"], False)
+
+
+async def test_more_other_busy_apps_take_no_more_queries(admin, engine):
+    await _busy_and_others(engine)
+    ask = lambda browser: _others(browser, "timeframe=day")
+    before = len(await queries_of(admin, ask))
+
+    for n in range(5):
+        await _send(engine, f"more {n}", 1)
+
+    assert len(await queries_of(admin, ask)) == before
+
+
+async def test_a_viewer_gets_the_other_busy_apps(admin, engine):
+    await _busy_and_others(engine)
+    async with viewer_of(admin, engine) as viewer:
+
+        assert await _others(viewer, "timeframe=day") == await _others(admin, "timeframe=day")
+
+
+@pytest.mark.parametrize(
+    "query", ["timeframe=year", "timeframe=custom", "timeframe=custom&from=2026-12-23&to=2026-12-01", "also=0"]
+)
+async def test_a_wrong_map_is_refused(admin, query):
+    refused = await admin.get(f"/api/apps?others=true&{query}")
+
+    assert refused.status_code == 400
+    assert refused.json()["error"]["type"] == "bad_request"

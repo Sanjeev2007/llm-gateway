@@ -1,7 +1,7 @@
 """What the Live map shows: the four tiles, the apps, the gateway and the providers over a timeframe."""
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, Row, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Row, Select, Subquery, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -16,10 +16,9 @@ BUSIEST = 20  # how many apps the map draws, so that it stays readable with 1,00
 PARTS = 12  # the equal parts of a timeframe, for the small line on a tile
 
 
-async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int | None) -> dict:
-    """"apps": the 20 that sent the most, busiest first and then by name, and before them the app `also`, whether or
-    not it's one of the 20. "other_apps": every other one that sent something, busiest first, without its name.
-    Deleted apps are in neither. It's one query however many apps there are."""
+def _ranked(start: datetime, end: datetime, also: int | None) -> tuple[Subquery, ColumnElement[bool]]:
+    """Every app that isn't deleted, with what it sent from `start` to `end` and its place: busiest first, then by
+    name. And which of them the map draws: the 20 busiest, and the app `also`."""
     sent = (
         REQUEST_COUNTS.add_columns(counted("refused"), counted("failed"))
         .where(models.Request.created_at.between(start, end))
@@ -41,9 +40,23 @@ async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int
         .subquery()
     )
     drawn = ranked.c.place <= BUSIEST
+    return ranked, drawn if also is None else or_(drawn, ranked.c.id == also)
+
+
+def is_other_busy_app(start: datetime, end: datetime, also: int | None) -> ColumnElement[bool]:
+    """An app that the map's line "other busy apps" stands for: it sent something, and the map doesn't draw it.
+    The Apps page lists them by this too, so that the two can't disagree."""
+    ranked, drawn = _ranked(start, end, also)
+    return models.App.id.in_(select(ranked.c.id).where(~drawn, ranked.c.requests > 0))
+
+
+async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int | None) -> dict:
+    """"apps": the 20 that sent the most, busiest first and then by name, and before them the app `also`, whether or
+    not it's one of the 20. "other_apps": every other one that sent something, busiest first, without its name.
+    Deleted apps are in neither. It's one query however many apps there are."""
+    ranked, drawn = _ranked(start, end, also)
     order = [ranked.c.place]
     if also is not None:
-        drawn = or_(drawn, ranked.c.id == also)
         # The added one comes first, so that it's seen beside the gateway without scrolling.
         order.insert(0, ranked.c.id != also)
     listed = select(ranked, drawn.label("drawn")).where(or_(drawn, ranked.c.requests > 0)).order_by(*order)

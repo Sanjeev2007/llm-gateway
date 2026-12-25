@@ -18,7 +18,7 @@ import {
   widthIs,
 } from "../test-gateway";
 
-const MAP = "/api/live-map?timeframe=hour";
+const MAP = "/api/live-map?timeframe=3-days";
 const DAY = "/api/live-map?timeframe=day";
 
 const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
@@ -97,7 +97,7 @@ describe("the Live map", () => {
   it("shows each app with its requests, and its name opens its page", async () => {
     await openBands([app(4, "Survey chat"), app(7, "Pilot", { requests: 1284 }), app(9, "Quiet", { requests: 0 })]);
 
-    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
     expect(screen.getByText("Thicker = more requests")).toBeInTheDocument();
     expect(words("Survey chat:")).toEqual(["Survey chat", "3"]);
     expect(words("Pilot:")).toEqual(["Pilot", "1,284"]);
@@ -123,7 +123,7 @@ describe("the Live map", () => {
     expect(window.location.pathname).toBe("/apps/4");
   });
 
-  it("makes one row of all other busy apps, with a thread for each, that opens the Apps page", async () => {
+  it("makes one row of all other busy apps, with a thread for each, that opens the Apps page with only these", async () => {
     widthIs(1131);
     await openBands([app(1, "Pilot")], {
       otherApps: [
@@ -134,9 +134,20 @@ describe("the Live map", () => {
 
     expect(words("2 other busy apps:")).toEqual(["2 other busy apps", "80"]);
     expect(flow("2 other busy apps:")).toHaveAttribute("aria-label", "2 other busy apps: 80 requests, 4 refused, 6 failed");
-    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps");
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps?others=true&timeframe=3-days");
     const [first, second] = bands("2 other busy apps:");
     expect(first.height / second.height).toBeCloseTo(50 / 30);
+  });
+
+  it.each([
+    ["timeframe=week&also=7", "timeframe=week&also=7"],
+    ["timeframe=custom&from=2026-12-14&to=2026-12-20", "timeframe=custom&from=2026-12-14&to=2026-12-20"],
+  ])("says of which map the other apps are: %s", async (shown, linked) => {
+    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?${shown}`]: [traffic([app(7, "Pilot")], undefined, others(2))] });
+
+    await open(`/?${shown}`);
+
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", `/apps?others=true&${linked}`);
   });
 
   it("says 1 other busy app for one", async () => {
@@ -504,11 +515,11 @@ describe("the Live map", () => {
 
   const list = () => screen.getByRole("combobox", { name: "Timeframe" });
 
-  it("opens on the last hour and says so", async () => {
+  it("opens on the last 3 days and says so", async () => {
     await openMap(traffic([app(1, "Pilot")]));
 
-    expect(list()).toHaveTextContent("Last hour");
-    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(list()).toHaveTextContent("3 days");
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
   });
 
   it.each([
@@ -523,7 +534,7 @@ describe("the Live map", () => {
 
     expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
-    expect(document.body).not.toHaveTextContent(/last hour/i);
+    if (timeframe !== "3-days") expect(document.body).not.toHaveTextContent(/last 3 days/i);
   });
 
   it.each([
@@ -546,7 +557,7 @@ describe("the Live map", () => {
     await pickFrom("Timeframe", "1 day");
     expect(window.location.search).toBe("?timeframe=day");
     expect(flow("Pilot:")).toBe(row); // not drawn anew
-    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
     expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
 
@@ -562,7 +573,7 @@ describe("the Live map", () => {
     await open();
 
     await pickFrom("Timeframe", "1 day");
-    await pickFrom("Timeframe", "Last hour");
+    await pickFrom("Timeframe", "3 days");
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
 
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
@@ -571,9 +582,15 @@ describe("the Live map", () => {
 
 describe("the Live map's search for an app", () => {
   const SEARCH = "POST /api/apps/search";
-  const also = (id: number, timeframe = "hour") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
+  const also = (id: number, timeframe = "3-days") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
+  const row = ([id, name, status = "active"]: [id: number, name: string, status?: string], developers: string[] = []) => ({
+    id,
+    name,
+    status,
+    found_by_developers: developers,
+  });
   const page = (more: boolean, names: [id: number, name: string, status?: string][]) =>
-    answer({ price_list: "real", more, apps: names.map(([id, name, status = "active"]) => ({ id, name, status })) });
+    answer({ price_list: "real", more, apps: names.map((app) => row(app)) });
   const found = (...names: [id: number, name: string, status?: string][]) => page(false, names);
   // The map with the busiest app, and with an added one before it.
   const PILOT = app(1, "Pilot");
@@ -824,6 +841,31 @@ describe("the Live map's search for an app", () => {
     expect(box().value).toBe("");
   });
 
+  it("says which developer found an app, and keeps to the name once it's picked", async () => {
+    server({
+      [SEARCH]: [
+        answer({
+          price_list: "real",
+          more: false,
+          apps: [row([7, "Invoice bot"], ["Omar Farouk"]), row([8, "Invoice helper"])],
+        }),
+      ],
+    });
+    await open();
+
+    await typeSearch("omar");
+    expect(options()).toEqual(["Invoice botDeveloper: Omar Farouk", "Invoice helper"]);
+    expect(screen.getByRole("option", { name: "Invoice bot Developer: Omar Farouk" })).toHaveAttribute(
+      "title",
+      "Invoice bot. Developer: Omar Farouk"
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Invoice bot/ }));
+    await pass(50);
+
+    expect(box().value).toBe("Invoice bot");
+    expect(words("Invoice bot:")[0]).toBe("Invoice bot");
+  });
+
   it("opens with the app of the address, so that a reload keeps it", async () => {
     server();
     await open("/?also=7");
@@ -948,9 +990,9 @@ describe("the Live map's tiles", () => {
     await openTiles(TILES);
 
     expect(LABELS.map(says)).toEqual([
-      ["184", "▲ 14% vs the hour before", ""],
-      ["98.4%", "▼ 0.4 pts vs the hour before", "refused 2 · failed 1"],
-      ["3.2 s", "▲ 0.3 s vs the hour before", "median 1.5 s"],
+      ["184", "▲ 14% vs the 3 days before", ""],
+      ["98.4%", "▼ 0.4 pts vs the 3 days before", "refused 2 · failed 1"],
+      ["3.2 s", "▲ 0.3 s vs the 3 days before", "median 1.5 s"],
       ["$79.15", "30% of $260.00 budget", ""],
     ]);
   });
@@ -980,16 +1022,16 @@ describe("the Live map's tiles", () => {
       reply_time: { ...TILES.reply_time, p95_ms: 800 },
     });
 
-    expect(says("Requests per minute").slice(0, 2)).toEqual(["0.5", "▼ 50% vs the hour before"]);
+    expect(says("Requests per minute").slice(0, 2)).toEqual(["0.5", "▼ 50% vs the 3 days before"]);
     expect(toneOf("Requests per minute")).toBe("bad");
-    expect(says("Reply time, p95").slice(0, 2)).toEqual(["800 ms", "▼ 2.1 s vs the hour before"]);
+    expect(says("Reply time, p95").slice(0, 2)).toEqual(["800 ms", "▼ 2.1 s vs the 3 days before"]);
     expect(toneOf("Reply time, p95")).toBe("good");
   });
 
   it("show no arrow and no colour where nothing changed", async () => {
     await openTiles({ ...TILES, answered: { ...TILES.answered, before: 0.984 } });
 
-    expect(says("Answered")[1]).toBe("0.0 pts vs the hour before");
+    expect(says("Answered")[1]).toBe("0.0 pts vs the 3 days before");
     expect(within(tile("Answered")).queryByRole("img")).toBeNull();
     expect(toneOf("Answered")).toBe("");
     expect(smallLine("Answered")).toHaveClass("small-line", { exact: true });
@@ -1067,5 +1109,20 @@ describe("the Live map's tiles", () => {
     await openTiles(TILES);
 
     expect(screen.queryByText("Demo prices")).toBeNull();
+  });
+});
+
+describe("the Live map: where the timeframe list is", () => {
+  it.each([
+    ["while it loads", () => held().reply],
+    ["when it can't be loaded", () => unreachable],
+    ["with the map", () => traffic([app(1, "Pilot")])],
+  ])("is the first row of the page %s", async (_, reply) => {
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [reply()] });
+
+    await open();
+
+    const list = screen.getByRole("combobox", { name: "Timeframe" });
+    expect(document.querySelector(".live-map")!.firstElementChild!.contains(list)).toBe(true);
   });
 });

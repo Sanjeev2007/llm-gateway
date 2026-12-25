@@ -1,4 +1,4 @@
-// The usage of the timeframe picked: what the Usage page shows for all apps, and an app's page for one.
+// The timeframe list and the usage of what's picked: what the Usage page shows for all apps, and an app's page for one.
 import { useCallback, type ReactNode } from "react";
 import type { UsageReport } from "../../api";
 import { LoadingCards } from "../../shared/LoadingCards";
@@ -19,47 +19,56 @@ const PERIODS: Record<Timeframe["timeframe"], string> = {
   custom: "in this period",
 };
 
-const useUsageTimeframe = () => useTimeframe("month");
-
-/** The timeframe list of these pages, for the top line. */
-export function UsagePicker() {
-  const [timeframe, setTimeframe] = useUsageTimeframe();
-  return <TimeframePicker value={timeframe} onPick={setTimeframe} />;
-}
+/** The timeframe of these pages, 30 days unless another was picked. All apps' pages share one. */
+export const useUsageTimeframe = (page: "usage" | "app usage") => useTimeframe(page, "month");
 
 interface UsageOfTimeframeProps<Report> {
+  page: string; // who remembers what's picked on the big graph
+  timeframe: Timeframe;
+  onPick: (timeframe: Timeframe) => void;
   ask: (timeframe: Timeframe) => Promise<Report>; // the same function between drawings
   children?: (report: Report) => ReactNode; // what a page shows of the report besides
 }
 
-export default function UsageOfTimeframe<Report extends UsageReport>({ ask, children }: UsageOfTimeframeProps<Report>) {
-  const [timeframe] = useUsageTimeframe();
+export default function UsageOfTimeframe<Report extends UsageReport>(props: UsageOfTimeframeProps<Report>) {
+  const { page: name, timeframe, onPick, ask, children } = props;
   // The timeframe comes back with its numbers, so the words are always those of the numbers shown.
   const load = useCallback(() => ask(timeframe).then((report) => ({ report, timeframe })), [ask, timeframe]);
   // As for a searched list: another timeframe keeps the numbers until its own are there.
   const { list: page, reload } = useList(load);
 
-  if (page.state === "loading") return <LoadingCards count={2} />;
-  if (page.state === "failed") return <Unreachable underTitle onTryAgain={reload} />;
-  const { report } = page.data;
+  function numbers() {
+    if (page.state === "loading") return <LoadingCards count={2} />;
+    if (page.state === "failed") return <Unreachable underTitle onTryAgain={reload} />;
+    const { report } = page.data;
+    return (
+      <>
+        {report.total.requests ? (
+          <>
+            <UsageTiles {...report} running={isRunning(page.data.timeframe)} />
+            <UsageGraphs
+              page={name}
+              report={report}
+              period={PERIODS[page.data.timeframe.timeframe]}
+              dated={isLongerThanADay(page.data.timeframe)}
+            />
+            <UsageBreakdown report={report} />
+          </>
+        ) : (
+          <div className="state-box">
+            <h2>No usage in this timeframe</h2>
+          </div>
+        )}
+        {children?.(report)}
+      </>
+    );
+  }
+
   return (
     <>
-      {report.total.requests ? (
-        <>
-          <UsageTiles {...report} running={isRunning(page.data.timeframe)} />
-          <UsageGraphs
-            report={report}
-            period={PERIODS[page.data.timeframe.timeframe]}
-            dated={isLongerThanADay(page.data.timeframe)}
-          />
-          <UsageBreakdown report={report} />
-        </>
-      ) : (
-        <div className="state-box">
-          <h2>No usage in this timeframe</h2>
-        </div>
-      )}
-      {children?.(report)}
+      {/* Always the first row, so it stays where it is, with what's typed in it, whatever is under it. */}
+      <TimeframePicker value={timeframe} onPick={onPick} />
+      {numbers()}
     </>
   );
 }

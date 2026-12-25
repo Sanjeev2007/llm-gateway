@@ -86,7 +86,7 @@ describe("Dashboard frame", () => {
     const openai = { name: "openai", label: "OpenAI", is_down: false, models: ["gpt-6-luna"], mode: null };
     const person = { username: "maria", email: "maria@example.com", role: "viewer", status: "approved" };
     const loaded: [name: string, address: string, data: object][] = [
-      ["Live map", "/api/live-map?timeframe=hour", {
+      ["Live map", "/api/live-map?timeframe=3-days", {
         tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "1.00", budget: "5.00" } },
         apps: [{ ...app, requests: 1, refused: 0, failed: 0 }],
         other_apps: [],
@@ -107,7 +107,7 @@ describe("Dashboard frame", () => {
         more: false,
         requests: [{ request_id: "a", app: null, status: "done", reason: null, backup: false, sent_at: "2026-12-20T09:10:00Z" }],
       }],
-      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", requests_7d: 0, spent: "0", last_used: null }] }],
+      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", found_by_developers: [], requests_7d: 0, spent: "0", last_used: null }] }],
       ["Providers", "/api/providers", { providers: [openai] }],
       ["People", "/api/people", {
         waiting: { people: [], total: 0, more: false },
@@ -144,7 +144,7 @@ describe("Dashboard frame", () => {
     vi.useFakeTimers();
     const nothing = { price_list: "real", total: 0, more: false };
     const pages: [name: string, address: string, data: object, box: string][] = [
-      ["Live map", "/api/live-map?timeframe=hour", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
+      ["Live map", "/api/live-map?timeframe=3-days", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
       ["Usage", "/api/usage?timeframe=month", { ...nothing, total: { requests: 0 }, apps: [] }, "No usage in this timeframe"],
       ["Requests", "/api/requests", { ...nothing, requests: [] }, "No requests yet"],
       ["Apps", "/api/apps", { ...nothing, apps: [] }, "No apps yet"],

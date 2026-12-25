@@ -10,6 +10,11 @@
   --a5: #d1508f;
   --node: #c4c4c4;
 
+  /* The page's first row, as far from the tiles as the cards are from each other. */
+  & > .timeframe {
+    margin-bottom: 16px;
+  }
+
   /* Four tiles side by side, or two by two where there's less room. */
   .tiles-box {
     container-type: inline-size;
@@ -272,11 +277,24 @@ html.dark .live-map {
 .app-found {
   max-width: min(360px, var(--available-width));
 
+  /* Room for a developer's whole name beside most apps' names. */
+  &:has(.found-by) {
+    max-width: min(440px, var(--available-width));
+  }
+
   & [data-slot="combobox-item"] span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The developer it was found by gets what's left beside the name, which keeps the room it needs. */
+  & [data-slot="combobox-item"] .found-by {
+    flex: 1 1 0;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: right;
   }
 }
 
