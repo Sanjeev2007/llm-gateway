@@ -37,6 +37,17 @@
     translate: 0 -2px;
   }
 
+  /* The strip it rose from still counts as the tile, or a pointer resting on its bottom edge makes it bounce. It hangs
+     on the first child, as the tile's own two layers are taken. */
+  .card.tile:hover > :first-child::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 3px; /* the edge and the rise */
+  }
+
   .card.tile::before {
     transition: opacity 0.2s;
   }
