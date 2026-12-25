@@ -30,22 +30,19 @@
     stroke: oklch(from var(--c) 0.09 calc(c * 0.3) h);
   }
 
-  .metal,
-  .shine {
+  .shine,
+  .veil {
+    opacity: 0;
     transition: opacity 0.2s;
   }
 
-  .shine {
-    opacity: 0;
-  }
-
-  /* One row is pointed at or has the focus: its band shines and the others are dimmed. */
+  /* One row is pointed at or has the focus: its band shines, and the others are dimmed by their veils. */
   .hit .shine {
     opacity: 1;
   }
 
-  .one :is(.flow:not(.hit) .metal, .map-gateway .metal:not(.hit)) {
-    opacity: 0.22;
+  .one ~ .veils > :not(.hit) .veil {
+    opacity: 0.78;
   }
 
   .map-gateway {
@@ -87,6 +84,7 @@
     will-change: transform;
   }
 
+  .veils,
   .lights,
   .lights > * {
     position: absolute;
@@ -99,20 +97,23 @@
   .lights {
     /* The strips are far wider than the drawing: what cuts them to their bands doesn't stop the map scrolling. */
     overflow: clip;
-    transition: opacity 0.2s;
+    animation: appear 1.5s 0.8s backwards; /* when the bands have been drawn */
+  }
 
-    &.off {
-      opacity: 0;
-    }
+  .veils {
+    fill: var(--panel); /* the card's */
+  }
 
+  .brighter {
+    fill: var(--t3);
+    fill-opacity: 0.2;
+  }
+
+  .lights,
+  .over-light {
     @media (prefers-reduced-motion: reduce) {
       display: none;
     }
-  }
-
-  /* It comes when the bands have been drawn. */
-  .flowing {
-    animation: appear 1.5s 0.8s backwards;
   }
 
   .cut {
@@ -128,6 +129,7 @@
     background: var(--light);
     transform: translateX(var(--start)) skewX(var(--lean)) scaleY(8);
     will-change: transform;
+    animation: slide infinite; /* how long a strip takes is its own */
   }
 
   .paused .strip {

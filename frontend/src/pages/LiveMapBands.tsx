@@ -11,8 +11,9 @@ import { toned } from "../shared/metal/tones";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
 import { BOX_WIDTH, GatewayBox, waistOf } from "./live-map/GatewayBox";
-import { Glint, MovingLight } from "./live-map/MovingLight";
+import { MovingLight } from "./live-map/MovingLight";
 import { HEIGHT, type DrawnBand, type Thread } from "./live-map/shapes";
+import { Veil } from "./live-map/Veil";
 import "./live-map/bands.css";
 
 // Sizes in pixels, as in the mockup (notes/ui/live-map-flow-bands.html), which is 1131 wide.
@@ -240,7 +241,6 @@ export function LiveMapBands(traffic: Traffic) {
   const atBox = { left: leftDrawn.filter(hasBand), right: rightDrawn.filter(hasBand) };
   const waist = waistOf(x.gateway, atBox.left, atBox.right);
   const bands = [...atBox.left, ...atBox.right];
-  const pointedBand = bands.find((band) => band.row === pointed);
   // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus.
   const drawn = JSON.stringify([left, right]);
 
@@ -298,7 +298,7 @@ export function LiveMapBands(traffic: Traffic) {
               />
             ))}
             <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
-              <GatewayBox id={`${id}box`} waist={waist} {...atBox} requests={gateway.requests} pointed={pointed} />
+              <GatewayBox id={`${id}box`} waist={waist} {...atBox} requests={gateway.requests} />
             </g>
             {right.map((row, i) => (
               <RightBand
@@ -313,8 +313,8 @@ export function LiveMapBands(traffic: Traffic) {
               />
             ))}
           </svg>
-          <MovingLight key={drawn} bands={bands} waist={waist} off={oneIsPointedAt} />
-          {pointedBand && <Glint key={pointedBand.id} band={pointedBand} />}
+          <MovingLight key={drawn} bands={bands} waist={waist} />
+          <Veil boxId={`${id}box`} waist={waist} {...atBox} pointed={pointed} />
         </div>
       </div>
       <div className="map-say">{said ?? atRest()}</div>
