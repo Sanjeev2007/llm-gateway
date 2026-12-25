@@ -1,299 +1,311 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -180 2370 1641" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1a1a1a">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -235 2400 1825" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1a1a1a">
 <title>LLM Gateway database schema: tables, keys and relationships</title>
-<rect x="-70" y="-180" width="2370" height="1641" fill="#fff"/>
-<g><title>developers</title><rect x="0" y="0" width="270" height="212.4" fill="#fff"/><rect x="0" y="0" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="80" y="22.7" font-size="14" font-weight="700">developers</text>
+<rect x="-70" y="-235" width="2400" height="1825" fill="#fff"/>
+<g><title>dashboard_users</title><rect x="0" y="0" width="270" height="318.6" fill="#fff"/><rect x="0" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="22.7" font-size="14" font-weight="700">dashboard_users</text>
+<text x="10" y="22.7" font-size="14" font-weight="700">1</text>
 <path d="M0 35.4h270" stroke="#c9c9c4"/>
 <text x="10" y="58.1" font-size="13" fill="#555">PK</text>
 <text x="80" y="58.1" font-size="14">id</text>
 <path d="M0 70.8h270" stroke="#c9c9c4"/>
-<text x="80" y="93.5" font-size="14">name</text>
+<text x="10" y="93.5" font-size="13" fill="#555">AK</text>
+<text x="80" y="93.5" font-size="14">username</text>
 <path d="M0 106.2h270" stroke="#c9c9c4"/>
 <text x="10" y="128.9" font-size="13" fill="#555">AK</text>
 <text x="80" y="128.9" font-size="14">email</text>
 <path d="M0 141.6h270" stroke="#c9c9c4"/>
-<text x="80" y="164.3" font-size="14">created_at</text>
+<text x="80" y="164.3" font-size="14">password_hash</text>
 <path d="M0 177.0h270" stroke="#c9c9c4"/>
-<text x="80" y="199.7" font-size="14">modified_at</text>
-<path d="M70 0v212.4" stroke="#c9c9c4"/><rect x="0" y="0" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>app_developers</title><rect x="400" y="0" width="270" height="212.4" fill="#fff"/><rect x="400" y="0" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="480" y="22.7" font-size="14" font-weight="700">app_developers</text>
+<text x="80" y="199.7" font-size="14">role</text>
+<path d="M0 212.4h270" stroke="#c9c9c4"/>
+<text x="80" y="235.1" font-size="14">status</text>
+<path d="M0 247.8h270" stroke="#c9c9c4"/>
+<text x="80" y="270.5" font-size="14">created_at</text>
+<path d="M0 283.2h270" stroke="#c9c9c4"/>
+<text x="80" y="305.9" font-size="14">modified_at</text>
+<path d="M70 0v318.6" stroke="#c9c9c4"/><rect x="0" y="0" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>logins</title><rect x="400" y="0" width="270" height="247.8" fill="#fff"/><rect x="400" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="22.7" font-size="14" font-weight="700">logins</text>
+<text x="410" y="22.7" font-size="14" font-weight="700">2</text>
 <path d="M400 35.4h270" stroke="#c9c9c4"/>
 <text x="410" y="58.1" font-size="13" fill="#555">PK</text>
 <text x="480" y="58.1" font-size="14">id</text>
 <path d="M400 70.8h270" stroke="#c9c9c4"/>
-<text x="410" y="93.5" font-size="13" fill="#555">FK,AK</text>
-<text x="480" y="93.5" font-size="14">app_id</text>
+<text x="410" y="93.5" font-size="13" fill="#555">FK</text>
+<text x="480" y="93.5" font-size="14">dashboard_user_id</text>
 <path d="M400 106.2h270" stroke="#c9c9c4"/>
-<text x="410" y="128.9" font-size="13" fill="#555">FK,AK</text>
-<text x="480" y="128.9" font-size="14">developer_id</text>
+<text x="410" y="128.9" font-size="13" fill="#555">AK</text>
+<text x="480" y="128.9" font-size="14">cookie_secret</text>
 <path d="M400 141.6h270" stroke="#c9c9c4"/>
-<text x="480" y="164.3" font-size="14">created_at</text>
+<text x="480" y="164.3" font-size="14">last_used_at</text>
 <path d="M400 177.0h270" stroke="#c9c9c4"/>
-<text x="480" y="199.7" font-size="14">modified_at</text>
-<path d="M470 0v212.4" stroke="#c9c9c4"/><rect x="400" y="0" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>apps</title><rect x="800" y="0" width="270" height="318.6" fill="#fff"/><rect x="800" y="0" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="880" y="22.7" font-size="14" font-weight="700">apps</text>
-<path d="M800 35.4h270" stroke="#c9c9c4"/>
-<text x="810" y="58.1" font-size="13" fill="#555">PK</text>
-<text x="880" y="58.1" font-size="14">id</text>
-<path d="M800 70.8h270" stroke="#c9c9c4"/>
-<text x="810" y="93.5" font-size="13" fill="#555">AK</text>
-<text x="880" y="93.5" font-size="14">name</text>
-<path d="M800 106.2h270" stroke="#c9c9c4"/>
-<text x="880" y="128.9" font-size="14">max_requests_per_minute</text>
-<path d="M800 141.6h270" stroke="#c9c9c4"/>
-<text x="880" y="164.3" font-size="14">max_tokens_per_minute</text>
-<path d="M800 177.0h270" stroke="#c9c9c4"/>
-<text x="880" y="199.7" font-size="14">max_running_requests</text>
-<path d="M800 212.4h270" stroke="#c9c9c4"/>
-<text x="880" y="235.1" font-size="14">is_deleted</text>
-<path d="M800 247.8h270" stroke="#c9c9c4"/>
-<text x="880" y="270.5" font-size="14">created_at</text>
-<path d="M800 283.2h270" stroke="#c9c9c4"/>
-<text x="880" y="305.9" font-size="14">modified_at</text>
-<path d="M870 0v318.6" stroke="#c9c9c4"/><rect x="800" y="0" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>gateway_keys</title><rect x="1200" y="0" width="270" height="283.2" fill="#fff"/><rect x="1200" y="0" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="1280" y="22.7" font-size="14" font-weight="700">gateway_keys</text>
-<path d="M1200 35.4h270" stroke="#c9c9c4"/>
-<text x="1210" y="58.1" font-size="13" fill="#555">PK</text>
-<text x="1280" y="58.1" font-size="14">id</text>
-<path d="M1200 70.8h270" stroke="#c9c9c4"/>
-<text x="1210" y="93.5" font-size="13" fill="#555">FK</text>
-<text x="1280" y="93.5" font-size="14">app_id</text>
-<path d="M1200 106.2h270" stroke="#c9c9c4"/>
-<text x="1280" y="128.9" font-size="14">encrypted_key</text>
-<path d="M1200 141.6h270" stroke="#c9c9c4"/>
-<text x="1210" y="164.3" font-size="13" fill="#555">AK</text>
-<text x="1280" y="164.3" font-size="14">key_fingerprint</text>
-<path d="M1200 177.0h270" stroke="#c9c9c4"/>
-<text x="1280" y="199.7" font-size="14">is_cancelled</text>
-<path d="M1200 212.4h270" stroke="#c9c9c4"/>
-<text x="1280" y="235.1" font-size="14">created_at</text>
-<path d="M1200 247.8h270" stroke="#c9c9c4"/>
-<text x="1280" y="270.5" font-size="14">modified_at</text>
-<path d="M1270 0v283.2" stroke="#c9c9c4"/><rect x="1200" y="0" width="270" height="283.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>requests</title><rect x="1600" y="0" width="270" height="460.2" fill="#fff"/><rect x="1600" y="0" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="1680" y="22.7" font-size="14" font-weight="700">requests</text>
-<path d="M1600 35.4h270" stroke="#c9c9c4"/>
-<text x="1610" y="58.1" font-size="13" fill="#555">PK</text>
-<text x="1680" y="58.1" font-size="14">id</text>
-<path d="M1600 70.8h270" stroke="#c9c9c4"/>
-<text x="1610" y="93.5" font-size="13" fill="#555">FK</text>
-<text x="1680" y="93.5" font-size="14">gateway_key_id</text>
-<path d="M1600 106.2h270" stroke="#c9c9c4"/>
-<text x="1610" y="128.9" font-size="13" fill="#555">FK</text>
-<text x="1680" y="128.9" font-size="14">budget_month_id</text>
-<path d="M1600 141.6h270" stroke="#c9c9c4"/>
-<text x="1610" y="164.3" font-size="13" fill="#555">AK</text>
-<text x="1680" y="164.3" font-size="14">request_code</text>
-<path d="M1600 177.0h270" stroke="#c9c9c4"/>
-<text x="1680" y="199.7" font-size="14">prompt</text>
-<path d="M1600 212.4h270" stroke="#c9c9c4"/>
-<text x="1680" y="235.1" font-size="14">reply</text>
-<path d="M1600 247.8h270" stroke="#c9c9c4"/>
-<text x="1680" y="270.5" font-size="14">reserved_amount</text>
-<path d="M1600 283.2h270" stroke="#c9c9c4"/>
-<text x="1680" y="305.9" font-size="14">replied_at</text>
-<path d="M1600 318.6h270" stroke="#c9c9c4"/>
-<text x="1680" y="341.3" font-size="14">status</text>
-<path d="M1600 354.0h270" stroke="#c9c9c4"/>
-<text x="1680" y="376.7" font-size="14">status_reason</text>
-<path d="M1600 389.4h270" stroke="#c9c9c4"/>
-<text x="1680" y="412.1" font-size="14">created_at</text>
-<path d="M1600 424.8h270" stroke="#c9c9c4"/>
-<text x="1680" y="447.5" font-size="14">modified_at</text>
-<path d="M1670 0v460.2" stroke="#c9c9c4"/><rect x="1600" y="0" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>request_attempts</title><rect x="2000" y="0" width="270" height="566.4" fill="#fff"/><rect x="2000" y="0" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="2080" y="22.7" font-size="14" font-weight="700">request_attempts</text>
+<text x="480" y="199.7" font-size="14">created_at</text>
+<path d="M400 212.4h270" stroke="#c9c9c4"/>
+<text x="480" y="235.1" font-size="14">modified_at</text>
+<path d="M470 0v247.8" stroke="#c9c9c4"/><rect x="400" y="0" width="270" height="247.8" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>apps</title><rect x="0" y="440" width="270" height="318.6" fill="#fff"/><rect x="0" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="462.7" font-size="14" font-weight="700">apps</text>
+<text x="10" y="462.7" font-size="14" font-weight="700">3</text>
+<path d="M0 475.4h270" stroke="#c9c9c4"/>
+<text x="10" y="498.1" font-size="13" fill="#555">PK</text>
+<text x="80" y="498.1" font-size="14">id</text>
+<path d="M0 510.8h270" stroke="#c9c9c4"/>
+<text x="10" y="533.5" font-size="13" fill="#555">AK</text>
+<text x="80" y="533.5" font-size="14">name</text>
+<path d="M0 546.2h270" stroke="#c9c9c4"/>
+<text x="80" y="568.9" font-size="14">max_requests_per_minute</text>
+<path d="M0 581.6h270" stroke="#c9c9c4"/>
+<text x="80" y="604.3" font-size="14">max_tokens_per_minute</text>
+<path d="M0 617.0h270" stroke="#c9c9c4"/>
+<text x="80" y="639.7" font-size="14">max_running_requests</text>
+<path d="M0 652.4h270" stroke="#c9c9c4"/>
+<text x="80" y="675.1" font-size="14">is_deleted</text>
+<path d="M0 687.8h270" stroke="#c9c9c4"/>
+<text x="80" y="710.5" font-size="14">created_at</text>
+<path d="M0 723.2h270" stroke="#c9c9c4"/>
+<text x="80" y="745.9" font-size="14">modified_at</text>
+<path d="M70 440v318.6" stroke="#c9c9c4"/><rect x="0" y="440" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>developers</title><rect x="0" y="830" width="270" height="212.4" fill="#fff"/><rect x="0" y="830" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="852.7" font-size="14" font-weight="700">developers</text>
+<text x="10" y="852.7" font-size="14" font-weight="700">4</text>
+<path d="M0 865.4h270" stroke="#c9c9c4"/>
+<text x="10" y="888.1" font-size="13" fill="#555">PK</text>
+<text x="80" y="888.1" font-size="14">id</text>
+<path d="M0 900.8h270" stroke="#c9c9c4"/>
+<text x="80" y="923.5" font-size="14">name</text>
+<path d="M0 936.2h270" stroke="#c9c9c4"/>
+<text x="10" y="958.9" font-size="13" fill="#555">AK</text>
+<text x="80" y="958.9" font-size="14">email</text>
+<path d="M0 971.6h270" stroke="#c9c9c4"/>
+<text x="80" y="994.3" font-size="14">created_at</text>
+<path d="M0 1007.0h270" stroke="#c9c9c4"/>
+<text x="80" y="1029.7" font-size="14">modified_at</text>
+<path d="M70 830v212.4" stroke="#c9c9c4"/><rect x="0" y="830" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>app_developers</title><rect x="400" y="830" width="270" height="212.4" fill="#fff"/><rect x="400" y="830" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="852.7" font-size="14" font-weight="700">app_developers</text>
+<text x="410" y="852.7" font-size="14" font-weight="700">5</text>
+<path d="M400 865.4h270" stroke="#c9c9c4"/>
+<text x="410" y="888.1" font-size="13" fill="#555">PK</text>
+<text x="480" y="888.1" font-size="14">id</text>
+<path d="M400 900.8h270" stroke="#c9c9c4"/>
+<text x="410" y="923.5" font-size="13" fill="#555">FK,AK</text>
+<text x="480" y="923.5" font-size="14">app_id</text>
+<path d="M400 936.2h270" stroke="#c9c9c4"/>
+<text x="410" y="958.9" font-size="13" fill="#555">FK,AK</text>
+<text x="480" y="958.9" font-size="14">developer_id</text>
+<path d="M400 971.6h270" stroke="#c9c9c4"/>
+<text x="480" y="994.3" font-size="14">created_at</text>
+<path d="M400 1007.0h270" stroke="#c9c9c4"/>
+<text x="480" y="1029.7" font-size="14">modified_at</text>
+<path d="M470 830v212.4" stroke="#c9c9c4"/><rect x="400" y="830" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>gateway_keys</title><rect x="400" y="440" width="270" height="283.2" fill="#fff"/><rect x="400" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="462.7" font-size="14" font-weight="700">gateway_keys</text>
+<text x="410" y="462.7" font-size="14" font-weight="700">6</text>
+<path d="M400 475.4h270" stroke="#c9c9c4"/>
+<text x="410" y="498.1" font-size="13" fill="#555">PK</text>
+<text x="480" y="498.1" font-size="14">id</text>
+<path d="M400 510.8h270" stroke="#c9c9c4"/>
+<text x="410" y="533.5" font-size="13" fill="#555">FK</text>
+<text x="480" y="533.5" font-size="14">app_id</text>
+<path d="M400 546.2h270" stroke="#c9c9c4"/>
+<text x="480" y="568.9" font-size="14">encrypted_key</text>
+<path d="M400 581.6h270" stroke="#c9c9c4"/>
+<text x="410" y="604.3" font-size="13" fill="#555">AK</text>
+<text x="480" y="604.3" font-size="14">key_fingerprint</text>
+<path d="M400 617.0h270" stroke="#c9c9c4"/>
+<text x="480" y="639.7" font-size="14">is_cancelled</text>
+<path d="M400 652.4h270" stroke="#c9c9c4"/>
+<text x="480" y="675.1" font-size="14">created_at</text>
+<path d="M400 687.8h270" stroke="#c9c9c4"/>
+<text x="480" y="710.5" font-size="14">modified_at</text>
+<path d="M470 440v283.2" stroke="#c9c9c4"/><rect x="400" y="440" width="270" height="283.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>ai_providers</title><rect x="0" y="1110" width="270" height="212.4" fill="#fff"/><rect x="0" y="1110" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="80" y="1132.7" font-size="14" font-weight="700">ai_providers</text>
+<text x="10" y="1132.7" font-size="14" font-weight="700">7</text>
+<path d="M0 1145.4h270" stroke="#c9c9c4"/>
+<text x="10" y="1168.1" font-size="13" fill="#555">PK</text>
+<text x="80" y="1168.1" font-size="14">id</text>
+<path d="M0 1180.8h270" stroke="#c9c9c4"/>
+<text x="10" y="1203.5" font-size="13" fill="#555">AK</text>
+<text x="80" y="1203.5" font-size="14">name</text>
+<path d="M0 1216.2h270" stroke="#c9c9c4"/>
+<text x="80" y="1238.9" font-size="14">is_down</text>
+<path d="M0 1251.6h270" stroke="#c9c9c4"/>
+<text x="80" y="1274.3" font-size="14">created_at</text>
+<path d="M0 1287.0h270" stroke="#c9c9c4"/>
+<text x="80" y="1309.7" font-size="14">modified_at</text>
+<path d="M70 1110v212.4" stroke="#c9c9c4"/><rect x="0" y="1110" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>budgets</title><rect x="400" y="1110" width="270" height="283.2" fill="#fff"/><rect x="400" y="1110" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="480" y="1132.7" font-size="14" font-weight="700">budgets</text>
+<text x="410" y="1132.7" font-size="14" font-weight="700">8</text>
+<path d="M400 1145.4h270" stroke="#c9c9c4"/>
+<text x="410" y="1168.1" font-size="13" fill="#555">PK</text>
+<text x="480" y="1168.1" font-size="14">id</text>
+<path d="M400 1180.8h270" stroke="#c9c9c4"/>
+<text x="410" y="1203.5" font-size="13" fill="#555">FK,AK</text>
+<text x="480" y="1203.5" font-size="14">app_id</text>
+<path d="M400 1216.2h270" stroke="#c9c9c4"/>
+<text x="410" y="1238.9" font-size="13" fill="#555">FK,AK</text>
+<text x="480" y="1238.9" font-size="14">ai_provider_id</text>
+<path d="M400 1251.6h270" stroke="#c9c9c4"/>
+<text x="480" y="1274.3" font-size="14">monthly_amount</text>
+<path d="M400 1287.0h270" stroke="#c9c9c4"/>
+<text x="480" y="1309.7" font-size="14">alert_below_amount</text>
+<path d="M400 1322.4h270" stroke="#c9c9c4"/>
+<text x="480" y="1345.1" font-size="14">created_at</text>
+<path d="M400 1357.8h270" stroke="#c9c9c4"/>
+<text x="480" y="1380.5" font-size="14">modified_at</text>
+<path d="M470 1110v283.2" stroke="#c9c9c4"/><rect x="400" y="1110" width="270" height="283.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>budget_months</title><rect x="800" y="1110" width="270" height="389.4" fill="#fff"/><rect x="800" y="1110" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="880" y="1132.7" font-size="14" font-weight="700">budget_months</text>
+<text x="810" y="1132.7" font-size="14" font-weight="700">9</text>
+<path d="M800 1145.4h270" stroke="#c9c9c4"/>
+<text x="810" y="1168.1" font-size="13" fill="#555">PK</text>
+<text x="880" y="1168.1" font-size="14">id</text>
+<path d="M800 1180.8h270" stroke="#c9c9c4"/>
+<text x="810" y="1203.5" font-size="13" fill="#555">FK,AK</text>
+<text x="880" y="1203.5" font-size="14">budget_id</text>
+<path d="M800 1216.2h270" stroke="#c9c9c4"/>
+<text x="810" y="1238.9" font-size="13" fill="#555">AK</text>
+<text x="880" y="1238.9" font-size="14">month_starts_on</text>
+<path d="M800 1251.6h270" stroke="#c9c9c4"/>
+<text x="880" y="1274.3" font-size="14">added_amount</text>
+<path d="M800 1287.0h270" stroke="#c9c9c4"/>
+<text x="880" y="1309.7" font-size="14">carried_over_amount</text>
+<path d="M800 1322.4h270" stroke="#c9c9c4"/>
+<text x="880" y="1345.1" font-size="14">spent_amount</text>
+<path d="M800 1357.8h270" stroke="#c9c9c4"/>
+<text x="880" y="1380.5" font-size="14">reserved_amount</text>
+<path d="M800 1393.2h270" stroke="#c9c9c4"/>
+<text x="880" y="1415.9" font-size="14">is_alert_sent</text>
+<path d="M800 1428.6h270" stroke="#c9c9c4"/>
+<text x="880" y="1451.3" font-size="14">created_at</text>
+<path d="M800 1464.0h270" stroke="#c9c9c4"/>
+<text x="880" y="1486.7" font-size="14">modified_at</text>
+<path d="M870 1110v389.4" stroke="#c9c9c4"/><rect x="800" y="1110" width="270" height="389.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>requests</title><rect x="1200" y="440" width="270" height="460.2" fill="#fff"/><rect x="1200" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1280" y="462.7" font-size="14" font-weight="700">requests</text>
+<text x="1210" y="462.7" font-size="14" font-weight="700">10</text>
+<path d="M1200 475.4h270" stroke="#c9c9c4"/>
+<text x="1210" y="498.1" font-size="13" fill="#555">PK</text>
+<text x="1280" y="498.1" font-size="14">id</text>
+<path d="M1200 510.8h270" stroke="#c9c9c4"/>
+<text x="1210" y="533.5" font-size="13" fill="#555">FK</text>
+<text x="1280" y="533.5" font-size="14">gateway_key_id</text>
+<path d="M1200 546.2h270" stroke="#c9c9c4"/>
+<text x="1210" y="568.9" font-size="13" fill="#555">FK</text>
+<text x="1280" y="568.9" font-size="14">budget_month_id</text>
+<path d="M1200 581.6h270" stroke="#c9c9c4"/>
+<text x="1210" y="604.3" font-size="13" fill="#555">AK</text>
+<text x="1280" y="604.3" font-size="14">request_code</text>
+<path d="M1200 617.0h270" stroke="#c9c9c4"/>
+<text x="1280" y="639.7" font-size="14">prompt</text>
+<path d="M1200 652.4h270" stroke="#c9c9c4"/>
+<text x="1280" y="675.1" font-size="14">reply</text>
+<path d="M1200 687.8h270" stroke="#c9c9c4"/>
+<text x="1280" y="710.5" font-size="14">reserved_amount</text>
+<path d="M1200 723.2h270" stroke="#c9c9c4"/>
+<text x="1280" y="745.9" font-size="14">replied_at</text>
+<path d="M1200 758.6h270" stroke="#c9c9c4"/>
+<text x="1280" y="781.3" font-size="14">status</text>
+<path d="M1200 794.0h270" stroke="#c9c9c4"/>
+<text x="1280" y="816.7" font-size="14">status_reason</text>
+<path d="M1200 829.4h270" stroke="#c9c9c4"/>
+<text x="1280" y="852.1" font-size="14">created_at</text>
+<path d="M1200 864.8h270" stroke="#c9c9c4"/>
+<text x="1280" y="887.5" font-size="14">modified_at</text>
+<path d="M1270 440v460.2" stroke="#c9c9c4"/><rect x="1200" y="440" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>request_attempts</title><rect x="1600" y="440" width="270" height="566.4" fill="#fff"/><rect x="1600" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1680" y="462.7" font-size="14" font-weight="700">request_attempts</text>
+<text x="1610" y="462.7" font-size="14" font-weight="700">11</text>
+<path d="M1600 475.4h270" stroke="#c9c9c4"/>
+<text x="1610" y="498.1" font-size="13" fill="#555">PK</text>
+<text x="1680" y="498.1" font-size="14">id</text>
+<path d="M1600 510.8h270" stroke="#c9c9c4"/>
+<text x="1610" y="533.5" font-size="13" fill="#555">FK</text>
+<text x="1680" y="533.5" font-size="14">request_id</text>
+<path d="M1600 546.2h270" stroke="#c9c9c4"/>
+<text x="1610" y="568.9" font-size="13" fill="#555">FK</text>
+<text x="1680" y="568.9" font-size="14">ai_provider_id</text>
+<path d="M1600 581.6h270" stroke="#c9c9c4"/>
+<text x="1680" y="604.3" font-size="14">model_name</text>
+<path d="M1600 617.0h270" stroke="#c9c9c4"/>
+<text x="1680" y="639.7" font-size="14">input_tokens</text>
+<path d="M1600 652.4h270" stroke="#c9c9c4"/>
+<text x="1680" y="675.1" font-size="14">output_tokens</text>
+<path d="M1600 687.8h270" stroke="#c9c9c4"/>
+<text x="1680" y="710.5" font-size="14">input_price_per_million</text>
+<path d="M1600 723.2h270" stroke="#c9c9c4"/>
+<text x="1680" y="745.9" font-size="14">output_price_per_million</text>
+<path d="M1600 758.6h270" stroke="#c9c9c4"/>
+<text x="1680" y="781.3" font-size="14">real_cost</text>
+<path d="M1600 794.0h270" stroke="#c9c9c4"/>
+<text x="1680" y="816.7" font-size="14">demo_cost</text>
+<path d="M1600 829.4h270" stroke="#c9c9c4"/>
+<text x="1680" y="852.1" font-size="14">error_message</text>
+<path d="M1600 864.8h270" stroke="#c9c9c4"/>
+<text x="1680" y="887.5" font-size="14">ended_at</text>
+<path d="M1600 900.2h270" stroke="#c9c9c4"/>
+<text x="1680" y="922.9" font-size="14">is_failed</text>
+<path d="M1600 935.6h270" stroke="#c9c9c4"/>
+<text x="1680" y="958.3" font-size="14">created_at</text>
+<path d="M1600 971.0h270" stroke="#c9c9c4"/>
+<text x="1680" y="993.7" font-size="14">modified_at</text>
+<path d="M1670 440v566.4" stroke="#c9c9c4"/><rect x="1600" y="440" width="270" height="566.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>audit_records</title><rect x="2000" y="0" width="270" height="460.2" fill="#fff"/><rect x="2000" y="0" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="2080" y="22.7" font-size="14" font-weight="700">audit_records</text>
+<text x="2010" y="22.7" font-size="14" font-weight="700">12</text>
 <path d="M2000 35.4h270" stroke="#c9c9c4"/>
 <text x="2010" y="58.1" font-size="13" fill="#555">PK</text>
 <text x="2080" y="58.1" font-size="14">id</text>
 <path d="M2000 70.8h270" stroke="#c9c9c4"/>
 <text x="2010" y="93.5" font-size="13" fill="#555">FK</text>
-<text x="2080" y="93.5" font-size="14">request_id</text>
+<text x="2080" y="93.5" font-size="14">done_by_id</text>
 <path d="M2000 106.2h270" stroke="#c9c9c4"/>
 <text x="2010" y="128.9" font-size="13" fill="#555">FK</text>
-<text x="2080" y="128.9" font-size="14">ai_provider_id</text>
+<text x="2080" y="128.9" font-size="14">done_to_id</text>
 <path d="M2000 141.6h270" stroke="#c9c9c4"/>
-<text x="2080" y="164.3" font-size="14">model_name</text>
+<text x="2010" y="164.3" font-size="13" fill="#555">FK</text>
+<text x="2080" y="164.3" font-size="14">developer_id</text>
 <path d="M2000 177.0h270" stroke="#c9c9c4"/>
-<text x="2080" y="199.7" font-size="14">input_tokens</text>
+<text x="2010" y="199.7" font-size="13" fill="#555">FK</text>
+<text x="2080" y="199.7" font-size="14">app_id</text>
 <path d="M2000 212.4h270" stroke="#c9c9c4"/>
-<text x="2080" y="235.1" font-size="14">output_tokens</text>
+<text x="2010" y="235.1" font-size="13" fill="#555">FK</text>
+<text x="2080" y="235.1" font-size="14">ai_provider_id</text>
 <path d="M2000 247.8h270" stroke="#c9c9c4"/>
-<text x="2080" y="270.5" font-size="14">input_price_per_million</text>
+<text x="2010" y="270.5" font-size="13" fill="#555">FK</text>
+<text x="2080" y="270.5" font-size="14">gateway_key_id</text>
 <path d="M2000 283.2h270" stroke="#c9c9c4"/>
-<text x="2080" y="305.9" font-size="14">output_price_per_million</text>
+<text x="2080" y="305.9" font-size="14">action</text>
 <path d="M2000 318.6h270" stroke="#c9c9c4"/>
-<text x="2080" y="341.3" font-size="14">real_cost</text>
+<text x="2080" y="341.3" font-size="14">old_value</text>
 <path d="M2000 354.0h270" stroke="#c9c9c4"/>
-<text x="2080" y="376.7" font-size="14">demo_cost</text>
+<text x="2080" y="376.7" font-size="14">new_value</text>
 <path d="M2000 389.4h270" stroke="#c9c9c4"/>
-<text x="2080" y="412.1" font-size="14">error_message</text>
+<text x="2080" y="412.1" font-size="14">created_at</text>
 <path d="M2000 424.8h270" stroke="#c9c9c4"/>
-<text x="2080" y="447.5" font-size="14">ended_at</text>
-<path d="M2000 460.2h270" stroke="#c9c9c4"/>
-<text x="2080" y="482.9" font-size="14">is_failed</text>
-<path d="M2000 495.6h270" stroke="#c9c9c4"/>
-<text x="2080" y="518.3" font-size="14">created_at</text>
-<path d="M2000 531.0h270" stroke="#c9c9c4"/>
-<text x="2080" y="553.7" font-size="14">modified_at</text>
-<path d="M2070 0v566.4" stroke="#c9c9c4"/><rect x="2000" y="0" width="270" height="566.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>budget_months</title><rect x="0" y="540" width="270" height="389.4" fill="#fff"/><rect x="0" y="540" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="80" y="562.7" font-size="14" font-weight="700">budget_months</text>
-<path d="M0 575.4h270" stroke="#c9c9c4"/>
-<text x="10" y="598.1" font-size="13" fill="#555">PK</text>
-<text x="80" y="598.1" font-size="14">id</text>
-<path d="M0 610.8h270" stroke="#c9c9c4"/>
-<text x="10" y="633.5" font-size="13" fill="#555">FK,AK</text>
-<text x="80" y="633.5" font-size="14">budget_id</text>
-<path d="M0 646.2h270" stroke="#c9c9c4"/>
-<text x="10" y="668.9" font-size="13" fill="#555">AK</text>
-<text x="80" y="668.9" font-size="14">month_starts_on</text>
-<path d="M0 681.6h270" stroke="#c9c9c4"/>
-<text x="80" y="704.3" font-size="14">added_amount</text>
-<path d="M0 717.0h270" stroke="#c9c9c4"/>
-<text x="80" y="739.7" font-size="14">carried_over_amount</text>
-<path d="M0 752.4h270" stroke="#c9c9c4"/>
-<text x="80" y="775.1" font-size="14">spent_amount</text>
-<path d="M0 787.8h270" stroke="#c9c9c4"/>
-<text x="80" y="810.5" font-size="14">reserved_amount</text>
-<path d="M0 823.2h270" stroke="#c9c9c4"/>
-<text x="80" y="845.9" font-size="14">is_alert_sent</text>
-<path d="M0 858.6h270" stroke="#c9c9c4"/>
-<text x="80" y="881.3" font-size="14">created_at</text>
-<path d="M0 894.0h270" stroke="#c9c9c4"/>
-<text x="80" y="916.7" font-size="14">modified_at</text>
-<path d="M70 540v389.4" stroke="#c9c9c4"/><rect x="0" y="540" width="270" height="389.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>budgets</title><rect x="400" y="540" width="270" height="283.2" fill="#fff"/><rect x="400" y="540" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="480" y="562.7" font-size="14" font-weight="700">budgets</text>
-<path d="M400 575.4h270" stroke="#c9c9c4"/>
-<text x="410" y="598.1" font-size="13" fill="#555">PK</text>
-<text x="480" y="598.1" font-size="14">id</text>
-<path d="M400 610.8h270" stroke="#c9c9c4"/>
-<text x="410" y="633.5" font-size="13" fill="#555">FK,AK</text>
-<text x="480" y="633.5" font-size="14">app_id</text>
-<path d="M400 646.2h270" stroke="#c9c9c4"/>
-<text x="410" y="668.9" font-size="13" fill="#555">FK,AK</text>
-<text x="480" y="668.9" font-size="14">ai_provider_id</text>
-<path d="M400 681.6h270" stroke="#c9c9c4"/>
-<text x="480" y="704.3" font-size="14">monthly_amount</text>
-<path d="M400 717.0h270" stroke="#c9c9c4"/>
-<text x="480" y="739.7" font-size="14">alert_below_amount</text>
-<path d="M400 752.4h270" stroke="#c9c9c4"/>
-<text x="480" y="775.1" font-size="14">created_at</text>
-<path d="M400 787.8h270" stroke="#c9c9c4"/>
-<text x="480" y="810.5" font-size="14">modified_at</text>
-<path d="M470 540v283.2" stroke="#c9c9c4"/><rect x="400" y="540" width="270" height="283.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>ai_providers</title><rect x="1200" y="540" width="270" height="212.4" fill="#fff"/><rect x="1200" y="540" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="1280" y="562.7" font-size="14" font-weight="700">ai_providers</text>
-<path d="M1200 575.4h270" stroke="#c9c9c4"/>
-<text x="1210" y="598.1" font-size="13" fill="#555">PK</text>
-<text x="1280" y="598.1" font-size="14">id</text>
-<path d="M1200 610.8h270" stroke="#c9c9c4"/>
-<text x="1210" y="633.5" font-size="13" fill="#555">AK</text>
-<text x="1280" y="633.5" font-size="14">name</text>
-<path d="M1200 646.2h270" stroke="#c9c9c4"/>
-<text x="1280" y="668.9" font-size="14">is_down</text>
-<path d="M1200 681.6h270" stroke="#c9c9c4"/>
-<text x="1280" y="704.3" font-size="14">created_at</text>
-<path d="M1200 717.0h270" stroke="#c9c9c4"/>
-<text x="1280" y="739.7" font-size="14">modified_at</text>
-<path d="M1270 540v212.4" stroke="#c9c9c4"/><rect x="1200" y="540" width="270" height="212.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>audit_records</title><rect x="800" y="540" width="270" height="460.2" fill="#fff"/><rect x="800" y="540" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="880" y="562.7" font-size="14" font-weight="700">audit_records</text>
-<path d="M800 575.4h270" stroke="#c9c9c4"/>
-<text x="810" y="598.1" font-size="13" fill="#555">PK</text>
-<text x="880" y="598.1" font-size="14">id</text>
-<path d="M800 610.8h270" stroke="#c9c9c4"/>
-<text x="810" y="633.5" font-size="13" fill="#555">FK</text>
-<text x="880" y="633.5" font-size="14">done_by_id</text>
-<path d="M800 646.2h270" stroke="#c9c9c4"/>
-<text x="810" y="668.9" font-size="13" fill="#555">FK</text>
-<text x="880" y="668.9" font-size="14">done_to_id</text>
-<path d="M800 681.6h270" stroke="#c9c9c4"/>
-<text x="810" y="704.3" font-size="13" fill="#555">FK</text>
-<text x="880" y="704.3" font-size="14">developer_id</text>
-<path d="M800 717.0h270" stroke="#c9c9c4"/>
-<text x="810" y="739.7" font-size="13" fill="#555">FK</text>
-<text x="880" y="739.7" font-size="14">app_id</text>
-<path d="M800 752.4h270" stroke="#c9c9c4"/>
-<text x="810" y="775.1" font-size="13" fill="#555">FK</text>
-<text x="880" y="775.1" font-size="14">ai_provider_id</text>
-<path d="M800 787.8h270" stroke="#c9c9c4"/>
-<text x="810" y="810.5" font-size="13" fill="#555">FK</text>
-<text x="880" y="810.5" font-size="14">gateway_key_id</text>
-<path d="M800 823.2h270" stroke="#c9c9c4"/>
-<text x="880" y="845.9" font-size="14">action</text>
-<path d="M800 858.6h270" stroke="#c9c9c4"/>
-<text x="880" y="881.3" font-size="14">old_value</text>
-<path d="M800 894.0h270" stroke="#c9c9c4"/>
-<text x="880" y="916.7" font-size="14">new_value</text>
-<path d="M800 929.4h270" stroke="#c9c9c4"/>
-<text x="880" y="952.1" font-size="14">created_at</text>
-<path d="M800 964.8h270" stroke="#c9c9c4"/>
-<text x="880" y="987.5" font-size="14">modified_at</text>
-<path d="M870 540v460.2" stroke="#c9c9c4"/><rect x="800" y="540" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>dashboard_users</title><rect x="800" y="1120" width="270" height="318.6" fill="#fff"/><rect x="800" y="1120" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="880" y="1142.7" font-size="14" font-weight="700">dashboard_users</text>
-<path d="M800 1155.4h270" stroke="#c9c9c4"/>
-<text x="810" y="1178.1" font-size="13" fill="#555">PK</text>
-<text x="880" y="1178.1" font-size="14">id</text>
-<path d="M800 1190.8h270" stroke="#c9c9c4"/>
-<text x="810" y="1213.5" font-size="13" fill="#555">AK</text>
-<text x="880" y="1213.5" font-size="14">username</text>
-<path d="M800 1226.2h270" stroke="#c9c9c4"/>
-<text x="810" y="1248.9" font-size="13" fill="#555">AK</text>
-<text x="880" y="1248.9" font-size="14">email</text>
-<path d="M800 1261.6h270" stroke="#c9c9c4"/>
-<text x="880" y="1284.3" font-size="14">password_hash</text>
-<path d="M800 1297.0h270" stroke="#c9c9c4"/>
-<text x="880" y="1319.7" font-size="14">role</text>
-<path d="M800 1332.4h270" stroke="#c9c9c4"/>
-<text x="880" y="1355.1" font-size="14">status</text>
-<path d="M800 1367.8h270" stroke="#c9c9c4"/>
-<text x="880" y="1390.5" font-size="14">created_at</text>
-<path d="M800 1403.2h270" stroke="#c9c9c4"/>
-<text x="880" y="1425.9" font-size="14">modified_at</text>
-<path d="M870 1120v318.6" stroke="#c9c9c4"/><rect x="800" y="1120" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>logins</title><rect x="400" y="1120" width="270" height="247.8" fill="#fff"/><rect x="400" y="1120" width="270" height="35.4" fill="#e4e4e0"/>
-<text x="480" y="1142.7" font-size="14" font-weight="700">logins</text>
-<path d="M400 1155.4h270" stroke="#c9c9c4"/>
-<text x="410" y="1178.1" font-size="13" fill="#555">PK</text>
-<text x="480" y="1178.1" font-size="14">id</text>
-<path d="M400 1190.8h270" stroke="#c9c9c4"/>
-<text x="410" y="1213.5" font-size="13" fill="#555">FK</text>
-<text x="480" y="1213.5" font-size="14">dashboard_user_id</text>
-<path d="M400 1226.2h270" stroke="#c9c9c4"/>
-<text x="410" y="1248.9" font-size="13" fill="#555">AK</text>
-<text x="480" y="1248.9" font-size="14">cookie_secret</text>
-<path d="M400 1261.6h270" stroke="#c9c9c4"/>
-<text x="480" y="1284.3" font-size="14">last_used_at</text>
-<path d="M400 1297.0h270" stroke="#c9c9c4"/>
-<text x="480" y="1319.7" font-size="14">created_at</text>
-<path d="M400 1332.4h270" stroke="#c9c9c4"/>
-<text x="480" y="1355.1" font-size="14">modified_at</text>
-<path d="M470 1120v247.8" stroke="#c9c9c4"/><rect x="400" y="1120" width="270" height="247.8" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<polyline points="270,53.1 282,53.1 282,62.1 282,44.1 282,53.1 335,53.1 335,123.9 384,123.9 400,132.9 384,123.9 400,123.9 384,123.9 400,114.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="800,53.1 788,53.1 788,44.1 788,62.1 788,53.1 735,53.1 735,88.5 686,88.5 670,79.5 686,88.5 670,88.5 686,88.5 670,97.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1070,53.1 1082,53.1 1082,62.1 1082,44.1 1082,53.1 1135,53.1 1135,88.5 1184,88.5 1200,97.5 1184,88.5 1200,88.5 1184,88.5 1200,79.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1470,53.1 1482,53.1 1482,62.1 1482,44.1 1482,53.1 1488,53.1 1493,58.1 1498,53.1 1493,48.1 1488,53.1 1493,58.1 1498,53.1 1535,53.1 1535,88.5 1584,88.5 1600,97.5 1584,88.5 1600,88.5 1584,88.5 1600,79.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1870,53.1 1882,53.1 1882,62.1 1882,44.1 1882,53.1 1935,53.1 1935,88.5 1984,88.5 2000,97.5 1984,88.5 2000,88.5 1984,88.5 2000,79.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="800,265 788,265 788,256 788,274 788,265 735,265 735,628.5 686,628.5 670,619.5 686,628.5 670,628.5 686,628.5 670,637.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1335,752.4 1335,764.4 1326,764.4 1344,764.4 1335,764.4 1335,1060 735,1060 735,663.9 686,663.9 670,654.9 686,663.9 670,663.9 686,663.9 670,672.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="400,593.1 388,593.1 388,584.1 388,602.1 388,593.1 335,593.1 335,628.5 286,628.5 270,619.5 286,628.5 270,628.5 286,628.5 270,637.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="935,318.6 935,330.6 926,330.6 944,330.6 935,330.6 935,336.6 930,341.6 935,346.6 940,341.6 935,336.6 930,341.6 935,346.6 935,524 926,540 935,524 935,540 935,524 944,540" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1200,593.1 1188,593.1 1188,584.1 1188,602.1 1188,593.1 1182,593.1 1177,588.1 1172,593.1 1177,598.1 1182,593.1 1177,588.1 1172,593.1 1135,593.1 1135,770.1 1086,770.1 1070,761.1 1086,770.1 1070,770.1 1086,770.1 1070,779.1" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1335,283.2 1335,295.2 1326,295.2 1344,295.2 1335,295.2 1335,301.2 1330,306.2 1335,311.2 1340,306.2 1335,301.2 1330,306.2 1335,311.2 1335,400 1020,400 1020,524 1011,540 1020,524 1020,540 1020,524 1029,540" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1470,593.1 1482,593.1 1482,602.1 1482,584.1 1482,593.1 1960,593.1 1960,123.9 1984,123.9 2000,132.9 1984,123.9 2000,123.9 1984,123.9 2000,114.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="800,1173.1 788,1173.1 788,1164.1 788,1182.1 788,1173.1 735,1173.1 735,1208.5 686,1208.5 670,1199.5 686,1208.5 670,1208.5 686,1208.5 670,1217.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="0,593.1 -12,593.1 -12,584.1 -12,602.1 -12,593.1 -18,593.1 -23,588.1 -28,593.1 -23,598.1 -18,593.1 -23,588.1 -28,593.1 -40,593.1 -40,-35 1735,-35 1735,-16 1726,0 1735,-16 1735,0 1735,-16 1744,0" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="135,212.4 135,224.4 126,224.4 144,224.4 135,224.4 135,230.4 130,235.4 135,240.4 140,235.4 135,230.4 130,235.4 135,240.4 135,470 850,470 850,524 841,540 850,524 850,540 850,524 859,540" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="870,1120 870,1108 879,1108 861,1108 870,1108 870,1102 875,1097 870,1092 865,1097 870,1102 875,1097 870,1092 870,1016.2 879,1000.2 870,1016.2 870,1000.2 870,1016.2 861,1000.2" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1000,1120 1000,1108 1009,1108 991,1108 1000,1108 1000,1102 1005,1097 1000,1092 995,1097 1000,1102 1005,1097 1000,1092 1000,1016.2 1009,1000.2 1000,1016.2 1000,1000.2 1000,1016.2 991,1000.2" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<text x="882" y="1040" font-size="14">done_by_id</text>
-<text x="1012" y="1040" font-size="14">done_to_id</text>
-<text x="0" y="-104" font-size="48" font-weight="700">Schema from my answers</text>
-<text x="0" y="-59" font-size="20">PK = primary key · FK = foreign key · AK = alternate (candidate) key. Bar = one, crow’s foot = many, circle = optional. Names are exactly as in the database. Full notes: notes/design/07-schema.md</text>
+<text x="2080" y="447.5" font-size="14">modified_at</text>
+<path d="M2070 0v460.2" stroke="#c9c9c4"/><rect x="2000" y="0" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<polyline points="270,53.1 282,53.1 282,62.1 282,44.1 282,53.1 335,53.1 335,88.5 384,88.5 400,97.5 384,88.5 400,88.5 384,88.5 400,79.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,493.1 282,493.1 282,502.1 282,484.1 282,493.1 335,493.1 335,528.5 384,528.5 400,537.5 384,528.5 400,528.5 384,528.5 400,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,670 282,670 282,679 282,661 282,670 360,670 360,918.5 384,918.5 400,927.5 384,918.5 400,918.5 384,918.5 400,909.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,715 282,715 282,724 282,706 282,715 330,715 330,1198.5 384,1198.5 400,1207.5 384,1198.5 400,1198.5 384,1198.5 400,1189.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,883.1 282,883.1 282,892.1 282,874.1 282,883.1 300,883.1 300,953.9 384,953.9 400,962.9 384,953.9 400,953.9 384,953.9 400,944.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,1163.1 282,1163.1 282,1172.1 282,1154.1 282,1163.1 300,1163.1 300,1233.9 384,1233.9 400,1242.9 384,1233.9 400,1233.9 384,1233.9 400,1224.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="670,1163.1 682,1163.1 682,1172.1 682,1154.1 682,1163.1 735,1163.1 735,1198.5 784,1198.5 800,1207.5 784,1198.5 800,1198.5 784,1198.5 800,1189.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="670,493.1 682,493.1 682,502.1 682,484.1 682,493.1 688,493.1 693,498.1 698,493.1 693,488.1 688,493.1 693,498.1 698,493.1 1105,493.1 1105,528.5 1184,528.5 1200,537.5 1184,528.5 1200,528.5 1184,528.5 1200,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1070,1163.1 1082,1163.1 1082,1172.1 1082,1154.1 1082,1163.1 1088,1163.1 1093,1168.1 1098,1163.1 1093,1158.1 1088,1163.1 1093,1168.1 1098,1163.1 1135,1163.1 1135,563.9 1184,563.9 1200,572.9 1184,563.9 1200,563.9 1184,563.9 1200,554.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1470,493.1 1482,493.1 1482,502.1 1482,484.1 1482,493.1 1535,493.1 1535,528.5 1584,528.5 1600,537.5 1584,528.5 1600,528.5 1584,528.5 1600,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="180,1322.4 180,1334.4 171,1334.4 189,1334.4 180,1334.4 180,1535 1560,1535 1560,563.9 1584,563.9 1600,572.9 1584,563.9 1600,563.9 1584,563.9 1600,554.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="90,0 90,-12 99,-12 81,-12 90,-12 90,-18 95,-23 90,-28 85,-23 90,-18 95,-23 90,-28 90,-70 2180,-70 2180,-16 2171,0 2180,-16 2180,0 2180,-16 2189,0" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="180,0 180,-12 189,-12 171,-12 180,-12 180,-18 185,-23 180,-28 175,-23 180,-18 185,-23 180,-28 180,-45 2080,-45 2080,-16 2071,0 2080,-16 2080,0 2080,-16 2089,0" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="0,883.1 -12,883.1 -12,874.1 -12,892.1 -12,883.1 -18,883.1 -23,878.1 -28,883.1 -23,888.1 -18,883.1 -23,878.1 -28,883.1 -40,883.1 -40,345 1905,345 1905,159.3 1984,159.3 2000,168.3 1984,159.3 2000,159.3 1984,159.3 2000,150.3" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="135,440 135,428 144,428 126,428 135,428 135,422 140,417 135,412 130,417 135,422 140,417 135,412 135,375 1930,375 1930,194.7 1984,194.7 2000,203.7 1984,194.7 2000,194.7 1984,194.7 2000,185.7" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="535,440 535,428 544,428 526,428 535,428 535,422 540,417 535,412 530,417 535,422 540,417 535,412 535,405 1955,405 1955,265.5 1984,265.5 2000,274.5 1984,265.5 2000,265.5 1984,265.5 2000,256.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="90,1322.4 90,1334.4 81,1334.4 99,1334.4 90,1334.4 90,1340.4 85,1345.4 90,1350.4 95,1345.4 90,1340.4 85,1345.4 90,1350.4 90,1565 2135,1565 2135,476.2 2144,460.2 2135,476.2 2135,460.2 2135,476.2 2126,460.2" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<text x="2192" y="-25" font-size="14">done_by_id</text>
+<text x="2092" y="-25" font-size="14">done_to_id</text>
+<text x="0" y="-149" font-size="48" font-weight="700">Schema from my answers</text>
+<text x="0" y="-104" font-size="18">PK = primary key · FK = foreign key · AK = alternate (candidate) key. Bar = one, crow’s foot = many, circle = optional. Read in the order of the numbers: a table comes after every table it points to. Names are exactly as in the database. Full notes: notes/design/07-schema.md</text>
 </svg>

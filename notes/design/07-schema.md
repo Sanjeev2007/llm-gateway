@@ -8,23 +8,60 @@
 > **Table and column names are exactly as in the database** (`llm_gateway_phase1`, 25 Dec), in the same order. The rules behind the names, and the old names, are in [[notes/design/07-schema-table-format|07-schema-table-format]]. Rules that changed on 24 Dec are marked.
 > The picture: [[notes/design/07-schema-diagram.svg|07-schema-diagram]], the same as the [whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs).
 
-## gateway_keys
-One row per gateway key, working or cancelled.
+## Reading order
+A table comes after every table it points to, so nothing is used before it's explained. The numbers are the same in the picture.
+
+| Nr. | Table | In one line |
+|---|---|---|
+| 1 | dashboard_users | Someone signs up and is approved |
+| 2 | logins | They log in |
+| 3 | apps | An admin adds an app |
+| 4 | developers | The people who work on apps |
+| 5 | app_developers | Who works on which app |
+| 6 | gateway_keys | The app gets its key |
+| 7 | ai_providers | OpenAI, Anthropic and the fake one |
+| 8 | budgets | How much the app may spend at each provider |
+| 9 | budget_months | What's left of it this month |
+| 10 | requests | The app sends a request with its key |
+| 11 | request_attempts | Each try at a provider, with its tokens and cost |
+| 12 | audit_records | Who changed or looked at what, and when |
+
+## dashboard_users
+Everyone with a dashboard account.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
 | id | The row's number, and its primary key | 24 Dec: every table has one |
-| app_id | Which app the key belongs to | Q3: "the app that was used" |
-| encrypted_key | The key, stored locked (encrypted) with a secret in `.env`. Admins can unlock and see it | Q9: "go with encrypted" |
-| key_fingerprint | Made from the key, and can't be turned back into it. A request finds its key with it in one lookup. Empty only for an old key that couldn't be unlocked | 24 Dec (B1) |
-| is_cancelled | Yes or no: whether the key has been cancelled. Checked on every request | Q47: "the key itself should say if it's cancelled" |
-| created_at | When the key was made | 24 Dec |
+| username | Name they log in with. Unique, even among removed people. Capitals don't count: "Raj" and "raj" are the same (22 Dec). Can't be changed once signed up (Q127) | Q45; Q55: "already taken" |
+| email | Their email (for budget alerts). Unique, even among removed people. Capitals don't count (22 Dec) | Q45; 17 Dec decision; Q55 |
+| password_hash | The password, stored as a hash (Argon2, 22 Dec), never as plain text | Requirement 9 |
+| role | Admin or viewer | Requirement 10 |
+| status | Waiting, approved, rejected or removed | 18 Dec to-do note; Q54: "add a 4th status called removed" |
+| created_at | When they signed up | Q45 |
 | modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
 Rules from my answers:
-- Who created or cancelled a key, and when, is only in the audit and read from there (Q46). **Changed 24 Dec:** when it was created is also `created_at` on the key (task 120).
-- One working key per app (17/18 Dec decision).
-- Admins can search keys by any part of the key. The search runs on Enter only. The results show the app with a "key match" mark, not the full key (22 Dec). Each match counts as a look, and each look is an audit record (Q62, Q63).
+- Who approved them and when is only in the audit and read from there (Q46).
+- A removed person stays, with status "removed", so the audit still shows their username (Q53, Q54). An admin can set them back to approved, always as a viewer; an admin can promote them again (Q56, Q57).
+- The blocked list is just the sign-ups with status "rejected": username and email come from here, when they were blocked from the audit (Q49). No separate table.
+- Removing someone from the blocked list deletes their old sign-up, so they can sign up again (Q48). **Changed 24 Dec:** they go back to "waiting" and keep their account (task 117).
+
+## logins
+Who is logged in right now (HLD basic tables).
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| dashboard_user_id | Who is logged in | Q50: "who they are" |
+| cookie_secret | The random text in the browser's cookie. Whoever has it is logged in, so it's never the `id`, which can be guessed | 24 Dec |
+| last_used_at | When they last used the dashboard. The login ends a day after this | Q52: "from when they stopped using it" |
+| created_at | When they logged in | Q50: "when they logged in" |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers:
+- A removed person is logged out straight away (17 Dec decision).
+- A login ends a day after they last used it (Q51, Q52).
+- One person can be logged in on several devices at once; each is its own login (Q129). Removing a person ends all of them.
 
 ## apps
 One row per app, deleted or not.
@@ -72,6 +109,84 @@ Rules from my answers (developers and keys):
 - The developer list holds each developer once (Q101). An app can have many developers and a developer many apps, so which developer works on which app is a separate link between the two, not a column on either (follows from Q4–5 and Q101).
 - Removing a developer cancels the app's key and makes a new one at once. The admin sends it to the remaining developers. The app doesn't work until they put it in.
 - If the last developer is removed, the new key is still made. It stays unused until an admin adds a new developer and sends them the key, or the app is deleted (changed 19 Dec).
+
+## gateway_keys
+One row per gateway key, working or cancelled.
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| app_id | Which app the key belongs to | Q3: "the app that was used" |
+| encrypted_key | The key, stored locked (encrypted) with a secret in `.env`. Admins can unlock and see it | Q9: "go with encrypted" |
+| key_fingerprint | Made from the key, and can't be turned back into it. A request finds its key with it in one lookup. Empty only for an old key that couldn't be unlocked | 24 Dec (B1) |
+| is_cancelled | Yes or no: whether the key has been cancelled. Checked on every request | Q47: "the key itself should say if it's cancelled" |
+| created_at | When the key was made | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers:
+- Who created or cancelled a key, and when, is only in the audit and read from there (Q46). **Changed 24 Dec:** when it was created is also `created_at` on the key (task 120).
+- One working key per app (17/18 Dec decision).
+- Admins can search keys by any part of the key. The search runs on Enter only. The results show the app with a "key match" mark, not the full key (22 Dec). Each match counts as a look, and each look is an audit record (Q62, Q63).
+
+## ai_providers
+OpenAI, Anthropic and the fake provider. My answers call them "companies".
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| name | The name used in `settings.yaml`, e.g. `openai`, so the two can be matched. Unique | Features 1–3: providers come from the settings file |
+| is_down | Whether an admin has marked it down right now (outage switch) | Q37: "admin should be able to see what is down and up currently" |
+| created_at | When the row was made | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers:
+- Using the switch goes in the audit, who and when (Q43). When a request finds a provider down, that goes in the audit too (Q37 follow-up).
+- Only the first 2 requests in one outage go in the audit: the first shows it's down, the second confirms it (Q39, Q40). Each new outage gets its own 2 (Q41). After a restart, the gateway reads the audit to tell whether it's still the same outage (Q42).
+- The fake provider's mode isn't stored. After a restart it goes back to its default mode, which is answering normally like a real provider (Q44, Q126).
+
+## budgets
+One per app per provider (17 Dec: "each app has a separate budget for each company").
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| app_id | Which app | 17 Dec decision |
+| ai_provider_id | Which provider (OpenAI, Anthropic, or the fake provider since 20 Dec) | 17 Dec decision; 20 Dec: "pretend price + budget" |
+| monthly_amount | Added every month, e.g. $50 | Q22: "50 should be added in Jan" |
+| alert_below_amount | The warning goes off when the money left is this amount or less (e.g. $40 or less left), Q95. Set by an admin, per app per provider | Q93: "admin sets it per app per company, as a dollar amount" |
+| created_at | When the budget was first set | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers (alerts):
+- Only one email, when the money left first drops to the alert amount or below. Not one for every request after that (Q96). If a top-up lifts it back above and it drops again, one more email (Q97). The gateway must remember the email was sent, even after a restart (Q98). It's kept on the budget month (`is_alert_sent`, Q99).
+
+## budget_months
+One per budget per month, so past months stay visible. A "month" starts on the top-up date, which isn't always the 1st (Q27).
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| budget_id | Which app's budget at which provider | Q22 follow-up: December's spending still visible in January |
+| month_starts_on | The day this month's $50 was added, e.g. 10 May. The next one starts a month later, e.g. 10 June. Set on the 31st: the last day of a shorter month, then the 31st again (22 Dec) | Q22 follow-up, Q27: "10 June" |
+| added_amount | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
+| carried_over_amount | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
+| spent_amount | What was spent that month | Q22 follow-up |
+| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the requests still "started", added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
+| is_alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
+| created_at | When that month began | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers:
+- Unspent money carries over: $20 left in December + $50 = $70 for January (Q22 follow-up).
+- No use for 3 months: the admins get an alert, and the top-up stops by itself (Q23, Q24).
+- Lowering the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30). Raising it counts right away: this month's `added_amount` goes up to the new amount (changed 23 Dec).
+- A request is checked against the money that isn't reserved, straight away. Not enough: refused. A retry after earlier requests finish can go through (Q29).
+- With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
+- "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
+- A new budget tops up on the same day each month, counted from the day it was set: set 15 Dec, next 15 Jan (20 Dec).
+- A request still waiting at a top-up is paid by the old month, the one it was sent in (22 Dec).
+- "Not used for 3 months" means no request passed the budget check. That the top-up has stopped isn't stored, it's worked out (22 Dec).
+- The gateway was off for several top-up dates: every missed month is added (22 Dec).
 
 ## requests
 One row per request an app sends, whatever happened to it.
@@ -126,66 +241,6 @@ Rules from my answers (backup):
 - If the gateway crashes while a reply is coming in, that attempt is marked failed with error "gateway crashed", and its tokens and cost are left empty (unknown, not zero). Nothing is counted while the reply arrives. The real number is on the provider's own usage page. Known limit: in a crash the budget comes out very slightly under what was really spent (Q92).
 - A try that failed straight away, before writing anything: model empty, prices empty (no model, so no prices), tokens zero, cost zero (Q76, Q77).
 
-## budgets
-One per app per provider (17 Dec: "each app has a separate budget for each company").
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| id | The row's number, and its primary key | 24 Dec: every table has one |
-| app_id | Which app | 17 Dec decision |
-| ai_provider_id | Which provider (OpenAI, Anthropic, or the fake provider since 20 Dec) | 17 Dec decision; 20 Dec: "pretend price + budget" |
-| monthly_amount | Added every month, e.g. $50 | Q22: "50 should be added in Jan" |
-| alert_below_amount | The warning goes off when the money left is this amount or less (e.g. $40 or less left), Q95. Set by an admin, per app per provider | Q93: "admin sets it per app per company, as a dollar amount" |
-| created_at | When the budget was first set | 24 Dec |
-| modified_at | When the row last changed. The database sets it itself | 24 Dec |
-
-Rules from my answers (alerts):
-- Only one email, when the money left first drops to the alert amount or below. Not one for every request after that (Q96). If a top-up lifts it back above and it drops again, one more email (Q97). The gateway must remember the email was sent, even after a restart (Q98). It's kept on the budget month (`is_alert_sent`, Q99).
-
-## budget_months
-One per budget per month, so past months stay visible. A "month" starts on the top-up date, which isn't always the 1st (Q27).
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| id | The row's number, and its primary key | 24 Dec: every table has one |
-| budget_id | Which app's budget at which provider | Q22 follow-up: December's spending still visible in January |
-| month_starts_on | The day this month's $50 was added, e.g. 10 May. The next one starts a month later, e.g. 10 June. Set on the 31st: the last day of a shorter month, then the 31st again (22 Dec) | Q22 follow-up, Q27: "10 June" |
-| added_amount | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
-| carried_over_amount | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
-| spent_amount | What was spent that month | Q22 follow-up |
-| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the requests still "started", added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
-| is_alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
-| created_at | When that month began | 24 Dec |
-| modified_at | When the row last changed. The database sets it itself | 24 Dec |
-
-Rules from my answers:
-- Unspent money carries over: $20 left in December + $50 = $70 for January (Q22 follow-up).
-- No use for 3 months: the admins get an alert, and the top-up stops by itself (Q23, Q24).
-- Lowering the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30). Raising it counts right away: this month's `added_amount` goes up to the new amount (changed 23 Dec).
-- A request is checked against the money that isn't reserved, straight away. Not enough: refused. A retry after earlier requests finish can go through (Q29).
-- With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
-- "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
-- A new budget tops up on the same day each month, counted from the day it was set: set 15 Dec, next 15 Jan (20 Dec).
-- A request still waiting at a top-up is paid by the old month, the one it was sent in (22 Dec).
-- "Not used for 3 months" means no request passed the budget check. That the top-up has stopped isn't stored, it's worked out (22 Dec).
-- The gateway was off for several top-up dates: every missed month is added (22 Dec).
-
-## ai_providers
-OpenAI, Anthropic and the fake provider. My answers call them "companies".
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| id | The row's number, and its primary key | 24 Dec: every table has one |
-| name | The name used in `settings.yaml`, e.g. `openai`, so the two can be matched. Unique | Features 1–3: providers come from the settings file |
-| is_down | Whether an admin has marked it down right now (outage switch) | Q37: "admin should be able to see what is down and up currently" |
-| created_at | When the row was made | 24 Dec |
-| modified_at | When the row last changed. The database sets it itself | 24 Dec |
-
-Rules from my answers:
-- Using the switch goes in the audit, who and when (Q43). When a request finds a provider down, that goes in the audit too (Q37 follow-up).
-- Only the first 2 requests in one outage go in the audit: the first shows it's down, the second confirms it (Q39, Q40). Each new outage gets its own 2 (Q41). After a restart, the gateway reads the audit to tell whether it's still the same outage (Q42).
-- The fake provider's mode isn't stored. After a restart it goes back to its default mode, which is answering normally like a real provider (Q44, Q126).
-
 ## audit_records
 Who did what and when (requirement 11). It only points at people, developers, apps, providers and keys, which are never deleted, so it shows their names as they are now (24 Dec, tasks 117 and 123).
 
@@ -207,43 +262,6 @@ Who did what and when (requirement 11). It only points at people, developers, ap
 Rules from my answers:
 - Audit records can't be edited or deleted, by anyone (Q61), and are kept forever, never cleaned up (Q66).
 - Every time an admin looks at a key, it's an audit record (Q62). There's no separate key looks list; "last looked at, and by whom" is read from the audit (Q63: "only in the audit, drop the key looks list").
-
-## dashboard_users
-Everyone with a dashboard account.
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| id | The row's number, and its primary key | 24 Dec: every table has one |
-| username | Name they log in with. Unique, even among removed people. Capitals don't count: "Raj" and "raj" are the same (22 Dec). Can't be changed once signed up (Q127) | Q45; Q55: "already taken" |
-| email | Their email (for budget alerts). Unique, even among removed people. Capitals don't count (22 Dec) | Q45; 17 Dec decision; Q55 |
-| password_hash | The password, stored as a hash (Argon2, 22 Dec), never as plain text | Requirement 9 |
-| role | Admin or viewer | Requirement 10 |
-| status | Waiting, approved, rejected or removed | 18 Dec to-do note; Q54: "add a 4th status called removed" |
-| created_at | When they signed up | Q45 |
-| modified_at | When the row last changed. The database sets it itself | 24 Dec |
-
-Rules from my answers:
-- Who approved them and when is only in the audit and read from there (Q46).
-- A removed person stays, with status "removed", so the audit still shows their username (Q53, Q54). An admin can set them back to approved, always as a viewer; an admin can promote them again (Q56, Q57).
-- The blocked list is just the sign-ups with status "rejected": username and email come from here, when they were blocked from the audit (Q49). No separate table.
-- Removing someone from the blocked list deletes their old sign-up, so they can sign up again (Q48). **Changed 24 Dec:** they go back to "waiting" and keep their account (task 117).
-
-## logins
-Who is logged in right now (HLD basic tables).
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| id | The row's number, and its primary key | 24 Dec: every table has one |
-| dashboard_user_id | Who is logged in | Q50: "who they are" |
-| cookie_secret | The random text in the browser's cookie. Whoever has it is logged in, so it's never the `id`, which can be guessed | 24 Dec |
-| last_used_at | When they last used the dashboard. The login ends a day after this | Q52: "from when they stopped using it" |
-| created_at | When they logged in | Q50: "when they logged in" |
-| modified_at | When the row last changed. The database sets it itself | 24 Dec |
-
-Rules from my answers:
-- A removed person is logged out straight away (17 Dec decision).
-- A login ends a day after they last used it (Q51, Q52).
-- One person can be logged in on several devices at once; each is its own login (Q129). Removing a person ends all of them.
 
 ## checks: not in the database yet
 **Planned for Phase 2 (task 78).** So it's not in the drawing either. It gets the same format as the other tables when it's built; the names below are from my answers.
@@ -277,17 +295,17 @@ Every table's primary key is `id` (24 Dec, tasks 118–123). What was unique bef
 
 | Table | Alternate keys (unique) | Foreign keys | Why, from my answers |
 |---|---|---|---|
-| ai_providers | name | none | Providers come from the settings file (features 1–3); `is_down` is kept per provider (Q37) |
+| dashboard_users | username; email, both in any capitals | none | Both stay unique, even for removed people (Q55). A username never changes once signed up (Q127) |
+| logins | cookie_secret | dashboard_user_id → dashboard_users | One person can be logged in on several devices at once (Q129), so the person alone isn't unique |
 | apps | name, comparing only letters and numbers | none | Name is unique (Q109) but can change (Q118). A key that changes would have to change everywhere it's used, so the name is the alternate key |
 | developers | email, in any capitals | none | Email is unique (19 Dec decision) but can change (Q101). Name isn't unique |
 | app_developers | (app_id, developer_id) | app_id → apps, developer_id → developers | One row per developer per app, current only (Q101–103) |
 | gateway_keys | key_fingerprint | app_id → apps | The key itself is encrypted (Q9) and may be replaced. One working key per app (Q6): `app_id` is unique among keys that aren't cancelled |
-| requests | request_code | gateway_key_id → gateway_keys (empty for a made-up key, Q13), budget_month_id → budget_months (empty if nothing was reserved, 22 Dec) | request_code is unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
-| request_attempts | none | request_id → requests, ai_provider_id → ai_providers | Several attempts per request (Q69, Q75); nothing answered makes one unique by itself |
+| ai_providers | name | none | Providers come from the settings file (features 1–3); `is_down` is kept per provider (Q37) |
 | budgets | (app_id, ai_provider_id) | app_id → apps, ai_provider_id → ai_providers | One budget per app per provider (17 Dec) |
 | budget_months | (budget_id, month_starts_on) | budget_id → budgets | One per budget per top-up (Q27) |
-| dashboard_users | username; email, both in any capitals | none | Both stay unique, even for removed people (Q55). A username never changes once signed up (Q127) |
-| logins | cookie_secret | dashboard_user_id → dashboard_users | One person can be logged in on several devices at once (Q129), so the person alone isn't unique |
+| requests | request_code | gateway_key_id → gateway_keys (empty for a made-up key, Q13), budget_month_id → budget_months (empty if nothing was reserved, 22 Dec) | request_code is unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
+| request_attempts | none | request_id → requests, ai_provider_id → ai_providers | Several attempts per request (Q69, Q75); nothing answered makes one unique by itself |
 | audit_records | none | done_by_id and done_to_id → dashboard_users, developer_id → developers, app_id → apps, ai_provider_id → ai_providers, gateway_key_id → gateway_keys (Q130) | Never edited or deleted (Q61). Everything is a foreign key, because nobody is deleted any more (24 Dec, tasks 117, 123) |
 
 `checks` (planned, task 78): each check happens once per request (Q84), so (request, check) is unique.
@@ -311,23 +329,23 @@ Super keys: any primary or candidate key plus more columns (e.g. request_code + 
 
 ```mermaid
 erDiagram
-    apps ||--o{ gateway_keys : has
+    dashboard_users ||--o{ logins : "logged in as"
     apps ||--o{ app_developers : "worked on by"
     developers ||--o{ app_developers : "works on"
+    apps ||--o{ gateway_keys : has
     apps ||--o{ budgets : has
     ai_providers ||--o{ budgets : "budget at"
     budgets ||--o{ budget_months : "one per top-up"
     gateway_keys |o--o{ requests : sends
     budget_months |o--o{ requests : "holds money for"
-    requests ||--o{ request_attempts : "one per try"
     ai_providers ||--o{ request_attempts : answers
-    dashboard_users ||--o{ logins : "logged in as"
+    requests ||--o{ request_attempts : "one per try"
     dashboard_users |o--o{ audit_records : "done_by_id"
     dashboard_users |o--o{ audit_records : "done_to_id"
-    developers |o--o{ audit_records : about
     apps |o--o{ audit_records : about
-    ai_providers |o--o{ audit_records : about
+    developers |o--o{ audit_records : about
     gateway_keys |o--o{ audit_records : about
+    ai_providers |o--o{ audit_records : about
 ```
 
 Requests with a made-up key have no key, so `gateway_key_id` can be empty. An audit record only fills in the links it's about.
