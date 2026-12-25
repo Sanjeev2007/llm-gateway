@@ -158,7 +158,7 @@ describe("the People page", () => {
 
   const person = (username: string) => ({ username, email: `${username}@example.com`, role: "viewer", status: "approved" });
 
-  it("searches all three lists, and each one without a match says so under its headings", async () => {
+  it("shows during a search only the lists with a match", async () => {
     const found = { waiting: part([]), people: part([person("vic")]), blocked: part([]) };
     gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=vic": [answer(found)] });
     await open("/people");
@@ -168,11 +168,78 @@ describe("the People page", () => {
 
     expect(row("People", /vic/)).toBeInTheDocument();
     expect(list("People").getByText("1")).toHaveClass("count");
-    for (const title of ["Waiting for approval", "Blocked"]) {
-      expect(list(title).getByRole("cell", { name: "No one matches" })).toBeInTheDocument();
-      expect(list(title).getByRole("columnheader", { name: "Username" })).toBeInTheDocument();
-      expect(list(title).getByText("0")).toHaveClass("count");
+    expect(heading("Waiting for approval")).not.toBeInTheDocument();
+    expect(heading("Blocked")).not.toBeInTheDocument();
+    expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
+  });
+
+  it("says No one matches once, with no list, when none has a match", async () => {
+    const none = { waiting: part([]), people: part([]), blocked: part([]) };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=zz": [answer(none)] });
+    await open("/people");
+
+    await search("zz");
+
+    expect(screen.getAllByText("No one matches")).toHaveLength(1);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Search people")).toHaveValue("zz");
+  });
+
+  const toggle = (title: string) => screen.getByRole("button", { name: title });
+  const TITLES = ["Waiting for approval", "People", "Blocked"];
+
+  it("has all three lists open at first, each collapsed and opened again by its heading", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)] });
+    await open("/people");
+    for (const title of TITLES) {
+      expect(toggle(title)).toHaveAttribute("aria-expanded", "true");
+      expect(list(title).getByRole("table")).toBeInTheDocument();
     }
+
+    await press("People");
+
+    // A real button, so Enter and Space press it too.
+    expect(toggle("People").tagName).toBe("BUTTON");
+    expect(toggle("People")).toHaveAttribute("aria-expanded", "false");
+    expect(list("People").queryByRole("table")).not.toBeInTheDocument();
+    expect(list("People").getByText("2")).toHaveClass("count");
+    expect(list("Blocked").getByRole("table")).toBeInTheDocument();
+
+    await press("People");
+    expect(row("People", /asha/)).toBeInTheDocument();
+  });
+
+  it("keeps a list collapsed when a person was opened and the page is opened again", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer(LISTS)],
+      "/api/people/person?username=raj": [answer(raj)],
+    });
+    await open("/people");
+    await press("People");
+    await act(async () => screen.getByRole("link", { name: /raj/ }).click());
+    await pass();
+
+    // The menu's link: the top line has one of the same name.
+    await act(async () => within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "People" }).click());
+    await pass();
+
+    expect(toggle("People")).toHaveAttribute("aria-expanded", "false");
+    expect(list("People").getByText("2")).toHaveClass("count");
+    expect(toggle("Blocked")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps a list collapsed during a search, with the number that matches", async () => {
+    const found = { waiting: part([]), people: part([me]), blocked: part([]) };
+    gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=asha": [answer(found)] });
+    await open("/people");
+    await press("People");
+
+    await search("asha");
+
+    expect(toggle("People")).toHaveAttribute("aria-expanded", "false");
+    expect(list("People").getByText("1")).toHaveClass("count");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("says nothing about only you while searching, also not before the answer is there", async () => {
@@ -191,7 +258,7 @@ describe("the People page", () => {
     expect(row("People", /asha/)).toBeInTheDocument();
 
     await search("zz");
-    expect(screen.getAllByText("No one matches")).toHaveLength(3);
+    expect(screen.getByText("No one matches")).toBeInTheDocument();
 
     await search("");
     expect(heading("Only you so far")).not.toBeInTheDocument();
