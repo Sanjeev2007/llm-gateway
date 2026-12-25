@@ -111,11 +111,11 @@ describe("the Live map", () => {
     expect(words("Survey chat:")).toEqual(["Survey chat", "3"]);
     expect(words("Pilot:")).toEqual(["Pilot", "1,284"]);
     expect(words("Quiet:")).toEqual(["Quiet", "0"]);
-    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7?provider=all");
+    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7?timeframe=3-days&provider=all");
     expect([...theMap().querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
-      "/apps/4?provider=all",
-      "/apps/7?provider=all",
-      "/apps/9?provider=all",
+      "/apps/4?timeframe=3-days&provider=all",
+      "/apps/7?timeframe=3-days&provider=all",
+      "/apps/9?timeframe=3-days&provider=all",
     ]);
   });
 
@@ -131,6 +131,19 @@ describe("the Live map", () => {
 
     expect(window.location.pathname).toBe("/apps/4");
   });
+
+  it.each(["timeframe=week", "timeframe=custom&from=2026-11-26&to=2026-11-28"])(
+    "opens an app's page on the map's timeframe: %s",
+    async (query) => {
+      gateway({
+        "/api/me": [answer(ADMIN)],
+        [`/api/live-map?measure=requests&${query}`]: [traffic([app(4, "Survey chat")])],
+      });
+      await open(`/?${query}`);
+
+      expect(flow("Survey chat:")).toHaveAttribute("href", `/apps/4?${query}&provider=all`);
+    }
+  );
 
   it("makes one row of all other busy apps, with a thread for each, that opens the Apps page with only these", async () => {
     widthIs(1131);
@@ -970,6 +983,16 @@ describe("the Live map's bands of money", () => {
     expect(theMap().querySelector("path.band")).toBeNull();
     expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
   });
+
+  it.each([
+    ["budget", BUDGETS, "No budgets for Anthropic yet."],
+    ["spent", SPENDING, "Nothing spent at Anthropic in this timeframe."],
+  ])("says that it's one provider's when there's no %s there", async (bands, address, none) => {
+    server({ [`${address}&provider=anthropic`]: [NONE] });
+    await openPage(`/?bands=${bands}&provider=anthropic`);
+
+    expect(said()).toBe(none);
+  });
 });
 
 describe("the Live map of one provider", () => {
@@ -1012,7 +1035,7 @@ describe("the Live map of one provider", () => {
     server();
     await open("/?provider=openai");
 
-    expect(flow("Pilot:")).toHaveAttribute("href", "/apps/1?provider=openai");
+    expect(flow("Pilot:")).toHaveAttribute("href", "/apps/1?timeframe=3-days&provider=openai");
     expect(flow("2 other busy apps:")).toHaveAttribute(
       "href",
       "/apps?others=true&measure=requests&timeframe=3-days&provider=openai"
@@ -1026,16 +1049,37 @@ describe("the Live map of one provider", () => {
     expect(flow("Bot:")).toBeInTheDocument();
   });
 
+  const none = { running: 0, requests: 0, refused: 0, unknown_key: 0 };
+  const EMPTY = traffic([], [openai({ answered: 0 })], [], NO_REQUESTS, none);
+  const listOf = (...statuses: string[]) => answer({ apps: statuses.map((status, id) => ({ id, status })), more: false });
+
   it("is an empty map when nobody called it, and doesn't say there are no apps", async () => {
-    const none = { running: 0, requests: 0, refused: 0, unknown_key: 0 };
-    server({ [OPENAI]: [traffic([], [openai({ answered: 0 })], [], NO_REQUESTS, none)] });
+    server({ [OPENAI]: [EMPTY], "/api/apps": [listOf("active", "deleted")] });
     await open("/?provider=openai");
 
     expect(heading("No apps yet")).not.toBeInTheDocument();
     expect(numbers()).toEqual(["Gateway: 0 requests, 0 refused, 0 running now", "OpenAI, gpt-6-luna: 0 requests. Up"]);
     expect(theMap().querySelector("path.band")).toBeNull();
     expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
-    expect(said()).toBe("No requests in this timeframe.");
+    expect(said()).toBe("No requests to OpenAI in this timeframe.");
+  });
+
+  it.each([
+    ["there are none", []],
+    ["all are deleted", ["deleted"]],
+  ])("says there are no apps yet when %s, as without a provider", async (_, statuses) => {
+    server({ [OPENAI]: [EMPTY], "/api/apps": [listOf(...statuses)] });
+    await open("/?provider=openai");
+
+    expect(heading("No apps yet")).toBeInTheDocument();
+    expect(theMap()).toBeNull();
+  });
+
+  it("doesn't ask for the list of apps while the map has some", async () => {
+    const fetch = server();
+    await open("/?provider=openai");
+
+    expect(callsTo(fetch, "/api/apps")).toHaveLength(0);
   });
 });
 

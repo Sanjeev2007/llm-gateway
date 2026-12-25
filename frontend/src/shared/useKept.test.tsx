@@ -577,7 +577,7 @@ describe("a timeframe that stays", () => {
     timeframesWith({
       [`${MAP}timeframe=3-days&provider=openai`]: [map],
       "/api/apps/1/usage?timeframe=month&provider=anthropic": [report],
-      "/api/apps/1/usage?timeframe=month&provider=openai": [report],
+      "/api/apps/1/usage?timeframe=3-days&provider=openai": [report],
     });
     const provider = () => screen.getByRole("combobox", { name: "Provider" });
     await open("/apps/1");

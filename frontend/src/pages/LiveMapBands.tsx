@@ -3,11 +3,12 @@
 import { useId, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import { otherAppsQuery, type AppTraffic, type LiveMap, type MapView, type Measure } from "../api";
+import { appUsageLink } from "../shared/appUsageLink";
 import { counted, formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { formatWholePercent } from "../shared/formatPercent";
 import { MEASURES } from "../shared/measures";
-import { MODE_WORDS } from "../shared/providers";
+import { MODE_WORDS, PROVIDER_LABELS } from "../shared/providers";
 import { toned } from "../shared/metal/tones";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
@@ -86,8 +87,7 @@ function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Tra
     key: `app ${app.id}`,
     name: app.name,
     ...numbers(app),
-    // Its page opens on the map's provider, also on "all", which is said because the page remembers its own.
-    to: `/apps/${app.id}?provider=${view.provider ?? "all"}`,
+    to: appUsageLink(app.id, view.timeframe, view.provider),
     added: app.id === view.also,
   }));
   if (other_apps.length) {
@@ -246,7 +246,7 @@ const leftNumbers = ({ name, shown, unit, more }: LeftRow) => `${name}: ${shown}
 const rightNumbers = ({ name, under, shown, unit }: RightRow) => `${name}, ${under}: ${shown} ${unit}`;
 
 export function LiveMapBands(traffic: Traffic) {
-  const { gateway, measure } = traffic;
+  const { gateway, measure, provider } = traffic;
   // The letters keep their size, and the bands stretch.
   const [box, measured] = useWidth();
   const width = Math.max(measured, NARROWEST);
@@ -272,8 +272,9 @@ export function LiveMapBands(traffic: Traffic) {
   const atBox = { left: leftDrawn.filter(hasBand), right: rightDrawn.filter(hasBand) };
   const waist = waistOf(x.gateway, atBox.left, atBox.right);
   const bands = [...atBox.left, ...atBox.right];
-  // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus.
-  const drawn = JSON.stringify([left, right]);
+  // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus. Where a row
+  // leads to is no number, and it changes with the timeframe.
+  const drawn = JSON.stringify([left, right], (field, value) => (field === "to" ? undefined : value));
 
   const now = `, ${formatCount(gateway.refused)} refused, ${formatCount(gateway.running)} running now`;
   const gatewayNumbers = `Gateway: ${total.shown} ${total.unit}${measure === "requests" ? now : ""}`;
@@ -284,7 +285,7 @@ export function LiveMapBands(traffic: Traffic) {
   ]).get(pointed ?? "");
 
   function atRest() {
-    if (!total.value) return MEASURES[measure].none;
+    if (!total.value) return MEASURES[measure].none(provider && PROVIDER_LABELS[provider]);
     if (!own.length) return "Point at a band for its numbers.";
     const share = (sum(own.map((app) => app.value)) / total.value) * 100;
     return (

@@ -7,7 +7,7 @@ interface MeasureWords {
   thicker: string; // what a thicker band has
   bands: string; // what all the bands are, for screen readers
   all: string; // what an app's share is a part of
-  none: string; // for a map without any
+  none: (provider?: string) => string; // for a map without any, of this provider or of all
   // The apps beyond the map's own: "3 other apps", and with `which` on the Apps page, where nothing else says it.
   others: string;
   which: string;
@@ -22,7 +22,7 @@ export const MEASURES: Record<Measure, MeasureWords> = {
     thicker: "bigger budget",
     bands: "Budgets",
     all: "all budgets",
-    none: "No budgets yet.",
+    none: (provider) => `No budgets${provider ? ` for ${provider}` : ""} yet.`,
     others: "other app",
     which: " with a budget",
   },
@@ -33,7 +33,7 @@ export const MEASURES: Record<Measure, MeasureWords> = {
     thicker: "more spent",
     bands: "Spending",
     all: "all spending",
-    none: "Nothing spent in this timeframe.",
+    none: (provider) => `Nothing spent${provider ? ` at ${provider}` : ""} in this timeframe.`,
     others: "other app",
     which: " with spending",
   },
@@ -44,7 +44,7 @@ export const MEASURES: Record<Measure, MeasureWords> = {
     thicker: "more requests",
     bands: "Requests",
     all: "all requests",
-    none: "No requests in this timeframe.",
+    none: (provider) => `No requests${provider ? ` to ${provider}` : ""} in this timeframe.`,
     others: "other busy app",
     which: "",
   },

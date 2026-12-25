@@ -70,9 +70,12 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
   // They come back with their numbers, so the words and marks on the page are always those of the map shown.
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     const view = { timeframe, provider, measure, also };
-    return getLiveMap(view).then((map) => ({ ...map, ...view }));
+    const map = await getLiveMap(view);
+    // The map of one provider can have no app while there are some, so then the list of apps says it.
+    const noApps = !map.apps.length && !(provider && (await hasApps()));
+    return { ...map, ...view, noApps };
   }, [timeframe, provider, measure, also]);
   // As for a searched list: another pick keeps the map until its answer comes, and a late one is dropped.
   const { list: page, reload } = useList(load);
@@ -101,8 +104,9 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
-        // At one provider there can be no app while there are some elsewhere, and that map is an empty one.
-        (page.data.apps.length || page.data.provider ? (
+        (page.data.noApps ? (
+          <NoApps isAdmin={role === "admin"} />
+        ) : (
           <>
             {page.data.provider && <NotCounted />}
             {page.data.price_list === "demo" && <DemoTag />}
@@ -112,8 +116,6 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
               <MeasurePick value={measure} onPick={setMeasure} />
             </Traffic>
           </>
-        ) : (
-          <NoApps isAdmin={role === "admin"} />
         ))}
     </div>
   );
@@ -121,6 +123,12 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
 
 type Words = ReturnType<typeof periodWords>;
 type Shown = LiveMap & MapView & { words: Words };
+
+// Whether there's an app that isn't deleted. Deleted ones come last, so the first one tells.
+async function hasApps() {
+  const [first] = (await getApps()).apps;
+  return first !== undefined && first.status !== "deleted";
+}
 
 // The apps with this text in their name, or in a developer's name or email, as many as the gateway gives at once.
 // A deleted one is never on the map. They come last, so with one among them there's no other app left to ask for.

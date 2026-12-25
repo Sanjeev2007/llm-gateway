@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getUsage, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
+import { appUsageLink } from "../shared/appUsageLink";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
 import { costLabel } from "../shared/formatMoney";
@@ -59,9 +60,6 @@ interface ByAppProps {
 
 function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
   const [shown, setShown] = useState(FIRST_APPS);
-  // An app's page opens on the same picks, also when they're the defaults: it remembers its own. So "all providers"
-  // is said too, as a name that's none of them.
-  const search = `?${new URLSearchParams([...Object.entries(timeframe), ["provider", provider ?? "all"]])}`;
 
   return (
     <section className="card usage-apps">
@@ -84,7 +82,13 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
         </thead>
         <tbody>
           {apps.slice(0, shown).map((usage) => (
-            <Row key={usage.app?.id ?? "no app"} usage={usage} priceList={priceList} search={search} />
+            <Row
+              key={usage.app?.id ?? "no app"}
+              usage={usage}
+              priceList={priceList}
+              timeframe={timeframe}
+              provider={provider}
+            />
           ))}
         </tbody>
       </TableBox>
@@ -94,7 +98,7 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
   );
 }
 
-function Row({ usage, priceList, search }: { usage: AppUsage; priceList: PriceList; search: string }) {
+function Row({ usage, priceList, timeframe, provider }: Omit<ByAppProps, "apps"> & { usage: AppUsage }) {
   const { app } = usage;
   const numbers = (
     <>
@@ -121,7 +125,7 @@ function Row({ usage, priceList, search }: { usage: AppUsage; priceList: PriceLi
   }
   return (
     <LinkRow
-      to={`/apps/${app.id}${search}`}
+      to={appUsageLink(app.id, timeframe, provider)}
       first={<NameCell name={app.name} mark={app.deleted && <span className="faint">(deleted)</span>} />}
     >
       {numbers}
