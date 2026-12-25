@@ -6,10 +6,16 @@ beforeEach(() => {
   vi.useFakeTimers();
   // jsdom can't animate. This stands in for the browser's part: the light's strips and its fades.
   Element.prototype.animate = vi.fn(() => ({}) as Animation);
+  // Nor does it lay anything out. As in a browser, what's hidden or off the page has no size.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const size = this.isConnected && !this.closest("[hidden]") ? 100 : 0;
+    return { left: 0, top: 0, width: size, height: size } as DOMRect;
+  });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   delete (Element.prototype as Partial<Element>).animate;
   delete (window as Partial<Window>).matchMedia;
 });
@@ -126,6 +132,30 @@ describe("the light that circles", () => {
     pass(200);
 
     expect(lights()).toHaveLength(0);
+  });
+
+  it("goes at once, with its timer, when what's lit gets hidden", () => {
+    const { rowOf, restOn } = draw();
+    restOn("Invoice helper");
+    pass(REST_MS);
+
+    rowOf("Invoice helper").closest(".tbl")!.setAttribute("hidden", "");
+    pass(200);
+
+    expect(lights()).toHaveLength(0);
+    expect(rowOf("Invoice helper")).not.toHaveAttribute("data-lit");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts none on a row that's hidden by the time its rest is over", () => {
+    const { rowOf, restOn } = draw();
+    restOn("Invoice helper");
+    rowOf("Invoice helper").closest(".tbl")!.setAttribute("hidden", "");
+
+    pass(REST_MS);
+
+    expect(lights()).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("doesn't run with reduced motion, so the box keeps its still edge", () => {

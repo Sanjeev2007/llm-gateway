@@ -29,6 +29,12 @@ function cannotRun() {
   return !("animate" in Element.prototype) || !!window.matchMedia?.("(prefers-reduced-motion: reduce), (hover: none)").matches;
 }
 
+// Off the page, or hidden by `display: none` on it or around it, as in a closed list: there's nothing to circle.
+function hasSize(target: HTMLElement) {
+  const { width, height } = target.getBoundingClientRect();
+  return width > 0 && height > 0;
+}
+
 function outlineOf(target: HTMLElement, host: HTMLElement, kind: Kind): Outline {
   const rect = target.getBoundingClientRect();
   const hostRect = host.getBoundingClientRect();
@@ -59,18 +65,19 @@ function outlineOf(target: HTMLElement, host: HTMLElement, kind: Kind): Outline 
 
 /** One light around `target`. Returns how to end it: softly, or at once. Nothing when it can't run. */
 function light(target: HTMLElement, kind: Kind) {
-  if (cannotRun() || !target.isConnected) return;
+  if (cannotRun() || !hasSize(target)) return;
   const host = target.closest<HTMLElement>(HOSTS) ?? document.body;
   const ring = host.appendChild(document.createElement("div"));
   ring.className = "loop";
   ring.setAttribute("aria-hidden", "true");
   target.dataset.lit = ""; // LoopLight.css then takes the still edge and the focus ring away
   let drawn = "";
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   // Scrolling needs no script, but typing, an error line, a list that loads more or a dialog that opens can move
   // or resize what's circled. It's drawn again only when it has.
   function follow() {
-    if (!target.isConnected || cannotRun()) return end(false);
+    if (!hasSize(target) || cannotRun()) return end(false);
     const outline = outlineOf(target, host, kind);
     const now = JSON.stringify(outline);
     if (now !== drawn) {
@@ -86,10 +93,11 @@ function light(target: HTMLElement, kind: Kind) {
     ring.animate({ opacity: 0 }, { duration: FADE_OUT_MS, fill: "forwards" }).onfinish = () => ring.remove();
   }
 
-  // The browser draws nothing on a hidden page, and nothing is measured there.
-  const timer = setInterval(() => document.hidden || follow(), FOLLOW_MS);
   follow();
   ring.animate({ opacity: [0, 1] }, FADE_IN_MS);
+  // Started last, so that a first draw that fails leaves no timer running. The browser draws nothing on a hidden
+  // page, and nothing is measured there.
+  timer = setInterval(() => document.hidden || follow(), FOLLOW_MS);
   return { end };
 }
 
