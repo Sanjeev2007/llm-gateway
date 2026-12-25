@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { getMorePeople, getPeople, type PeopleLists } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import { LinkRow } from "../shared/LinkRow";
@@ -12,11 +12,12 @@ import { SearchBox } from "../shared/SearchBox";
 import { StatusPill } from "../shared/StatusPill";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
+import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import "./PeoplePage.css";
 
 export default function PeoplePage() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("people search", "");
   const load = useCallback(() => getPeople(search), [search]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
 
@@ -45,7 +46,7 @@ export default function PeoplePage() {
       />
       {/* Above what loads, so that it keeps what's typed. */}
       <div className="filters people-search">
-        <SearchBox label="Search people" placeholder="Name, email, role or status" onSearch={setSearch} />
+        <SearchBox label="Search people" placeholder="Name, email, role or status" start={search} onSearch={setSearch} />
       </div>
       {page.state === "loading" && <LoadingCards count={3} />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}

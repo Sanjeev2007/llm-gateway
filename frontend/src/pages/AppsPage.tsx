@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -13,7 +13,9 @@ import { SearchBox } from "../shared/SearchBox";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
+import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
+import { useOnScreen } from "../shared/useOnScreen";
 import NewAppForm from "./NewAppForm";
 import { NoApps } from "./NoApps";
 import "./AppsPage.css";
@@ -26,7 +28,7 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
 
 export default function AppsPage({ role }: { role: Me["role"] }) {
   const isAdmin = role === "admin";
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("apps search", "");
   const load = useCallback(() => getApps(search), [search]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
   const { found, dropFound, findKeys } = useKeySearch(isAdmin);
@@ -66,6 +68,7 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
             <SearchBox
               label="Search apps"
               placeholder={isAdmin ? "App name, developer, or any part of a key" : "App name or developer"}
+              start={search}
               onSearch={setSearch}
               onType={dropFound}
               onEnter={findKeys}
@@ -82,43 +85,51 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
 }
 
 const NO_KEYS: KeyMatches = { matches: [], apps: [] };
+// What a key search found, and the text it was asked for.
+const NOT_ASKED = { part: "", found: NO_KEYS };
 
 // Whose keys hold what's typed. Only for admins, and only on Enter: each match is saved as a look in the audit.
 function useKeySearch(isAdmin: boolean) {
-  const [found, setFound] = useState(NO_KEYS);
+  // Kept with the search, so that coming back to the page doesn't ask again: that would be another look.
+  const [kept, keep] = useKept("apps key search", NOT_ASKED);
   // The text whose keys were asked for, until something else is typed.
-  const asked = useRef("");
+  const asked = useRef(kept.part);
   // Numbered, so that a late answer to an older search is dropped, also one for the same text.
   const newest = useRef(0);
+  const onScreen = useOnScreen();
 
   // What was found belongs to the text as it was.
   function dropFound() {
-    setFound(NO_KEYS);
+    keep(NOT_ASKED);
     asked.current = "";
     newest.current += 1;
   }
 
   // Once per text.
   async function findKeys(typed: string) {
-    if (!isAdmin || !typed.trim() || asked.current === typed) {
+    const part = typed.trim();
+    if (!isAdmin || !part || asked.current === part) {
       return;
     }
-    asked.current = typed;
+    asked.current = part;
     const mine = ++newest.current;
+    // Also dropped once the page was left, or it could be kept beside what's searched by then.
+    const wanted = () => mine === newest.current && onScreen.current;
     try {
-      const answer = await searchKeys(typed);
-      if (mine === newest.current) {
-        setFound(answer);
+      const found = await searchKeys(part);
+      if (wanted()) {
+        keep({ part, found });
       }
     } catch (refusal) {
-      if (mine === newest.current) {
+      if (wanted()) {
         asked.current = ""; // so that Enter tries again
         popUpRefusal(refusal);
       }
     }
   }
 
-  return { found, dropFound, findKeys };
+  // A viewer, who may have been an admin when it was found, sees none of it.
+  return { found: isAdmin ? kept.found : NO_KEYS, dropFound, findKeys };
 }
 
 // `none`: an empty list says that nothing matches. Not while the answer is still awaited.

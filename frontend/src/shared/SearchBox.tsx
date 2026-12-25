@@ -10,6 +10,7 @@ export const SEARCH_MAX_LENGTH = 254; // the longest search the gateway takes
 interface SearchBoxProps {
   label: string;
   placeholder: string;
+  start?: string; // what was searched before the page was left: the box starts with it, and doesn't search it again
   /** What to search for, without spaces around it. Empty: no search. */
   onSearch: (words: string) => void;
   onType?: (typed: string) => void; // every change, at once
@@ -22,10 +23,10 @@ interface SearchBoxProps {
  * changes. The text may be part of a key: the browser doesn't keep or spell-check it, and it stays out of the
  * page's address.
  */
-export function SearchBox({ label, placeholder, onSearch, onType, onEnter }: SearchBoxProps) {
-  const [typed, setTyped] = useState("");
+export function SearchBox({ label, placeholder, start = "", onSearch, onType, onEnter }: SearchBoxProps) {
+  const [typed, setTyped] = useState(start);
   const paused = useTypingPause(typed, SEARCH_PAUSE_MS);
-  const searched = useRef("");
+  const searched = useRef(start);
 
   function search(text: string) {
     const words = text.trim();
