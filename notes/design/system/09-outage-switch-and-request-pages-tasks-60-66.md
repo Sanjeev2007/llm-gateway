@@ -5,7 +5,7 @@
 > **Status:** built, reviewed and joined on the branch `phase-1` (23 Dec), not on `main` yet. Task 62 was tried with both real keys (23 Dec). This is the last part of Phase 1.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 >
-> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> **Changed 24 Dec, built 25 Dec** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it was before. Where it differs, these points win:
 > - Requests can be searched by ID and by their messages (131)
 > - The Companies page is called Providers (116)
 > - The look is v6 now, not v5 (125–128)

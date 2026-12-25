@@ -4,7 +4,7 @@
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
 > **Status:** not built. My picks are in section 9. Small choices the AI made to fill the gaps are listed in section 9 too, so I can change them.
 >
-> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> **Changed 24 Dec, built 25 Dec** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it was before. Where it differs, these points win:
 > - "Company" becomes "provider" in the gateway (115, 116). Survey chat itself doesn't change
 
 ## 1. Goal

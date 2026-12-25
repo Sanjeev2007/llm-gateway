@@ -29,7 +29,7 @@
 | 14 | Backup | If the first company still fails, send the request to the other one. If both fail, return a clear error | Fail OpenAI, and Anthropic answers |
 | 15 | Request and token limits | Each app has its own limits per minute. Going over is refused with "too many requests" and when to try again | Flood from one app, and another app still works |
 | 16 | Trace | Show each step of one request in order, with its result and time | Open a request that used the backup and see every step |
-| 17 | Usage page | Show cost, tokens, requests and errors by app, model and day, matching the request log | Totals equal the sum of the log |
+| 17 | Usage page | Show cost, tokens, requests and errors by app, model and day, matching the request log. Also for one app, on its own page (added 25 Dec, task 154) | Totals equal the sum of the log |
 | 18 | Search | Find requests by ID, app and status. Also by any text in the input or output (added 24 Dec, task 131). | Search an ID and get exactly that request |
 | 19 | Cap on simultaneous requests | Each app has a maximum number of requests running at once. The next one is refused with "too many at once, try again" | Start one more than the cap together: exactly one is refused |
 | 20 | Budget alerts | An admin sets an alert level, a dollar amount, for each app and company. When the money left drops to it, show a warning on the dashboard and email the admins once (changed 19 Dec: was "when spending reaches it"; one email per drop) | Spend past the level: the warning shows and the email arrives |

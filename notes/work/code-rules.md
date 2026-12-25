@@ -73,11 +73,11 @@ They look like extra work, but were decided on purpose. The reasons are in the d
 
 | What | Why it stays |
 |---|---|
-| `reserved` and `carried_over` are stored | Working them out on every request would be slow |
-| Every key is unlocked and compared | Encrypted keys can't be looked up. Only until task 120, which finds a key by its fingerprint (24 Dec) |
-| One adapter per company, on a shared base | Three companies need it: Northwind, OpenAI, Anthropic |
-| The request is saved before the company is called | A crash still leaves a record |
-| Prices are copied onto the part | An old request keeps its old price |
+| `reserved_amount` and `carried_over_amount` are stored | Working them out on every request would be slow |
+| A key is stored twice: encrypted, and as a fingerprint | Encrypted keys can't be looked up, so the fingerprint finds the key. It can't be turned back into it (120, 24 Dec) |
+| One adapter per provider, on a shared base | Three providers need it: Northwind, OpenAI, Anthropic |
+| The request is saved before the provider is called | A crash still leaves a record |
+| Prices are copied onto the attempt | An old request keeps its old price |
 
 ## Check before you commit
 

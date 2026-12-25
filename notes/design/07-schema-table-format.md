@@ -1,7 +1,7 @@
 # One format for every table
 
 > **Final (24 Dec 2026).** I checked it with sample data in a throwaway database, `table_format_preview`. That database is only for viewing.
-> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Not built yet, and the real database isn't changed until I say so:** [[notes/design/07-schema|07-schema]] describes the tables as they are today.
+> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Built, and `llm_gateway_phase1` has it, since 25 Dec** (tasks 117–124). [[notes/design/07-schema|07-schema]] has what each column holds and why it exists, with the same names. The old names are only here, in brackets.
 
 **The main rule: every name is clear.** Seeing a table or column name is enough to know what it means.
 
@@ -19,21 +19,21 @@
 To get this order, the migration rebuilds each table inside the same database and copies the rows over. PostgreSQL can only add new columns at the end.
 
 ## The 12 tables
-Old names are in brackets.
+In reading order: a table comes after every table it points to. Old names are in brackets.
 
 | Table | Columns, in order (each ends with `created_at`, `modified_at`) |
 |---|---|
-| `ai_providers` (companies) | `id`, `name`, `is_down` |
+| `dashboard_users` (people) | `id`, `username`, `email`, `password_hash` (password), `role`, `status` |
+| `logins` | `id`, `dashboard_user_id` (person), `cookie_secret` (id), `last_used_at` |
 | `apps` | `id`, `name`, `max_requests_per_minute` (requests_per_minute), `max_tokens_per_minute` (tokens_per_minute), `max_running_requests` (max_running), `is_deleted` (deleted) |
 | `developers` | `id`, `name`, `email` |
 | `app_developers` (developer_app) | `id`, `app_id`, `developer_id` |
 | `gateway_keys` (keys) | `id`, `app_id`, `encrypted_key` (key), `key_fingerprint` (new, from B1), `is_cancelled` (cancelled) |
-| `requests` | `id`, `gateway_key_id` (key_id), `budget_month_id`, `request_code` (request_id), `prompt`, `reply`, `reserved_amount`, `replied_at` (received_at), `status`, `status_reason` (reason) |
-| `request_attempts` (parts) | `id`, `request_id`, `ai_provider_id` (company), `model_name` (model), `input_tokens` (tokens_in), `output_tokens` (tokens_out), `input_price_per_million` (input_price), `output_price_per_million` (output_price), `real_cost`, `demo_cost`, `error_message` (error), `ended_at`, `is_failed` (failed) |
+| `ai_providers` (companies) | `id`, `name`, `is_down` |
 | `budgets` | `id`, `app_id`, `ai_provider_id` (company), `monthly_amount`, `alert_below_amount` (alert_amount) |
 | `budget_months` | `id`, `budget_id`, `month_starts_on` (starts_on), `added_amount` (added), `carried_over_amount` (carried_over), `spent_amount` (spent), `reserved_amount` (reserved), `is_alert_sent` (alert_sent) |
-| `dashboard_users` (people) | `id`, `username`, `email`, `password_hash` (password), `role`, `status` |
-| `logins` | `id`, `dashboard_user_id` (person), `cookie_secret` (id), `last_used_at` |
+| `requests` | `id`, `gateway_key_id` (key_id), `budget_month_id`, `request_code` (request_id), `prompt`, `reply`, `reserved_amount`, `replied_at` (received_at), `status`, `status_reason` (reason) |
+| `request_attempts` (parts) | `id`, `request_id`, `ai_provider_id` (company), `model_name` (model), `input_tokens` (tokens_in), `output_tokens` (tokens_out), `input_price_per_million` (input_price), `output_price_per_million` (output_price), `real_cost`, `demo_cost`, `error_message` (error), `ended_at`, `is_failed` (failed) |
 | `audit_records` | `id`, `done_by_id` (who), `done_to_id` (person), `developer_id` (developer_name, developer_email), `app_id`, `ai_provider_id` (company), `gateway_key_id` (key_id), `action` (what), `old_value` (from), `new_value` (to) |
 
 - `created_at` replaces `signed_up_at`, `sent_at`, `logged_in_at`, `started_at` and the audit's `when`.
@@ -54,7 +54,7 @@ The same rules as today (kept 24 Dec). The throwaway database doesn't enforce al
 | `budget_months` | One per budget and start day |
 
 ## Indexes
-Picked 24 Dec. Not built yet. Timed on made-up data: 100,000 requests, 100,000 audit entries, 1,000 apps and 1,000 people.
+Picked 24 Dec, built 25 Dec. Timed on made-up data: 100,000 requests, 100,000 audit entries, 1,000 apps and 1,000 people.
 
 | Index on | Used by | Without | With |
 |---|---|---|---|

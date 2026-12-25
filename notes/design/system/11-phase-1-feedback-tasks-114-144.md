@@ -140,7 +140,7 @@ The page waits until typing stops, then asks the gateway. The gateway searches a
 | Page | Looks in | How |
 |---|---|---|
 | Requests | `request_code` exactly, or any part of `prompt` or `reply` | No index: about 0.24 s for 100,000 requests |
-| Audit | The "What" sentence | The database puts the sentence together from the same templates the page uses, also the provider's label ("OpenAI") and "(made 23 Dec 2026, 14:05)" for a key. A test compares the two for all 23 actions |
+| Audit | The "What" sentence | The database puts the sentence together from the one list of templates, also the provider's label ("OpenAI") and "(made 23 Dec 2026, 14:05)" for a key. The page shows that same sentence (25 Dec), so there aren't two that could differ. A test checks it for all 23 actions |
 | People | Any part of username or email, or the start of a role or status, as the page writes them ("blocked", not "rejected") | |
 | Apps | Any part of the app's name, or of a developer's name or email | |
 | Keys | Any part of a key | Unchanged: admins, Enter, at least 3 characters, each match is a look in the audit |
@@ -222,7 +222,8 @@ Only what changes. All of it is under `/api`. The first commit of round 8 fixes 
 | `GET /people/person` | | **Admins only** | 135 |
 | `GET /people/waiting` | New: how many are waiting. Doesn't count as using the dashboard | Admins | 137 |
 | `POST /people/unblock` | The person stays, as "waiting" | Admins | 117 |
-| `GET /apps` | `search`, `after`. 50 at a time, with the total | Everyone approved | 138 |
+| `GET /apps` | `after`. 50 at a time | Everyone approved | 138 |
+| `POST /apps/search` | `search`, `after` in the body: what's typed may be part of a key, and addresses end up in logs | Everyone approved | 138 |
 | `GET /live-map` | `timeframe` as above, without one: last hour. `also`: an app to add. Gives the tiles and how many apps aren't shown | Everyone approved | 139–141 |
 
 Timeframe values: `hour`, `day`, `3-days`, `week`, `month`, `custom`.
@@ -266,9 +267,13 @@ The look is [v6](../../ui/ui-prototype-v6.html), at 1440×900 and 1920×1080, li
 **Known limits**
 
 - A request's input is saved as the app sent it, with the words around the messages. So searching "role" or "user" finds nearly every request.
-- An input with special characters written in code (`\u00e9` for é) isn't found by typing é.
+- An app can write characters in a prompt as codes. The usual ones are found (`\u00e9` for é). Not found: Go's codes for & < >, .NET's for ' " +, PHP's `\/`, a capital É in such a prompt by typing é, and words on both sides of a line break.
+- With two gateways on one database, crash recovery and a request that's finishing could block each other. I run one gateway per database.
+- A key without a "key created" entry (from the seed script, before 25 Dec) shows the day of the change as its "made" date. None in `llm_gateway_phase1`.
+- Someone renames or deletes the last app shown before I press "Load more": apps in between can be missing until the page is opened again.
 - While the dummy data is in, Usage, Requests and the Live map count it too.
 - While it's in, anyone who knows the test password is an admin. The gateway only runs on my own computer.
+- A server whose time zone has a name PostgreSQL doesn't know (`TZ=:/etc/localtime`): the Audit page fails when it shows a looked-up key. Set `TZ` to a normal name, like `Asia/Kolkata`. On a Mac nothing has to be set.
 
 ## 9. Decisions that apply
 

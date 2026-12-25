@@ -10,7 +10,7 @@
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
 - **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the UI prototype Phase 1 was built from. Since 24 Dec the final look is v6, `notes/ui/ui-prototype-v6.html`: where they differ, v6 wins).
-- **Numbers aren't the order.** 114–144 were added on 24 Dec and come before 67. The order is under "Rounds".
+- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–155 on 25 Dec, and both come before 67. The order is under "Rounds".
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
 - **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.
@@ -35,6 +35,7 @@
 | S | The v6 look | 125–129 | |
 | T | Search, timeframes and big lists | 130–141 | |
 | U | Clean-up and last check | 142–144 | |
+| V | What I found in my test (25 Dec) | 145–155 | 17, live map |
 | **Phase 2: it survives and explains itself (by 27 Dec)** | | | |
 | H | Retry, backup, early timeout | 67–73 | 12, 13, 14 |
 | I | Limits | 74–77 | 15, 19 |
@@ -136,7 +137,7 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 ## Rounds: what can run side by side (tasks 114–144 and Phase 2)
 
 > Asked for on 24 Dec, for the orchestrator and subagents in [[notes/work/building-workflow|building-workflow]]. The numbers go on from its rounds 0 to 5. **No round starts until I say so.**
-> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 144 is done and tested, and I've gone through the code and my own part of the feedback file. No Phase 2 task is pulled forward to fill a gap.
+> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 155 is done and tested, and I've gone through the code and my own part of the feedback file. No Phase 2 task is pulled forward to fill a gap.
 > For rounds 6–9, the files, tests and stops are in [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]].
 > Each **lane** is one line of work, built in the order shown. Lanes in the same round run at the same time, because they change different files.
 > When the model changes inside a lane, the next task gets a new subagent.
@@ -167,7 +168,20 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 - 140 and 141 wait for 138, because the map finds apps and adds up the spending with the Apps page's code.
 - Round 8 starts with one small commit: the new addresses and field names, because all its lanes use `frontend/src/api.ts`, and the pieces four of them share (searching after a pause, "Load more", and `%` and `_` as plain characters).
 
-**Then: Phase 2 (rounds 10–13), only when rounds 6–9 are all done**
+**Then: what I found in my test (round 9b, 25 Dec)**
+
+| Lane | Tasks, in order | Mostly changes |
+|---|---|---|
+| Searches | 145 → 146 → 147 → 148 | The search box, Requests, Apps, People and Audit pages |
+| Live map | 149 → 150 | Live map |
+| Alert slider | 151 | The budget forms |
+| Usage | 152 → 153 → 154 | Usage page, app page |
+| Last check | 155, after all | everything |
+
+- It's "9b" because 10–13 are Phase 2's. The files, tests and risks are in [[notes/work/implementation-plan-test-findings|implementation-plan-test-findings]].
+- No task changes a table.
+
+**Then: Phase 2 (rounds 10–13), only when rounds 6–9b are all done**
 
 | Round | Lane | Tasks, in order | Mostly changes |
 |---|---|---|---|
@@ -636,7 +650,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 # Phase 1 feedback: before Phase 2 starts
 
-> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **Nothing here is started. Build only when I say so.**
+> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **All of 114–144 is built (25 Dec), on `phase-1-review`.** My test found nine things (25 Dec): stage V, tasks 145–155.
 > A code like "A3" is the point in that file. Tables, columns, unique rules and indexes are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 > **How** it works is in the design file, `notes/design/system/11-phase-1-feedback-tasks-114-144.md`.
 > The order below was left to the AI (24 Dec). What can run side by side is under "Rounds" at the top.
@@ -716,7 +730,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - After 117–122
 - Model: Opus · Effort: high
 
-**124. Change the real demo database**
+**124. Change the real demo database** (done 25 Dec)
 - Build: a rehearsal on a copy, a backup of `llm_gateway_phase1`, then all the new migrations on it, in place. My demo files in `notes/review/` and the demo checklist get the new names. **Only when I say so.**
 - From then on the demo runs from the feedback's branch, not from `main`, until that branch is merged: the code on `main` doesn't know the new tables.
 - Done when: every table has as many rows as before, the total cost and every budget match the backup, and I can log in and send a request.
@@ -871,11 +885,91 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ---
 
+## Stage V: What I found in my test
+
+> Written 25 Dec from my test of `phase-1-review`. The design is in `notes/design/system/12-what-my-test-found-tasks-145-155.md`, the order in `notes/work/implementation-plan-test-findings.md`. **I said go on 25 Dec, for all of it.**
+
+**145. A search stays until I clear it**
+- Build: on Requests, Apps, People and Audit, the search box and its results are still there when I come back to the page, also the audit's "Who" and "Kind of change". It's kept in the dashboard's memory, page by page, and never in an address, because on the Apps page it may be part of a key. Logging out, an ended login or a reload forgets it.
+- Done when: I search "3" on Requests, open a request and go back by the menu or by Back → "3" is still in the box, with its results. I empty the box and come back → the full list. I log out and in → every box is empty.
+- From: my test, 25 Dec
+- Model: Sonnet · Effort: high
+
+**146. Search people by field**
+- Build: `name:`, `email:`, `role:` and `status:` in the People search, alone, several together, and next to a plain word. A plain word works as today. Values with a space go in quotes: `name:"raj iyer"`.
+- Done when: `role:admin` gives only admins, `role:admin raj` only admins with "raj" in their username or email, `status:blocked` only the blocked ones, and "admin" finds what it finds today.
+- From: my test, 25 Dec
+- After 145
+- Model: Sonnet · Effort: high
+
+**147. People: only lists with a match, and lists that collapse**
+- Build: while searching, only the lists with a match show, and "No one matches" shows once if there's none. Each of the three lists can be collapsed and expanded. All are open at first, and the choice is kept like a search.
+- Done when: `role:admin` shows only the "People" list. A made-up name shows one "No one matches". I collapse "People", open a person and come back → it's still collapsed, with its number.
+- From: my test, 25 Dec
+- After 146
+- Model: Sonnet · Effort: medium
+
+**148. Search apps by field**
+- Build: `name:`, `developer:` (their name or email) and `status:` (active, unused, deleted) in the Apps search, with the same rules as 146. The search in keys stays as it is: on Enter, for admins.
+- Done when: `status:unused` gives exactly the apps whose status says "Unused 3 months", over all apps. `developer:raj status:active` gives only active apps Raj is on. A plain word and a part of a key work as before.
+- From: my test, 25 Dec
+- After 147
+- Model: Sonnet · Effort: high
+
+**149. Live map: numbers for every busy app (backend)**
+- Build: the Live map's address also gives how many requests of each app failed, the numbers of every other app that sent something in the timeframe, and how many requests had an unknown key.
+- Done when: the apps, the other busy apps, the unknown keys and the deleted apps' requests add up to the gateway's number. It's still a fixed number of queries.
+- From: my test, 25 Dec (flow bands)
+- Model: Sonnet · Effort: medium
+
+**150. Live map: flow bands**
+- Build: the map as in `notes/ui/live-map-flow-bands.html`: apps on the left, the gateway in the middle, the providers, "failed" and "refused" on the right. The thicker the band, the more requests. The 20 busiest apps (and an added one) have a band each, in five repeating colours, all other busy apps are one thin line each, and "Unknown key" is red. Pointing at a band says its numbers. The tiles stay as they are.
+- A click on an app's name or band opens its page, also with the keyboard. A click on "other busy apps" opens the Apps page.
+- Done when: it looks like the mockup with the real data, in dark and light, and every number on it equals the address's. Clicking a band opens that app. With no requests, the map still shows the apps and providers.
+- From: my test, 25 Dec. Replaces the cards and lines of 139–141 (the tiles stay)
+- After 149
+- Model: Sonnet · Effort: high
+
+**151. A slider for the alert amount**
+- Build: under each budget's boxes a slider from "No alert" to the monthly amount, in steps of 1%. It and the box set the same dollar amount: moving one changes the other. It says "$1.00 · 20% of the monthly amount". On an app's page and in the New app form. What's saved stays a dollar amount.
+- Done when: monthly $5, slider at 20% → the box says 1.00, and Save saves $1.00. I type 2.50 → the slider is at 50%. Slider at the left end → the box is empty and no alert is saved. I change the monthly amount → the dollar amount stays and the slider moves.
+- From: my test, 25 Dec. The warnings themselves are 88–90
+- Model: Sonnet · Effort: medium
+
+**152. Usage numbers: a timeframe, by day, by model, and per app (backend)**
+- Build: the Usage address takes a timeframe and gives the totals with reply times, the same numbers for each day (or hour, for a short timeframe), by model, and why requests were refused or failed. A second address gives the same for one app. Added up from the request log each time, nothing stored.
+- Done when: for a timeframe and an app, every number equals what's added up from the request log by hand, the days add up to the total, and an app without requests gives zeros. Deleted apps still count.
+- From: my test, 25 Dec, US-17. Part of 83
+- Model: Opus · Effort: medium
+
+**153. Usage page: the graphs**
+- Build: the page as in `notes/ui/app-page-usage.html`: a timeframe, five tiles with trend lines, the Cost / Tokens / Requests pick with its line per day, refused and failed per day, reply time per day, by model, why refused or failed, and the "By app" table with the median reply time.
+- Done when: it looks like the mockup with the real data, in dark and light. Pointing at a day shows its numbers, and each pick's line adds up to the tile. Another timeframe changes everything on the page.
+- From: my test, 25 Dec, US-17. Part of 84–87
+- After 152
+- Model: Sonnet · Effort: high
+
+**154. An app's page: Usage and Settings**
+- Build: two tabs. **Usage** opens first: everything from 153 for this app alone, and "Budget this month". **Settings** has everything that's on the page today. The tab is in the page's address.
+- Done when: a click on an app anywhere opens its Usage. The numbers equal the app's row on the Usage page for the same timeframe. A reload keeps the tab and the timeframe. A viewer sees both tabs and can change nothing. A new app opens on Settings, where its key is made.
+- From: my test, 25 Dec
+- After 153
+- Model: Sonnet · Effort: high
+
+**155. Last check of the findings**
+- Build: open every changed page with the real data, as an admin and as a viewer, in dark and light, and go through every "Done when" line of 145–154. Fix what breaks or is slow.
+- Done when: every line holds, every address answers in under 1 second with 1,000 apps, and all tests pass.
+- From: my test, 25 Dec
+- After 145–154
+- Model: Sonnet · Effort: medium
+
+---
+
 # Phase 2: it survives and explains itself
 
 > **Scope locked on 24 Dec:** 42 tasks, 67–113 without 100, 102, 103, 105 and 106. The short version is in `notes/design/01-scope.md`.
 
-> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec), which is tasks 114–144.
+> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec), which is tasks 114–144, and what my test found, 145–155.
 
 > These tasks were written before the feedback. Where they say "company", read "provider" (115, 116). Tables and columns have their new names, "part" is now "attempt" (122), and new tables and columns follow `notes/design/07-schema-table-format.md`. The look is v6.
 
@@ -987,6 +1081,8 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **83. Usage numbers (backend)**
 > A small version is in Phase 1 (23 Dec), with part of 85: four totals and the "By app" table for the last 7 days. The periods, models, days, charts and CSV stay here.
+>
+> Since 25 Dec, what `notes/ui/app-page-usage.html` shows is in Phase 1 too, on the Usage page and on each app's page: the periods, numbers by day and by model, the pick with its chart, refused and failed, reply time, trend lines in the tiles, and an app's own budget. Still here, from 83–87: the CSV, a line or bar per app, the change from the period before, and the budget bars of all apps with the day the money runs out.
 - Build: one address that adds up the request log: cost, tokens, requests and errors, by app, model and day, for a chosen period. Nothing is stored. Deleted apps still count.
 - Done when: for one day and one app, the numbers equal what I add up from the request log by hand.
 - From: US-17, 18 Dec (totals aren't stored)

@@ -1,7 +1,7 @@
 # User stories and acceptance criteria (reviewed 18 Dec 2026)
 
 > **Reviewed by me on 18 Dec. Updated 19 Dec** to match the 18 Dec decisions: locked keys (US-04a, new US-04d), carry-over budgets (US-06a), deleting an app (US-04b, US-06a, US-07), blocked email (US-09b), companies found down in the audit (US-11), fake provider on the live map (US-21). Later on 19 Dec: answers to the new questions (keys on the app page, deleted apps, 3-month alert, alert emails in US-20, fake provider always on the map) and a new US-04e for app developers. Later still on 19 Dec: audit details in US-11, the Companies page in US-08a and US-08b, and no new key when an app is deleted (US-07). Lines changed on 19 Dec are marked. A few questions at the bottom are still open. Written by AI from [[notes/design/03-requirements|03-requirements]], [[notes/design/01-scope|01-scope]] and the decisions in [[notes/log/02-decisions-log|02-decisions-log]].
-> **Changed 24 Dec** after the Phase 1 review: unblock, developers on no app, names in the audit, People for viewers, searching messages, the Live map. Each line says so. Where it says "company" for OpenAI or Anthropic, read "provider". New stories (US-22 to US-24) are in [file 11](system/11-phase-1-feedback-tasks-114-144.md).
+> **Changed 24 Dec** after the Phase 1 review: unblock, developers on no app, names in the audit, People for viewers, searching messages, the Live map. Each line says so. Where it says "company" for OpenAI or Anthropic, read "provider". New stories (US-22 to US-24) are in [file 11](system/11-phase-1-feedback-tasks-114-144.md), and US-25 to US-27 (25 Dec) in [file 12](system/12-what-my-test-found-tasks-145-155.md).
 > **?** = AI wasn't sure. Listed again in "Questions for me" at the bottom.
 > **[DBMS]** = added 18 Dec for the DBMS topics in [[notes/design/03-requirements|03-requirements]]. They make sure the database prevents problems. Only topics you can see from the outside are here. Keys, functional dependencies, normalization and ER mapping go in the table design.
 
@@ -302,7 +302,8 @@
 
 **As an** admin or viewer, **I want** a page showing cost, tokens, requests and errors, **so that** I can see how the gateway is being used at a glance.
 
-- **Given** requests in the log, **when** I open Usage, **then** I see one line chart, one bar chart and a table, by app, model and day.
+- **Given** requests in the log, **when** I open Usage, **then** I see one line chart, one bar chart and a table, by app, model and day. *(25 Dec: with a timeframe, reply times, and why requests were refused or failed. One line for all apps together. Tasks 152 and 153.)*
+- **Given** I click an app, **when** its page opens, **then** I see the same numbers for that app alone (US-27). *(Added 25 Dec, task 154.)*
 - **Given** the usage totals, **when** I add up the request log by hand, **then** the totals match.
 
 ## US-18 Search requests

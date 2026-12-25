@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live map mockup: flow bands</title>
+<style>
+/* The dashboard's own colours (theme.css). a1 to a5 are the app bands, checked for colour-blind readers. */
+:root{color-scheme:dark;--bg:#000;--a1:#5b8ffc;--a2:#c9902f;--a3:#1fa3b6;--a4:#9a6ce8;--a5:#e65a96;--node:#4a4a4a;--panel:#0a0a0a;--hover:#1a1a1a;--border:#2e2e2e;--text:#ededed;--muted:#a1a1a1;--faint:#878787;--ok:hsl(131,43%,57%);--ok-2:hsl(131,41%,46%,.16);--red:#ff6369;--amber:#ffa057;--chip:#202020}
+:root.light{color-scheme:light;--bg:#fafafa;--a1:#3a72e8;--a2:#b07614;--a3:#0a94a8;--a4:#8a4fc4;--a5:#d1508f;--node:#c4c4c4;--panel:#fff;--hover:#f2f2f2;--border:#ebebeb;--text:#171717;--muted:#4d4d4d;--faint:#6f6f6f;--ok:hsl(133,50%,32%);--ok-2:hsl(131,41%,46%,.12);--red:#c62a2f;--amber:#a35200;--chip:#efefef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 "Inter Variable",Inter,-apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums;display:grid;grid-template-columns:243px minmax(0,1fr);min-height:100vh}
+aside{border-right:1px solid var(--border);padding:20px 9px}
+aside b{display:block;padding:0 9px 20px;font-size:14px}
+aside span{display:block;padding:10px 12px;margin-bottom:3px;border-radius:8px;color:var(--muted);font-size:15px}
+aside .on{background:var(--hover);color:var(--text)}
+header{height:52px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:0 20px}
+h1{font-size:18px;font-weight:500;margin:0}
+.muted{color:var(--muted)}
+.push{margin-left:auto}
+.box{border:1px solid var(--border);border-radius:8px;padding:5px 12px}
+.pick{display:flex;align-items:center;gap:6px;border:1px dashed var(--amber);border-radius:10px;padding:4px 4px 4px 10px;color:var(--amber)}
+.pick button{font:inherit;color:var(--text);background:none;border:0;border-radius:7px;padding:4px 12px;cursor:pointer}
+.pick button[aria-pressed=true]{background:var(--text);color:var(--panel)}
+.pick button:focus-visible{outline:2px solid var(--muted);outline-offset:1px}
+.in{max-width:1280px;margin:0 auto;padding:16px 32px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:16px}
+.tile{padding:12px 16px;color:var(--muted);min-height:106px}
+.tile b{display:block;font-size:24px;font-weight:500;color:var(--text);line-height:1.5}
+.head{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1px solid var(--border)}
+.head h2{font-size:15px;font-weight:500;margin:0}
+.search{margin:0 auto;width:280px;color:var(--faint)}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--muted);font-size:13px}
+svg .t{fill:var(--text)}svg .f{fill:var(--faint);font-size:12px}svg .r{fill:var(--red)}svg .g{fill:var(--ok);font-size:12px}svg .e{text-anchor:end}svg .m{text-anchor:middle}
+.band{fill:var(--c);fill-opacity:.78;transition:fill-opacity .12s}
+.band.bad{--c:var(--red)}
+svg.one .row:not(.hit) .band{fill-opacity:.12}
+.row.hit .band{fill-opacity:1}
+.row{outline:none}
+.say{min-height:20px;padding:0 16px 10px;color:var(--muted)}
+@media (max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<aside><b>LLM Gateway</b><span class="on">Live map</span><span>Usage</span><span>Requests</span><span>Apps</span><span>Providers</span><span>People</span><span>Audit</span></aside>
+<main>
+<header><h1>Live map</h1>
+<div class="pick push" role="group" aria-label="Mockup: dark or light">Mockup: <button data-look="dark">Dark</button><button data-look="light">Light</button></div>
+<div class="box">1 month</div></header>
+<div class="in">
+<div class="tiles"><div class="card tile">Requests per minute<b>0.23</b></div><div class="card tile">Answered<b>85.1%</b>refused 1,012 · failed 491</div><div class="card tile">Reply time, p95<b>3.8 s</b>median 2.1 s</div><div class="card tile">Spent this month<b>$13.88</b>&lt;1% of the budget</div></div>
+<div class="card"><div class="head"><h2>Traffic, last 30 days</h2><div class="box search">Add an app: name or developer</div><span class="muted">Thicker = more requests</span></div>
+<svg id="map" viewBox="0 0 1131 560" role="img" aria-label="Requests from apps through the gateway to providers"></svg>
+<div class="say" id="say" aria-live="polite"></div></div>
+</div></main>
+<script>
+// Real numbers of the last 30 days, 25 Dec 2026: name, requests, refused, failed.
+const APPS = [["Invoice helper (dummy 0001)", 661, 64, 36], ["Survey summaries (dummy 0002)", 483, 30, 26], ["Support replies (dummy 0003)", 455, 21, 19], ["Contract reader (dummy 0004)", 392, 18, 14], ["Admissions notes (dummy 0005)", 355, 19, 21], ["Airline sorter (dummy 0006)", 297, 22, 20], ["Ambulance drafts (dummy 0007)", 260, 13, 8], ["Apprentice digest (dummy 0008)", 239, 8, 19], ["Aquarium search (dummy 0009)", 229, 12, 10], ["Archive checker (dummy 0010)", 224, 17, 14], ["Auction finder (dummy 0011)", 208, 25, 14], ["Bakery assistant (dummy 0012)", 173, 9, 6], ["Ballet planner (dummy 0013)", 173, 8, 13], ["Barn tracker (dummy 0014)", 165, 11, 6], ["Bicycle insights (dummy 0015)", 162, 6, 7], ["Boiler desk (dummy 0016)", 144, 5, 6], ["Bridge briefings (dummy 0018)", 141, 8, 8], ["Booking reminders (dummy 0017)", 133, 11, 5], ["Campaign reports (dummy 0021)", 133, 16, 3], ["Butcher guide (dummy 0019)", 123, 6, 7], ["Campsite updates (dummy 0022)", 116, 4, 8], ["Canteen overview (dummy 0024)", 109, 4, 3], ["Canal bot (dummy 0023)", 100, 4, 4], ["Camera alerts (dummy 0020)", 99, 6, 7], ["Carpet monitor (dummy 0025)", 98, 4, 4], ["Ceramics answers (dummy 0028)", 97, 6, 8], ["Charity adviser (dummy 0029)", 95, 6, 2], ["Catalogue log (dummy 0026)", 94, 6, 4], ["Cinema summaries (dummy 0031)", 89, 7, 5], ["Catering queries (dummy 0027)", 86, 3, 4], ["Conference checker (dummy 0039)", 85, 3, 4], ["Claim replies (dummy 0032)", 80, 5, 4], ["Clothing drafts (dummy 0036)", 80, 1, 4], ["Response summariser", 80, 0, 0], ["Coffee digest (dummy 0037)", 79, 5, 6], ["Classroom reader (dummy 0033)", 77, 5, 6], ["Cleaning notes (dummy 0034)", 77, 6, 4], ["Clinic sorter (dummy 0035)", 76, 0, 0], ["Courtroom planner (dummy 0042)", 76, 2, 5], ["Concert search (dummy 0038)", 74, 6, 7], ["Checkout helper (dummy 0030)", 72, 4, 6], ["Crane tracker (dummy 0043)", 72, 2, 4], ["Cycling reminders (dummy 0046)", 65, 4, 6], ["Dental reports (dummy 0050)", 65, 2, 3], ["Council assistant (dummy 0041)", 63, 9, 3], ["Market report writer", 60, 0, 0], ["Expense replies (dummy 0061)", 59, 1, 5], ["Cricket insights (dummy 0044)", 57, 2, 4], ["Exam helper (dummy 0059)", 57, 4, 4], ["Design updates (dummy 0051)", 55, 9, 5], ["Energy log (dummy 0055)", 55, 2, 3], ["Costume finder (dummy 0040)", 53, 0, 0], ["Curriculum desk (dummy 0045)", 53, 3, 6], ["Enquiry answers (dummy 0057)", 51, 0, 1], ["Fishery search (dummy 0067)", 51, 4, 5], ["Donation overview (dummy 0053)", 49, 1, 3], ["Equipment adviser (dummy 0058)", 49, 2, 3], ["Festival drafts (dummy 0065)", 49, 2, 0], ["Dance guide (dummy 0048)", 48, 4, 2], ["Factory reader (dummy 0062)", 48, 1, 2], ["Delivery alerts (dummy 0049)", 47, 1, 3], ["Gallery insights (dummy 0073)", 46, 3, 2], ["Trial site finder", 45, 5, 0], ["Dairy briefings (dummy 0047)", 44, 4, 4], ["Farm notes (dummy 0063)", 44, 0, 0], ["Ferry sorter (dummy 0064)", 44, 4, 1], ["Forestry planner (dummy 0071)", 44, 2, 2], ["Engine queries (dummy 0056)", 43, 1, 4], ["Furniture tracker (dummy 0072)", 42, 3, 1], ["Survey Chat", 42, 10, 0], ["Exhibition summaries (dummy 0060)", 41, 4, 2], ["Interview transcriber", 40, 0, 0], ["Fleet checker (dummy 0068)", 39, 3, 1], ["Garden reminders (dummy 0075)", 38, 2, 2], ["Hiring adviser (dummy 0087)", 38, 4, 2], ["History helper (dummy 0088)", 38, 1, 4], ["Hospital reader (dummy 0091)", 38, 3, 0], ["Film digest (dummy 0066)", 37, 1, 2], ["Grant guide (dummy 0077)", 37, 2, 2], ["Florist finder (dummy 0069)", 36, 1, 3], ["Email monitor (dummy 0054)", 35, 6, 3], ["Football assistant (dummy 0070)", 35, 2, 3], ["Garage desk (dummy 0074)", 35, 1, 0], ["Grocery reports (dummy 0079)", 35, 3, 2], ["Holiday summaries (dummy 0089)", 35, 2, 0], ["Homework replies (dummy 0090)", 35, 1, 3], ["Hotel notes (dummy 0092)", 35, 2, 4], ["Interview search (dummy 0096)", 34, 1, 2], ["Harbour overview (dummy 0082)", 33, 1, 0], ["Jewellery assistant (dummy 0099)", 33, 2, 1], ["Dock bot (dummy 0052)", 32, 1, 1], ["Grain briefings (dummy 0076)", 32, 1, 1], ["Greenhouse alerts (dummy 0078)", 32, 1, 2], ["Hangar bot (dummy 0081)", 31, 2, 2], ["Joinery planner (dummy 0100)", 31, 1, 2], ["Gym updates (dummy 0080)", 30, 2, 2], ["Harvest monitor (dummy 0083)", 30, 1, 3], ["Heating log (dummy 0084)", 29, 1, 0], ["Insurance digest (dummy 0095)", 29, 1, 2], ["Inspection drafts (dummy 0094)", 27, 1, 0], ["Housing sorter (dummy 0093)", 26, 2, 1], ["Irrigation finder (dummy 0098)", 26, 3, 1], ["Herd queries (dummy 0085)", 25, 3, 2], ["Inventory checker (dummy 0097)", 25, 0, 3], ["Heritage answers (dummy 0086)", 23, 1, 0], ["Slide drafter", 10, 10, 0]];
+const UNKNOWN = 438;
+const OUT = [["OpenAI",8,"gpt-6-luna","Up"],["Anthropic",20,"claude-haiku-5-5","Up"],["Northwind AI",8561,"answered · northwind-1","Fake"],["Northwind AI",491,"failed",""],["Refused",1012,"by the gateway",""]];
+const N=20,COLOURS=5,W=1131,H=560,TOP=14,GX=590,GW=96,L0=330,R1=850,MIN=2;
+const svg=document.getElementById("map"),say=document.getElementById("say");
+const num=n=>n.toLocaleString("en-US");
+const text=(x,y,s,c="")=>`<text x="${x}" y="${y}" class="${c}">${s}</text>`;
+function band(x1,y1,x2,y2,h,bad){const m=(x1+x2)/2;return `<path class="band${bad?" bad":""}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}V${y2+h}C${m} ${y2+h} ${m} ${y1+h} ${x1} ${y1+h}Z"/>`}
+const named=n=>{const m=n.match(/^(.*) (\(dummy \d+\))$/);return m?`${m[1]} <tspan class="f">${m[2]}</tspan>`:n};
+// All other apps in one band: a thread per app, in the same five colours.
+function threads(x1,y1,x2,y2,h,apps){const all=apps.reduce((a,x)=>a+x[1],0);let d=0;return apps.map((a,i)=>{const t=h*a[1]/all,b=`<g style="--c:var(--a${(N+i)%COLOURS+1})">${band(x1,y1+d,x2,y2+d,t)}</g>`;d+=t;return b}).join("")}
+function draw(){
+  const rest=APPS.slice(N),sum=i=>rest.reduce((a,x)=>a+x[i],0);
+  const left=[...APPS.slice(0,N).map(a=>[named(a[0]),...a.slice(1),a[0]]),
+    [`${rest.length} other busy apps`,sum(1),sum(2),sum(3),`${rest.length} other busy apps`],["Unknown key",UNKNOWN,UNKNOWN,0,"Unknown key"]];
+  const high=(c,k)=>Math.max(MIN,c*k),pitch=(c,k)=>Math.max(high(c,k)+6,19);
+  // The largest scale at which every row still fits.
+  let lo=0,hi=.2;for(let i=0;i<40;i++){const k=(lo+hi)/2;left.reduce((a,x)=>a+pitch(x[1],k),0)>H-2*TOP?hi=k:lo=k}
+  const k=lo,all=left.reduce((a,x)=>a+high(x[1],k),0),g0=(H-all)/2;
+  let y=TOP,g=g0,s="";
+  // The colours repeat after five, so that neighbours always differ. Every request with an unknown key is refused, so its band is red.
+  left.forEach(([name,c,ref,fail,plain],i)=>{const p=pitch(c,k),h=high(c,k),mid=y+p/2;
+    s+=`<g class="row"${i===N?"":` style="--c:var(--${i<N?`a${i%COLOURS+1}`:"red"})"`} tabindex="0" data-say="${plain}: ${num(c)} requests, ${num(ref)} refused, ${num(fail)} failed"><rect x="0" y="${y}" width="${GX}" height="${p}" fill="transparent"/>`+(i===N?threads(L0,mid-h/2,GX,g,h,rest):band(L0,mid-h/2,GX,g,h))+text(16,mid+4.5,name,"t")+text(L0-12,mid+4.5,num(c),"e")+"</g>";y+=p;g+=h});
+  s+=`<rect x="${GX}" y="${g0-8}" width="${GW}" height="${all+16}" rx="10" fill="var(--panel)" stroke="var(--node)"/>`+text(GX+GW/2,H/2-8,"Gateway","t m")+text(GX+GW/2,H/2+10,num(10092),"m")+text(GX+GW/2,H/2+26,"requests","f m");
+  // Right side: the bands leave the gateway in the same order, and each label has room for two lines.
+  const hs=OUT.map(o=>high(o[1],k)),ps=hs.map(h=>Math.max(h+16,54)),tall=ps.reduce((a,b)=>a+b,0);
+  const scale=all/hs.reduce((a,b)=>a+b,0);
+  y=(H-tall)/2;g=g0;
+  OUT.forEach(([name,c,under,mark],i)=>{const h=hs[i]*scale,mid=y+ps[i]/2,bad=i>2;
+    s+=`<g class="row"${bad?"":' style="--c:var(--ok)"'} tabindex="0" data-say="${name}, ${under}: ${num(c)} requests">`+band(GX+GW,g,R1,mid-h/2,h,bad)+text(R1+14,mid-3,name+(mark?` <tspan class="${mark==="Up"?"g":"f"}" dx="6">${mark}</tspan>`:""),bad?"r":"t")+text(R1+14,mid+14,`${num(c)} · ${under}`)+"</g>";y+=ps[i];g+=h});
+  svg.innerHTML=s;svg.classList.remove("one");
+  const share=Math.round(APPS.slice(0,N).reduce((a,x)=>a+x[1],0)/10092*100);
+  say.textContent=say.dataset.rest=`${N} apps have their own band: ${share}% of all requests. Point at a band for its numbers.`;
+}
+function over(e){const r=e.target.closest(".row");svg.querySelectorAll(".hit").forEach(x=>x.classList.remove("hit"));svg.classList.toggle("one",!!r);if(r)r.classList.add("hit");say.textContent=r?r.dataset.say:say.dataset.rest}
+svg.addEventListener("pointerover",over);svg.addEventListener("focusin",over);svg.addEventListener("pointerleave",()=>over({target:svg}));
+const looks=document.querySelectorAll("[data-look]");
+looks.forEach(b=>b.addEventListener("click",()=>{location.hash=b.dataset.look}));
+function look(){const light=location.hash==="#light";document.documentElement.classList.toggle("light",light);looks.forEach(b=>b.setAttribute("aria-pressed",(b.dataset.look==="light")===light))}
+addEventListener("hashchange",look);look();draw();
+</script>
+</body>
+</html>

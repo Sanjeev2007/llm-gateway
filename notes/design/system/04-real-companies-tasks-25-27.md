@@ -5,7 +5,7 @@
 > **Status:** built, on the branch `phase-1`, and tried with both real keys (23 Dec): real replies in one format, the token counts match what each company reported, and no key was found anywhere.
 > All questions for these tasks are answered (22 Dec). The picks are in section 9.
 >
-> **Changed 24 Dec, not built yet** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it is until those tasks are done:
+> **Changed 24 Dec, built 25 Dec** ([file 11](11-phase-1-feedback-tasks-114-144.md)). This file describes the app as it was before. Where it differs, these points win:
 > - "Company" becomes "provider" everywhere (115, 116), and tables and columns get new names, listed in [07-schema-table-format](../07-schema-table-format.md) (118–123)
 > - The backend files move into folders by type (114)
 

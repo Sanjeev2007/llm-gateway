@@ -17,19 +17,21 @@
 ## Files
 
 ### `design/`: what to build
-- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec)
+- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec). File 12 is what my test found, tasks 145–155 (25 Dec)
 - [[notes/design/01-scope|01-scope]]: what's in, later and out
 - [[notes/design/03-requirements|03-requirements]]: what each feature must do and how to test it (AI draft, I check it)
 - [[notes/design/04-user-stories|04-user-stories]]: user stories with "Given / When / Then" acceptance criteria for each feature (reviewed 18 Dec)
 - [[notes/design/07-schema|07-schema]]: the tables, written by AI only from my answers to its questions, with what's still open
-- [[notes/design/07-schema-diagram.svg|07-schema-diagram]]: the schema as a picture, saved from the [schema whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs) (23 Dec)
-- [[notes/design/07-schema-table-format|07-schema-table-format]]: one format for every table, with the old and new names (24 Dec). Not built yet
+- [[notes/design/07-schema-diagram.svg|07-schema-diagram]]: the schema as a picture, the same as the [schema whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs), with the exact names from the database (25 Dec)
+- [[notes/design/07-schema-table-format|07-schema-table-format]]: one format for every table, with the old and new names (24 Dec). Built 25 Dec
 - [[notes/design/hld/hld.canvas|hld.canvas]]: an early, unfinished HLD try. The finished HLD is on the [HLD whiteboard](https://claude.ai/artifact/CA5rjGTLysfuG5FhaEUzaZ)
 - `07-…` and `08-…questions-and-answers.pdf`: my answers on the schema and UI flows
 
 ### `ui/`: how it looks
 - [[notes/ui/ui-prototype-v5.html|ui-prototype-v5]]: the design Phase 1 was built from (final from 22 to 24 Dec), with every screen and both roles. Replaced by v6. The older ones (v1 to v4) are only on my computer, in `notes/ui/old/`
 - [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: **the final UI design** (locked 24 Dec): v5's look with less empty space and less noise. The real app doesn't look like this yet
+- [[notes/ui/live-map-flow-bands.html|live-map-flow-bands]]: mockup of the Live map as flow bands, 20 apps, with colours, dark and light (25 Dec)
+- [[notes/ui/app-page-usage.html|app-page-usage]]: mockup of an app's page with its usage, the alert slider and the fuller Usage page (25 Dec)
 - [[notes/ui/12-dashboard-research|12-dashboard-research]]: what went into v4, which v5 is built on
 - `ui-references/`: screenshots I liked
 
@@ -41,6 +43,7 @@
 - [[notes/work/building-workflow|building-workflow]]: how the rest of Phase 1 is built: orchestrator, subagents, rounds, models and how I stay in the loop (22 Dec)
 - [[notes/work/implementation-plan|implementation-plan]]: the plan for the rest of Phase 1: each round's tasks, files, table changes, tests and branches, the demo steps for 24 Dec, and what gets cut first (22 Dec)
 - [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]]: the plan for the Phase 1 feedback, tasks 114–144: rounds 6 to 9, who changes which files, how the real database is changed in place, and what I do at the end (24 Dec)
+- [[notes/work/implementation-plan-test-findings|implementation-plan-test-findings]]: the plan for what my test found, tasks 145–155: four lanes, who changes which files, the checks, and what I do after (25 Dec)
 - [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)
 - [[notes/work/code-rules|code-rules]]: how the code has to be written: simple, readable, fast enough. With a check before each commit, and the sources (22 Dec)
 - [[notes/work/11-test-cases|11-test-cases]]: test cases

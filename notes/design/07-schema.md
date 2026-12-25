@@ -5,46 +5,103 @@
 > Each answer is also logged in [[notes/log/02-decisions-log|02-decisions-log]].
 > Features covered so far: 4 (gateway key per app), plus the key search and developers that came out of it; 5 (cost); 6 (budgets); 7 (request log); 8 (fake provider, outage switch); 9 (sign up and login); 10 (roles); 11 (audit); 12 (early timeout); 13 (retries); 14 (backup); 15 (limits); 16 (trace); 17 (usage page: nothing stored, totals are added up from the request log, Q88); 18 (search: ID and status are on the request, app is read through the key); 19 (cap on running requests); 20 (budget alerts); 1, 2, 3 (nothing in the database, see below).
 > Costs and prices keep all their decimals (decided 17 Dec), so $0.0002 is never saved as $0.
-> **Changed 24 Dec, not built yet:** every table gets new names, a number `id`, `created_at` and `modified_at`. The new tables are in [[notes/design/07-schema-table-format|07-schema-table-format]], built in tasks 118–123. This file has the tables as they are until then, and why each column exists. Rules that changed are marked.
+> **Table and column names are exactly as in the database** (`llm_gateway_phase1`, 25 Dec), in the same order. The rules behind the names, and the old names, are in [[notes/design/07-schema-table-format|07-schema-table-format]]. Rules that changed on 24 Dec are marked.
+> The picture: [[notes/design/07-schema-diagram.svg|07-schema-diagram]], the same as the [whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs).
 
-## Keys
-One row per gateway key, working or cancelled.
+## Reading order
+A table comes after every table it points to, so nothing is used before it's explained. The numbers are the same in the picture.
+
+| Nr. | Table | In one line |
+|---|---|---|
+| 1 | dashboard_users | Someone signs up and is approved |
+| 2 | logins | They log in |
+| 3 | apps | An admin adds an app |
+| 4 | developers | The people who work on apps |
+| 5 | app_developers | Who works on which app |
+| 6 | gateway_keys | The app gets its key |
+| 7 | ai_providers | OpenAI, Anthropic and the fake one |
+| 8 | budgets | How much the app may spend at each provider |
+| 9 | budget_months | What's left of it this month |
+| 10 | requests | The app sends a request with its key |
+| 11 | request_attempts | Each try at a provider, with its tokens and cost |
+| 12 | audit_records | Who changed or looked at what, and when |
+
+## dashboard_users
+Everyone with a dashboard account.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| key | The key, stored locked (encrypted) with a secret in `.env`. Admins can unlock and see it | Q9: "go with encrypted" |
-| app | Which app the key belongs to | Q3: "the app that was used" |
-| cancelled | Yes or no: whether the key has been cancelled. Checked on every request | Q47: "the key itself should say if it's cancelled" |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| username | Name they log in with. Unique, even among removed people. Capitals don't count: "Raj" and "raj" are the same (22 Dec). Can't be changed once signed up (Q127) | Q45; Q55: "already taken" |
+| email | Their email (for budget alerts). Unique, even among removed people. Capitals don't count (22 Dec) | Q45; 17 Dec decision; Q55 |
+| password_hash | The password, stored as a hash (Argon2, 22 Dec), never as plain text | Requirement 9 |
+| role | Admin or viewer | Requirement 10 |
+| status | Waiting, approved, rejected or removed | 18 Dec to-do note; Q54: "add a 4th status called removed" |
+| created_at | When they signed up | Q45 |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
 Rules from my answers:
-- Who created or cancelled a key, and when, is only in the audit and read from there (Q46). **Changed 24 Dec:** when it was created is also `created_at` on the key (task 120).
-- One working key per app (17/18 Dec decision).
-- Admins can search keys by any part of the key. The search runs on Enter only. The results show the app with a "key match" mark, not the full key (22 Dec). Each match counts as a look, and each look is an audit record (Q62, Q63).
+- Who approved them and when is only in the audit and read from there (Q46).
+- A removed person stays, with status "removed", so the audit still shows their username (Q53, Q54). An admin can set them back to approved, always as a viewer; an admin can promote them again (Q56, Q57).
+- The blocked list is just the sign-ups with status "rejected": username and email come from here, when they were blocked from the audit (Q49). No separate table.
+- Removing someone from the blocked list deletes their old sign-up, so they can sign up again (Q48). **Changed 24 Dec:** they go back to "waiting" and keep their account (task 117).
 
-## Apps
-Only what my answers so far said. The rest comes with later features.
+## logins
+Who is logged in right now (HLD basic tables).
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| name | The app's name, e.g. App 1. Unique: a second app with a taken name is refused, even if the old one was deleted (Q111). Only letters and numbers are compared, so "Survey chat", "survey-chat" and "Survey chat!" are one name, and a name needs at least one letter or number (22 Dec). "invalid" is a reserved name and is refused (Q115). An admin can rename an app; its old request IDs keep the old name (Q118). Old names stay taken, so no two apps' IDs ever start the same (Q119). Old names are read from the audit's rename records (from), not stored again (Q120) | Q107: "name"; Q109: "app name already taken" |
-| deleted | Yes or no. A deleted app is kept, so old requests still show its name and that it was deleted | Q110: "the app name and that it was deleted" |
-| requests_per_minute | Saved with the app from task 44, used from task 74, like the two below (22 Dec). How many requests the app may send per minute. Set by an admin; a change applies straight away | Q80: "admin sets them per app, new limits apply straight away" |
-| tokens_per_minute | How many tokens the app may use per minute. Same rules | Q80 |
-| max_running | Most requests the app may have running at once. On restart after a crash, requests still "started" are marked failed with reason "gateway crashed" (Q90), and the money reserved for them goes back to the budget (Q91). Set by an admin. How many are running = its requests with status "started", counted, not stored | Q89: "admin sets it per app, counts requests with status started" |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| dashboard_user_id | Who is logged in | Q50: "who they are" |
+| cookie_secret | The random text in the browser's cookie. Whoever has it is logged in, so it's never the `id`, which can be guessed | 24 Dec |
+| last_used_at | When they last used the dashboard. The login ends a day after this | Q52: "from when they stopped using it" |
+| created_at | When they logged in | Q50: "when they logged in" |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers:
+- A removed person is logged out straight away (17 Dec decision).
+- A login ends a day after they last used it (Q51, Q52).
+- One person can be logged in on several devices at once; each is its own login (Q129). Removing a person ends all of them.
+
+## apps
+One row per app, deleted or not.
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| name | The app's name, e.g. App 1. Unique: a second app with a taken name is refused, even if the old one was deleted (Q111). Only letters and numbers are compared, so "Survey chat", "survey-chat" and "Survey chat!" are one name, and a name needs at least one letter or number (22 Dec). "invalid" is a reserved name and is refused (Q115). An admin can rename an app; its old request IDs keep the old name (Q118). Old names stay taken, so no two apps' IDs ever start the same (Q119). Old names are read from the audit's rename records (`old_value`), not stored again (Q120) | Q107: "name"; Q109: "app name already taken" |
+| max_requests_per_minute | Saved with the app from task 44, used from task 74, like the two below (22 Dec). How many requests the app may send per minute. Set by an admin; a change applies straight away | Q80: "admin sets them per app, new limits apply straight away" |
+| max_tokens_per_minute | How many tokens the app may use per minute. Same rules | Q80 |
+| max_running_requests | Most requests the app may have running at once. On restart after a crash, requests still "started" are marked failed with reason "gateway crashed" (Q90), and the money reserved for them goes back to the budget (Q91). Set by an admin. How many are running = its requests with status "started", counted, not stored | Q89: "admin sets it per app, counts requests with status started" |
+| is_deleted | Yes or no. A deleted app is kept, so old requests still show its name and that it was deleted | Q110: "the app name and that it was deleted" |
+| created_at | When the app was added | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
 Who added the app, and when, is only in the audit and read from there (Q107, Q108). **Changed 24 Dec:** when is also `created_at` on the app (task 118).
 
 When an app is deleted: its key is cancelled and its budgets stop topping up (Q112).
 
-## Developers
+## developers
 Everyone who works on an app (not dashboard users). Each one is stored once (Q101).
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
 | name | Their name | Q100: "name and email" |
 | email | Their email. Capitals don't count (22 Dec). Unique: adding a developer with a taken email is refused (19 Dec decision). Changed in one place only | Q100; Q101: "her email is stored once" |
+| created_at | When they were first added | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
+## app_developers
 Which developer works on which app: a link between the two, holding only who works on each app now. Recorded by the admin when adding the app; developers can be added and removed (Q4–5: "a field that stores who is working on the app", "ability to remove and add devs").
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| app_id | Which app | Q4–5, Q101 |
+| developer_id | Which developer. The same one is on an app only once | Q4–5, Q101 |
+| created_at | When they were put on the app | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
 Rules from my answers (developers and keys):
 - An app only lists who works on it now. When a developer was added or removed is kept only in the audit and read from there (Q102, Q103: "only in the audit").
@@ -53,96 +110,76 @@ Rules from my answers (developers and keys):
 - Removing a developer cancels the app's key and makes a new one at once. The admin sends it to the remaining developers. The app doesn't work until they put it in.
 - If the last developer is removed, the new key is still made. It stays unused until an admin adds a new developer and sends them the key, or the app is deleted (changed 19 Dec).
 
-## Requests
-Only what my answers so far said. The rest comes with features 5 to 20.
+## gateway_keys
+One row per gateway key, working or cancelled.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| request_id | `app1_20261217_163045_8f3k`: app, date, time, random part. For a made-up key: the word `invalid` where the app goes, e.g. `invalid_20261217_163045_8f3k` (Q114) | Q14–16 |
-| key | Which key sent it. Empty for a made-up key | Q1–2 |
-| status | started, done, failed (HLD, 17 Dec) or refused | Q32: "see it was refused" |
-| reason | Why it was refused or failed, in plain words, e.g. "out of money", "invalid key", "provider failed" | Q32: "just out of money or something should be stored"; Q33: invalid key is another reason; Q34: "provider failed"; Q82: "too many requests, and which limit was hit" (e.g. "too many requests: tokens per minute") |
-| prompt | The full request the app sent | 17 Dec decision: keep the full prompt and reply |
-| reply | The full reply sent back | 17 Dec decision |
-| reserved_amount | How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
-| budget_month_id | Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
-| sent_at | When the app sent the request (when it reached the gateway) | Q35: "time sent" |
-| received_at | When the reply came back. Empty when no reply came back, e.g. refused (Q36). Time taken = received_at − sent_at, worked out, not stored | Q35: "time received"; follow-up: time taken is the difference |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| app_id | Which app the key belongs to | Q3: "the app that was used" |
+| encrypted_key | The key, stored locked (encrypted) with a secret in `.env`. Admins can unlock and see it | Q9: "go with encrypted" |
+| key_fingerprint | Made from the key, and can't be turned back into it. A request finds its key with it in one lookup. Empty only for an old key that couldn't be unlocked | 24 Dec (B1) |
+| is_cancelled | Yes or no: whether the key has been cancelled. Checked on every request | Q47: "the key itself should say if it's cancelled" |
+| created_at | When the key was made | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
-Which app sent a request isn't stored on it: it's read from the key (Q116, Q117: "only on the key").
+Rules from my answers:
+- Who created or cancelled a key, and when, is only in the audit and read from there (Q46). **Changed 24 Dec:** when it was created is also `created_at` on the key (task 120).
+- One working key per app (17/18 Dec decision).
+- Admins can search keys by any part of the key. The search runs on Enter only. The results show the app with a "key match" mark, not the full key (22 Dec). Each match counts as a look, and each look is an audit record (Q62, Q63).
 
-Deliberate copies (Q86): status and reason are kept on the request even though they could be worked out from the checks and parts. It's clearer to read and faster to show and search. Both are written once, when the request ends, and never change after, so the copy can't drift.
-
-Model, tokens, prices and cost are not on the request: they're in each company's part, below (Q71). Nor is the company it switched to: that's read from the parts and shown (Q72: "only in the part, drop it"). Nor is why it switched (Q78–80): for a normal switch it's the error on the failed part before the backup; for an outage switch it's worked out from the audit (company marked down at that time).
-
-## Parts
-One part per try at a company. A normal request has one part; one that switched to the backup has two; a retry is its own part too, even at the same company (Q69, Q71: "only in the part, not on the request"; Q75: "two parts, one per try, both openai").
+## ai_providers
+OpenAI, Anthropic and the fake provider. My answers call them "companies".
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| request | Which request it's part of | Q69 |
-| company | Which company did this part (e.g. OpenAI) | Q69: "openai how much used and claude how much used" |
-| started_at | When this part started. The earlier part went first; a later one is the backup | Q73: "by the time each part started" |
-| ended_at | When this try ended. Time taken = ended_at − started_at, worked out, not stored | Q87: "when it ended, time taken is calculated" |
-| failed | Whether this try failed | Q74: "that it failed" |
-| error | The error this try got. Empty if it didn't fail | Q74: "the error" |
-| model | The model this company used | Q19: "model input price"; Q70 |
-| tokens_in | Tokens sent | Q19 |
-| tokens_out | Tokens received | Q19 |
-| input_price | The model's real input price when the request was sent | Q20: "show that this was the price then" |
-| output_price | The model's real output price when the request was sent | Q20 |
-| real_cost | Cost at the real price list, at the time it was sent. Never worked out again. Charged to this company's budget | Q17: "what was available at that time", plus requirement 5 (a request shows both costs); Q69 |
-| demo_cost | Cost of this part at the demo price list, at the time. Empty when the real price list is in use. The request's demo total is these added up, not stored | Q17, Q18, requirement 5; Q113: "each part shows its own demo cost, request adds them up" |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| name | The name used in `settings.yaml`, e.g. `openai`, so the two can be matched. Unique | Features 1–3: providers come from the settings file |
+| is_down | Whether an admin has marked it down right now (outage switch) | Q37: "admin should be able to see what is down and up currently" |
+| created_at | When the row was made | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
-Rules from my answers (backup):
-- If the first company stops halfway and the backup takes over, the first company's budget pays for the half it wrote. The request's cost shows both parts added together (Q68).
-- What each company used on a request is kept separately (OpenAI's part, Anthropic's part). The total is worked out from the parts, not stored (Q69).
-- Each company's part keeps: model, tokens in, tokens out, and the prices at that time (Q70), plus how much it used (Q69).
-- A failed try that was retried is its own part (Q75). It keeps that it failed and the error (Q74). When it was retried is the next part's started_at, read from there, not stored again.
-- If the gateway crashes while a reply is coming in, that part is marked failed with error "gateway crashed", and its tokens and cost are left empty (unknown, not zero). Nothing is counted while the reply arrives. The real number is on the company's own usage page. Known limit: in a crash the budget comes out very slightly under what was really spent (Q92).
-- A try that failed straight away, before writing anything: model empty, prices empty (no model, so no prices), tokens zero, cost zero (Q76, Q77).
+Rules from my answers:
+- Using the switch goes in the audit, who and when (Q43). When a request finds a provider down, that goes in the audit too (Q37 follow-up).
+- Only the first 2 requests in one outage go in the audit: the first shows it's down, the second confirms it (Q39, Q40). Each new outage gets its own 2 (Q41). After a restart, the gateway reads the audit to tell whether it's still the same outage (Q42).
+- The fake provider's mode isn't stored. After a restart it goes back to its default mode, which is answering normally like a real provider (Q44, Q126).
 
-## Checks
-What the gateway does before asking a company and after the reply, for the trace (feature 16). One per check per request.
+## budgets
+One per app per provider (17 Dec: "each app has a separate budget for each company").
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| request | Which request it was for | Q84 |
-| check | Which check: key, limits, reserve money, settle the cost | Q84: "each check" |
-| started_at | When it started | Q84: "when it started" |
-| ended_at | When it ended | Q84: "and ended" |
-| result | Passed or failed | Q85: "each check shows its result pass or failed" |
-
-## Budgets
-One per app per company (17 Dec: "each app has a separate budget for each company").
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| app | Which app | 17 Dec decision |
-| company | Which company (OpenAI, Anthropic, or the fake provider since 20 Dec) | 17 Dec decision; 20 Dec: "pretend price + budget" |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| app_id | Which app | 17 Dec decision |
+| ai_provider_id | Which provider (OpenAI, Anthropic, or the fake provider since 20 Dec) | 17 Dec decision; 20 Dec: "pretend price + budget" |
 | monthly_amount | Added every month, e.g. $50 | Q22: "50 should be added in Jan" |
-| alert_amount | The warning goes off when the money left is this amount or less (e.g. $40 or less left), Q95. Set by an admin, per app per company | Q93: "admin sets it per app per company, as a dollar amount" |
+| alert_below_amount | The warning goes off when the money left is this amount or less (e.g. $40 or less left), Q95. Set by an admin, per app per provider | Q93: "admin sets it per app per company, as a dollar amount" |
+| created_at | When the budget was first set | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
 Rules from my answers (alerts):
-- Only one email, when the money left first drops to the alert amount or below. Not one for every request after that (Q96). If a top-up lifts it back above and it drops again, one more email (Q97). The gateway must remember the email was sent, even after a restart (Q98). It's kept on the budget month (alert_sent, Q99).
+- Only one email, when the money left first drops to the alert amount or below. Not one for every request after that (Q96). If a top-up lifts it back above and it drops again, one more email (Q97). The gateway must remember the email was sent, even after a restart (Q98). It's kept on the budget month (`is_alert_sent`, Q99).
 
-## Budget months
+## budget_months
 One per budget per month, so past months stay visible. A "month" starts on the top-up date, which isn't always the 1st (Q27).
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| budget | Which app's budget at which company | Q22 follow-up: December's spending still visible in January |
-| starts_on | The day this month's $50 was added, e.g. 10 May. The next one starts a month later, e.g. 10 June. Set on the 31st: the last day of a shorter month, then the 31st again (22 Dec) | Q22 follow-up, Q27: "10 June" |
-| added | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
-| spent | What was spent that month | Q22 follow-up |
-| reserved | Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the reserved_amount of the requests still "started", added up. Every start and finish updates both in the same transaction, so they can't drift (Q125).  Money held right now by requests still waiting for a reply | Q28: "they should be able to see that 2 is reserved" |
-| carried_over | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
-| alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| budget_id | Which app's budget at which provider | Q22 follow-up: December's spending still visible in January |
+| month_starts_on | The day this month's $50 was added, e.g. 10 May. The next one starts a month later, e.g. 10 June. Set on the 31st: the last day of a shorter month, then the 31st again (22 Dec) | Q22 follow-up, Q27: "10 June" |
+| added_amount | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
+| carried_over_amount | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
+| spent_amount | What was spent that month | Q22 follow-up |
+| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the requests still "started", added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
+| is_alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
+| created_at | When that month began | 24 Dec |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
 Rules from my answers:
 - Unspent money carries over: $20 left in December + $50 = $70 for January (Q22 follow-up).
 - No use for 3 months: the admins get an alert, and the top-up stops by itself (Q23, Q24).
-- Lowering the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30). Raising it counts right away: this month's `added` goes up to the new amount (changed 23 Dec).
+- Lowering the monthly amount doesn't touch what's left; the new amount comes at the next top-up: $35 left + $20 = $55 (Q30). Raising it counts right away: this month's `added_amount` goes up to the new amount (changed 23 Dec).
 - A request is checked against the money that isn't reserved, straight away. Not enough: refused. A retry after earlier requests finish can go through (Q29).
 - With the top-up stopped, the app can still spend what's left. At $0, the top-up starts again and the $50 is added straight away (Q25, Q26). From then on it comes on that date each month (Q27).
 - "At $0" means the money left can't cover a request; that request then goes through (20 Dec).
@@ -151,70 +188,93 @@ Rules from my answers:
 - "Not used for 3 months" means no request passed the budget check. That the top-up has stopped isn't stored, it's worked out (22 Dec).
 - The gateway was off for several top-up dates: every missed month is added (22 Dec).
 
-## Companies
-OpenAI, Anthropic and the fake provider.
+## requests
+One row per request an app sends, whatever happened to it.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| is_down | Whether an admin has marked it down right now (outage switch) | Q37: "admin should be able to see what is down and up currently" |
+| id | The row's number, only for links inside the database. Apps and the dashboard know a request by its `request_code` | 24 Dec: every table has one |
+| gateway_key_id | Which key sent it. Empty for a made-up key | Q1–2 |
+| budget_month_id | Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
+| request_code | `app1_20261217_163045_8f3k`: app, date, time, random part. For a made-up key: the word `invalid` where the app goes, e.g. `invalid_20261217_163045_8f3k` (Q114) | Q14–16 |
+| prompt | The full request the app sent | 17 Dec decision: keep the full prompt and reply |
+| reply | The full reply sent back | 17 Dec decision |
+| reserved_amount | How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
+| replied_at | When the reply came back. Empty when no reply came back, e.g. refused (Q36). Time taken = replied_at − created_at, worked out, not stored | Q35: "time received"; follow-up: time taken is the difference |
+| status | started, done, failed (HLD, 17 Dec) or refused | Q32: "see it was refused" |
+| status_reason | Why it was refused or failed, in plain words, e.g. "out of money", "invalid key", "provider failed" | Q32: "just out of money or something should be stored"; Q33: invalid key is another reason; Q34: "provider failed"; Q82: "too many requests, and which limit was hit" (e.g. "too many requests: tokens per minute") |
+| created_at | When the app sent the request (when it reached the gateway) | Q35: "time sent" |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
-Rules from my answers:
-- Using the switch goes in the audit, who and when (Q43). When a request finds a company down, that goes in the audit too (Q37 follow-up).
-- Only the first 2 requests in one outage go in the audit: the first shows it's down, the second confirms it (Q39, Q40). Each new outage gets its own 2 (Q41). After a restart, the gateway reads the audit to tell whether it's still the same outage (Q42).
-- The fake provider's mode isn't stored. After a restart it goes back to its default mode, which is answering normally like a real provider (Q44, Q126).
+Which app sent a request isn't stored on it: it's read from the key (Q116, Q117: "only on the key").
 
-## Audit records
-Who did what and when (requirement 11). Only what my answers so far said; feature 11 comes later.
+Deliberate copies (Q86): `status` and `status_reason` are kept on the request even though they could be worked out from the checks (planned) and the attempts. It's clearer to read and faster to show and search. Both are written once, when the request ends, and never change after, so the copy can't drift.
+
+Model, tokens, prices and cost are not on the request: they're on each attempt, below (Q71). Nor is the provider it switched to: that's read from the attempts and shown (Q72: "only in the part, drop it"). Nor is why it switched (Q78–80): for a normal switch it's the `error_message` on the failed attempt before the backup; for an outage switch it's worked out from the audit (provider marked down at that time).
+
+## request_attempts
+One attempt per try at a provider. A normal request has one; one that switched to the backup has two; a retry is its own attempt too, even at the same provider (Q69, Q71: "only in the part, not on the request"; Q75: "two parts, one per try, both openai"). My answers call an attempt a "part", and a provider a "company".
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| who | The admin who did it, including using the outage switch. Empty when a request found a company down; empty means that. **Changed 24 Dec:** stored as the person's ID (task 123) | Requirement 11; Q38: "no who here, leave it NA so NA means down" |
-| what | What was done | Requirement 11 |
-| app | Which app it was about (e.g. App 1) | Q59: "the app and company too" |
-| company | Which company it was about (e.g. OpenAI) | Q59 |
-| key | For anything about a key (created, cancelled, looked at): which key, by its id. Never the key itself. When the key was made is read from its "key created" record (Q131) | Q130: "store the key id in the audit record"; Q131 |
-| person | The username of the person it was done to (e.g. approved, promoted). Empty when not about a person. **Changed 24 Dec:** stored as the person's ID (task 123) | Q60: "the username of the person" |
-| developer_name | For a developer added or removed: their name as it was then. **Changed 24 Dec:** replaced by the developer's ID, today's name is shown (task 123) | Q104: "the audit should store her name and email"; Q105: "as they were at the time" |
-| developer_email | Their email as it was then. A snapshot, not a duplicate: it never changes, even if theirs does later. **Changed 24 Dec:** replaced by the developer's ID (task 123) | Q104, Q105 |
-| from | The value before the change (e.g. $50) | Q58: "changed from x to y" |
-| to | The value after the change (e.g. $20) | Q58 |
-| when | When | Requirement 11 |
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| request_id | Which request it's an attempt of | Q69 |
+| ai_provider_id | Which provider this attempt went to (e.g. OpenAI) | Q69: "openai how much used and claude how much used" |
+| model_name | The model this provider used | Q19: "model input price"; Q70 |
+| input_tokens | Tokens sent | Q19 |
+| output_tokens | Tokens received | Q19 |
+| input_price_per_million | The model's real input price per million tokens when the request was sent | Q20: "show that this was the price then" |
+| output_price_per_million | The model's real output price per million tokens when the request was sent | Q20 |
+| real_cost | Cost at the real price list, at the time it was sent. Never worked out again. Charged to this provider's budget | Q17: "what was available at that time", plus requirement 5 (a request shows both costs); Q69 |
+| demo_cost | Cost of this attempt at the demo price list, at the time. Empty when the real price list is in use. The request's demo total is these added up, not stored | Q17, Q18, requirement 5; Q113: "each part shows its own demo cost, request adds them up" |
+| error_message | The error this try got. Empty if it didn't fail | Q74: "the error" |
+| ended_at | When this try ended. Time taken = ended_at − created_at, worked out, not stored | Q87: "when it ended, time taken is calculated" |
+| is_failed | Whether this try failed | Q74: "that it failed" |
+| created_at | When this attempt started. The earlier attempt went first; a later one is the backup | Q73: "by the time each part started" |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+Rules from my answers (backup):
+- If the first provider stops halfway and the backup takes over, the first provider's budget pays for the half it wrote. The request's cost shows both attempts added together (Q68).
+- What each provider used on a request is kept separately (OpenAI's attempt, Anthropic's attempt). The total is worked out from the attempts, not stored (Q69).
+- Each attempt keeps: model, tokens in, tokens out, and the prices at that time (Q70), plus how much it used (Q69).
+- A failed try that was retried is its own attempt (Q75). It keeps that it failed and the error (Q74). When it was retried is the next attempt's `created_at`, read from there, not stored again.
+- If the gateway crashes while a reply is coming in, that attempt is marked failed with error "gateway crashed", and its tokens and cost are left empty (unknown, not zero). Nothing is counted while the reply arrives. The real number is on the provider's own usage page. Known limit: in a crash the budget comes out very slightly under what was really spent (Q92).
+- A try that failed straight away, before writing anything: model empty, prices empty (no model, so no prices), tokens zero, cost zero (Q76, Q77).
+
+## audit_records
+Who did what and when (requirement 11). It only points at people, developers, apps, providers and keys, which are never deleted, so it shows their names as they are now (24 Dec, tasks 117 and 123).
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| done_by_id | The admin who did it, by ID, including using the outage switch. Empty when a request found a provider down; empty means that. | Requirement 11; Q38: "no who here, leave it NA so NA means down" |
+| done_to_id | The person it was done to, by ID (e.g. approved, promoted). Empty when not about a person. | Q60: "the username of the person" |
+| developer_id | For anything about a developer (added, removed, name or email changed): which one. **Changed 24 Dec:** was their name and email as they were then. Now today's are shown | Q104, Q105; 24 Dec |
+| app_id | Which app it was about (e.g. App 1) | Q59: "the app and company too" |
+| ai_provider_id | Which provider it was about (e.g. OpenAI) | Q59 |
+| gateway_key_id | For anything about a key (created, cancelled, looked at): which key, by its id. Never the key itself. When the key was made is the key's own `created_at` | Q130: "store the key id in the audit record"; Q131 |
+| action | What was done, one of a fixed list, e.g. `key_created` | Requirement 11 |
+| old_value | The value before the change (e.g. $50) | Q58: "changed from x to y" |
+| new_value | The value after the change (e.g. $20) | Q58 |
+| created_at | When | Requirement 11 |
+| modified_at | When the row was written. A record never changes, so this doesn't either | 24 Dec |
 
 Rules from my answers:
 - Audit records can't be edited or deleted, by anyone (Q61), and are kept forever, never cleaned up (Q66).
 - Every time an admin looks at a key, it's an audit record (Q62). There's no separate key looks list; "last looked at, and by whom" is read from the audit (Q63: "only in the audit, drop the key looks list").
 
-## People
-Everyone with a dashboard account.
+## checks: not in the database yet
+**Planned for Phase 2 (task 78).** So it's not in the drawing either. It gets the same format as the other tables when it's built; the names below are from my answers.
+
+What the gateway does before asking a provider and after the reply, for the trace (feature 16). One per check per request.
 
 | Attribute | What it holds | From my answer |
 |---|---|---|
-| username | Name they log in with. Unique, even among removed people. Capitals don't count: "Raj" and "raj" are the same (22 Dec). Can't be changed once signed up (Q127) | Q45; Q55: "already taken" |
-| email | Their email (for budget alerts). Unique, even among removed people. Capitals don't count (22 Dec) | Q45; 17 Dec decision; Q55 |
-| password | Stored as a hash (Argon2, 22 Dec), never as plain text | Requirement 9 |
-| role | Admin or viewer | Requirement 10 |
-| status | Waiting, approved, rejected or removed | 18 Dec to-do note; Q54: "add a 4th status called removed" |
-
-Rules from my answers:
-- Who approved them and when is only in the audit and read from there (Q46).
-- A removed person stays, with status "removed", so the audit still shows their username (Q53, Q54). An admin can set them back to approved, always as a viewer; an admin can promote them again (Q56, Q57).
-- The blocked list is just the sign-ups with status "rejected": username and email come from here, when they were blocked from the audit (Q49). No separate table.
-- Removing someone from the blocked list deletes their old sign-up, so they can sign up again (Q48). **Changed 24 Dec:** they go back to "waiting" and keep their account (task 117).
-| signed_up_at | When they signed up | Q45 |
-
-## Logins
-Who is logged in right now (HLD basic tables).
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| person | Who is logged in | Q50: "who they are" |
-| logged_in_at | When they logged in | Q50: "when they logged in" |
-| last_used_at | When they last used the dashboard. The login ends a day after this | Q52: "from when they stopped using it" |
-
-Rules from my answers:
-- A removed person is logged out straight away (17 Dec decision).
-- A login ends a day after they last used it (Q51, Q52).
-- One person can be logged in on several devices at once; each is its own login (Q129). Removing a person ends all of them.
+| request | Which request it was for | Q84 |
+| check | Which check: key, limits, reserve money, settle the cost | Q84: "each check" |
+| started_at | When it started | Q84: "when it started" |
+| ended_at | When it ended | Q84: "and ended" |
+| result | Passed or failed | Q85: "each check shows its result pass or failed" |
 
 ## Keys and DBMS topics (from my answers)
 Worked out on 19 Dec from the answers above. Where a choice follows from an answer, the answer is cited. The open points were answered on 19 Dec (Q127–131); the database product is picked with the stack.
@@ -231,63 +291,69 @@ Product: **PostgreSQL** (picked 20 Dec with the stack): it locks only the one bu
 
 ### 2. Keys
 
-| Table | Primary key | Candidate / alternate keys | Foreign keys | Why, from my answers |
-|---|---|---|---|---|
-| Apps | app id | name (unique) | none | Name is unique (Q109) but can change (Q118). A key that changes would have to change everywhere it's used, so the name is the alternate key and an id is the primary key |
-| Developers | developer id | email (unique, 19 Dec decision) | none | Email is unique (19 Dec decision) but can change (Q101), so it's the alternate key, not the primary key. Name isn't unique |
-| Developer ↔ app link | (developer, app) | none | developer → Developers, app → Apps | One row per developer per app, current only (Q101–103) |
-| Keys | key id | none | app → Apps | The key itself is encrypted (Q9) and may be replaced; an id is used instead. One working key per app (Q6) |
-| Requests | request_id | none | key → Keys (empty for a made-up key, Q13), budget_month_id → Budget months (empty if nothing was reserved, 22 Dec) | request_id is already unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
-| Parts | part id | none | request → Requests, company → Companies | Several parts per request (Q69, Q75); nothing answered makes one part unique by itself |
-| Checks | (request, check) | none | request → Requests | Each check happens once per request (Q84) |
-| Budgets | budget id | (app, company) | app → Apps, company → Companies | One budget per app per company (17 Dec) |
-| Budget months | budget month id | (budget, starts_on) | budget → Budgets | One per budget per top-up (Q27) |
-| Companies | company name | none | none | Companies come from the settings file (features 1–3); is_down is kept per company (Q37) |
-| Audit records | audit id | none | app → Apps, company → Companies, key → Keys (Q130) | Never edited or deleted (Q61). Who and person are usernames stored as text, not foreign keys: an unblocked person's sign-up is deleted (Q48), and the record must stay. **Changed 24 Dec:** everything is a foreign key, because nobody is deleted any more (tasks 117, 123) |
-| People | username | email (unique) | none | Username and email stay unique, even for removed people (Q55), and a username never changes once signed up (Q127), so it can be the primary key. **Changed 24 Dec:** a number `id` is the primary key, like in every table (task 119) |
-| Logins | login id | none | person → People | One person can be logged in on several devices at once (Q129), so person alone isn't unique; each login gets an id |
+Every table's primary key is `id` (24 Dec, tasks 118–123). What was unique before is still unique, as an alternate key.
 
-Super keys: any primary or candidate key plus more columns (e.g. request_id + status). They're not used on their own.
+| Table | Alternate keys (unique) | Foreign keys | Why, from my answers |
+|---|---|---|---|
+| dashboard_users | username; email, both in any capitals | none | Both stay unique, even for removed people (Q55). A username never changes once signed up (Q127) |
+| logins | cookie_secret | dashboard_user_id → dashboard_users | One person can be logged in on several devices at once (Q129), so the person alone isn't unique |
+| apps | name, comparing only letters and numbers | none | Name is unique (Q109) but can change (Q118). A key that changes would have to change everywhere it's used, so the name is the alternate key |
+| developers | email, in any capitals | none | Email is unique (19 Dec decision) but can change (Q101). Name isn't unique |
+| app_developers | (app_id, developer_id) | app_id → apps, developer_id → developers | One row per developer per app, current only (Q101–103) |
+| gateway_keys | key_fingerprint | app_id → apps | The key itself is encrypted (Q9) and may be replaced. One working key per app (Q6): `app_id` is unique among keys that aren't cancelled |
+| ai_providers | name | none | Providers come from the settings file (features 1–3); `is_down` is kept per provider (Q37) |
+| budgets | (app_id, ai_provider_id) | app_id → apps, ai_provider_id → ai_providers | One budget per app per provider (17 Dec) |
+| budget_months | (budget_id, month_starts_on) | budget_id → budgets | One per budget per top-up (Q27) |
+| requests | request_code | gateway_key_id → gateway_keys (empty for a made-up key, Q13), budget_month_id → budget_months (empty if nothing was reserved, 22 Dec) | request_code is unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
+| request_attempts | none | request_id → requests, ai_provider_id → ai_providers | Several attempts per request (Q69, Q75); nothing answered makes one unique by itself |
+| audit_records | none | done_by_id and done_to_id → dashboard_users, developer_id → developers, app_id → apps, ai_provider_id → ai_providers, gateway_key_id → gateway_keys (Q130) | Never edited or deleted (Q61). Everything is a foreign key, because nobody is deleted any more (24 Dec, tasks 117, 123) |
+
+`checks` (planned, task 78): each check happens once per request (Q84), so (request, check) is unique.
+
+Super keys: any primary or candidate key plus more columns (e.g. request_code + status). They're not used on their own.
 
 ### 3. Functional dependencies (what decides what)
 - Each primary key decides every other column in its table.
-- key id → app (Q116). That's why app isn't on Requests: request_id → key → app would be a transitive dependency.
-- (app, company) → monthly_amount, alert_amount on Budgets.
-- model does **not** decide input_price and output_price, because prices change over time (Q17, Q20). The price on a part is what was paid then, so it belongs to the part.
-- tokens and prices → real_cost on the same part. real_cost is kept anyway: it's the cost at the time and is never worked out again (Q17).
-- Derived, so not stored: time taken (Q35, Q87), the request's total cost (Q69), which company it switched to (Q72), why it switched (Q78–80), the last key look (Q63), usage totals (Q88), how many requests are running (Q89).
+- gateway_keys.id → app_id (Q116). That's why there's no `app_id` on requests: requests.id → gateway_key_id → app_id would be a transitive dependency.
+- (app_id, ai_provider_id) → monthly_amount, alert_below_amount on budgets.
+- model_name does **not** decide input_price_per_million and output_price_per_million, because prices change over time (Q17, Q20). The price on an attempt is what was paid then, so it belongs to the attempt.
+- tokens and prices → real_cost on the same attempt. real_cost is kept anyway: it's the cost at the time and is never worked out again (Q17).
+- Derived, so not stored: time taken (Q35, Q87), the request's total cost (Q69), which provider it switched to (Q72), why it switched (Q78–80), the last key look (Q63), usage totals (Q88), how many requests are running (Q89).
 
 ### 4. Anomalies avoided
 - **Update:** a developer's email is changed in one place (Q101). Who did what and when lives only in the audit (Q46, Q103, Q108).
-- **Insert:** a developer can exist before working on an app, because the link is its own table (Q101). A company's is_down exists without any request.
+- **Insert:** a developer can exist before working on an app, because the link is its own table (Q101). A provider's is_down exists without any request.
 - **Delete:** people and apps are never deleted, only marked (Q53–54, Q110), so old requests and audit records still show them. Audit records are never deleted (Q61, Q66).
 
 ### 5. ER diagram
 
 ```mermaid
 erDiagram
-    APPS ||--o{ KEYS : has
-    APPS ||--o{ DEVELOPER_APP : "worked on by"
-    DEVELOPERS ||--o{ DEVELOPER_APP : "works on"
-    APPS ||--o{ BUDGETS : has
-    COMPANIES ||--o{ BUDGETS : "budget at"
-    BUDGETS ||--o{ BUDGET_MONTHS : "one per top-up"
-    KEYS ||--o{ REQUESTS : sends
-    BUDGET_MONTHS |o--o{ REQUESTS : "holds money for"
-    REQUESTS ||--o{ PARTS : "one per try"
-    COMPANIES ||--o{ PARTS : answers
-    REQUESTS ||--o{ CHECKS : "one per check"
-    PEOPLE ||--o{ LOGINS : "logged in as"
-    APPS |o--o{ AUDIT_RECORDS : about
-    COMPANIES |o--o{ AUDIT_RECORDS : about
+    dashboard_users ||--o{ logins : "logged in as"
+    apps ||--o{ app_developers : "worked on by"
+    developers ||--o{ app_developers : "works on"
+    apps ||--o{ gateway_keys : has
+    apps ||--o{ budgets : has
+    ai_providers ||--o{ budgets : "budget at"
+    budgets ||--o{ budget_months : "one per top-up"
+    gateway_keys |o--o{ requests : sends
+    budget_months |o--o{ requests : "holds money for"
+    ai_providers ||--o{ request_attempts : answers
+    requests ||--o{ request_attempts : "one per try"
+    dashboard_users |o--o{ audit_records : "done_by_id"
+    dashboard_users |o--o{ audit_records : "done_to_id"
+    apps |o--o{ audit_records : about
+    developers |o--o{ audit_records : about
+    gateway_keys |o--o{ audit_records : about
+    ai_providers |o--o{ audit_records : about
 ```
 
-Requests with a made-up key have no key, so KEYS → REQUESTS is optional on the request side.
+Requests with a made-up key have no key, so `gateway_key_id` can be empty. An audit record only fills in the links it's about.
 
 ### 6. Normalization: 3NF
-- **1NF:** one value per cell. Several developers per app went to their own link table, not a list in one cell (Q4–5, Q101). Several tries per request went to Parts (Q69–71).
-- **2NF:** in the tables with a two-column key (link, Checks), every other column depends on the whole key.
-- **3NF:** no column depends on another non-key column, apart from the 4 deliberate copies (status, reason, carried_over, reserved), each kept on purpose (Q86, Q122, Q125). app was taken off Requests for this (Q117).
+- **1NF:** one value per cell. Several developers per app went to their own link table, not a list in one cell (Q4–5, Q101). Several tries per request went to request_attempts (Q69–71).
+- **2NF:** no column depends on only a part of a key. Every primary key is one column (`id`), and on budgets and budget_months the other columns need the whole two-column unique key.
+- **3NF:** no column depends on another non-key column, apart from the 4 deliberate copies (status, status_reason, carried_over_amount, and reserved_amount on budget_months), each kept on purpose (Q86, Q122, Q125). The app was taken off requests for this (Q117).
 - **BCNF:** every table above is also in BCNF, because each one's only determinants are its candidate keys (apart from the deliberate copies).
 
 ### 7. Indexes
@@ -295,30 +361,29 @@ On what my answers search or join often:
 
 | Table | Index on | Because |
 |---|---|---|
-| Requests | status | Search by status (feature 18); counting running requests (Q89) |
-| Requests | key, sent_at | Per-minute limits (Q80) and the cap (Q89) count one app's recent requests |
-| Requests | sent_at | Usage by day (Q88) |
-| Parts | request | Trace and total cost read a request's parts (Q69, Q73) |
-| Checks | request | Trace (Q84) |
-| Keys | app | Find an app's working key |
-| Budget months | (budget, starts_on), unique | The current month's budget check on every request |
-| Audit records | when; app; what | Last key look (Q63), old app names (Q120), outage records (Q39–42) |
-| People | username, email, both unique | Login and the "already taken" check (Q55) |
-| Apps | name, unique | "Name already taken" (Q109) |
+| requests | status | Search by status (feature 18); counting running requests (Q89) |
+| requests | (gateway_key_id, created_at) | Per-minute limits (Q80) and the cap (Q89) count one app's recent requests |
+| requests | created_at | Usage by day (Q88), the Requests list, the Live map |
+| request_attempts | request_id | Trace and total cost read a request's attempts (Q69, Q73) |
+| request_attempts | created_at | Live map: requests per provider (24 Dec) |
+| audit_records | created_at; app_id; action | Last key look (Q63), old app names (Q120), outage records (Q39–42) |
+| audit_records | done_to_id | A person's history on their page (24 Dec) |
 
-Primary keys are indexed automatically. Key search by any part of the key (Q12) can't use an index, because the keys are encrypted: every key is unlocked and compared. **Changed 24 Dec:** that's only the admins' search. An app's request finds its key by an indexed fingerprint (task 120).
+The alternate keys in section 2 have an index too, made by their unique rule: that's how a login, "already taken", a request's key and the current budget month are found. How much each one saves is timed in [[notes/design/07-schema-table-format|07-schema-table-format]].
+
+Primary keys are indexed automatically. Key search by any part of the key (Q12) can't use an index, because the keys are encrypted: every key is unlocked and compared. **Changed 24 Dec:** that's only the admins' search. An app's request finds its key by the indexed `key_fingerprint` (task 120).
 
 ### 8. Transactions and ACID
 Each of these succeeds or fails as one:
 - **Request starts:** check money left minus reserved, then reserve and set reserved_amount on the request (Q28–29, Q124–125). Two requests together, money for one: exactly one passes (requirement 6).
-- **Request ends:** settle the real cost into spent, take its reserved_amount off reserved, write status and reason (Q86, Q125). If a new month started while it waited, what it didn't use is added to the new month's carried_over in the same transaction (22 Dec).
+- **Request ends:** settle the real cost into spent_amount, take the request's reserved_amount off the month's reserved_amount, write status and status_reason (Q86, Q125). If a new month started while it waited, what it didn't use is added to the new month's carried_over_amount in the same transaction (22 Dec).
 - **Crash recovery:** requests still "started" → failed with "gateway crashed", and their reserved money released (Q90–91).
 - **Any admin change and its audit record** save together or not at all (requirement 11).
 - **Removing a developer:** remove the link, cancel the key, make the new key, write the audit records (Q6, Q103).
 - **Deleting an app:** mark it deleted, cancel its key, stop its top-ups (Q110, Q112).
-- **Top-up:** new budget month with added and carried_over (Q22, Q122), where carried_over is the money that isn't reserved (22 Dec); alert_sent starts as no (Q99).
+- **Top-up:** new budget month with added_amount and carried_over_amount (Q22, Q122), where carried_over_amount is the money that isn't reserved (22 Dec); is_alert_sent starts as no (Q99).
 
 ## Not in the database
 - Feature 1, one endpoint: just one address in the code. The key on each request tells which app it is.
-- Feature 2, same format for both companies: the model list (model, which company, input and output price, for the real and demo price lists) lives in the settings file, not the database. Adding a company means changing only the settings file. Parts keep their own copy of the prices, so old requests stay right when prices change. (AI suggested, I agreed.)
+- Feature 2, same format for both providers: the model list (model, which provider, input and output price, for the real and demo price lists) lives in the settings file, not the database. Adding a provider means changing only the settings file. Attempts keep their own copy of the prices, so old requests stay right when prices change. (AI suggested, I agreed.)
 - Feature 3, provider keys: kept in `.env` on the gateway's server, never in the database, never shown or logged.
