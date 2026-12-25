@@ -1,4 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
+import { useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import type { Me } from "./api";
 import Icon from "./Icon";
@@ -105,7 +106,9 @@ interface ShellProps {
 // The dashboard around every page: the sidebar, the "where you are" line, and the page itself.
 export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
   // In small letters, because the routes don't mind capitals either. `inner`: one thing of a list is open.
-  const [, section, inner] = useLocation().pathname.toLowerCase().split("/");
+  const { pathname, key } = useLocation();
+  const [, section, inner] = pathname.toLowerCase().split("/");
+  const [loadedAt] = useState(key);
   const list = PAGES.find((page) => page.path === section)?.name;
   const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => !page.adminsOnly);
   const inMenu = shown.some((page) => page.path === section);
@@ -170,7 +173,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
         </div>
         <div className="content">
           {/* By name, so that nobody gets what another person searched, also after a change of login in another tab. */}
-          <Keeper key={me.username}>
+          <Keeper key={me.username} loadedAt={loadedAt}>
             {tryAgain ? (
               <Unreachable onTryAgain={tryAgain} />
             ) : (
