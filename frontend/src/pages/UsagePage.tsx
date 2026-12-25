@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 import { getUsage, type AppUsage, type PriceList, type Usage } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
+import { costLabel } from "../shared/formatMoney";
 import { formatWhen } from "../shared/formatWhen";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadMore } from "../shared/LoadMore";
@@ -11,7 +12,7 @@ import PageHead from "../shared/PageHead";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import UsageOfTimeframe, { UsagePicker } from "./usage/UsageOfTimeframe";
-import { costLabel, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usage/usageWords";
+import { costOf, formatAnswered, formatUsageCost, tokensOf } from "./usage/usageWords";
 import "./UsagePage.css";
 
 // "By app" shows this many, and "Load more" this many more.

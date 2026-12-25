@@ -64,8 +64,6 @@ NEWEST_USE = (
     .limit(1)
     .scalar_subquery()
 )
-# When each app was last used, through all of its keys, cancelled ones too. An app without a key isn't in it.
-LAST_USES = select(GatewayKey.app_id, func.max(NEWEST_USE).label("used_at")).group_by(GatewayKey.app_id)
 
 
 def _has_developer(words: str) -> ColumnElement[bool]:
@@ -80,13 +78,8 @@ def _has_developer(words: str) -> ColumnElement[bool]:
 
 def _has_status(word: str, today: date) -> ColumnElement[bool]:
     """The app's status starts with this word: active, unused or deleted. By the rule of _status, over all apps."""
-    uses = LAST_USES.subquery()
-    added = aliased(App)
-    unused = App.id.in_(
-        select(added.id)
-        .outerjoin(uses, uses.c.app_id == added.id)
-        .where(func.coalesce(uses.c.used_at, added.created_at) < _in_use_since(today))
-    )
+    last_use = select(func.max(NEWEST_USE)).where(GatewayKey.app_id == App.id).scalar_subquery()
+    unused = func.coalesce(last_use, App.created_at) < _in_use_since(today)
     statuses = {
         "active": and_(~App.is_deleted, ~unused),
         "unused": and_(~App.is_deleted, unused),
@@ -115,7 +108,8 @@ async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, date
 
     Through all of an app's keys, cancelled ones too. An app that never had a key isn't in it.
     """
-    return await read_dict(session, LAST_USES.where(GatewayKey.app_id.in_(app_ids)))
+    query = select(GatewayKey.app_id, func.max(NEWEST_USE)).where(GatewayKey.app_id.in_(app_ids))
+    return await read_dict(session, query.group_by(GatewayKey.app_id))
 
 
 def newest_months() -> Select:

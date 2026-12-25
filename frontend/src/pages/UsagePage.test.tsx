@@ -19,6 +19,7 @@ import {
   unreachable,
   widthIs,
   type Reply,
+  USAGE_TOTAL as TOTAL,
 } from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
@@ -26,19 +27,6 @@ const MONTH = "/api/usage?timeframe=month";
 const WEEK = "/api/usage?timeframe=week";
 // Further east than any browser the tests run in, so a day's name read in the browser's zone would be the day before.
 const GATEWAY_ZONE = "+14:00";
-
-const TOTAL: UsageTotals = {
-  requests: 648,
-  done: 551,
-  refused: 62,
-  failed: 35,
-  tokens_in: 9947,
-  tokens_out: 7192,
-  real_cost: "0.0039",
-  demo_cost: "1.9358",
-  median_ms: 2070,
-  p95_ms: 3860,
-};
 
 /** A day of November, as the gateway on its own clock sends it. */
 const day = (date: number, more: Partial<UsageTotals> = {}): UsageStep => ({
@@ -291,11 +279,10 @@ describe("Usage page: the graphs", () => {
     expect(axis("Reply time per hour")).toEqual([name]);
   });
 
-  // The card has 16px on each side of a graph.
   it.each([
     [150, 240], // narrower than the least, so it's scaled down
-    [426, 394], // half of a window of about 1150px
-    [1157, 1125], // the whole width of a window of 1440px
+    [394, 394], // half of a window of about 1150px
+    [1125, 1125], // the whole width of a window of 1440px
   ])("draws a graph in a box %ipx wide as %spx, so that its letters keep their size", async (box, drawn) => {
     widthIs(box);
     await openUsage();
@@ -304,7 +291,7 @@ describe("Usage page: the graphs", () => {
   });
 
   it("names fewer steps under a narrower graph, and none on top of another", async () => {
-    widthIs(426);
+    widthIs(394);
     // 72 hours: the last step is 3 after the one named before it, which would be too close.
     await openUsage(answer(report({ step: "hour", series: hourly(72) })));
 
@@ -347,11 +334,7 @@ describe("Usage page: the graphs", () => {
   });
 
   it("keeps the names under a graph few, however many steps it has", async () => {
-    const hours = Array.from({ length: 300 }, (_, i) => ({
-      ...TOTAL,
-      starts_at: new Date(2026, 11, 1, i).toISOString(),
-    }));
-    await openUsage(answer(report({ step: "hour", series: hours })));
+    await openUsage(answer(report({ step: "hour", series: hourly(300) })));
 
     expect(axis("Cost per hour").length).toBeLessThanOrEqual(6);
   });

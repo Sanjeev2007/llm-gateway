@@ -1,11 +1,11 @@
 // The five tiles over the graphs, each with its small line.
 import type { PriceList, UsageReport, UsageStep, UsageTotals } from "../../api";
 import { formatCount } from "../../shared/formatCount";
-import { formatCost } from "../../shared/formatMoney";
+import { costLabel, formatCost } from "../../shared/formatMoney";
 import { formatTook } from "../../shared/requestLooks";
 import { SmallLine } from "../../shared/SmallLine";
 import "../../shared/tiles.css";
-import { answeredShare, costLabel, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usageWords";
+import { answeredShare, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usageWords";
 
 // `running`: the timeframe goes on up to now.
 export default function UsageTiles({ total, series, price_list, running }: UsageReport & { running: boolean }) {

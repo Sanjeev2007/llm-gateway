@@ -17,6 +17,7 @@ import {
   refused,
   search,
   unreachable,
+  followInMenu,
 } from "../test-gateway";
 
 const me = { username: "asha", email: "asha@example.com", role: "admin", status: "approved" };
@@ -235,9 +236,7 @@ describe("the People page", () => {
     await act(async () => screen.getByRole("link", { name: /raj/ }).click());
     await pass();
 
-    // The menu's link: the top line has one of the same name.
-    await act(async () => within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "People" }).click());
-    await pass();
+    await followInMenu("People");
 
     expect(toggle("People")).toHaveAttribute("aria-expanded", "false");
     expect(list("People").getByText("2")).toHaveClass("count");

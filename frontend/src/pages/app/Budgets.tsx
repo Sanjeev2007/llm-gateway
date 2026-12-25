@@ -137,7 +137,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
                     onLeave={(box) => leave(provider, box, saved[box])}
                   />
                   <AlertSlider
-                    aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`}
+                    provider={provider}
                     monthly={boxes.monthly_amount}
                     alert={boxes.alert_amount}
                     onChange={(text) => edit(provider, "alert_amount", text, saved.alert_amount)}

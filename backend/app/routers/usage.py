@@ -13,8 +13,7 @@ router = APIRouter()
 @router.get("/usage")
 async def show_usage(request: Request, span: tuple[datetime, datetime] = timeframe_or("month")) -> dict:
     state = request.app.state
-    async with state.session_factory() as session:
-        return await describe_usage(session, state.settings.price_list, *span)
+    return await describe_usage(state.session_factory, state.settings.price_list, *span)
 
 
 @router.get("/apps/{app_id}/usage")
@@ -22,5 +21,4 @@ async def show_app_usage(
     app_id: AppId, request: Request, span: tuple[datetime, datetime] = timeframe_or("month")
 ) -> dict:
     state = request.app.state
-    async with state.session_factory() as session:
-        return await describe_usage(session, state.settings.price_list, *span, app_id)
+    return await describe_usage(state.session_factory, state.settings.price_list, *span, app_id)

@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import { useWidth } from "../../shared/useWidth";
 
 const LEFT = 52; // room for the numbers beside the grid
-const SIDE = 16; // the card's padding left and right of a graph, as usage.css has it
 const NARROWEST = 240; // below this the drawing is scaled down
 const NAME_ROOM = 80; // the longest name under a graph, "23 Dec 14:35", and a gap
 
@@ -34,7 +33,7 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale, width: numbe
   const { label, steps, tips, height, most, sayTick, children } = props;
   // Drawn as wide as it is on the screen, so that the letters keep their size.
   const [box, measured] = useWidth();
-  const width = Math.max(measured - 2 * SIDE, NARROWEST);
+  const width = Math.max(measured, NARROWEST);
   const [pointed, setPointed] = useState<number>();
   // Another timeframe can have fewer steps than the one that was pointed at.
   const at = pointed !== undefined && pointed < steps.length ? pointed : undefined;
@@ -100,7 +99,7 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale, width: numbe
         // Beside the line, on the side that has more room, so that it stays inside the card.
         <div
           className={x(at) > width / 2 ? "tip before" : "tip"}
-          style={{ left: `calc(${SIDE}px + (100% - ${2 * SIDE}px) * ${x(at) / width})` }}
+          style={{ left: `${(x(at) / width) * 100}%` }}
         >
           <b>{steps[at].full}</b>
           {tips[at].map(([name, value]) => (

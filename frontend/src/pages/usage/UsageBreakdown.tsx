@@ -1,10 +1,11 @@
 // The usage by model, and why requests were refused or failed.
 import type { UsageReason, UsageReport } from "../../api";
 import { formatCount } from "../../shared/formatCount";
+import { costLabel } from "../../shared/formatMoney";
 import { PROVIDER_LABELS } from "../../shared/providers";
 import { formatTook } from "../../shared/requestLooks";
 import { NoneRow, TableBox } from "../../shared/TableBox";
-import { costLabel, costOf, formatUsageCost, tokensOf } from "./usageWords";
+import { costOf, formatUsageCost, tokensOf } from "./usageWords";
 
 export default function UsageBreakdown({ report }: { report: UsageReport }) {
   return (

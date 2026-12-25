@@ -1,8 +1,9 @@
 // A stand-in gateway and the steps of using the app, for tests that render all of it.
 // The tests use fake timers, so `pass` is what lets answers arrive.
 import { toast } from "@ui-sdk/react/toast";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import type { UsageTotals } from "./api";
 import App from "./App";
 
 export type Reply = () => Response | Promise<Response>;
@@ -19,6 +20,20 @@ export const done = () => new Response(null, { status: 204 });
 export const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
 export const notLoggedIn = refused(401, "not_logged_in", "not logged in");
 export const loggedOut = refused(401, "logged_out", "You've been logged out");
+
+// What the usage pages' tests are answered with, added up.
+export const USAGE_TOTAL: UsageTotals = {
+  requests: 648,
+  done: 551,
+  refused: 62,
+  failed: 35,
+  tokens_in: 9947,
+  tokens_out: 7192,
+  real_cost: "0.0039",
+  demo_cost: "1.9358",
+  median_ms: 2070,
+  p95_ms: 3860,
+};
 
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
@@ -135,6 +150,12 @@ export async function press(name: string) {
 
 export async function follow(name: string) {
   fireEvent.click(screen.getByRole("link", { name }));
+  await pass();
+}
+
+/** Opens a page from the menu. The top line can have a link of the same name. */
+export async function followInMenu(page: string) {
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: page }));
   await pass();
 }
 

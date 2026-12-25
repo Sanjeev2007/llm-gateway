@@ -25,6 +25,7 @@ import {
   type,
   unreachable,
   whereAmI,
+  USAGE_TOTAL as TOTAL,
 } from "../test-gateway";
 
 const APP = "/api/apps/1";
@@ -1206,18 +1207,6 @@ describe("an app's page that can't be shown", () => {
 
 const USAGE = `${APP}/usage?timeframe=month`;
 const USAGE_PAGE = "/apps/1";
-const TOTAL: UsageTotals = {
-  requests: 648,
-  done: 551,
-  refused: 62,
-  failed: 35,
-  tokens_in: 9947,
-  tokens_out: 7192,
-  real_cost: "0.0039",
-  demo_cost: "1.9358",
-  median_ms: 2070,
-  p95_ms: 3860,
-};
 const usage = (changes: Partial<UsageTotals> = {}): UsageReport => ({
   price_list: "real",
   step: "day",

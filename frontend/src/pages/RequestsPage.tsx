@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { getRequests, type PriceList, type RequestRow } from "../api";
 import { DemoTag } from "../shared/DemoTag";
-import { formatCost } from "../shared/formatMoney";
+import { costLabel, formatCost } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
@@ -75,7 +75,7 @@ function Requests({ requests, priceList, noMatch }: RequestsProps) {
           <th>Request</th>
           <th>Status</th>
           <th className="num">Tokens</th>
-          <th className="num">{priceList === "demo" ? "Cost (demo)" : "Cost"}</th>
+          <th className="num">{costLabel(priceList)}</th>
           <th className="num">Took</th>
           <th>Time</th>
           <th className="go" />

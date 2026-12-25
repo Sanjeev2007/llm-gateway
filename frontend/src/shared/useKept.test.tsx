@@ -29,6 +29,7 @@ import {
   search,
   type,
   type Reply,
+  followInMenu,
 } from "../test-gateway";
 
 const request = (id: string) => ({
@@ -109,11 +110,6 @@ async function enter(label: string) {
 }
 
 // The menu's link: the top line can have one of the same name.
-async function goTo(page: string) {
-  fireEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: page }));
-  await pass();
-}
-
 async function goBack() {
   act(() => window.history.back());
   await pass(100);
@@ -127,9 +123,16 @@ async function logInAgain() {
 
 fakeTimersForEachTest();
 
+// Opens Apps and searches the whole list for a part of a key, which only Enter asks for.
+async function findKey() {
+  await open("/apps");
+  await search("Search apps", "PART8f3k");
+  await enter("Search apps");
+}
+
 describe("a search that stays", () => {
   it.each([
-    ["the menu", () => goTo("Requests")],
+    ["the menu", () => followInMenu("Requests")],
     ["Back", goBack],
   ])("is still there on Requests after a request was opened, coming back by %s", async (_, comeBack) => {
     const fetch = dashboardWith();
@@ -152,14 +155,14 @@ describe("a search that stays", () => {
     dashboardWith();
     await open("/requests");
     await search("Search requests", "3");
-    await goTo("Apps");
-    await goTo("Requests");
+    await followInMenu("Apps");
+    await followInMenu("Requests");
 
     type("Search requests", "");
     await pass();
     expect(rowText()).toContain("all-1");
-    await goTo("Apps");
-    await goTo("Requests");
+    await followInMenu("Apps");
+    await followInMenu("Requests");
 
     expect(box("Search requests")).toHaveValue("");
     expect(rowText()).toContain("all-1");
@@ -171,8 +174,8 @@ describe("a search that stays", () => {
     await search("Search requests", "3");
     type("Search requests", "34");
 
-    await goTo("Apps");
-    await goTo("Requests");
+    await followInMenu("Apps");
+    await followInMenu("Requests");
 
     expect(box("Search requests")).toHaveValue("3");
     expect(rowText()).toContain("found-3");
@@ -183,8 +186,8 @@ describe("a search that stays", () => {
     await open("/people");
     await search("Search people", "vic");
 
-    await goTo("Apps");
-    await goTo("People");
+    await followInMenu("Apps");
+    await followInMenu("People");
 
     expect(box("Search people")).toHaveValue("vic");
     expect(screen.getByRole("link", { name: /vic/ })).toBeInTheDocument();
@@ -197,8 +200,8 @@ describe("a search that stays", () => {
     await pickFrom("Kind of change", "Person");
     await search("Search the audit", "sam");
 
-    await goTo("Apps");
-    await goTo("Audit");
+    await followInMenu("Apps");
+    await followInMenu("Audit");
 
     expect(box("Search the audit")).toHaveValue("sam");
     expect(screen.getByRole("combobox", { name: "Who" })).toHaveTextContent("tom");
@@ -209,12 +212,10 @@ describe("a search that stays", () => {
 
   it("keeps what a key search found on Apps, and doesn't ask for it again", async () => {
     const fetch = dashboardWith();
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
+    await findKey();
 
-    await goTo("Requests");
-    await goTo("Apps");
+    await followInMenu("Requests");
+    await followInMenu("Apps");
     expect(box("Search apps")).toHaveValue("PART8f3k");
     expect(names()).toEqual(["Key owner"]);
     await enter("Search apps");
@@ -227,12 +228,10 @@ describe("a search that stays", () => {
 
   it("puts what's typed on Apps in no address and in none of the browser's storage", async () => {
     const fetch = dashboardWith();
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
+    await findKey();
 
-    await goTo("Requests");
-    await goTo("Apps");
+    await followInMenu("Requests");
+    await followInMenu("Apps");
 
     expect(window.location.href).not.toContain("PART8f3k");
     expect(fetch.mock.calls.filter(([path]) => String(path).includes("PART8f3k"))).toEqual([]);
@@ -244,12 +243,10 @@ describe("a search that stays", () => {
     dashboardWith({
       "/api/apps/search": [apps(), answer({ price_list: "real", more: false, apps: [renamed] })],
     });
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
+    await findKey();
 
-    await goTo("Requests");
-    await goTo("Apps");
+    await followInMenu("Requests");
+    await followInMenu("Apps");
 
     expect(names()).toEqual(["Renamed owner"]);
     expect(rowText()).toContain("Unused 3 months");
@@ -268,13 +265,11 @@ describe("a search that stays", () => {
     ["a developer's new email", "/api/developers/2/email", () => changeDeveloperEmail(2, "sam@example.com")],
   ])("drops what a key search found after %s, and asks again only on Enter", async (_, path, change) => {
     const fetch = dashboardWith({ [path]: [answer(developer)] });
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
-    await goTo("Requests");
+    await findKey();
+    await followInMenu("Requests");
 
     await act(async () => void (await change()));
-    await goTo("Apps");
+    await followInMenu("Apps");
 
     expect(box("Search apps")).toHaveValue("PART8f3k");
     expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
@@ -286,28 +281,24 @@ describe("a search that stays", () => {
 
   it("keeps what a key search found when a change to an app was refused", async () => {
     dashboardWith({ "/api/apps/9/rename": [refused(409, "already_taken", "already taken")] });
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
-    await goTo("Requests");
+    await findKey();
+    await followInMenu("Requests");
 
     await act(async () => void (await renameApp(9, "Survey chat").catch(() => {})));
-    await goTo("Apps");
+    await followInMenu("Apps");
 
     expect(names()).toEqual(["Key owner"]);
   });
 
   it("forgets the key matches when the text changes after coming back", async () => {
     dashboardWith();
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
-    await goTo("Requests");
-    await goTo("Apps");
+    await findKey();
+    await followInMenu("Requests");
+    await followInMenu("Apps");
 
     await search("Search apps", "PART8f3");
-    await goTo("Requests");
-    await goTo("Apps");
+    await followInMenu("Requests");
+    await followInMenu("Apps");
 
     expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
   });
@@ -315,13 +306,11 @@ describe("a search that stays", () => {
   it("drops a key search answered after the page was left, so that Enter asks again", async () => {
     const late = held();
     const fetch = dashboardWith({ "/api/keys/search": [late.reply, KEY_FOUND] });
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
+    await findKey();
 
-    await goTo("Requests");
+    await followInMenu("Requests");
     await late.release(KEY_FOUND);
-    await goTo("Apps");
+    await followInMenu("Apps");
     expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
     await enter("Search apps");
 
@@ -331,12 +320,10 @@ describe("a search that stays", () => {
 
   it("shows no key match to an admin who is a viewer by then", async () => {
     dashboardWith({ "/api/me": [answer(ADMIN), answer(ADMIN), answer(VIEWER)] });
-    await open("/apps");
-    await search("Search apps", "PART8f3k");
-    await enter("Search apps");
+    await findKey();
 
-    await goTo("Requests");
-    await goTo("Apps");
+    await followInMenu("Requests");
+    await followInMenu("Apps");
 
     expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
   });
@@ -346,12 +333,12 @@ describe("a kept search is forgotten", () => {
   async function searchEverywhere() {
     await open("/requests");
     await search("Search requests", "3");
-    await goTo("Apps");
+    await followInMenu("Apps");
     await search("Search apps", "PART8f3k");
     await enter("Search apps");
-    await goTo("People");
+    await followInMenu("People");
     await search("Search people", "vic");
-    await goTo("Audit");
+    await followInMenu("Audit");
     await pickFrom("Who", "tom");
   }
 
@@ -362,11 +349,11 @@ describe("a kept search is forgotten", () => {
       ["People", "Search people"],
       ["Audit", "Search the audit"],
     ]) {
-      await goTo(page);
+      await followInMenu(page);
       expect(box(label)).toHaveValue("");
     }
     expect(screen.getByRole("combobox", { name: "Who" })).toHaveTextContent("Anyone");
-    await goTo("Apps");
+    await followInMenu("Apps");
     expect(names()).toEqual(["Survey chat", "Report writer"]);
   }
 
@@ -384,7 +371,7 @@ describe("a kept search is forgotten", () => {
     dashboardWith({ "/api/me": [answer(ADMIN), answer(ADMIN), answer(ADMIN), answer(ADMIN), loggedOut, answer(ADMIN)] });
     await searchEverywhere();
 
-    await goTo("Requests");
+    await followInMenu("Requests");
     await logInAgain();
 
     await expectEveryBoxEmpty();
@@ -395,8 +382,8 @@ describe("a kept search is forgotten", () => {
     await open("/requests");
     await search("Search requests", "3");
 
-    await goTo("Apps");
-    await goTo("Requests");
+    await followInMenu("Apps");
+    await followInMenu("Requests");
 
     expect(box("Search requests")).toHaveValue("");
     expect(rowText()).toContain("all-1");

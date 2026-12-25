@@ -328,7 +328,7 @@ function Budgets({ budgets, boxes, onChange, onSlide }: BudgetsProps) {
             onChange={(event) => change(provider, { alert: event.currentTarget.value })}
           />
           <AlertSlider
-            aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`}
+            provider={provider}
             monthly={budgets[provider].monthly}
             alert={budgets[provider].alert}
             onChange={(alert) => {

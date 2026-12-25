@@ -4,7 +4,7 @@ import { useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import type { AppTraffic, LiveMap } from "../api";
 import { formatCount } from "../shared/formatCount";
-import { cut } from "../shared/formatPercent";
+import { formatWholePercent } from "../shared/formatPercent";
 import { MODE_WORDS } from "../shared/providers";
 import { useWidth } from "../shared/useWidth";
 
@@ -18,6 +18,7 @@ const THINNEST = 2; // so that the band of one request is still there
 const APP_ROW = { gap: 6, least: 19 }; // a row holds a band and a line of text
 const END_ROW = { gap: 16, least: 54 }; // a row on the right holds two lines
 const COLOURS = 5; // they repeat, so that neighbours always differ
+const bandColour = (place: number) => `a${(place % COLOURS) + 1}`;
 
 export function counted(count: number, word: string) {
   return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
@@ -210,10 +211,10 @@ export function LiveMapBands(traffic: Traffic) {
     if (!gateway.requests) return "No requests in this timeframe.";
     const own = apps.filter((app) => app.requests);
     if (!own.length) return "Point at a band for its numbers.";
-    const share = cut((sum(own.map((app) => app.requests)) / gateway.requests) * 100);
+    const share = (sum(own.map((app) => app.requests)) / gateway.requests) * 100;
     return (
       `${counted(own.length, "app")} ${own.length === 1 ? "has its" : "have their"} own band: ` +
-      `${share || "<1"}% of all requests. Point at a band for its numbers.`
+      `${formatWholePercent(share)}% of all requests. Point at a band for its numbers.`
     );
   }
 
@@ -244,8 +245,7 @@ export function LiveMapBands(traffic: Traffic) {
               row={row}
               place={leftPlaces[i]}
               x={x}
-              colourName={row.key === "unknown" ? "red" : `a${(i % COLOURS) + 1}`}
-              threadsAfter={apps.length}
+              index={i}
               events={flow(row.key)}
             />
           ))}
@@ -278,23 +278,20 @@ interface RowProps<Row> {
   events: DOMAttributes<Element> & { className: string }; // for pointing at it and focusing it
 }
 
-interface LeftBandProps extends RowProps<LeftRow> {
-  colourName: string;
-  threadsAfter: number; // how many rows with a colour come before the threads
-}
-
-function LeftBand({ row, place, x, colourName, threadsAfter, events }: LeftBandProps) {
+// `index`: the row's place from the top, which gives it its colour.
+function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index: number }) {
   const { band, room, middle, atGateway } = place;
   const from = [x.start, middle - band / 2];
   const to = [x.gateway, atGateway];
   const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
+  const colourName = row.key === "unknown" ? "red" : bandColour(index);
   const shared = { ...events, "aria-label": label, style: colour(colourName) };
   const drawing = (
     <>
       {/* Only as far as the bands begin, so that a band is pointed at by its own shape. */}
       <rect x={0} y={middle - room / 2} width={x.start} height={room} fill="transparent" />
       {row.threads ? (
-        <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={threadsAfter} />
+        <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={index} />
       ) : (
         band > 0 && <path className="band" d={bandPath(from, to, band)} />
       )}
@@ -369,6 +366,6 @@ function Threads({ apps, total, from, to, height, after }: ThreadsProps) {
     const thread = (height * app.requests) / total;
     const path = bandPath([from[0], from[1] + done], [to[0], to[1] + done], thread);
     done += thread;
-    return <path key={app.id} className="band" style={colour(`a${((after + i) % COLOURS) + 1}`)} d={path} />;
+    return <path key={app.id} className="band" style={colour(bandColour(after + i))} d={path} />;
   });
 }
