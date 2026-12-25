@@ -66,12 +66,17 @@ NEWEST_USE = (
 )
 
 
+def _holds(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
+    """A developer has these words in one of these columns: by default name or email."""
+    return or_(*(contains(column, words) for column in columns))
+
+
 def _has_developer(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
-    """A developer who is on the app now has these words in one of these columns: by default name or email."""
+    """A developer who is on the app now holds these words."""
     by_developer = (
         select(AppDeveloper.app_id)
         .join(Developer, Developer.id == AppDeveloper.developer_id)
-        .where(or_(*(contains(column, words) for column in columns)))
+        .where(_holds(words, columns))
     )
     return App.id.in_(by_developer)
 
@@ -112,6 +117,24 @@ def _matches(search: str, today: date) -> list[ColumnElement[bool]]:
     return field_conditions(search, fields, _found_by)
 
 
+def _why_found(search: str) -> list[ColumnElement[bool]]:
+    """What makes a developer of a found app the reason it was found: any one of these. For name: and plain words
+    only if the app's own name doesn't hold them, or a search like "a" would name a developer on every row."""
+
+    def beside_the_apps_name(words, columns=(Developer.name, Developer.email)):
+        return and_(~contains(App.name, words), _holds(words, columns))
+
+    fields = {
+        "name": partial(beside_the_apps_name, columns=(Developer.name,)),
+        "email": partial(_holds, columns=(Developer.email,)),
+        "developer": _holds,
+        "people": _holds,
+        "status": lambda _: false(),
+        "key": lambda _: false(),
+    }
+    return field_conditions(search, fields, beside_the_apps_name)
+
+
 async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, datetime | None]:
     """When each of these apps was last used: a request passed the budget check, so a refused one doesn't count.
 
@@ -142,7 +165,7 @@ async def list_apps(
         query = query.where(last.id == after, tuple_(*ORDER) > tuple_(last.is_deleted, func.lower(last.name)))
     async with session_factory() as session:
         apps, more = first_page((await session.scalars(query)).all())
-    return {"apps": await _rows(session_factory, apps, now, today), "more": more}
+    return {"apps": await _rows(session_factory, apps, now, today, search), "more": more}
 
 
 async def list_apps_by_id(
@@ -155,9 +178,10 @@ async def list_apps_by_id(
 
 
 async def _rows(
-    session_factory: async_sessionmaker[AsyncSession], apps: Sequence[App], now: datetime, today: date
+    session_factory: async_sessionmaker[AsyncSession], apps: Sequence[App], now: datetime, today: date, search: str = ""
 ) -> list[dict]:
-    """What the page shows of these apps, in the same few queries however many there are."""
+    """What the page shows of these apps, in the same few queries however many there are. `search` is what found
+    them: each row then names the developers it was found by."""
     if not apps:
         return []
     app_ids = [app.id for app in apps]
@@ -185,6 +209,17 @@ async def _rows(
             session,
             select(months.c.app_id, func.sum(months.c.spent_amount)).group_by(months.c.app_id),
         )
+        found_by = {}
+        if search:
+            matched = (
+                select(AppDeveloper.app_id, Developer.name)
+                .join(Developer, Developer.id == AppDeveloper.developer_id)
+                .join(App, App.id == AppDeveloper.app_id)
+                .where(AppDeveloper.app_id.in_(app_ids), or_(false(), *_why_found(search)))
+                .order_by(func.lower(Developer.name), Developer.id)
+            )
+            for app_id, name in await session.execute(matched):
+                found_by.setdefault(app_id, []).append(name)
 
     rows = []
     for app in apps:
@@ -196,6 +231,7 @@ async def _rows(
                 "status": _status(app, last_used or app.created_at, today),
                 **_describe_key(keys.get(app.id)),
                 "developers": developers.get(app.id, 0),
+                "found_by_developers": found_by.get(app.id, []),
                 "requests_7d": in_last_week.get(app.id, 0),
                 "spent": money_text(spent.get(app.id, Decimal(0))),
                 "last_used": last_used,

@@ -572,8 +572,14 @@ describe("the Live map", () => {
 describe("the Live map's search for an app", () => {
   const SEARCH = "POST /api/apps/search";
   const also = (id: number, timeframe = "3-days") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
+  const row = ([id, name, status = "active"]: [id: number, name: string, status?: string], developers: string[] = []) => ({
+    id,
+    name,
+    status,
+    found_by_developers: developers,
+  });
   const page = (more: boolean, names: [id: number, name: string, status?: string][]) =>
-    answer({ price_list: "real", more, apps: names.map(([id, name, status = "active"]) => ({ id, name, status })) });
+    answer({ price_list: "real", more, apps: names.map((app) => row(app)) });
   const found = (...names: [id: number, name: string, status?: string][]) => page(false, names);
   // The map with the busiest app, and with an added one before it.
   const PILOT = app(1, "Pilot");
@@ -822,6 +828,31 @@ describe("the Live map's search for an app", () => {
     expect(asked()).toBe("");
     expect(names()).toEqual(["Pilot"]);
     expect(box().value).toBe("");
+  });
+
+  it("says which developer found an app, and keeps to the name once it's picked", async () => {
+    server({
+      [SEARCH]: [
+        answer({
+          price_list: "real",
+          more: false,
+          apps: [row([7, "Invoice bot"], ["Omar Farouk"]), row([8, "Invoice helper"])],
+        }),
+      ],
+    });
+    await open();
+
+    await typeSearch("omar");
+    expect(options()).toEqual(["Invoice botDeveloper: Omar Farouk", "Invoice helper"]);
+    expect(screen.getByRole("option", { name: "Invoice bot Developer: Omar Farouk" })).toHaveAttribute(
+      "title",
+      "Invoice bot. Developer: Omar Farouk"
+    );
+    fireEvent.click(screen.getByRole("option", { name: /Invoice bot/ }));
+    await pass(50);
+
+    expect(box().value).toBe("Invoice bot");
+    expect(words("Invoice bot:")[0]).toBe("Invoice bot");
   });
 
   it("opens with the app of the address, so that a reload keeps it", async () => {

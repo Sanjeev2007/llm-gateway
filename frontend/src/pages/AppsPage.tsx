@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { appChangeCount, getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
+import { foundBy } from "../shared/foundBy";
 import { formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
@@ -175,7 +176,7 @@ function Apps({ apps, matches, none, enterHint }: AppsProps) {
   );
 }
 
-// The line under an app's name.
+// What the quieter line of an app's name says of its key.
 function keyLine({ key_state, key_start }: AppRow) {
   if (key_state === "none") return "no key yet";
   if (key_state === "cancelled") return "key cancelled";
@@ -194,6 +195,7 @@ function KeyMarks({ matches }: Pick<KeyMatches, "matches">) {
 
 function Row({ app, matches }: { app: AppRow } & Pick<KeyMatches, "matches">) {
   const status = STATUSES[app.status];
+  const developers = foundBy(app.found_by_developers);
 
   return (
     <LinkRow
@@ -202,7 +204,12 @@ function Row({ app, matches }: { app: AppRow } & Pick<KeyMatches, "matches">) {
       // A long name is cut, so the whole of it shows on hover.
       first={
         <div title={app.name}>
-          <NameCell name={app.name} detail={keyLine(app)} mark={matches.length > 0 && <KeyMarks matches={matches} />} />
+          <NameCell
+            name={app.name}
+            // A long one is cut, so the whole of it shows on hover.
+            detail={developers ? <span title={developers}>{`${developers} · ${keyLine(app)}`}</span> : keyLine(app)}
+            mark={matches.length > 0 && <KeyMarks matches={matches} />}
+          />
         </div>
       }
     >

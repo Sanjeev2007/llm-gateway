@@ -26,6 +26,7 @@ const app = (id: number, name: string, changes = {}) => ({
   key_start: "gw_8f3k…",
   key_state: "working",
   developers: 2,
+  found_by_developers: [],
   requests_7d: 1284,
   spent: "18.42",
   last_used: "2026-12-23T11:58:00Z",
@@ -199,6 +200,46 @@ describe("the Apps page", () => {
     await press("Try again");
 
     expect(names()).toHaveLength(5);
+  });
+});
+
+describe("the developers a row was found by", () => {
+  const omar = { found_by_developers: ["Omar Farouk"] };
+  const both = { found_by_developers: ["Omar Farouk", "Omar Garcia"], key_state: "none", key_start: null };
+  const lines = () => rows().map((row) => row.querySelector(".sub")?.textContent);
+
+  it("are named before the key, only on the rows a developer found", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [NAMES]: [answer(list([app(1, "Survey chat", omar), app(2, "Pilot", both), app(3, "Omar's app")]))],
+    });
+    await open("/apps");
+
+    type("Search apps", "omar");
+    await pass(500);
+
+    expect(lines()).toEqual([
+      "Developer: Omar Farouk · gw_8f3k…",
+      "Developers: Omar Farouk, Omar Garcia · no key yet",
+      "gw_8f3k…",
+    ]);
+    expect(screen.getByRole("link", { name: /Developer: Omar Farouk/ })).toHaveAttribute("href", "/apps/1");
+  });
+
+  it("are named on the rows Load more adds", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [NAMES]: [answer(list(many(1, 50), { more: true })), answer(list(many(51, 51, omar)))],
+    });
+    await open("/apps");
+    type("Search apps", "omar");
+    await pass(500);
+
+    await press("Load more");
+
+    expect(lines().at(-1)).toBe("Developer: Omar Farouk · gw_8f3k…");
   });
 });
 

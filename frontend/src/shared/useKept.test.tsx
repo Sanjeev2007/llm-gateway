@@ -58,6 +58,7 @@ const app = (id: number, name: string) => ({
   key_start: "gw_8f3k…",
   key_state: "working",
   developers: 1,
+  found_by_developers: [],
   requests_7d: 0,
   spent: "0.00",
   last_used: null,

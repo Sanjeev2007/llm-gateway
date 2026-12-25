@@ -9,8 +9,9 @@ import {
   ComboboxStatus,
 } from "@ui-sdk/react/combobox";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { getApps, getLiveMap, type AppName, type LiveMap, type Me } from "../api";
+import { getApps, getLiveMap, type AppName, type AppRow, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
+import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
 import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -116,6 +117,10 @@ async function findApps(words: string) {
   };
 }
 
+// A cut name or developer shows whole on hover.
+const optionTitle = ({ name, found_by_developers }: AppRow) =>
+  [name, foundBy(found_by_developers)].filter(Boolean).join(". ");
+
 // A search whose pick is added to the map. The box names the added app, and its button takes it off again.
 function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: AppName | null) => void }) {
   // As every list's search box: after typing stops, and at once when it's emptied.
@@ -182,8 +187,11 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
         <ComboboxList>
           {search.query.trim() &&
             found.map((app) => (
-              <ComboboxItem key={app.id} value={app} label={app.name} title={app.name}>
+              <ComboboxItem key={app.id} value={app} label={app.name} title={optionTitle(app)}>
                 <span>{app.name}</span>
+                {app.found_by_developers.length > 0 && (
+                  <span className="found-by">{foundBy(app.found_by_developers)}</span>
+                )}
               </ComboboxItem>
             ))}
         </ComboboxList>

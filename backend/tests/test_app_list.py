@@ -131,6 +131,7 @@ async def test_an_app_shows_its_key_developers_requests_spending_and_last_use(ad
         "key_state": "working",
         "key_start": "gw_8f3k…",
         "developers": 2,
+        "found_by_developers": [],
         "requests_7d": 3,
         "spent": money_text(Decimal("3.5000008")),
     }
@@ -147,6 +148,7 @@ async def test_an_app_with_nothing_yet(admin, engine):
             "key_state": "none",
             "key_start": None,
             "developers": 0,
+            "found_by_developers": [],
             "requests_7d": 0,
             "spent": "0.00",
             "last_used": None,
@@ -361,6 +363,70 @@ async def test_a_search_by_field_looks_only_there_and_every_part_has_to_fit(admi
     )
 
     assert await _found(admin, search) == found
+
+
+async def _found_by(browser, search, **more):
+    """Each found app with the developers its row names."""
+    return {app["name"]: app["found_by_developers"] for app in (await _search(browser, search, **more))["apps"]}
+
+
+@pytest.mark.parametrize(
+    ("search", "named"),
+    [
+        ("omar", ["Omar Farouk", "omar Garcia"]),  # every matched one, once, and not Lea
+        ("farouk", ["Omar Farouk"]),
+        ("name:farouk", ["Omar Farouk"]),
+        ("developer:farouk", ["Omar Farouk"]),
+        ("people:farouk", ["Omar Farouk"]),
+        ("email:of@", ["Omar Farouk"]),  # by the email alone, shown by name
+        ("of@acme", ["Omar Farouk"]),
+        ("developer:omar people:farouk email:of@", ["Omar Farouk", "omar Garcia"]),
+        ("name:assistant", []),  # in the app's own name
+        ("assistant", []),
+        ("developer:assistant", ["Ann Assistant"]),  # asked for by developer: it's said even so
+        ("email:assistant", ["Ann Assistant"]),
+        ("name:assistant developer:lea", ["Lea"]),
+        ("status:active", []),
+    ],
+)
+async def test_each_row_names_the_developers_it_was_found_by(admin, engine, search, named):
+    app_id = await _add_app(engine, "Admissions assistant")
+    for name, email in (
+        ("Omar Farouk", "of@acme.in"),
+        ("omar Garcia", "garcia@acme.in"),
+        ("Lea", "lea@example.com"),
+        ("Ann Assistant", "assistant@example.com"),
+    ):
+        await _add_developer(engine, app_id, name, email)
+
+    assert await _found_by(admin, search) == {"Admissions assistant": named}
+
+
+async def test_a_developer_taken_off_is_not_named(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    for name, email in (("Omar Farouk", "of@acme.in"), ("Omar Garcia", "og@acme.in")):
+        await _add_developer(engine, app_id, name, email)
+    await run_sql(engine, "DELETE FROM app_developers WHERE developer_id = (SELECT max(id) FROM developers)")
+
+    assert await _found_by(admin, "omar") == {"Pilot": ["Omar Farouk"]}
+
+
+async def test_no_developer_is_named_without_a_search(admin, engine):
+    app_id = await _add_app(engine, "Pilot")
+    await _add_developer(engine, app_id, "Omar", "omar@acme.in")
+    await _add_key(engine, app_id)
+
+    assert [app["found_by_developers"] for app in (await _list(admin))["apps"]] == [[]]
+    by_key = (await admin.post("/api/keys/search", json={"part": "8f3k"})).json()
+    assert [app["found_by_developers"] for app in by_key["apps"]] == [[]]
+
+
+async def test_load_more_names_the_developers_too(admin, engine):
+    await _add_many(engine, 51)
+    await run_sql(engine, "INSERT INTO developers (name, email) VALUES ('Sam', 'sam@example.com')")
+    await run_sql(engine, "INSERT INTO app_developers (app_id, developer_id) SELECT id, 1 FROM apps")
+
+    assert await _found_by(admin, "sam", after=await _id_of(engine, "app 050")) == {"app 051": ["Sam"]}
 
 
 def _day(day, hour=12, minute=0):

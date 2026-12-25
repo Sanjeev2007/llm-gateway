@@ -1169,7 +1169,7 @@ describe("a deleted app's page", () => {
   it("opens from the Apps list", async () => {
     const row = {
       id: 1, name: "Survey chat", status: "deleted", key_start: null, key_state: "cancelled", developers: 0,
-      requests_7d: 0, spent: "3.50", last_used: null,
+      found_by_developers: [], requests_7d: 0, spent: "3.50", last_used: null,
     };
     gateway({
       "/api/me": [answer(ADMIN)],
@@ -1267,7 +1267,7 @@ describe("an app's page: the two tabs", () => {
   it("opens on Usage from the Apps list", async () => {
     const row = {
       id: 1, name: "Survey chat", status: "active", key_start: null, key_state: "none", developers: 0,
-      requests_7d: 3, spent: "0", last_used: null,
+      found_by_developers: [], requests_7d: 3, spent: "0", last_used: null,
     };
     gateway({
       "/api/me": [answer(ADMIN)],

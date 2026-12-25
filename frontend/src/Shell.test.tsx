@@ -107,7 +107,7 @@ describe("Dashboard frame", () => {
         more: false,
         requests: [{ request_id: "a", app: null, status: "done", reason: null, backup: false, sent_at: "2026-12-20T09:10:00Z" }],
       }],
-      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", requests_7d: 0, spent: "0", last_used: null }] }],
+      ["Apps", "/api/apps", { price_list: "real", apps: [{ ...app, status: "active", key_state: "none", found_by_developers: [], requests_7d: 0, spent: "0", last_used: null }] }],
       ["Providers", "/api/providers", { providers: [openai] }],
       ["People", "/api/people", {
         waiting: { people: [], total: 0, more: false },

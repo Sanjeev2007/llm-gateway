@@ -96,6 +96,7 @@ export interface AppRow extends AppName {
   key_start: string | null; // like "gw_8f3k…", null when there's no key
   key_state: "none" | "working" | "cancelled";
   developers: number;
+  found_by_developers: string[]; // those on it now that the search found it by
   requests_7d: number;
   spent: string;
   last_used: string | null; // null: never
