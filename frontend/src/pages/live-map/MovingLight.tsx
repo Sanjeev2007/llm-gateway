@@ -10,7 +10,6 @@ import { DARKEST, DEEP, HOT, LIT, RICH, toned } from "../../shared/metal/tones";
 const SPEED = 7; // pixels a second
 // How many times a second the light moves on. It then goes 0.7 of a pixel, which isn't seen as a step.
 const MOVES = 10;
-const GLINT_SPEED = 72; // pixels a second, for the light along the band that's pointed at
 
 const PLATE_LEAN = -28.8; // degrees, as the streak on a plate
 const LEAN = -9;
@@ -91,36 +90,6 @@ const STEEL: Tone[] = [
 // How far ahead each colour's pattern is, in pixels, so that not all bands shine in the same place.
 const AHEAD: Record<string, number> = { a2: 90, a3: 35, a4: 150, a5: 65, "band-red": 120, "band-ok": 20 };
 
-interface StripProps {
-  cut: string; // the shape it's seen through
-  colour: string;
-  light: string; // a CSS gradient
-  lean: number;
-  width: number;
-  start: number; // where its left edge is at first,
-  end: number; // and at last
-  animation: CSSProperties;
-}
-
-const Strip = ({ cut, colour, light, lean, width, start, end, animation }: StripProps) => (
-  <div className="cut" style={{ "--cut": `path("${cut}")` } as CSSProperties}>
-    <div
-      className="strip toned"
-      style={
-        {
-          ...toned(colour),
-          ...animation,
-          width,
-          "--light": light,
-          "--lean": `${lean}deg`,
-          "--start": `${start}px`,
-          "--end": `${end}px`,
-        } as CSSProperties
-      }
-    />
-  </div>
-);
-
 // How far a leaning strip sticks out at the top and at the bottom.
 const reachOf = (lean: number) => (HEIGHT / 2) * Math.tan((Math.abs(lean) * Math.PI) / 180);
 
@@ -146,22 +115,24 @@ function Flow({ cut, from, to, pattern, period, lean, colour = "a1", ahead = AHE
   const moves = Math.round((period / SPEED) * MOVES);
   const delay = Math.round((-ahead / SPEED) * MOVES) / MOVES - 0.008;
   return (
-    <Strip
-      cut={cut}
-      colour={colour}
-      light={`repeating-linear-gradient(in srgb to right, ${tones})`}
-      lean={lean}
-      width={to - from + 2 * reach + period}
-      start={from - period - reach}
-      end={from - reach}
-      animation={{
-        animationName: "slide",
-        animationDuration: `${moves / MOVES}s`,
-        animationTimingFunction: `steps(${moves})`,
-        animationDelay: `${delay}s`,
-        animationIterationCount: "infinite",
-      }}
-    />
+    <div className="cut" style={{ "--cut": `path("${cut}")` } as CSSProperties}>
+      <div
+        className="strip toned"
+        style={
+          {
+            ...toned(colour),
+            width: to - from + 2 * reach + period,
+            "--light": `repeating-linear-gradient(in srgb to right, ${tones})`,
+            "--lean": `${lean}deg`,
+            "--start": `${from - period - reach}px`,
+            "--end": `${from - reach}px`,
+            animationDuration: `${moves / MOVES}s`,
+            animationTimingFunction: `steps(${moves})`,
+            animationDelay: `${delay}s`,
+          } as CSSProperties
+        }
+      />
+    </div>
   );
 }
 
@@ -212,16 +183,15 @@ const watchPage = (onChange: () => void) => {
 interface LightProps {
   bands: DrawnBand[];
   waist: Waist;
-  off: boolean; // while one band is pointed at, the others are dimmed and its glint is the only light that moves
 }
 
-export function MovingLight({ bands, waist, off }: LightProps) {
+export function MovingLight({ bands, waist }: LightProps) {
   const hidden = useSyncExternalStore(watchPage, () => document.hidden);
   const groups = groupsOf(bands.filter((band) => !band.threads));
   const others = bands.find((band) => band.threads);
   const box = { from: waist.x, to: waist.x + BOX_WIDTH, period: 130, lean: LEAN, ahead: 40 };
   return (
-    <div className={`lights flowing ${off ? "off" : ""} ${hidden ? "paused" : ""}`} aria-hidden>
+    <div className={`lights ${hidden ? "paused" : ""}`} aria-hidden>
       {groups.map(({ key, face, plate, shared }) => (
         <Flow key={key} cut={face} pattern={plate ? PLATE : FACE} period={plate ? 340 : 260} {...shared} />
       ))}
@@ -244,64 +214,6 @@ export function MovingLight({ bands, waist, off }: LightProps) {
       )}
       <Flow cut={waist.left.whole + waist.right.whole} pattern={softly(0.3)} {...box} />
       <Flow cut={waist.bar} pattern={STEEL} {...box} />
-    </div>
-  );
-}
-
-// A glint is soft in front and has a hot core, and then falls into shade: that turn is what makes it metal. The first
-// tones are its back. They're the band's own, as white alone would look grey on the dark.
-const tone = (light: number, colour: number, opacity: number) =>
-  `oklch(from var(--c) ${light} calc(c * ${colour}) h / ${opacity})`;
-const FACE_GLINT = `linear-gradient(to right, ${tone(0.3, 0.9, 0)}, ${tone(0.3, 0.9, 0.7)} 24%,
-  ${tone(0.42, 0.9, 0.6)} 35%, ${tone(0.72, 1, 0.9)} 42%, ${tone(0.93, 0.4, 1)} 48%, #fff 51%,
-  ${tone(0.92, 0.42, 0.95)} 56%, ${tone(0.72, 1, 0.7)} 68%, ${tone(0.7, 1, 0)})`;
-const EDGE_GLINT = `linear-gradient(to right, ${tone(0.7, 1, 0)}, ${tone(0.72, 1, 0.6)} 25%,
-  ${tone(0.92, 0.42, 0.95)} 44%, #fff 54%, ${tone(0.92, 0.42, 0.9)} 62%, ${tone(0.72, 1, 0.5)} 78%, ${tone(0.7, 1, 0)})`;
-const THREADS_GLINT = `linear-gradient(to right, ${white(0)}, ${white(0.4)} 50%, ${white(0)})`;
-
-/** One light that runs along a band once, when it's pointed at. */
-export function Glint({ band }: { band: DrawnBand }) {
-  const { shape, colour, threads } = band;
-  const { x1, x2, y1, height } = shape;
-  const plate = !threads && buildOf(shape) === "plate";
-  const lean = plate ? PLATE_LEAN : -14;
-  const run = (cut: string, light: string, width: number, at: number) => {
-    const reach = reachOf(lean);
-    const start = x1 - width - reach;
-    const end = x2 + reach;
-    // The strip's middle is this far from the band's upper left end, where the light arrives after `at` seconds.
-    const away = x1 - start - width / 2 - (HEIGHT / 2 - y1) * (reach / (HEIGHT / 2));
-    return (
-      <Strip
-        cut={cut}
-        colour={colour}
-        light={light}
-        lean={lean}
-        width={width}
-        start={start}
-        end={end}
-        animation={{
-          animationName: "slide",
-          animationDuration: `${(end - start) / GLINT_SPEED}s`,
-          animationTimingFunction: "linear",
-          animationDelay: `${at - away / GLINT_SPEED}s`,
-          animationFillMode: "both",
-        }}
-      />
-    );
-  };
-  const { face, bevels, line } = litParts(shape);
-  return (
-    <div className="lights" aria-hidden>
-      {threads ? (
-        run(slice(shape, 0, height), THREADS_GLINT, 150, 0.4)
-      ) : (
-        <>
-          {run(face, FACE_GLINT, 130, 0.6)}
-          <Horizons bands={[band]} />
-          {run(bevels + line, EDGE_GLINT, 90, 0.4)}
-        </>
-      )}
     </div>
   );
 }

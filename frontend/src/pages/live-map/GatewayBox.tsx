@@ -33,7 +33,11 @@ export function waistOf(x: number, left: DrawnBand[], right: DrawnBand[]) {
         `C${bend} ${barEnd} ${bend} ${top + thick} ${edge} ${top + thick}Z`
       );
     };
-    return { part, whole: bands.length ? part(start, totalOf(bands)) : "" };
+    return {
+      part,
+      ofBand: (band: DrawnBand) => part(topAtBox(band, edge), band.shape.height),
+      whole: bands.length ? part(start, totalOf(bands)) : "",
+    };
   };
 
   return {
@@ -117,10 +121,9 @@ interface BoxProps {
   left: DrawnBand[];
   right: DrawnBand[];
   requests: number;
-  pointed: string | null; // the row whose band shines in the box too
 }
 
-export function GatewayBox({ id, waist, left, right, requests, pointed }: BoxProps) {
+export function GatewayBox({ id, waist, left, right, requests }: BoxProps) {
   const { x, top, height, textGap, barFrom, barTo, barTop } = waist;
   const end = x + BOX_WIDTH;
   const bottom = top + height;
@@ -163,8 +166,8 @@ export function GatewayBox({ id, waist, left, right, requests, pointed }: BoxPro
       {["back", "upper", "lower"].map((paint) => (
         <rect key={paint} {...box} fill={`url(#${id}-${paint})`} />
       ))}
-      <Fan id={`${id}-left`} bands={left} edge={x} bar={barFrom} part={waist.left.part} pointed={pointed} />
-      <Fan id={`${id}-right`} bands={right} edge={end} bar={barTo} part={waist.right.part} pointed={pointed} />
+      <Fan id={`${id}-left`} bands={left} edge={x} bar={barFrom} part={waist.left.part} />
+      <Fan id={`${id}-right`} bands={right} edge={end} bar={barTo} part={waist.right.part} />
       <path className="fan-edge" fill={`url(#${id}-shade)`} d={waist.left.whole + waist.right.whole} />
       <rect x={barFrom - 1} y={barTop} width={barTo - barFrom + 2} height={BAR} fill={`url(#${id}-bar)`} />
       <rect className="rim" {...box} stroke={`url(#${id}-rim)`} />
@@ -187,12 +190,11 @@ interface FanProps {
   edge: number;
   bar: number;
   part: Waist["left"]["part"];
-  pointed: string | null;
 }
 
 // One side's bands inside the box. All of one colour share a gradient, and a band's threads of one colour a path:
 // there can be hundreds of them.
-function Fan({ id, bands, edge, bar, part, pointed }: FanProps) {
+function Fan({ id, bands, edge, bar, part }: FanProps) {
   const drawn = bands.map((band) => {
     const top = topAtBox(band, edge);
     const paths = new Map<string, string>();
@@ -222,7 +224,7 @@ function Fan({ id, bands, edge, bar, part, pointed }: FanProps) {
         ))}
       </defs>
       {drawn.map(({ row, paths }) => (
-        <g key={row} className={`metal ${pointed === row ? "hit" : ""}`}>
+        <g key={row} className="metal">
           {paths.map(([colour, d]) => (
             <path key={colour} d={d} fill={`url(#${id}-${colour})`} />
           ))}

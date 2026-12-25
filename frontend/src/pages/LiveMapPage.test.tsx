@@ -345,9 +345,6 @@ describe("the Live map", () => {
     // Pilot, the others, the unknown keys, OpenAI and what was refused.
     const inBox = [...flow("Gateway:").querySelectorAll(".metal")];
     expect(inBox.map((band) => band.children.length)).toEqual([1, 5, 1, 1, 1]); // the others in all five colours
-
-    fireEvent.pointerEnter(flow("Pilot:"));
-    expect(inBox.map((band) => band.classList.contains("hit"))).toEqual([true, false, false, false, false]);
   });
 
   it("writes a long number smaller, so that it stays between the bands in the box", async () => {
@@ -656,7 +653,7 @@ describe("the Live map", () => {
     providers: [openai({ answered: 5000, failed: 3 }), anthropic({ answered: 4000 }), northwind()],
   };
   const openSeveral = () => openBands([app(1, "Big", { requests: 5000 }), app(2, "Half", { requests: 4000 })], SEVERAL);
-  const strips = (light = ".lights") => [...document.querySelectorAll<HTMLElement>(`${light} .strip`)];
+  const strips = () => [...document.querySelectorAll<HTMLElement>(".strip")];
 
   it("uses no id twice, and every id it points to is there", async () => {
     await openSeveral();
@@ -699,27 +696,30 @@ describe("the Live map", () => {
     expect(strips().some((strip) => before.includes(strip))).toBe(false);
   });
 
-  it("runs one glint along the band that's pointed at, while the light on the others is off", async () => {
+  it("lets the light flow on while bands are pointed at, and veils the others", async () => {
     await openSeveral();
-    const off = () => document.querySelector(".flowing")!.classList.contains("off");
-    const glints = () => strips(".lights:not(.flowing)").length;
-    expect([off(), glints()]).toEqual([false, 0]);
+    const light = () => document.querySelector(".lights")!.outerHTML;
+    const [before, lightBefore] = [strips(), light()];
+    const clear = () => [...document.querySelectorAll(".veils > .hit")].length;
 
-    fireEvent.pointerEnter(flow("Big:"));
-    expect([off(), glints()]).toEqual([true, 2]); // one on its face and one on its edges
-
-    fireEvent.pointerLeave(flow("Big:"));
-    act(() => flow("3 other busy apps:").focus());
-    expect([off(), glints()]).toEqual([true, 1]);
-
-    act(() => flow("3 other busy apps:").blur());
+    for (const start of ["Big:", "Half:", "3 other busy apps:", "OpenAI, answered", "Refused"]) {
+      fireEvent.pointerEnter(flow(start));
+      expect([dimming(), clear()]).toEqual([true, 1]);
+      expect(light()).toBe(lightBefore);
+      fireEvent.pointerLeave(flow(start));
+    }
+    act(() => flow("Big:").focus());
+    expect([dimming(), clear()]).toEqual([true, 1]);
     fireEvent.pointerEnter(flow("Gateway:"));
-    expect([off(), glints()]).toEqual([false, 0]);
+    expect([dimming(), clear()]).toEqual([false, 0]);
+
+    expect(light()).toBe(lightBefore);
+    expect(strips().every((strip, i) => strip === before[i])).toBe(true);
   });
 
   it("holds the light still while the page is hidden", async () => {
     await openSeveral();
-    const paused = () => document.querySelector(".flowing")!.classList.contains("paused");
+    const paused = () => document.querySelector(".lights")!.classList.contains("paused");
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
 
     fireEvent(document, new Event("visibilitychange"));
@@ -734,7 +734,7 @@ describe("the Live map", () => {
   it("shows no moving light to who asked for reduced motion", () => {
     const css = readFileSync("src/pages/live-map/bands.css", "utf8");
 
-    expect(css).toMatch(/\.lights \{[^}]*\}?[^}]*@media \(prefers-reduced-motion: reduce\) \{\s*display: none;/);
+    expect(css).toMatch(/\.lights,\s*\.over-light \{\s*@media \(prefers-reduced-motion: reduce\) \{\s*display: none;/);
   });
 
   it("draws no NaN in the light either when nothing was sent", async () => {
