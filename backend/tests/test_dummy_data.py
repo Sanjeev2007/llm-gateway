@@ -1,4 +1,4 @@
-"""Dummy data (task 130): added and removed again, without touching the user's own rows."""
+"""Dummy data (task 130): added, given sample usage and removed again, without touching the user's own rows."""
 import asyncio
 import os
 from pathlib import Path
@@ -9,12 +9,14 @@ import pytest
 from sqlalchemy import make_url
 from sqlalchemy.exc import IntegrityError
 
+from app.core.key_lock import lock_key, make_key
 from app.models import Base
-from scripts.dummy_data import APP_MARK, APPS, DummyError, _app_name, add_dummies, remove_dummies
+from scripts.dummy_data import APP_MARK, APPS, DummyError, _app_name, add_dummies, add_usage, remove_dummies
 from scripts.seed import seed
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
     PASSWORD,
+    at_once,
     log_in,
     make_settings,
     query_rows,
@@ -81,8 +83,7 @@ async def test_add_then_remove_leaves_every_table_as_it_was(engine, own_data):
     assert await everything(engine) == own_data
 
 
-async def test_the_data_follows_the_apps_own_rules(engine, own_data):
-    await add(engine)
+async def assert_the_money_is_right(engine):
     # Each month spent exactly what its attempts cost, and carried over what the month before had left.
     assert await query_rows(
         engine,
@@ -101,6 +102,19 @@ async def test_the_data_follows_the_apps_own_rules(engine, own_data):
         "SELECT budget_id FROM budget_months GROUP BY budget_id"
         " HAVING max(month_starts_on) + interval '1 month' <= current_date",
     ) == []
+
+
+# Dummy requests that are older than their key or app, from the future, or older than a month.
+OUT_OF_ORDER = (
+    "SELECT r.id FROM requests r JOIN gateway_keys k ON k.id = r.gateway_key_id JOIN apps a ON a.id = k.app_id"
+    " WHERE r.request_code ~ '_d[0-9]+$' AND NOT (a.created_at < k.created_at AND k.created_at < r.created_at"
+    " AND r.created_at < now() AND r.created_at > now() - interval '31 days')"
+)
+
+
+async def test_the_data_follows_the_apps_own_rules(engine, own_data):
+    await add(engine)
+    await assert_the_money_is_right(engine)
     # A refused request has no attempt and no budget, every other one has both. Nothing is out of order.
     assert await query_rows(
         engine,
@@ -108,12 +122,7 @@ async def test_the_data_follows_the_apps_own_rules(engine, own_data):
         " LEFT JOIN request_attempts a ON a.request_id = r.id WHERE r.request_code ~ '_d[0-9]+$'"
         " GROUP BY r.status ORDER BY r.status::text",
     ) == [("done", 0, 170, 170), ("failed", 0, 10, 10), ("refused", 20, 0, 0)]
-    assert await query_rows(
-        engine,
-        "SELECT r.id FROM requests r JOIN gateway_keys k ON k.id = r.gateway_key_id JOIN apps a ON a.id = k.app_id"
-        " WHERE r.request_code ~ '_d[0-9]+$' AND NOT (a.created_at < k.created_at AND k.created_at < r.created_at AND r.created_at < now()"
-        " AND r.created_at > now() - interval '31 days')",
-    ) == []
+    assert await query_rows(engine, OUT_OF_ORDER) == []
     # Every role and status.
     assert len(await query_rows(engine, "SELECT DISTINCT role, status FROM dashboard_users")) == 5
 
@@ -336,6 +345,167 @@ async def test_a_failure_halfway_leaves_nothing(engine, own_data):
     with pytest.raises(IntegrityError):
         await add(engine)
     assert await everything(engine) == before
+
+
+async def requests_per_app(engine):
+    return dict(
+        await query_rows(
+            engine,
+            "SELECT a.name, count(r.id) FROM apps a LEFT JOIN gateway_keys k ON k.app_id = a.id"
+            " LEFT JOIN requests r ON r.gateway_key_id = k.id GROUP BY a.id",
+        )
+    )
+
+
+async def drop_the_newest_months(engine):
+    """Of the dummy apps that sent nothing, so that their newest month is due but not made yet."""
+    await run_sql(
+        engine,
+        "DELETE FROM budget_months WHERE (budget_id, month_starts_on) IN"
+        " (SELECT m.budget_id, max(m.month_starts_on) FROM budget_months m JOIN budgets b ON b.id = m.budget_id"
+        " JOIN apps a ON a.id = b.app_id WHERE a.name ~ 'dummy [0-9]{4}' AND NOT EXISTS (SELECT 1 FROM requests r"
+        " JOIN gateway_keys k ON k.id = r.gateway_key_id WHERE k.app_id = a.id) GROUP BY m.budget_id)",
+    )
+
+
+# Apps 9 to 25 have no requests after `add`. Of those, 10 and 20 stay at zero.
+GIVEN_USAGE = {f"{number:04}" for number in range(9, 26)} - {"0010", "0020"}
+
+
+async def test_usage_goes_to_the_free_dummies_that_have_none(engine, own_data):
+    await add(engine)
+    async with running_gateway() as client:
+        await log_in_as(client, "Raj", PASSWORD)
+        app_id = await app_id_of(engine, "dummy 0012")
+        assert (await client.post(f"/api/apps/{app_id}/key/show")).status_code == 200
+    had = await requests_per_app(engine)
+
+    added, apps, zero = await add_usage(engine, make_settings())
+
+    has = await requests_per_app(engine)
+    changed = {name for name in has if has[name] != had[name]}
+    assert {re.findall("[0-9]{4}", name)[0] for name in changed} == GIVEN_USAGE - {"0012"}
+    assert (apps, zero) == (len(changed), 2)
+    # Requests with a made-up key are no app's.
+    made_up = (await query_rows(engine, "SELECT count(*) FROM requests WHERE gateway_key_id IS NULL"))[0][0]
+    assert sum(has.values()) + made_up - len(own_data["requests"]) == FEW["requests"] + added
+    assert all(2 <= has[name] <= 120 for name in changed)
+
+    after = await everything(engine)
+    assert await add_usage(engine, make_settings()) == (0, 0, 2)
+    assert await everything(engine) == after
+
+
+async def test_usage_is_charged_to_the_months_also_to_one_that_was_due(engine, own_data):
+    await add(engine)
+    all_months = len(await query_rows(engine, "SELECT 1 FROM budget_months"))
+    await drop_the_newest_months(engine)
+
+    await add_usage(engine, make_settings())
+
+    # The apps that got usage have their months back. The two at zero are left to the gateway, which adds theirs now.
+    assert len(await query_rows(engine, "SELECT 1 FROM budget_months")) == all_months - 2 * 3
+    async with running_gateway():
+        pass
+    await assert_the_money_is_right(engine)
+    assert await months_add_up(engine)
+    assert await query_rows(engine, OUT_OF_ORDER) == []
+    # Each request is on the month its day falls in.
+    assert await query_rows(
+        engine,
+        "SELECT r.id FROM requests r JOIN budget_months m ON m.id = r.budget_month_id"
+        " WHERE r.request_code ~ '_d[0-9]+$' AND m.month_starts_on <> (SELECT max(month_starts_on)"
+        " FROM budget_months n WHERE n.budget_id = m.budget_id AND n.month_starts_on <= r.created_at::date)",
+    ) == []
+
+
+async def test_every_app_gets_a_request_of_its_own_and_the_last_hour_some(engine, own_data):
+    # The next number is 219, and number 19 of every 20 is refused with a made-up key, unless it's an app's first.
+    await add(engine, requests=218)
+    had = await requests_per_app(engine)
+    # One key was made only two days ago: nothing is before it.
+    await run_sql(
+        engine,
+        "UPDATE gateway_keys SET created_at = now() - interval '2 days'"
+        " WHERE app_id = (SELECT id FROM apps WHERE name ~ 'dummy 0009')",
+    )
+
+    assert await add_usage(engine, make_settings(), requests=1) == (15, 15, 2)
+
+    has = await requests_per_app(engine)
+    assert sorted(has[name] - had[name] for name in has if has[name] != had[name]) == [1] * 15
+    numbers = await query_rows(
+        engine,
+        "SELECT substring(request_code FROM '[0-9]+$')::int FROM requests WHERE request_code ~ '_d[0-9]+$' ORDER BY 1",
+    )
+    assert [number for (number,) in numbers] == list(range(1, 234))
+    assert await query_rows(engine, OUT_OF_ORDER) == []
+    assert await query_rows(
+        engine,
+        "SELECT 1 FROM requests WHERE substring(request_code FROM '[0-9]+$')::int >= 219"
+        " AND request_code ~ '_d[0-9]+$' AND created_at > now() - interval '1 hour'",
+    )
+
+
+async def test_remove_takes_the_usage_away_too(engine, own_data):
+    await add(engine)
+    await drop_the_newest_months(engine)
+    await add_usage(engine, make_settings())
+
+    _, stayed = await remove_dummies(engine)
+
+    assert stayed == []
+    assert await everything(engine) == own_data
+
+
+async def test_usage_that_fails_halfway_leaves_nothing(engine, own_data):
+    await add(engine)
+    await drop_the_newest_months(engine)
+    before = await everything(engine)
+    # The last rows to be saved are the attempts: by then the months were added and charged.
+    await run_sql(engine, "ALTER TABLE request_attempts ADD CONSTRAINT full_up CHECK (false) NOT VALID")
+    try:
+        with pytest.raises(IntegrityError):
+            await add_usage(engine, make_settings())
+    finally:
+        await run_sql(engine, "ALTER TABLE request_attempts DROP CONSTRAINT full_up")
+    assert await everything(engine) == before
+
+
+async def test_no_month_goes_over_what_it_had(engine, own_data):
+    await add(engine)
+    await run_sql(engine, "UPDATE budget_months SET added_amount = 0, carried_over_amount = 0 WHERE spent_amount = 0")
+    before = await everything(engine)
+    with pytest.raises(DummyError, match="would go over"):
+        await add_usage(engine, make_settings())
+    assert await everything(engine) == before
+
+
+async def test_a_request_sent_meanwhile_is_charged_too(engine, own_data):
+    await add(engine)
+    app_id, key = await app_id_of(engine, "dummy 0009"), make_key()
+    await run_sql(
+        engine,
+        "UPDATE gateway_keys SET encrypted_key = :encrypted_key, key_fingerprint = :key_fingerprint"
+        " WHERE app_id = :app_id",
+        app_id=app_id,
+        **lock_key(key),
+    )
+    async with running_gateway() as client:
+        hold = f"SELECT id FROM budgets WHERE app_id = {app_id} FOR UPDATE"
+        _, answer = await at_once(engine, hold, add_usage(engine, make_settings()), send(client, key))
+    assert answer.status_code == 200
+    assert await months_add_up(engine)
+    await assert_the_money_is_right(engine)
+
+
+async def test_the_usage_command_says_what_it_did(engine, tmp_path, own_data):
+    await add(engine)
+    code, printed, _ = await run_script(tmp_path, "add-usage", TEST_DATABASE_URL, "")
+    assert code == 0 and printed.startswith("Database: ")
+    assert re.search(r"Added [0-9]+ requests for 15 apps\. Dummy apps that stay at zero: 2\.", printed)
+    _, printed, _ = await run_script(tmp_path, "add-usage", TEST_DATABASE_URL, "")
+    assert "Nothing to do, nothing was changed. Dummy apps that stay at zero: 2." in printed
 
 
 async def run_script(tmp_path, command, database_url, password):

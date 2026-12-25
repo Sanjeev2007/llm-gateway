@@ -1,13 +1,16 @@
-"""Dummy data (task 130): 1,000 apps and 1,000 people to try the big lists with, and their removal.
+"""Dummy data (task 130): 1,000 apps and 1,000 people to try the big lists with, sample usage for the apps, and
+their removal.
 
 It works on the database the settings name. Approved dummies log in with DUMMY_PASSWORD from .env. No audit entries.
 
 Run from backend/:  uv run python -m scripts.dummy_data add
+                    uv run python -m scripts.dummy_data add-usage
                     uv run python -m scripts.dummy_data remove
 """
 import argparse
 import asyncio
 from bisect import bisect
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 import json
@@ -17,12 +20,12 @@ import re
 import sys
 
 import asyncpg
-from sqlalchemy import and_, delete, exists, func, insert, make_url, or_, select, update
+from sqlalchemy import Integer, and_, cast, delete, exists, func, insert, make_url, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.clock import Clock, day_start
-from app.core.db import create_engine_for_url, create_session_factory
+from app.core.db import create_engine_for_url, create_session_factory, read_dict
 from app.core.errors import bad_request, invalid_key, key_cancelled, provider_failed
 from app.core.key_lock import KeySecretError, lock_key, make_key
 from app.core.passwords import hash_password
@@ -49,10 +52,14 @@ from app.services.budgets import max_request_cost
 from app.services.developers import lock_developers
 from app.services.providers.northwind import REFUSALS, NorthwindProvider
 from app.services.request_attempts import model_and_prices, nothing_written
-from app.services.top_ups import add_months
+from app.services.top_ups import _find_due_budgets, add_months, bring_budget_up_to_date, month_left
 
 PASSWORD_ENV_NAME = "DUMMY_PASSWORD"
 APPS, PEOPLE, BUSY_APPS, REQUESTS = 1000, 1000, 100, 10_000
+USAGE_REQUESTS = 20_000
+# The most `add-usage` gives an app: many a handful, one in ten a hundred or so. That's fewer than each of the 20
+# busiest that `add` made sends, so those stay on top.
+USAGE_SHARES = (2, 3, 4, 6, 8, 10, 15, 30, 60, 120)
 
 # The marks. `remove` finds the dummies by these and the audit. Each is a whole shape, so that something of the
 # user's own that merely looks similar is left alone. A real request code ends in 4 characters, a dummy's in 5 or more.
@@ -181,6 +188,11 @@ async def _insert(session: AsyncSession, model, rows: list[dict]) -> list[int]:
     return list(await session.scalars(statement, rows, execution_options={"render_nulls": True}))
 
 
+def _number_of(marked: str) -> int:
+    """The number in a dummy's mark."""
+    return int(re.findall(r"[0-9]{4,}", marked)[-1])
+
+
 async def _next_number(session: AsyncSession) -> int:
     """The first number no dummy has had. Only dummies that couldn't be removed can be there."""
     names = []
@@ -191,7 +203,7 @@ async def _next_number(session: AsyncSession) -> int:
         (Developer.email, DUMMY_DEVELOPER),
     ):
         names += await session.scalars(select(column).where(mark))
-    return 1 + max((int(re.findall(r"[0-9]{4,}", name)[-1]) for name in names), default=0)
+    return 1 + max(map(_number_of, names), default=0)
 
 
 async def _has_own_admin(session: AsyncSession) -> bool:
@@ -290,7 +302,13 @@ def _request_times(rng: random.Random, count: int, now: datetime) -> list[dateti
 
 
 async def _describe_request(
-    rng: random.Random, number: int, app: dict, sent_at: datetime, settings: Settings, northwind: NorthwindProvider
+    rng: random.Random,
+    number: int,
+    app: dict,
+    sent_at: datetime,
+    settings: Settings,
+    northwind: NorthwindProvider,
+    may_be_made_up: bool,
 ) -> dict:
     """One request as the gateway would have saved it, and its attempt. A refused one has none."""
     model = next(model for model in settings.models.values() if model.provider == FAKE_PROVIDER)
@@ -305,7 +323,7 @@ async def _describe_request(
         # Why the gateway would refuse it: the replaced key, a made-up key, or a model it doesn't have.
         if "old_key_id" in app:
             key_id, refusal = app["old_key_id"], key_cancelled()
-        elif number % 2:
+        elif number % 2 and may_be_made_up:
             key_id, refusal = None, invalid_key()
         else:
             body["model"] = "gpt-4o"
@@ -408,20 +426,22 @@ async def _add_budgets(session: AsyncSession, apps: list[dict], sent: list[dict]
             entry["request"]["budget_month_id"] = month_ids[entry["month"]]
 
 
-async def _add_requests(
-    session: AsyncSession, apps: list[dict], busy: list[dict], count: int, settings: Settings, now: datetime
-) -> None:
-    """The apps' budgets, and `count` requests of the busy ones."""
-    rng = random.Random(130)  # the same spread every time
-    # Some apps send far more than others, so that there is a clear top 20.
-    senders = rng.choices(busy, [1 / (rank + 5) for rank in range(len(busy))], k=count) if busy else []
+async def _describe_requests(
+    rng: random.Random, first: int, senders: list[dict], times: list[datetime], settings: Settings
+) -> list[dict]:
+    """One request for each sender at its time, numbered from `first`."""
     northwind = NorthwindProvider()
-    sent = []
-    for number, (app, sent_at) in enumerate(zip(senders, _request_times(rng, len(senders), now)), start=1):
-        described = await _describe_request(rng, number, app, sent_at, settings, northwind)
+    sent, have_sent = [], set()
+    for number, (app, sent_at) in enumerate(zip(senders, times), start=first):
+        # A made-up key is no app's, so an app's first request is with its own: otherwise it might still have none.
+        described = await _describe_request(rng, number, app, sent_at, settings, northwind, app["id"] in have_sent)
+        have_sent.add(app["id"])
         sent.append(described | {"app_id": app["id"]})
+    return sent
 
-    await _add_budgets(session, apps, sent, now.date())
+
+async def _insert_requests(session: AsyncSession, sent: list[dict]) -> None:
+    """Save the described requests and their attempts. Each one that has an attempt has its budget month by now."""
     request_ids = await _insert(session, Request, [entry["request"] for entry in sent])
     northwind_id = await session.scalar(select(AiProvider.id).where(AiProvider.name == FAKE_PROVIDER))
     await _insert(
@@ -433,6 +453,18 @@ async def _add_requests(
             if entry["attempt"] is not None
         ],
     )
+
+
+async def _add_requests(
+    session: AsyncSession, apps: list[dict], busy: list[dict], count: int, settings: Settings, now: datetime
+) -> None:
+    """The apps' budgets, and `count` requests of the busy ones."""
+    rng = random.Random(130)  # the same spread every time
+    # Some apps send far more than others, so that there is a clear top 20.
+    senders = rng.choices(busy, [1 / (rank + 5) for rank in range(len(busy))], k=count) if busy else []
+    sent = await _describe_requests(rng, 1, senders, _request_times(rng, len(senders), now), settings)
+    await _add_budgets(session, apps, sent, now.date())
+    await _insert_requests(session, sent)
 
 
 async def add_dummies(
@@ -461,6 +493,110 @@ async def add_dummies(
         await _add_requests(session, added, added[:busy_apps], requests, settings, now)
 
 
+async def _lock_dummy_apps(session: AsyncSession) -> None:
+    """Lock the dummy apps, then their budgets, then their months: the order in which the gateway locks, so that
+    neither waits for the other for ever."""
+    await session.execute(select(App.id).where(DUMMY_APP).order_by(App.id).with_for_update())
+    budgets = select(Budget.id).join(App, App.id == Budget.app_id).where(DUMMY_APP)
+    await session.execute(budgets.order_by(Budget.id).with_for_update(of=Budget))
+    months = select(BudgetMonth.id).where(BudgetMonth.budget_id.in_(budgets)).order_by(BudgetMonth.id)
+    await session.execute(months.with_for_update())
+
+
+async def _unused_apps(session: AsyncSession) -> list[dict]:
+    """The free dummy apps with a working key that never sent a request, as _describe_request wants them."""
+    has_sent = exists().where(GatewayKey.app_id == App.id, Request.gateway_key_id == GatewayKey.id)
+    names = await read_dict(session, select(App.id, App.name).where(FREE_APP, ~has_sent).order_by(App.id))
+    apps = {app_id: {"id": app_id, "name": name} for app_id, name in names.items()}
+    keys = select(GatewayKey.id, GatewayKey.app_id, GatewayKey.is_cancelled, GatewayKey.created_at)
+    for key in await session.execute(keys.where(GatewayKey.app_id.in_(list(apps))).order_by(GatewayKey.id)):
+        if key.is_cancelled:
+            apps[key.app_id]["old_key_id"] = key.id
+        else:
+            apps[key.app_id] |= {"key_id": key.id, "key_made": key.created_at.astimezone()}
+    return [app for app in apps.values() if "key_id" in app]
+
+
+def _usage_senders(rng: random.Random, apps: list[dict], requests: int) -> list[dict]:
+    """Who sends each of about `requests` requests: every app at least one, and none more than its share."""
+    shares = [rng.choice(USAGE_SHARES) for _ in apps]
+    scale = min(1, requests / sum(shares))
+    senders = [app for app, share in zip(apps, shares) for _ in range(max(1, round(share * scale)))]
+    rng.shuffle(senders)
+    return senders
+
+
+def _usage_times(rng: random.Random, senders: list[dict], now: datetime) -> list[datetime]:
+    """Like _request_times, with some in the last hour at any time of day, so that the Live map shows something.
+    None is before its sender's key was made."""
+    recent = max(1, len(senders) // 200)
+    last_hour = [now - timedelta(minutes=rng.uniform(1, 59)) for _ in range(recent)]
+    times = sorted(_request_times(rng, len(senders) - recent, now) + last_hour)
+    return [max(sent_at, app["key_made"] + timedelta(seconds=1)) for app, sent_at in zip(senders, times)]
+
+
+async def _make_due_months(session: AsyncSession, app_ids: list[int], today: date) -> None:
+    """Add the months these apps' budgets are due but don't have yet, as the gateway does."""
+    due = await _find_due_budgets(session, today, app_ids)  # usually none, or few
+    for budget in await session.scalars(select(Budget).where(Budget.id.in_(due)).order_by(Budget.id)):
+        await bring_budget_up_to_date(session, budget, today, app_deleted=False)
+
+
+async def _charge_months(session: AsyncSession, app_ids: list[int], sent: list[dict]) -> None:
+    """Put each request that has an attempt on its app's Northwind month of that day, and charge it there as if it had
+    been settled then: that month spent that much more, and every later one carried over that much less."""
+    query = (
+        select(Budget.app_id, BudgetMonth)
+        .join(BudgetMonth, BudgetMonth.budget_id == Budget.id)
+        .join(AiProvider, AiProvider.id == Budget.ai_provider_id)
+        .where(AiProvider.name == FAKE_PROVIDER, Budget.app_id.in_(app_ids))
+        .order_by(BudgetMonth.month_starts_on)
+    )
+    months = defaultdict(list)  # by app, oldest first
+    for app_id, month in await session.execute(query):
+        months[app_id].append(month)
+
+    for entry in sent:
+        if entry["attempt"] is None:
+            continue
+        its_months = months[entry["app_id"]]
+        day = entry["request"]["created_at"].date()
+        index = bisect(its_months, day, key=lambda month: month.month_starts_on) - 1
+        entry["request"]["budget_month_id"] = its_months[index].id
+        its_months[index].spent_amount += entry["cost"]
+        for later in its_months[index + 1 :]:
+            later.carried_over_amount -= entry["cost"]
+
+    if any(month_left(month) < month.reserved_amount for its_months in months.values() for month in its_months):
+        raise DummyError("A budget month would go over what it had, so nothing was added.")
+
+
+async def add_usage(engine: AsyncEngine, settings: Settings, *, requests: int = USAGE_REQUESTS) -> tuple[int, int, int]:
+    """Give requests to the free dummy apps that have none, in one transaction: all of them or none. Gives how many
+    requests were added, for how many apps, and how many such apps stay at zero."""
+    now = Clock(settings.test_today).now()
+    rng = random.Random(1300)
+    async with create_session_factory(engine)() as session, session.begin():
+        await _lock_dummy_apps(session)
+        unused = await _unused_apps(session)
+        # 1 in 10 stay at zero. Their number says which, so that a second run finds nothing to do.
+        apps = [app for app in unused if _number_of(app["name"]) % 10]
+        zero = len(unused) - len(apps)
+        if not apps:
+            return 0, 0, zero
+
+        app_ids = [app["id"] for app in apps]
+        await _make_due_months(session, app_ids, now.date())
+        senders = _usage_senders(rng, apps, requests)
+        number = cast(func.substring(Request.request_code, "[0-9]+$"), Integer)
+        highest = await session.scalar(select(func.max(number)).where(DUMMY_REQUEST))
+        times = _usage_times(rng, senders, now)
+        sent = await _describe_requests(rng, (highest or 0) + 1, senders, times, settings)
+        await _charge_months(session, app_ids, sent)
+        await _insert_requests(session, sent)
+    return len(sent), len(apps), zero
+
+
 async def _lock_for_removal(session: AsyncSession) -> None:
     """Lock what's about to be looked at and deleted, in the order the gateway locks, so that neither waits for
     the other for ever: people by username, then apps, budgets and months, then developers."""
@@ -470,11 +606,7 @@ async def _lock_for_removal(session: AsyncSession) -> None:
         .order_by(DashboardUser.username)
         .with_for_update(key_share=True)  # audit records can still be saved that point at an own admin
     )
-    await session.execute(select(App.id).where(DUMMY_APP).order_by(App.id).with_for_update())
-    budgets = select(Budget.id).join(App, App.id == Budget.app_id).where(DUMMY_APP)
-    await session.execute(budgets.order_by(Budget.id).with_for_update(of=Budget))
-    months = select(BudgetMonth.id).where(BudgetMonth.budget_id.in_(budgets)).order_by(BudgetMonth.id)
-    await session.execute(months.with_for_update())
+    await _lock_dummy_apps(session)
     await lock_developers(session)
 
 
@@ -591,7 +723,7 @@ async def remove_dummies(engine: AsyncEngine) -> tuple[dict[str, int], list[str]
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("add", "remove"))
+    parser.add_argument("command", choices=("add", "add-usage", "remove"))
     args = parser.parse_args()
 
     try:
@@ -606,6 +738,10 @@ async def main() -> int:
         if args.command == "add":
             await add_dummies(engine, settings, os.environ.get(PASSWORD_ENV_NAME))
             print(f"Added {APPS} apps and {PEOPLE} people, with about {REQUESTS} requests.")
+        elif args.command == "add-usage":
+            added, apps, zero = await add_usage(engine, settings)
+            done = f"Added {added} requests for {apps} apps." if apps else "Nothing to do, nothing was changed."
+            print(f"{done} Dummy apps that stay at zero: {zero}.")
         else:
             removed, stayed = await remove_dummies(engine)
             print("Removed rows: " + ", ".join(f"{table} {count}" for table, count in removed.items()))
