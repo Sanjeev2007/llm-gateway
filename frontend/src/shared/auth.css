@@ -20,6 +20,7 @@
 }
 
 .auth-card {
+  position: relative; /* for the shine (Shell.css) */
   width: 380px;
   max-width: 92vw;
   border: 1px solid var(--card-edge);
