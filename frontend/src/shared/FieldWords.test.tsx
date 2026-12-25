@@ -24,9 +24,23 @@ function draw(start = "") {
     fireEvent.input(box, { target: { value, selectionStart: caret, selectionEnd: caret }, ...how });
     pass(50); // the next frame, which draws the boxes
   };
+  // One key, typed where the caret is. False: the key was stopped before it wrote anything.
+  const key = (letter: string) => {
+    const goes = fireEvent(
+      box,
+      new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertText", data: letter })
+    );
+    if (goes) {
+      const { value, selectionStart: from, selectionEnd: to } = box;
+      const next = value.slice(0, from!) + letter + value.slice(to!);
+      type(next, from! + 1, { inputType: "insertText", data: letter });
+    }
+    return goes;
+  };
+  const keys = (text: string) => Array.from(text, key);
   const boxes = () => Array.from(container.querySelectorAll("mark"), (mark) => mark.textContent);
   const searched = () => onSearch.mock.calls.map(([words]) => words);
-  return { box, container, type, boxes, searched };
+  return { box, container, type, key, keys, boxes, searched };
 }
 
 describe("a search box of a list with fields", () => {
@@ -39,6 +53,74 @@ describe("a search box of a list with fields", () => {
 
     expect(box).toHaveValue("Name:");
     expect(boxes()).toEqual(["Name:"]);
+  });
+
+  it("puts one space behind a typed colon, with the caret behind it", () => {
+    const { box, keys } = draw();
+    keys("name:");
+    expect(box).toHaveValue("Name: ");
+    expect(box.selectionStart).toBe(6);
+
+    keys("raj");
+    expect(box).toHaveValue("Name: raj");
+  });
+
+  it("puts it between a colon typed in the middle and the word behind, but not where there's one", () => {
+    const { box, type, key } = draw();
+    type("nameraj status sam", 4);
+    key(":");
+    expect(box).toHaveValue("Name: raj status sam");
+
+    box.setSelectionRange(16, 16);
+    key(":");
+    expect(box).toHaveValue("Name: raj Status: sam");
+  });
+
+  it("doesn't double it when a space is typed too", () => {
+    const { box, keys, key } = draw();
+    keys("name:");
+    expect(key(" ")).toBe(false);
+    keys("raj");
+    key(" "); // any other space is typed as always
+    expect(box).toHaveValue("Name: raj ");
+  });
+
+  it("doesn't bring the space back after Backspace", () => {
+    const { box, type, keys } = draw();
+    keys("name:");
+    type("Name:", 5, { inputType: "deleteContentBackward" });
+    expect(box).toHaveValue("Name:");
+    keys("raj");
+    expect(box).toHaveValue("Name:raj");
+  });
+
+  it("adds no space to pasted or kept text, or to a full box", () => {
+    const { box, type, key } = draw();
+    type("name:", 5, { inputType: "insertFromPaste" });
+    expect(box).toHaveValue("Name:");
+
+    type("x".repeat(248) + " name"); // one short of the 254 the box takes
+    key(":");
+    expect(box.value.slice(-6)).toBe(" Name:");
+  });
+
+  it("searches once, for the same words with or without the space", () => {
+    const { keys, type, searched } = draw();
+    keys("name:");
+    pass(500);
+    type("Name:", 5, { inputType: "deleteContentBackward" });
+    pass(500);
+    expect(searched()).toEqual(["Name:"]);
+  });
+
+  it("has nothing scheduled while nothing changes, with an empty box or a field in it", () => {
+    const { keys } = draw();
+    pass(1000);
+    expect(vi.getTimerCount()).toBe(0);
+
+    keys("name:raj");
+    pass(1000);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("corrects pasted text, with a box for each field and none for an unknown word", () => {
@@ -86,13 +168,14 @@ describe("a search box of a list with fields", () => {
     expect(searched()).toEqual([]);
   });
 
-  it("takes the boxes away when the text is cleared, and hides them from screen readers", () => {
+  it("takes the boxes away when the text is cleared, and hides them from screen readers", async () => {
     const { box, container, type, boxes } = draw();
     type("name:raj");
     expect(container.querySelector(".field-words")).toHaveAttribute("aria-hidden", "true");
 
-    box.value = ""; // without an event, as the Live map's clear button does it
-    pass(50);
+    box.value = ""; // without an event, and then the attribute, as React does when the Live map's box is cleared
+    box.setAttribute("value", "");
+    await act(() => vi.advanceTimersByTimeAsync(50)); // the observer of the attribute hears of it in between
 
     expect(boxes()).toEqual([]);
   });

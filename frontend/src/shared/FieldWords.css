@@ -3,6 +3,12 @@
   position: relative;
 }
 
+/* A space is only 3px wide, too little for a small box to reach into and still leave air beside it. So the
+   spaces of a box with fields are wider. */
+input:has(+ .field-words):not(:placeholder-shown) {
+  word-spacing: 4px;
+}
+
 .field-words {
   position: absolute;
   box-sizing: border-box;
@@ -16,12 +22,32 @@
     display: inline-block;
   }
 
-  /* Only a tint and shadows, which take no room: the letters stay where the box has them. */
+  /* The small box reaches beyond its letters into the spaces around them, and takes no room itself: the letters
+     stay where the box has them. */
   & mark {
-    padding: 2px 0;
-    border-radius: 4px;
+    position: relative;
     color: transparent;
-    background: color-mix(in srgb, var(--text) 9%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent);
+    background: none;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 -3px 0 -4px;
+      border-radius: 5px;
+      background: color-mix(in srgb, var(--text) 9%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent);
+    }
+
+    &.no-room::before {
+      right: -1px;
+    }
+
+    &.close-before::before {
+      left: -3px;
+    }
+
+    &.close-after::before {
+      right: -2px;
+    }
   }
 }
