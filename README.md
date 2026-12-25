@@ -7,7 +7,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
   <img src="docs/images/live-map-dark.webp" width="100%" alt="The Live map: bands from twelve apps run through the gateway to OpenAI, Anthropic and the fake provider, with four number tiles above">
 </picture>
 
-<sub>The Live map with sample data and demo prices. The light on the bands runs about four times faster here than in the app.</sub>
+<sub>The Live map with sample data and demo prices.</sub>
 
 > **Status:** Phase 1 is built, and was tried with the real OpenAI and Anthropic. A fake provider, Northwind AI, works without any key. Phase 2 is [not built yet](#not-built-yet-phase-2).
 
@@ -20,6 +20,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 - **Outage switch:** an admin marks a provider as down, and its requests go to the backup model.
 - **Fake provider** that can be slow, stay silent, stop halfway or return errors on command.
 - **Dashboard:** Live map, Usage, Requests, Apps, Providers, People and Audit, in dark and light.
+- **Search:** in the Apps and People searches, fields like `status:unused` or `role:admin` can be typed.
 - **People:** the first account is the admin. Others wait for approval. Admins change things, viewers only look.
 - **Audit:** who changed what and when. The database refuses to change or delete an entry.
 
