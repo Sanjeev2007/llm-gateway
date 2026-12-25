@@ -5,6 +5,10 @@
 const MAX_LENGTH = 254;
 // Counted as the gateway counts: an emoji is one character, not two.
 const countOf = (text: string) => [...text].length;
+// What the gateway calls invisible: control and format characters, halves and private ones, and every space but the
+// ordinary one. Characters Unicode hasn't given out yet are left to the gateway: a browser with an older list
+// would refuse a new emoji that it takes.
+const INVISIBLE = /(?! )[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Z}]/u;
 const EMAIL_SHAPE = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 
 /** A name, or an email before its shape is looked at. `what` is what's asked for, as in "username needed". */
@@ -12,11 +16,13 @@ export function textProblem(typed: string, what = "name") {
   const text = typed.trim();
   if (!text) return `${what} needed`;
   if (countOf(text) > MAX_LENGTH) return `must be at most ${MAX_LENGTH} characters`;
+  if (INVISIBLE.test(text)) return "can't contain invisible characters";
 }
 
 export function appNameProblem(typed: string) {
-  if (typed.trim() && !/[\p{L}\p{N}]/u.test(typed)) return "an app name needs at least one letter or number";
-  return textProblem(typed);
+  const problem = textProblem(typed);
+  if (problem) return problem;
+  if (!/[\p{L}\p{N}]/u.test(typed)) return "an app name needs at least one letter or number";
 }
 
 export function emailProblem(typed: string) {
