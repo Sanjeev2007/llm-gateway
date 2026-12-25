@@ -8,24 +8,19 @@ import {
   ComboboxList,
   ComboboxStatus,
 } from "@ui-sdk/react/combobox";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { getApps, getLiveMap, type AppName, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
-import { formatCount } from "../shared/formatCount";
 import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
-import { initialOf } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
-import { MODE_WORDS } from "../shared/providers";
-import { ProviderIcon } from "../shared/ProviderIcon";
 import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
-import { UpDownPill } from "../shared/StatusPill";
 import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useAddress } from "../shared/useAddress";
 import { useList } from "../shared/useList";
+import { counted, LiveMapBands } from "./LiveMapBands";
 import { Tiles } from "./LiveMapTiles";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
@@ -196,264 +191,15 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
   );
 }
 
-function Traffic({ search, ...traffic }: Shown & { search: ReactNode }) {
+function Traffic({ search, words, ...traffic }: Shown & { search: ReactNode }) {
   return (
     <section className="card traffic">
       <div className="card-h">
-        <h2>Traffic, {traffic.words.heading}</h2>
+        <h2>Traffic, {words.heading}</h2>
         {search}
-        <div className="legend">
-          <span>
-            <i />
-            Requests flowing
-          </span>
-          <span>
-            <i className="down" />
-            Provider down
-          </span>
-          <span>
-            <i className="quiet" />
-            No traffic
-          </span>
-        </div>
+        <span className="thicker">Thicker = more requests</span>
       </div>
-      <TrafficMap {...traffic} />
+      <LiveMapBands {...traffic} />
     </section>
-  );
-}
-
-// Where things sit on the map, in pixels. The columns follow the map's width.
-const WIDE = { node: 232, gateway: 240, side: 28 };
-// Below this width there's no room for lines between the cards. They're narrower then, and those of the apps and
-// providers go without their first letter, so that the map still fits and their words stay whole.
-const WIDE_FROM = 960;
-const NARROW = { node: 196, gateway: 200, side: 10 };
-const TOP = 40; // for the columns' titles
-const ROW_HEIGHT = 72; // an app's card, with the room under it
-const PROVIDER_ROW_HEIGHT = 80; // a provider's second line can take two
-const GATEWAY_HEIGHT = 144; // the gateway's card, with a little room above and below
-const MORE_HEIGHT = 32; // for the line that counts the apps not drawn
-// The lines meet the gateway's card this far apart, or closer when there are so many that they'd leave it.
-const LINE_GAP = 18;
-const LINES_REACH = 100;
-// An app's label starts right after its card. Halfway, the lines of many apps run too close to tell whose it is.
-const APP_LABEL_MIDDLE = 60;
-// With less than this between two columns, a label takes two lines, so that it stays off the cards.
-const ONE_LINE_GAP = 120;
-
-type Point = [x: number, y: number];
-
-interface Line {
-  id: string;
-  look: "flowing" | "down" | "quiet";
-  from: Point;
-  to: Point;
-  label?: string;
-  labelAt: Point; // its middle
-}
-
-function counted(count: number, word: string) {
-  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
-}
-
-function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: Shown) {
-  const map = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-
-  // After every drawing too: more apps can give the page a scrollbar, which takes width without a resize.
-  useLayoutEffect(() => {
-    const measure = () => setWidth(map.current?.clientWidth ?? 0);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  });
-
-  const size = width < WIDE_FROM ? NARROW : WIDE;
-  const gatewayLeft = (width - size.gateway) / 2;
-  const providersLeft = width - size.side - size.node;
-  const gap = gatewayLeft - size.side - size.node; // between two columns
-  // The gateway and the providers sit beside the first apps, so they're in sight however many apps there are.
-  const sideHeight = Math.max(providers.length * PROVIDER_ROW_HEIGHT, GATEWAY_HEIGHT);
-  const rowsHeight = Math.max(apps.length * ROW_HEIGHT, sideHeight);
-  const middle = TOP + sideHeight / 2;
-  // How far down the i-th of `count` things is, with all of them centred on `centre`.
-  const spread = (i: number, count: number, gap: number, centre = middle) => centre + (i - (count - 1) / 2) * gap;
-  // A few apps are centred on the gateway, and more of them go on downwards from the top.
-  const appRow = (i: number) => spread(i, apps.length, ROW_HEIGHT, TOP + rowsHeight / 2);
-  const providerRow = (i: number) => spread(i, providers.length, PROVIDER_ROW_HEIGHT);
-  const lineEnd = (i: number, count: number) => spread(i, count, Math.min(LINE_GAP, LINES_REACH / count));
-
-  const lines: Line[] = [
-    ...apps.map((app, i): Line => ({
-      id: `app ${app.id}`,
-      look: app.requests ? "flowing" : "quiet",
-      from: [size.side + size.node, appRow(i)],
-      to: [gatewayLeft, lineEnd(i, apps.length)],
-      label: app.refused ? `${formatCount(app.refused)} refused` : undefined,
-      labelAt: [size.side + size.node + Math.min(APP_LABEL_MIDDLE, gap / 2), appRow(i)],
-    })),
-    ...providers.map((provider, i): Line => ({
-      id: provider.name,
-      look: provider.is_down ? "down" : provider.requests ? "flowing" : "quiet",
-      from: [gatewayLeft + size.gateway, lineEnd(i, providers.length)],
-      to: [providersLeft, providerRow(i)],
-      label: provider.requests ? counted(provider.requests, "request") : "no traffic",
-      // Halfway, and a little above the line.
-      labelAt: [
-        (gatewayLeft + size.gateway + providersLeft) / 2,
-        (lineEnd(i, providers.length) + providerRow(i)) / 2 - 12,
-      ],
-    })),
-  ];
-
-  return (
-    <div
-      className={["map-wrap", size === NARROW && "narrow", gap < ONE_LINE_GAP && "tight"].filter(Boolean).join(" ")}
-      ref={map}
-      style={{ height: TOP + rowsHeight + (apps_not_shown ? MORE_HEIGHT : 0) }}
-    >
-      <div className="col-label" style={{ left: size.side }}>
-        Apps
-      </div>
-      <div className="col-label" style={{ left: gatewayLeft }}>
-        Gateway
-      </div>
-      <div className="col-label" style={{ left: providersLeft }}>
-        Providers
-      </div>
-
-      <svg className="lines" aria-hidden="true">
-        {lines.map((line) => (
-          <LineDrawing key={line.id} {...line} />
-        ))}
-      </svg>
-
-      {apps.map((app, i) => (
-        <Node
-          key={app.id}
-          left={size.side}
-          top={appRow(i)}
-          width={size.node}
-          icon={<Initial of={app.name} />}
-          name={
-            <Link to={`/apps/${app.id}`} title={app.name}>
-              {app.name}
-            </Link>
-          }
-          detail={`${counted(app.developers, "developer")} · ${app.requests ? counted(app.requests, "request") : "no requests"}`}
-          end={app.id === also && <span className="pill added">Added</span>}
-        />
-      ))}
-      {apps_not_shown > 0 && (
-        <div className="more-apps" style={{ left: size.side, top: TOP + rowsHeight }}>
-          +{formatCount(apps_not_shown)} more
-        </div>
-      )}
-
-      <Node
-        className="gateway"
-        left={gatewayLeft}
-        top={middle}
-        width={size.gateway}
-        icon={<Initial of="Gateway" />}
-        name="Gateway"
-        detail="checks key and budget"
-        rows={{
-          "Running now": formatCount(gateway.running),
-          [`Requests, ${words.period}`]: formatCount(gateway.requests),
-          [`Refused, ${words.period}`]: formatCount(gateway.refused),
-        }}
-      />
-
-      {providers.map((provider, i) => (
-        <Node
-          key={provider.name}
-          className="provider"
-          left={providersLeft}
-          top={providerRow(i)}
-          width={size.node}
-          icon={<ProviderIcon {...provider} />}
-          name={provider.label}
-          detail={[provider.models.join(", "), provider.mode && MODE_WORDS[provider.mode]].filter(Boolean).join(" · ")}
-          end={
-            <div className="node-end">
-              {provider.mode ? (
-                <span className="pill">Fake</span>
-              ) : (
-                <UpDownPill down={provider.is_down} />
-              )}
-              <span>{formatCount(provider.failed)} failed</span>
-            </div>
-          }
-        />
-      ))}
-
-      {lines.map(
-        ({ id, label, labelAt: [left, top] }) =>
-          label && (
-            <div className="line-label" key={id} style={{ left, top }}>
-              {label}
-            </div>
-          )
-      )}
-    </div>
-  );
-}
-
-function LineDrawing({ look, from: [ax, ay], to: [bx, by] }: Line) {
-  const middle = (ax + bx) / 2;
-  const path = `M${ax},${ay} C${middle},${ay} ${middle},${by} ${bx},${by}`;
-  return (
-    <g>
-      <path className={`line ${look}`} d={path} />
-      {look === "flowing" && (
-        <circle className="dot" r="3.5">
-          <animateMotion dur="2s" repeatCount="indefinite" path={path} />
-        </circle>
-      )}
-    </g>
-  );
-}
-
-function Initial({ of }: { of: string }) {
-  return (
-    <span className="node-icon" aria-hidden="true">
-      {initialOf(of)}
-    </span>
-  );
-}
-
-interface NodeProps {
-  className?: string;
-  left: number;
-  top: number; // the card's middle, where its line arrives
-  width: number;
-  icon: ReactNode;
-  name: ReactNode;
-  detail: string;
-  end?: ReactNode; // at the right of the name
-  rows?: Record<string, string>;
-}
-
-function Node({ className = "", left, top, width, icon, name, detail, end, rows = {} }: NodeProps) {
-  return (
-    <div className={`node ${className}`} style={{ left, top, width }}>
-      <div className="node-head">
-        {icon}
-        <div className="node-name">
-          <b>{name}</b>
-          <div className="sub" title={detail}>
-            {detail}
-          </div>
-        </div>
-        {end}
-      </div>
-      {Object.entries(rows).map(([label, value]) => (
-        <div className="node-row" key={label}>
-          <span>{label}</span>
-          <b>{value}</b>
-        </div>
-      ))}
-    </div>
   );
 }

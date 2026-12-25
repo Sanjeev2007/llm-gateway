@@ -164,15 +164,23 @@ export interface LiveMapTiles {
   spent: { amount: string; budget: string }; // this month's, whatever the timeframe
 }
 
+// An app's requests in the timeframe, on the Live map.
+export interface AppTraffic {
+  id: number;
+  requests: number;
+  refused: number;
+  failed: number;
+}
+
 // Counted over the timeframe asked for, as of when it was asked. `running` is what runs at that moment.
 export interface LiveMap {
   price_list: PriceList;
   tiles: LiveMapTiles;
   // The 20 busiest apps, equal ones by name, and before them the one asked for with `also`. Never a deleted one.
-  apps: (AppName & { developers: number; requests: number; refused: number })[];
-  apps_not_shown: number; // the other apps that aren't deleted
-  gateway: { running: number; requests: number; refused: number }; // made-up keys count too
-  providers: (ProviderState & { requests: number; failed: number })[]; // every try at the provider counts
+  apps: (AppName & AppTraffic)[];
+  other_apps: AppTraffic[]; // every other app that sent something, busiest first. Never a deleted one
+  gateway: { running: number; requests: number; refused: number; unknown_key: number }; // made-up keys count too
+  providers: (ProviderState & { answered: number; failed: number })[]; // tries: one that's running is in neither
 }
 
 export type RequestStatus = "started" | "done" | "failed" | "refused";

@@ -20,22 +20,23 @@ import {
 const MAP = "/api/live-map?timeframe=hour";
 const DAY = "/api/live-map?timeframe=day";
 
-const app = (id: number, name: string, changes = {}) => ({ id, name, developers: 2, requests: 3, refused: 0, ...changes });
+const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
 const openai = (changes = {}) => ({
   name: "openai",
   label: "OpenAI",
   is_down: false,
   models: ["gpt-6-luna"],
   mode: null,
-  requests: 3,
+  answered: 3,
   failed: 0,
   ...changes,
 });
 const anthropic = (changes = {}) =>
-  openai({ name: "anthropic", label: "Anthropic", models: ["claude-haiku-5-5"], requests: 0, ...changes });
+  openai({ name: "anthropic", label: "Anthropic", models: ["claude-haiku-5-5"], answered: 0, ...changes });
 const northwind = (changes = {}) =>
-  openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", requests: 0, ...changes });
-const GATEWAY = { running: 1, requests: 1284, refused: 2 };
+  openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", answered: 0, ...changes });
+const GATEWAY = { running: 1, requests: 1284, refused: 2, unknown_key: 0 };
+const others = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 100 + i, requests: 1, refused: 0, failed: 0 }));
 const SPENT = { amount: "79.15", budget: "260.00" };
 const NO_REQUESTS = { requests_per_minute: null, answered: null, reply_time: null, spent: SPENT };
 const trend = (...values: (number | null)[]) => [...Array<null>(12 - values.length).fill(null), ...values];
@@ -45,139 +46,420 @@ const TILES = {
   reply_time: { p95_ms: 3200, before_p95_ms: 2900, median_ms: 1500, trend: trend(2900, 3200) },
   spent: SPENT,
 };
-const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()], notShown = 0, tiles: object = TILES) =>
-  answer({ price_list: "real", tiles, apps, apps_not_shown: notShown, gateway: GATEWAY, providers });
+const traffic = (
+  apps: object[],
+  providers = [openai(), anthropic(), northwind()],
+  otherApps: object[] = [],
+  tiles: object = TILES,
+  gatewayNow = GATEWAY
+) => answer({ price_list: "real", tiles, apps, other_apps: otherApps, gateway: gatewayNow, providers });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
   return open();
 };
 
-const nodes = () => [...document.querySelectorAll<HTMLElement>(".node")];
-const node = (name: string) => nodes().find((card) => card.querySelector("b")?.textContent === name)!;
-const rows = (name: string) => [...node(name).querySelectorAll(".node-row")].map((row) => row.textContent);
-const sub = (name: string) => node(name).querySelector(".sub")!.textContent;
-const end = (name: string) => [...node(name).querySelectorAll(".node-end span")].map((part) => part.textContent);
-const labels = () => [...document.querySelectorAll(".line-label")].map((label) => label.textContent);
-// The lines in the order of the cards: the apps, then the providers.
-const lines = () => [...document.querySelectorAll(".lines g")];
-const looks = () => lines().map((line) => line.querySelector("path")!.classList[1]);
-const dots = () => lines().map((line) => line.querySelector(".dot") !== null);
-const middle = (card: HTMLElement) => parseFloat(card.style.top);
-const mapHeight = () => parseFloat(document.querySelector<HTMLElement>(".map-wrap")!.style.height);
-const appCards = () => nodes().filter((card) => card.querySelector("a"));
+// The map at the mockup's width, or another: jsdom lays nothing out.
+const widthIs = (width: number) => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+
+const MAP_NAME = "Requests from apps through the gateway to providers";
+const theMap = () => screen.queryByRole("group", { name: MAP_NAME }) as unknown as SVGSVGElement;
+// Everything that can be pointed at, in the order of the map: the left rows, the gateway, the right rows.
+const flows = () => [...theMap().querySelectorAll<SVGElement>(".flow, .map-gateway")];
+const numbers = () => flows().map((flow) => flow.getAttribute("aria-label")!);
+// One of them, by how its numbers start: "Pilot:" or "OpenAI, failed".
+const flow = (start: string) => flows().find((flow) => flow.getAttribute("aria-label")!.startsWith(start))!;
+// A row's words: a left one's name, mark and count, or a right one's two lines.
+const words = (start: string) =>
+  [...flow(start).querySelector(".map-label, .map-end")!.children].map((part) => part.textContent);
+const colour = (start: string) => flow(start).style.getPropertyValue("--c");
+// Where each band of a row starts and ends, and how thick it is.
+const bands = (start: string) =>
+  [...flow(start).querySelectorAll("path.band")].map((path) => {
+    const d = path.getAttribute("d")!.match(/-?[\d.]+/g)!.map(Number);
+    return { from: d[0], to: d[6], height: d.at(-1)! - d[1] };
+  });
+const thickness = (start: string) => bands(start).reduce((total, band) => total + band.height, 0);
+const said = () => document.querySelector(".map-say")!.textContent;
+const dimming = () => theMap().classList.contains("one");
+
+// The map with these apps. Anything else named is the gateway's.
+const openBands = (
+  apps: object[],
+  {
+    providers,
+    otherApps,
+    ...changes
+  }: Partial<typeof GATEWAY> & { providers?: ReturnType<typeof openai>[]; otherApps?: object[] } = {}
+) => openMap(traffic(apps, providers, otherApps, TILES, { ...GATEWAY, ...changes }));
 
 fakeTimersForEachTest();
 
 describe("the Live map", () => {
-  it("shows each app with its developers and requests, and its name opens its page", async () => {
-    await openMap(
-      traffic([app(4, "Survey chat"), app(7, "Pilot", { developers: 1, requests: 1 }), app(9, "Quiet", { requests: 0 })])
-    );
+  it("shows each app with its requests, and its name opens its page", async () => {
+    await openBands([app(4, "Survey chat"), app(7, "Pilot", { requests: 1284 }), app(9, "Quiet", { requests: 0 })]);
 
     expect(heading("Traffic, last hour")).toBeInTheDocument();
-    expect(sub("Survey chat")).toBe("2 developers · 3 requests");
-    expect(sub("Pilot")).toBe("1 developer · 1 request");
-    expect(sub("Quiet")).toBe("2 developers · no requests");
-    expect(screen.getByRole("link", { name: "Pilot" })).toHaveAttribute("href", "/apps/7");
-  });
-
-  it("shows what runs, came in and was refused at the gateway", async () => {
-    await openMap(traffic([app(1, "Pilot")]));
-
-    expect(rows("Gateway")).toEqual(["Running now1", "Requests, last hour1,284", "Refused, last hour2"]);
-  });
-
-  it("shows each provider's state, models and failed requests, and the fake one's mode above them", async () => {
-    await openMap(
-      traffic(
-        [app(1, "Pilot")],
-        [openai({ is_down: true, failed: 2 }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts", requests: 5, failed: 5 })]
-      )
-    );
-
-    expect(within(node("OpenAI")).getByText("Down")).toHaveClass("bad");
-    expect(end("OpenAI")).toEqual(["Down", "2 failed"]);
-    expect(within(node("Anthropic")).getByText("Up")).toHaveClass("ok");
-    expect(sub("Anthropic")).toBe("a, b");
-    expect(sub("Northwind AI")).toBe("northwind-1 · Never starts");
-    expect(end("Northwind AI")).toEqual(["Fake", "5 failed"]);
-  });
-
-  it("labels an app's line only when some were refused, and a provider's with its requests", async () => {
-    await openMap(
-      traffic([app(1, "Pilot"), app(2, "Blocked", { refused: 2 })], [openai(), anthropic({ requests: 1 }), northwind()])
-    );
-
-    expect(labels()).toEqual(["2 refused", "3 requests", "1 request", "no traffic"]);
-  });
-
-  it("puts an app's label at the height of its own card, so that it's clear whose it is", async () => {
-    await openMap(traffic(Array.from({ length: 8 }, (_, i) => app(i + 1, `App ${i + 1}`, { refused: i === 1 ? 2 : 0 }))));
-
-    expect(middle(screen.getByText("2 refused"))).toBe(middle(node("App 2")));
-  });
-
-  it("draws a moving line where requests went, and a dotted one where none did", async () => {
-    await openMap(traffic([app(1, "Pilot"), app(2, "Quiet", { requests: 0 })]));
-
-    expect(looks()).toEqual(["flowing", "quiet", "flowing", "quiet", "quiet"]);
-    expect(dots()).toEqual([true, false, true, false, false]);
-  });
-
-  it.each([0, 3])("draws a provider that's marked down in red, without a dot, after %i requests", async (requests) => {
-    await openMap(traffic([app(1, "Pilot")], [openai({ is_down: true, requests }), anthropic(), northwind()]));
-
-    expect(looks()[1]).toBe("down");
-    expect(dots()[1]).toBe(false);
-  });
-
-  it.each([1, 2, 3, 8, 21])("fits %i apps, with the gateway and the providers beside the first", async (count) => {
-    await openMap(traffic(Array.from({ length: count }, (_, i) => app(i + 1, `App ${i + 1}`))));
-
-    const apps = appCards().map(middle);
-    const between = apps.slice(1).map((top, i) => top - apps[i]);
-    expect(Math.min(72, ...between)).toBe(72); // a card is lower than that, so none overlap
-    expect(apps[0]).toBeGreaterThan(60);
-    expect(apps[count - 1]).toBeLessThan(mapHeight() - 30);
-    // The same place however many apps there are, so it's in sight when the page opens.
-    expect(middle(node("Gateway"))).toBe(160);
-    expect(middle(node("Anthropic"))).toBe(160);
-    // Up to three apps are centred on the gateway, and more of them start at the top.
-    expect(count > 3 ? apps[0] : (apps[0] + apps[count - 1]) / 2).toBe(count > 3 ? 76 : 160);
-
-    // Each app's line ends at a height of its own, on the gateway's card.
-    const ends = lines()
-      .slice(0, count)
-      .map((line) => Number(line.querySelector("path")!.getAttribute("d")!.split(",").at(-1)));
-    expect(new Set(ends).size).toBe(count);
-    for (const end of ends) {
-      expect(Math.abs(end - middle(node("Gateway")))).toBeLessThanOrEqual(50);
-    }
+    expect(screen.getByText("Thicker = more requests")).toBeInTheDocument();
+    expect(words("Survey chat:")).toEqual(["Survey chat", "3"]);
+    expect(words("Pilot:")).toEqual(["Pilot", "1,284"]);
+    expect(words("Quiet:")).toEqual(["Quiet", "0"]);
+    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7");
+    expect([...theMap().querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
+      "/apps/4",
+      "/apps/7",
+      "/apps/9",
+    ]);
   });
 
   it.each([
-    [980, "+980 more"],
-    [1234, "+1,234 more"],
-  ])("counts the %i apps that aren't drawn under the apps", async (notShown, words) => {
-    await openMap(traffic([app(1, "Pilot")], undefined, notShown));
+    ["band", "path.band"],
+    ["name", ".map-name"],
+  ])("opens the app's page with a click on its %s", async (_, part) => {
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [traffic([app(4, "Survey chat")])], "/api/apps/4": [unreachable] });
+    await open();
 
-    const line = screen.getByText(words);
-    expect(parseFloat(line.style.top)).toBeGreaterThan(middle(node("Pilot")) + 30);
-    expect(parseFloat(line.style.top)).toBeLessThan(mapHeight());
+    fireEvent.click(flow("Survey chat:").querySelector(part)!);
+    await pass();
+
+    expect(window.location.pathname).toBe("/apps/4");
   });
 
-  it("says nothing of more apps when all are drawn", async () => {
-    await openMap(traffic([app(1, "Pilot")]));
+  it("makes one row of all other busy apps, with a thread for each, that opens the Apps page", async () => {
+    widthIs(1131);
+    await openBands([app(1, "Pilot")], {
+      otherApps: [
+        { id: 30, requests: 50, refused: 1, failed: 2 },
+        { id: 31, requests: 30, refused: 3, failed: 4 },
+      ],
+    });
 
-    expect(document.body).not.toHaveTextContent(/more/);
+    expect(words("2 other busy apps:")).toEqual(["2 other busy apps", "80"]);
+    expect(flow("2 other busy apps:")).toHaveAttribute("aria-label", "2 other busy apps: 80 requests, 4 refused, 6 failed");
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps");
+    const [first, second] = bands("2 other busy apps:");
+    expect(first.height / second.height).toBeCloseTo(50 / 30);
+  });
+
+  it("says 1 other busy app for one", async () => {
+    await openBands([app(1, "Pilot")], { otherApps: others(1) });
+
+    expect(words("1 other busy app:")).toEqual(["1 other busy app", "1"]);
+  });
+
+  it("has no row for other busy apps or unknown keys when there are none", async () => {
+    await openBands([app(1, "Pilot")]);
+
+    expect(theMap().textContent).not.toMatch(/other busy|Unknown key/);
+  });
+
+  it("shows the requests with an unknown key in red, all refused, with no page to open", async () => {
+    await openBands([app(1, "Pilot")], { unknown_key: 438 });
+
+    expect(words("Unknown key:")).toEqual(["Unknown key", "438"]);
+    expect(flow("Unknown key:")).toHaveAttribute("aria-label", "Unknown key: 438 requests, 438 refused, 0 failed");
+    expect(colour("Unknown key:")).toBe("var(--red)");
+    expect(flow("Unknown key:").tagName).toBe("g");
+  });
+
+  it("shows at the gateway how many requests came in", async () => {
+    await openBands([app(1, "Pilot")]);
+
+    expect([...flow("Gateway:").querySelectorAll("text")].map((text) => text.textContent)).toEqual([
+      "Gateway",
+      "1,284",
+      "requests",
+    ]);
+  });
+
+  it("says how many run now and how many were refused when the gateway is pointed at, and dims nothing", async () => {
+    await openBands([app(1, "Pilot")]);
+
+    fireEvent.pointerEnter(flow("Gateway:"));
+
+    expect(said()).toBe("Gateway: 1,284 requests, 2 refused, 1 running now");
+    expect(dimming()).toBe(false);
+  });
+
+  it("shows what each provider answered, with its state and models", async () => {
+    await openBands([app(1, "Pilot")], {
+      providers: [openai({ is_down: true }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts" })],
+    });
+
+    expect(words("OpenAI, ")).toEqual(["OpenAIDown", "3 · gpt-6-luna"]);
+    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Down")).toHaveClass("down");
+    expect(words("Anthropic, ")).toEqual(["AnthropicUp", "0 · a, b"]);
+    expect(within(flow("Anthropic, ") as unknown as HTMLElement).getByText("Up")).toHaveClass("up");
+    expect(words("Northwind AI, ")).toEqual(["Northwind AIFake · Never starts", "0 · northwind-1"]);
+    expect(colour("OpenAI, ")).toBe("var(--ok)");
+  });
+
+  it("gives what failed at a provider a red row of its own", async () => {
+    await openBands([app(1, "Pilot")], {
+      providers: [openai(), anthropic(), northwind({ answered: 8561, failed: 491 })],
+      refused: 0,
+    });
+
+    expect(numbers().slice(-4)).toEqual([
+      "OpenAI, gpt-6-luna: 3 requests. Up",
+      "Anthropic, claude-haiku-5-5: 0 requests. Up",
+      "Northwind AI, answered · northwind-1: 8,561 requests. Fake · Normal",
+      "Northwind AI, failed: 491 requests",
+    ]);
+    expect(words("Northwind AI, failed")).toEqual(["Northwind AI", "491 · failed"]);
+    expect(colour("Northwind AI, failed")).toBe("var(--red)");
+    expect(flow("Northwind AI, failed").querySelector(".map-name")).toHaveClass("bad");
+  });
+
+  it("gives what the gateway refused a red row, after the providers", async () => {
+    await openBands([app(1, "Pilot")], { refused: 1012 });
+
+    expect(numbers().at(-1)).toBe("Refused, by the gateway: 1,012 requests");
+    expect(words("Refused")).toEqual(["Refused", "1,012 · by the gateway"]);
+    expect(colour("Refused")).toBe("var(--red)");
+  });
+
+  it("has no refused row when nothing was refused", async () => {
+    await openBands([app(1, "Pilot")], { refused: 0 });
+
+    expect(theMap().textContent).not.toMatch(/Refused/);
+  });
+
+  it("draws the bands as thick as their requests are many, on one scale", async () => {
+    await openBands([app(1, "Big", { requests: 2000 }), app(2, "Half", { requests: 1000 })], {
+      unknown_key: 500,
+      requests: 3500,
+      refused: 500,
+      providers: [openai({ answered: 2000 }), anthropic({ answered: 1000 }), northwind()],
+    });
+
+    expect(thickness("Big:") / thickness("Half:")).toBeCloseTo(2);
+    expect(thickness("Half:") / thickness("Unknown key:")).toBeCloseTo(2);
+    expect(thickness("OpenAI, ") / thickness("Anthropic, ")).toBeCloseTo(2);
+  });
+
+  it("never draws a band thinner than 2 pixels, on either side", async () => {
+    // A deleted app sent 300, and one request had an unknown key.
+    await openBands([app(1, "Quiet", { requests: 0 })], {
+      requests: 301,
+      unknown_key: 1,
+      refused: 1,
+      providers: [openai({ answered: 300 }), anthropic(), northwind()],
+    });
+
+    expect(thickness("Unknown key:")).toBeCloseTo(2);
+    expect(thickness("Refused")).toBeCloseTo(2);
+  });
+
+  it("keeps one scale when deleted apps' requests are in the gateway's number", async () => {
+    // A deleted app sent 5,000, which were refused.
+    await openBands([app(1, "Pilot", { requests: 51, failed: 1 })], {
+      requests: 5051,
+      refused: 5000,
+      providers: [openai({ answered: 50 }), anthropic({ failed: 1 }), northwind()],
+    });
+
+    expect(thickness("OpenAI, ") / thickness("Pilot:")).toBeCloseTo(50 / 51);
+    expect(thickness("Refused") / thickness("Pilot:")).toBeCloseTo(5000 / 51, 0);
+    expect(thickness("Anthropic, failed")).toBeCloseTo(2);
+  });
+
+  it("doesn't thicken the right side for requests that are still running", async () => {
+    await openBands([app(1, "Pilot", { requests: 1000 })], {
+      requests: 1000,
+      refused: 0,
+      providers: [openai({ answered: 500 }), anthropic(), northwind()],
+    });
+
+    expect(thickness("OpenAI, ") / thickness("Pilot:")).toBeCloseTo(0.5);
+  });
+
+  it("draws a few requests at 2 pixels each, not as thick as thousands", async () => {
+    await openBands([app(1, "Pilot", { requests: 3 }), app(2, "Bot", { requests: 1 })], { requests: 4 });
+
+    expect(thickness("Pilot:")).toBeCloseTo(6);
+    expect(thickness("Bot:")).toBeCloseTo(2);
+  });
+
+  it("draws more tries than requests to the gateway's height", async () => {
+    await openBands([app(1, "Pilot", { requests: 1000 })], {
+      requests: 1000,
+      refused: 100,
+      providers: [openai({ answered: 900, failed: 400 }), anthropic(), northwind()],
+    });
+
+    const right = thickness("OpenAI, answered") + thickness("OpenAI, failed") + thickness("Refused");
+    expect(right).toBeCloseTo(thickness("Pilot:"));
+  });
+
+  it("gives an app or a provider without requests its name and a 0, and no band", async () => {
+    await openBands([app(1, "Pilot"), app(2, "Quiet", { requests: 0 })]);
+
+    expect(bands("Quiet:")).toEqual([]);
+    expect(bands("Anthropic, ")).toEqual([]);
+    expect(bands("Pilot:")).toHaveLength(1);
+    expect(bands("OpenAI, ")).toHaveLength(1);
+  });
+
+  it("repeats five colours, so that neighbours always differ, also into the other apps' threads", async () => {
+    await openBands(Array.from({ length: 6 }, (_, i) => app(i + 1, `App ${i + 1}`)), { otherApps: others(2) });
+
+    expect([1, 2, 3, 4, 5, 6].map((id) => colour(`App ${id}:`))).toEqual(
+      ["a1", "a2", "a3", "a4", "a5", "a1"].map((name) => `var(--${name})`)
+    );
+    const threads = [...flow("2 other busy apps:").querySelectorAll<SVGElement>("path.band")];
+    expect(threads.map((thread) => thread.style.getPropertyValue("--c"))).toEqual(["var(--a2)", "var(--a3)"]);
+  });
+
+  it.each([
+    ["pointed at", (row: SVGElement) => fireEvent.pointerEnter(row), (row: SVGElement) => fireEvent.pointerLeave(row)],
+    [
+      "reached with the keyboard",
+      (row: SVGElement) => act(() => row.focus()),
+      (row: SVGElement) => act(() => row.blur()),
+    ],
+  ])("says a row's numbers when it's %s, and dims the others", async (_, to, away) => {
+    await openBands([app(1, "Pilot", { requests: 661, refused: 64, failed: 36 }), app(2, "Bot")]);
+    const atRest = said();
+
+    to(flow("Pilot:"));
+    expect(said()).toBe("Pilot: 661 requests, 64 refused, 36 failed");
+    expect(dimming()).toBe(true);
+    expect(flow("Pilot:")).toHaveClass("hit");
+    expect(flow("Bot:")).not.toHaveClass("hit");
+
+    away(flow("Pilot:"));
+    expect(said()).toBe(atRest);
+    expect(dimming()).toBe(false);
+  });
+
+  it("shows the row pointed at first, and the focused one's numbers again after", async () => {
+    await openBands([app(1, "Pilot"), app(2, "Bot")]);
+    act(() => flow("Pilot:").focus());
+
+    fireEvent.pointerEnter(flow("Bot:"));
+    expect(said()).toMatch(/^Bot:/);
+    expect(flow("Pilot:")).not.toHaveClass("hit");
+
+    fireEvent.pointerLeave(flow("Bot:"));
+    expect(said()).toMatch(/^Pilot:/);
+    expect(flow("Pilot:")).toHaveClass("hit");
+    expect(dimming()).toBe(true);
+  });
+
+  it("says a provider's numbers when its band is pointed at", async () => {
+    await openBands([app(1, "Pilot")]);
+
+    fireEvent.pointerEnter(flow("OpenAI, "));
+
+    expect(said()).toBe("OpenAI, gpt-6-luna: 3 requests");
+  });
+
+  it("lets the keyboard reach every row and the gateway", async () => {
+    await openBands([app(1, "Pilot")], { otherApps: others(1), unknown_key: 1 });
+
+    // A link is reached by itself.
+    for (const each of flows()) {
+      expect(each.tagName === "a" || each.getAttribute("tabindex") === "0").toBe(true);
+    }
+    expect(flows()).toHaveLength(8);
+  });
+
+  it.each([
+    [[app(1, "Pilot", { requests: 29 }), app(2, "Quiet", { requests: 0 })], 100, "1 app has its own band: 29%"],
+    [[app(1, "Pilot", { requests: 1 }), app(2, "Bot", { requests: 1 })], 3, "2 apps have their own band: 66%"],
+    [[app(1, "Pilot", { requests: 1 })], 1000, "1 app has its own band: <1%"],
+  ])("says at rest how many apps have a band and their share, cut", async (apps, requests, start) => {
+    await openBands(apps, { requests });
+
+    expect(said()).toBe(`${start} of all requests. Point at a band for its numbers.`);
+  });
+
+  it("still shows the apps and providers without any request, and divides nothing by 0", async () => {
+    await openBands([app(1, "Pilot", { requests: 0 }), app(2, "Bot", { requests: 0 })], {
+      running: 0,
+      requests: 0,
+      refused: 0,
+      providers: [openai({ answered: 0 }), anthropic(), northwind()],
+    });
+
+    expect(numbers()).toHaveLength(6);
+    expect(words("Pilot:")).toEqual(["Pilot", "0"]);
+    expect(words("OpenAI, ")).toEqual(["OpenAIUp", "0 · gpt-6-luna"]);
+    expect(theMap().querySelector("path.band")).toBeNull();
+    expect(theMap().innerHTML).not.toMatch(/NaN|Infinity/);
+    expect(said()).toBe("No requests in this timeframe.");
+  });
+
+  it("makes the gateway as high as the right side when only deleted apps sent something", async () => {
+    await openBands([app(1, "Pilot", { requests: 0 })], {
+      requests: 300,
+      refused: 0,
+      providers: [openai({ answered: 300 }), anthropic(), northwind()],
+    });
+
+    const box = Number(flow("Gateway:").querySelector("rect")!.getAttribute("height"));
+    expect(thickness("OpenAI, ")).toBeGreaterThan(300);
+    expect(box).toBeGreaterThan(thickness("OpenAI, "));
+    expect(box).toBeLessThanOrEqual(560);
+    expect(theMap().innerHTML).not.toMatch(/NaN|Infinity/);
+  });
+
+  it("lays its columns out as the mockup does at the mockup's width", async () => {
+    widthIs(1131);
+    await openBands([app(1, "Pilot")]);
+
+    expect(bands("Pilot:")[0]).toMatchObject({ from: 330, to: 590 });
+    expect(bands("OpenAI, ")[0]).toMatchObject({ from: 686, to: 850 });
+  });
+
+  it.each([
+    [500, "760"], // narrower than the least, so it scrolls sideways
+    [793, "793"], // a window of about 1100px
+    [1216, "1216"], // the widest card
+  ])("is drawn for a card %ipx wide as %spx", async (card, drawn) => {
+    widthIs(card);
+    await openBands([app(1, "Pilot")]);
+
+    expect(theMap()).toHaveAttribute("width", drawn);
+  });
+
+  it("fits the most rows it can get into its height, without one over another", async () => {
+    await openBands(
+      Array.from({ length: 21 }, (_, i) => app(i + 1, `App ${i + 1}`, { requests: 500 - i })),
+      {
+        otherApps: others(980),
+        unknown_key: 438,
+        requests: 12_000,
+        refused: 1012,
+        providers: [
+          openai({ answered: 9000, failed: 100 }),
+          anthropic({ answered: 8, failed: 5 }),
+          northwind({ answered: 20, failed: 491 }),
+        ],
+      }
+    );
+
+    const boxes = (side: string) =>
+      [...theMap().querySelectorAll(side)].map((box) => {
+        const holder = box.closest("foreignObject")!;
+        const top = Number(holder.getAttribute("y"));
+        return [top, top + Number(holder.getAttribute("height"))];
+      });
+    for (const [side, count] of [[".map-label", 23], [".map-end", 7]] as const) {
+      const rows = boxes(side);
+      expect(rows).toHaveLength(count);
+      expect(rows[0][0]).toBeGreaterThanOrEqual(0);
+      expect(rows.at(-1)![1]).toBeLessThanOrEqual(560);
+      rows.slice(1).forEach((row, i) => expect(row[0]).toBeGreaterThanOrEqual(rows[i][1]));
+    }
   });
 
   it("gives a long name whole on hover", async () => {
     const name = "A very long name for an app that nobody would type twice";
-    await openMap(traffic([app(1, name)]));
+    await openBands([app(1, name)]);
 
-    expect(screen.getByRole("link", { name })).toHaveAttribute("title", name);
+    expect(screen.getByTitle(name)).toHaveTextContent(name);
   });
 
   it.each([
@@ -189,7 +471,7 @@ describe("the Live map", () => {
     expect(heading("No apps yet")).toBeInTheDocument();
     expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
-    expect(nodes()).toHaveLength(0);
+    expect(theMap()).toBeNull();
   });
 
   it("shows a new app when the page is opened again, and doesn't load by itself", async () => {
@@ -204,7 +486,7 @@ describe("the Live map", () => {
     await follow("Usage");
     await follow("Live map");
 
-    expect(node("Just added")).toBeInTheDocument();
+    expect(flow("Just added:")).toBeInTheDocument();
   });
 
   it("shows it's loading, and Try again after the gateway couldn't be reached", async () => {
@@ -219,7 +501,7 @@ describe("the Live map", () => {
     expect(heading("Can't reach the gateway")).toBeInTheDocument();
     await press("Try again");
 
-    expect(node("Pilot")).toBeInTheDocument();
+    expect(flow("Pilot:")).toBeInTheDocument();
   });
 
   const list = () => screen.getByRole("combobox", { name: "Timeframe" });
@@ -236,14 +518,13 @@ describe("the Live map", () => {
     ["3-days", "last 3 days"],
     ["week", "last 7 days"],
     ["month", "last 30 days"],
-  ])("asks for %s from the page's address, and says the %s everywhere", async (timeframe, period) => {
+  ])("asks for %s from the page's address, and says the %s", async (timeframe, period) => {
     const address = `/api/live-map?timeframe=${timeframe}`;
     gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
     await open(`/?timeframe=${timeframe}`);
 
     expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
-    expect(sub("Pilot")).toBe("2 developers · 3 requests");
-    expect(rows("Gateway")).toEqual(["Running now1", `Requests, ${period}1,284`, `Refused, ${period}2`]);
+    expect(words("Pilot:")).toEqual(["Pilot", "3"]);
     expect(document.body).not.toHaveTextContent(/last hour/i);
   });
 
@@ -256,26 +537,25 @@ describe("the Live map", () => {
     await open(`/?timeframe=custom&from=${from}&to=${to}`);
 
     expect(heading(`Traffic, ${dates}`)).toBeInTheDocument();
-    expect(rows("Gateway")).toContain("Requests, this period1,284");
   });
 
   it("keeps the old map and its words until the new timeframe's answer comes", async () => {
     const slow = held();
     gateway({ "/api/me": [answer(ADMIN)], [MAP]: [traffic([app(1, "Pilot")])], [DAY]: [slow.reply] });
     await open();
-    const card = node("Pilot");
+    const row = flow("Pilot:");
 
     await pickFrom("Timeframe", "1 day");
     expect(window.location.search).toBe("?timeframe=day");
-    expect(node("Pilot")).toBe(card); // not drawn anew
+    expect(flow("Pilot:")).toBe(row); // not drawn anew
     expect(heading("Traffic, last hour")).toBeInTheDocument();
-    expect(sub("Pilot")).toBe("2 developers · 3 requests");
+    expect(words("Pilot:")).toEqual(["Pilot", "3"]);
     expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
 
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
-    expect(node("Pilot")).toBe(card);
+    expect(flow("Pilot:")).toBe(row);
     expect(heading("Traffic, last 24 hours")).toBeInTheDocument();
-    expect(sub("Pilot")).toBe("2 developers · 40 requests");
+    expect(words("Pilot:")).toEqual(["Pilot", "40"]);
   });
 
   it("drops an older timeframe's answer that comes late", async () => {
@@ -287,7 +567,7 @@ describe("the Live map", () => {
     await pickFrom("Timeframe", "Last hour");
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
 
-    expect(sub("Pilot")).toBe("2 developers · 3 requests");
+    expect(words("Pilot:")).toEqual(["Pilot", "3"]);
   });
 });
 
@@ -301,12 +581,15 @@ describe("the Live map's search for an app", () => {
   const PILOT = app(1, "Pilot");
   const BOT = app(7, "Invoice bot", { requests: 0 });
   const HELPER = app(8, "Invoice helper", { requests: 1 });
-  const mapWith = (...apps: object[]) => traffic(apps, undefined, 981 - apps.length);
+  const mapWith = (...apps: object[]) => traffic(apps, undefined, others(2));
 
   const box = () => screen.getByRole<HTMLInputElement>("combobox", { name: "Add an app to the map" });
   const options = () => screen.queryAllByRole("option").map((option) => option.textContent);
   const status = () => document.querySelector('[data-slot="combobox-status"]')?.textContent;
-  const names = () => appCards().map((card) => card.querySelector("b")!.textContent);
+  const names = () =>
+    [...theMap().querySelectorAll('a[href^="/apps/"] .map-name')].map((name) => name.textContent);
+  const count = (name: string) => flow(`${name}:`).querySelector(".map-count")!.textContent;
+  const marked = (name: string) => within(flow(`${name}:`) as unknown as HTMLElement).queryByText("Added");
   const asked = () => window.location.search;
 
   async function typeSearch(words: string, wait = 500) {
@@ -391,12 +674,20 @@ describe("the Live map's search for an app", () => {
 
     expect(asked()).toBe("?also=7");
     expect(names()).toEqual(["Invoice bot", "Pilot"]);
-    expect(sub("Invoice bot")).toBe("2 developers · no requests");
-    expect(within(node("Invoice bot")).getByText("Added")).toBeInTheDocument();
-    expect(within(node("Pilot")).queryByText("Added")).not.toBeInTheDocument();
+    expect(count("Invoice bot")).toBe("0");
+    expect(marked("Invoice bot")).toBeInTheDocument();
+    expect(marked("Pilot")).not.toBeInTheDocument();
     expect(box().value).toBe("Invoice bot");
-    expect(screen.getByText("+979 more")).toBeInTheDocument();
+    expect(words("2 other busy apps:")).toEqual(["2 other busy apps", "2"]);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("says in the added app's label that it was added", async () => {
+    server();
+    await open("/?also=7");
+
+    expect(flow("Invoice bot:")).toHaveAccessibleName("Invoice bot: 0 requests, 0 refused, 0 failed. Added");
+    expect(flow("Pilot:")).toHaveAccessibleName("Pilot: 3 requests, 0 refused, 0 failed");
   });
 
   it("is used with the keyboard alone", async () => {
@@ -557,7 +848,7 @@ describe("the Live map's search for an app", () => {
     await pass(500);
     expect(new URLSearchParams(asked()).get("also")).toBe("7");
     expect(new URLSearchParams(asked()).get("timeframe")).toBe("day");
-    expect(sub("Invoice bot")).toBe("2 developers · 9 requests");
+    expect(count("Invoice bot")).toBe("9");
 
     await typeSearch("invoice");
     await pick("Invoice helper");
@@ -652,7 +943,7 @@ const says = (label: string) => [...tile(label).children].slice(1).map((line) =>
 const smallLine = (label: string) => tile(label).querySelector(".small-line");
 const toneOf = (label: string) => tile(label).querySelector(".tile-under > span")!.className;
 const LABELS = ["Requests per minute", "Answered", "Reply time, p95", "Spent this month"];
-const openTiles = (tiles: object) => openMap(traffic([app(1, "Pilot")], undefined, 0, tiles));
+const openTiles = (tiles: object) => openMap(traffic([app(1, "Pilot")], undefined, [], tiles));
 
 describe("the Live map's tiles", () => {
   it("show each number, how far it is from the period before, and what belongs under it", async () => {
@@ -769,7 +1060,7 @@ describe("the Live map's tiles", () => {
   });
 
   it("come with the Demo prices tag when that list is in use", async () => {
-    await openMap(answer({ price_list: "demo", tiles: TILES, apps: [app(1, "Pilot")], apps_not_shown: 0, gateway: GATEWAY, providers: [] }));
+    await openMap(answer({ price_list: "demo", tiles: TILES, apps: [app(1, "Pilot")], other_apps: [], gateway: GATEWAY, providers: [] }));
 
     expect(screen.getByText("Demo prices")).toBeInTheDocument();
   });
@@ -778,40 +1069,5 @@ describe("the Live map's tiles", () => {
     await openTiles(TILES);
 
     expect(screen.queryByText("Demo prices")).toBeNull();
-  });
-});
-
-// Where the cards and labels are, at a width given to the map: jsdom lays nothing out.
-describe("the Live map's room for the gateway and the labels", () => {
-  const openAt = async (width: number, providers: object[]) => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
-    await openMap(traffic([app(1, "Pilot", { refused: 1 })], providers as never));
-  };
-  const wrap = () => document.querySelector<HTMLElement>(".map-wrap")!;
-  const labelLeft = () => parseFloat(document.querySelector<HTMLElement>(".line-label")!.style.left);
-
-  it("keeps the gateway's card under the column's title and inside the map with one app and one provider", async () => {
-    await openAt(1100, [openai()]);
-
-    // The card is 132px tall, and the titles end 32px down.
-    expect(middle(node("Gateway")) - 66).toBeGreaterThan(32);
-    expect(middle(node("Gateway")) + 66).toBeLessThan(mapHeight());
-    expect(middle(node("Pilot"))).toBe(middle(node("Gateway")));
-    expect(middle(node("OpenAI"))).toBe(middle(node("Gateway")));
-  });
-
-  it.each([
-    // the map's width, and the labels
-    [760, true], // a 1070px window: 74px between the columns
-    [960, true], // the narrowest with wide cards: 100px
-    [1131, false], // a 1440px window
-  ])("breaks the labels in two at %ipx only where the columns stand close", async (width, tight) => {
-    await openAt(width, [openai(), anthropic(), northwind()]);
-
-    expect(wrap().classList.contains("tight")).toBe(tight);
-    // The app's label stays between its card and the gateway's, so at most halfway across.
-    const card = node("Pilot");
-    const from = parseFloat(card.style.left) + parseFloat(card.style.width);
-    expect(labelLeft() - from).toBeLessThanOrEqual((parseFloat(node("Gateway").style.left) - from) / 2);
   });
 });
