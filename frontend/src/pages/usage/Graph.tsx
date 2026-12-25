@@ -70,17 +70,22 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale) => ReactNode
         {children(x, y)}
         {at !== undefined && <line className="cross" x1={x(at)} x2={x(at)} y1={8} y2={height} />}
         {/* What's pointed at: the whole height of each step. */}
-        {steps.map((_, i) => (
-          <rect
-            key={i}
-            className="step"
-            x={x(i) - apart / 2}
-            y={0}
-            width={apart}
-            height={height}
-            onPointerEnter={() => setPointed(i)}
-          />
-        ))}
+        {steps.map((_, i) => {
+          // Half a step to each side, but not past the grid: a wider area would lie over the menu beside the card.
+          const left = Math.max(LEFT, x(i) - apart / 2);
+          const right = Math.min(width, x(i) + apart / 2);
+          return (
+            <rect
+              key={i}
+              className="step"
+              x={left}
+              y={0}
+              width={right - left}
+              height={height}
+              onPointerEnter={() => setPointed(i)}
+            />
+          );
+        })}
       </svg>
       {at !== undefined && (
         // Beside the line, on the side that has more room, so that it stays inside the card.
@@ -160,8 +165,10 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
     <Graph {...graph} most={most}>
       {(x, y) =>
         graph.steps.map((_, step) => {
-          const first = y(0) - y(below.values[step]);
-          const second = y(0) - y(above.values[step]);
+          // At least 2 high, so that one failure beside thousands can be seen.
+          const tall = (count: number) => (count ? Math.max(2, y(0) - y(count)) : 0);
+          const first = tall(below.values[step]);
+          const second = tall(above.values[step]);
           const bar = { x: x(step) - wide / 2, width: wide, rx: 2 };
           return (
             <g key={step}>

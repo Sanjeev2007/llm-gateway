@@ -36,14 +36,15 @@ export const PER_STEP: Record<UsageReport["step"], string> = {
   month: "per month",
 };
 
-/** A step's name on a graph's axis, and in full in its tooltip. */
-export function stepName(step: UsageReport["step"], startsAt: string) {
+/** A step's name on a graph's axis, and in full in its tooltip. `dated`: the steps are of more than one day. */
+export function stepName(step: UsageReport["step"], startsAt: string, dated: boolean) {
   if (step === "day" || step === "month") {
     // The date as the gateway's calendar has it, which no time zone moves. "26 Nov 2026" is cut to what's needed.
     const day = formatDay(startsAt.slice(0, 10));
     const name = step === "day" ? day.slice(0, -5) : day.slice(-8);
     return { axis: name, full: name };
   }
-  // "20 Dec 2026, 14:30:05", cut to the time.
-  return { axis: formatFullTime(startsAt).slice(-8, -3), full: formatWhen(startsAt) };
+  const full = formatWhen(startsAt);
+  // Of one day, the time is enough: "20 Dec 2026, 14:30:05", cut to the time.
+  return { axis: dated ? full : formatFullTime(startsAt).slice(-8, -3), full };
 }

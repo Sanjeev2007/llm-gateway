@@ -30,6 +30,10 @@ interface Days {
   to?: string;
 }
 
+/** Whether it has more than one day, so that a time of day alone doesn't say which. */
+export const isLongerThanADay = ({ timeframe, from, to }: Timeframe) =>
+  timeframe === "custom" ? from !== to : timeframe !== "hour" && timeframe !== "day";
+
 // A real date, within the days the gateway takes: 2000 and later.
 function isDay(text: string | undefined): text is string {
   if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text) || text < "2000-01-01" || text > "9999-12-30") {

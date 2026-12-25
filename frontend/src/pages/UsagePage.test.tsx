@@ -23,6 +23,8 @@ import {
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const MONTH = "/api/usage?timeframe=month";
 const WEEK = "/api/usage?timeframe=week";
+// Further east than any browser the tests run in, so a day's name read in the browser's zone would be the day before.
+const GATEWAY_ZONE = "+14:00";
 
 const TOTAL: UsageTotals = {
   requests: 648,
@@ -40,7 +42,7 @@ const TOTAL: UsageTotals = {
 /** A day of November, as the gateway on its own clock sends it. */
 const day = (date: number, more: Partial<UsageTotals> = {}): UsageStep => ({
   ...TOTAL,
-  starts_at: `2026-11-${date}T00:00:00+05:30`,
+  starts_at: `2026-11-${date}T00:00:00${GATEWAY_ZONE}`,
   ...more,
 });
 const DAYS = [day(26, { demo_cost: "0.1063", requests: 36 }), day(27), day(28)];
@@ -80,6 +82,17 @@ async function openUsage(reply: Reply = answer(report()), me: object = ADMIN) {
   await open("/usage");
   return fetch;
 }
+/** Opens the page on another timeframe than its own, as its address says it. */
+async function openOn(query: string, reply: Reply = answer(report())) {
+  gateway({ "/api/me": [answer(ADMIN)], [`/api/usage?${query}`]: [reply] });
+  await open(`/usage?${query}`);
+}
+/** Hourly steps, up to 14:00 on 23 December. */
+const hourly = (count: number): UsageStep[] =>
+  Array.from({ length: count }, (_, i) => ({
+    ...TOTAL,
+    starts_at: new Date(2026, 11, 23, 15 - count + i).toISOString(),
+  }));
 
 /** The tile with this label: its number and the line under it. */
 function tile(label: string) {
@@ -233,15 +246,60 @@ describe("Usage page: the graphs", () => {
   });
 
   it.each([
-    ["5-minutes", "per 5 minutes", "14:35", "23 Dec 14:35"],
-    ["hour", "per hour", "14:35", "23 Dec 14:35"],
-    ["month", "per month", "Dec 2026", "Dec 2026"],
-  ] as const)("names steps of %s to fit", async (step, per, name, full) => {
-    const startsAt = step === "month" ? "2026-12-01T00:00:00+05:30" : new Date(2026, 11, 23, 14, 35).toISOString();
-    await openUsage(answer(report({ step, series: [{ ...TOTAL, starts_at: startsAt }] })));
+    ["5-minutes", "timeframe=hour", "per 5 minutes", "14:35", "23 Dec 14:35"],
+    ["hour", "timeframe=day", "per hour", "14:35", "23 Dec 14:35"],
+    ["month", "timeframe=custom&from=2026-01-01&to=2026-12-23", "per month", "Dec 2026", "Dec 2026"],
+  ] as const)("names steps of %s to fit", async (step, query, per, name, full) => {
+    const startsAt =
+      step === "month" ? `2026-12-01T00:00:00${GATEWAY_ZONE}` : new Date(2026, 11, 23, 14, 35).toISOString();
+    await openOn(query, answer(report({ step, series: [{ ...TOTAL, starts_at: startsAt }] })));
 
     expect(axis(`Cost ${per}`)).toEqual([name]);
     expect(pointAt(`Cost ${per}`, 0)).toBe(`${full}Cost$1.9358`);
+  });
+
+  // A time alone could be of any of the days.
+  it.each([
+    ["timeframe=3-days", "23 Dec 14:00"],
+    ["timeframe=custom&from=2026-12-22&to=2026-12-23", "23 Dec 14:00"],
+    ["timeframe=custom&from=2026-12-23&to=2026-12-23", "14:00"],
+    ["timeframe=day", "14:00"],
+  ])("has the date under hourly steps only of more than a day: %s", async (query, name) => {
+    await openOn(query, answer(report({ step: "hour", series: hourly(1) })));
+
+    expect(axis("Cost per hour")).toEqual([name]);
+    expect(axis("Reply time per hour")).toEqual([name]);
+  });
+
+  it("keeps what's pointed at inside the graph, also with few steps", async () => {
+    await openUsage(answer(report({ series: [day(26), day(27)] })));
+
+    for (const title of ["Cost per day", "Refused and failed per day"]) {
+      const width = Number(graph(title).getAttribute("viewBox")!.split(" ")[2]);
+      const sides = [...graph(title).querySelectorAll("rect.step")].flatMap((area) => {
+        const left = Number(area.getAttribute("x"));
+        return [left, left + Number(area.getAttribute("width"))];
+      });
+      // 52 is where the grid begins. Beyond the drawing are the menu and the page's edge.
+      expect(Math.min(...sides)).toBeGreaterThanOrEqual(52);
+      expect(Math.max(...sides)).toBeLessThanOrEqual(width);
+    }
+  });
+
+  it("can show one failure beside thousands of refusals", async () => {
+    await openUsage(answer(report({ series: [day(26, { refused: 5000, failed: 1 }), day(27, { failed: 0 })] })));
+
+    const columns = graph("Refused and failed").querySelectorAll("rect.failed");
+    expect(columns).toHaveLength(1);
+    expect(Number(columns[0].getAttribute("height"))).toBeGreaterThanOrEqual(2);
+  });
+
+  it("numbers the cost's grid right when nothing cost anything", async () => {
+    const free = { real_cost: "0", demo_cost: "0" };
+    await openUsage(answer(report({ total: { ...TOTAL, ...free }, series: [day(26, free), day(27, free)] })));
+
+    const numbers = [...graph("Cost per day").querySelectorAll('text[text-anchor="end"]')];
+    expect(numbers.map((number) => number.textContent)).toEqual(["$0.00", "$0.0002", "$0.0004"]);
   });
 
   it("keeps the names under a graph few, however many steps it has", async () => {

@@ -20,7 +20,7 @@ const PICKS = {
     // Under 10 cents, two decimals would name two grid lines the same.
     tick: (value: number, top: number) =>
       value && top < 0.1 ? formatCost(String(value)) : formatMoney(String(value)),
-    least: 0.0001,
+    least: 0.0004, // so that the grid's numbers are whole ten-thousandths of a dollar
   },
   Tokens: {
     value: (usage: UsageTotals) => tokensOf(usage),
@@ -42,8 +42,8 @@ interface GraphsProps {
   period: string; // the timeframe in words, like "in 30 days"
 }
 
-export default function UsageGraphs({ report, period }: GraphsProps) {
-  const steps = report.series.map((step) => stepName(report.step, step.starts_at));
+export default function UsageGraphs({ report, period, dated }: GraphsProps & { dated: boolean }) {
+  const steps = report.series.map((step) => stepName(report.step, step.starts_at, dated));
   const per = PER_STEP[report.step];
 
   return (

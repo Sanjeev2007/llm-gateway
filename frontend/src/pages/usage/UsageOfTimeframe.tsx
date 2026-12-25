@@ -2,7 +2,7 @@
 import { useCallback, type ReactNode } from "react";
 import type { UsageReport } from "../../api";
 import { LoadingCards } from "../../shared/LoadingCards";
-import { TimeframePicker, useTimeframe, type Timeframe } from "../../shared/TimeframePicker";
+import { TimeframePicker, isLongerThanADay, useTimeframe, type Timeframe } from "../../shared/TimeframePicker";
 import { Unreachable } from "../../shared/Unreachable";
 import { useList } from "../../shared/useList";
 import UsageBreakdown from "./UsageBreakdown";
@@ -47,7 +47,11 @@ export default function UsageOfTimeframe<Report extends UsageReport>({ ask, chil
       {report.total.requests ? (
         <>
           <UsageTiles {...report} />
-          <UsageGraphs report={report} period={PERIODS[page.data.timeframe.timeframe]} />
+          <UsageGraphs
+            report={report}
+            period={PERIODS[page.data.timeframe.timeframe]}
+            dated={isLongerThanADay(page.data.timeframe)}
+          />
           <UsageBreakdown report={report} />
         </>
       ) : (
