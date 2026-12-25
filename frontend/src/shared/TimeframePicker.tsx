@@ -59,6 +59,22 @@ function whyNot(from: string, to: string): string | undefined {
   }
 }
 
+/** The timeframe that these parameters of an address say, or `fallback` when they say none, or a wrong one. */
+export function timeframeOf(
+  asked: string | null | undefined,
+  from: string | null | undefined,
+  to: string | null | undefined,
+  fallback: Exclude<Choice, "custom">
+): Timeframe {
+  if (asked === "custom") {
+    const days = { from: from ?? undefined, to: to ?? undefined };
+    return isDay(days.from) && isDay(days.to) && !whyNot(days.from, days.to)
+      ? { timeframe: asked, ...days }
+      : { timeframe: fallback };
+  }
+  return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
+}
+
 /**
  * The page's timeframe, and how to pick another: the one in its address, or else the one picked on it last, or else
  * `fallback`. `page` names who remembers it.
@@ -72,12 +88,7 @@ export function useTimeframe(
   const from = read("from");
   const to = read("to");
 
-  const timeframe = useMemo((): Timeframe => {
-    if (asked === "custom") {
-      return isDay(from) && isDay(to) && !whyNot(from, to) ? { timeframe: asked, from, to } : { timeframe: fallback };
-    }
-    return { timeframe: CHOICES.find(({ value }) => value === asked)?.value ?? fallback };
-  }, [asked, from, to, fallback]);
+  const timeframe = useMemo(() => timeframeOf(asked, from, to, fallback), [asked, from, to, fallback]);
 
   function pick({ timeframe, from, to }: Timeframe) {
     keep({ timeframe, from, to }); // the page's other parameters stay

@@ -2,10 +2,11 @@
 // "refused". The thicker a band, the more requests, on one scale for the whole map.
 import { useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
-import type { AppTraffic, LiveMap } from "../api";
+import { otherAppsQuery, type AppTraffic, type LiveMap } from "../api";
 import { counted, formatCount } from "../shared/formatCount";
 import { formatWholePercent } from "../shared/formatPercent";
 import { MODE_WORDS } from "../shared/providers";
+import type { Timeframe } from "../shared/TimeframePicker";
 import { useWidth } from "../shared/useWidth";
 
 // Sizes in pixels, as in the mockup (notes/ui/live-map-flow-bands.html), which is 1131 wide.
@@ -42,13 +43,16 @@ interface RightRow {
   bad?: boolean; // red
 }
 
-type Traffic = Pick<LiveMap, "apps" | "other_apps" | "gateway" | "providers"> & { also?: number };
+type Traffic = Pick<LiveMap, "apps" | "other_apps" | "gateway" | "providers"> & {
+  timeframe: Timeframe; // of these numbers
+  also?: number;
+};
 
 function sum(numbers: number[]) {
   return numbers.reduce((total, number) => total + number, 0);
 }
 
-function leftRows({ apps, other_apps, gateway, also }: Traffic): LeftRow[] {
+function leftRows({ apps, other_apps, gateway, timeframe, also }: Traffic): LeftRow[] {
   const rows: LeftRow[] = apps.map((app) => ({
     ...app,
     key: `app ${app.id}`,
@@ -62,7 +66,7 @@ function leftRows({ apps, other_apps, gateway, also }: Traffic): LeftRow[] {
       requests: sum(other_apps.map((app) => app.requests)),
       refused: sum(other_apps.map((app) => app.refused)),
       failed: sum(other_apps.map((app) => app.failed)),
-      to: "/apps",
+      to: `/apps?${otherAppsQuery(timeframe, also)}`, // the Apps page with only these
       threads: other_apps,
     });
   }

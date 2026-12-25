@@ -1,31 +1,51 @@
 """Dashboard addresses for the Apps page: the list of apps, its search box, and the search by key."""
-from fastapi import APIRouter, Request
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import ColumnElement
 
 from app.core.db import PositiveInteger
+from app.core.timeframe import timeframe_or
 from app.schemas.apps import AppSearch
 from app.schemas.keys import KeySearch
 from app.services import app_list, keys
+from app.services.live_map import is_other_busy_app
 from app.services.role_check import Admin
 
 router = APIRouter()
 
 
-async def _page(request: Request, search: str = "", after: int | None = None) -> dict:
+def _other_busy_apps(
+    others: bool = False,
+    also: PositiveInteger | None = None,
+    span: tuple[datetime, datetime] = timeframe_or("3-days"),
+) -> ColumnElement[bool] | None:
+    """With `others`, the list is only the Live map's "other busy apps". The rest says which map: its timeframe and
+    the app added to it."""
+    return is_other_busy_app(*span, also) if others else None
+
+
+Only = Annotated[ColumnElement[bool] | None, Depends(_other_busy_apps)]
+
+
+async def _page(request: Request, only: ColumnElement[bool] | None, search: str = "", after: int | None = None) -> dict:
     state = request.app.state
-    page = await app_list.list_apps(state.session_factory, state.clock.now(), state.clock.today(), search, after)
+    now, today = state.clock.now(), state.clock.today()
+    page = await app_list.list_apps(state.session_factory, now, today, search, after, only)
     return {"price_list": state.settings.price_list, **page}
 
 
 # Never a search here: what's typed may be a part of a key, and an address is kept, as in a browser's history.
 @router.get("/apps")
-async def list_apps(request: Request, after: PositiveInteger | None = None) -> dict:
-    return await _page(request, after=after)
+async def list_apps(request: Request, only: Only, after: PositiveInteger | None = None) -> dict:
+    return await _page(request, only, after=after)
 
 
 # A POST for the same reason, though it only looks: everyone approved may (role_check.py).
 @router.post("/apps/search")
-async def search_apps(asked: AppSearch, request: Request) -> dict:
-    return await _page(request, asked.search, asked.after)
+async def search_apps(asked: AppSearch, request: Request, only: Only) -> dict:
+    return await _page(request, only, asked.search, asked.after)
 
 
 # A POST, because each match is saved as a look, and so that no part of a key ends up in an address.

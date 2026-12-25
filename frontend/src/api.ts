@@ -106,6 +106,7 @@ interface AppList {
   price_list: PriceList;
   apps: AppRow[]; // 50 at a time, by name, deleted ones last
   more: boolean;
+  of?: number; // kept to the Live map's "other busy apps": how many those are, whatever is searched
 }
 
 export interface AppBudget extends Budget {
@@ -435,11 +436,18 @@ type AppId = number | string; // a string when it comes from the page's address
 
 const appPath = (appId: AppId) => `/api/apps/${encodeURIComponent(appId)}`;
 
+// The query that keeps the Apps list to the Live map's "other busy apps", and says of which map: its timeframe and
+// the app added to it. The Apps page has it in its own address too.
+export function otherAppsQuery(timeframe: Timeframe, also?: number) {
+  return `${new URLSearchParams({ others: "true", ...timeframe, ...(also && { also: String(also) }) })}`;
+}
+
 // `search` finds apps by their name or a developer's name or email, and `after` is the last row's app id, for
 // "Load more". What was searched may be part of a key, so it goes in the body, never in the address.
-export function getApps(search = "", after?: number) {
-  if (search) return callGateway<AppList>("POST", "/api/apps/search", { search, after });
-  return callGateway<AppList>("GET", after === undefined ? "/api/apps" : `/api/apps?after=${after}`);
+export function getApps(search = "", after?: number, others = "") {
+  if (search) return callGateway<AppList>("POST", `/api/apps/search${others && `?${others}`}`, { search, after });
+  const query = [others, after !== undefined && `after=${after}`].filter(Boolean).join("&");
+  return callGateway<AppList>("GET", query ? `/api/apps?${query}` : "/api/apps");
 }
 
 export function getApp(appId: AppId) {

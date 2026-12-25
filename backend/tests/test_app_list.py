@@ -1,4 +1,5 @@
-"""Tasks 53, 138 and 148: the list of apps on the Apps page, its search box, and 50 at a time."""
+"""Tasks 53, 138, 148 and 150: the list of apps on the Apps page, its search box, 50 at a time, and the list kept to the
+Live map's "other busy apps"."""
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -840,3 +841,119 @@ async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(ad
         assert len(found) == len(by_the_rule)
         # Both answers come up, also among those that were $0.
         assert by_the_rule & was_zero and was_zero - by_the_rule, today
+
+
+async def _send(engine, name, requests, *, at=None, deleted=False):
+    """An app that sent this many requests."""
+    app_id = await _add_app(engine, name, deleted=deleted)
+    key = await _add_key(engine, app_id)
+    for _ in range(requests):
+        await add_request(engine, key, at or NOW - timedelta(hours=1))
+    return app_id
+
+
+async def _others(browser, query, search=""):
+    """The Apps list behind the map's line, and the names on the map's side of it."""
+    if search:
+        answer = await browser.post(f"/api/apps/search?others=true&{query}", json={"search": search})
+    else:
+        answer = await browser.get(f"/api/apps?others=true&{query}")
+    assert answer.status_code == 200, answer.json()
+    return answer.json()
+
+
+async def _map(browser, query):
+    return (await browser.get(f"/api/live-map?{query}")).json()
+
+
+async def _busy_and_others(engine):
+    """20 apps that are drawn, 3 behind them, and some that the line doesn't stand for."""
+    for n in range(1, 21):
+        await _send(engine, f"busy {n:02}", 3)
+    ids = {name: await _send(engine, name, 1) for name in ("other a", "other b", "other c")}
+    await _send(engine, "quiet", 0)
+    await _send(engine, "deleted and busy", 9, deleted=True)
+    await _send(engine, "last week only", 2, at=NOW - timedelta(days=5))
+    return ids
+
+
+@pytest.mark.parametrize(
+    ("query", "others"),
+    [
+        ("timeframe=day", ["other a", "other b", "other c"]),
+        ("timeframe=week", ["last week only", "other a", "other b", "other c"]),
+        ("timeframe=custom&from=2026-12-18&to=2026-12-18", []),  # one app, which is one of the 20 busiest then
+        ("timeframe=custom&from=2026-12-18&to=2026-12-23", ["last week only", "other a", "other b", "other c"]),
+    ],
+)
+async def test_the_other_busy_apps_are_the_ones_the_map_counts(admin, engine, query, others):
+    await _busy_and_others(engine)
+
+    listed = await _others(admin, query)
+
+    assert [app["name"] for app in listed["apps"]] == others
+    assert listed["of"] == len(others) == len((await _map(admin, query))["other_apps"])
+    assert {app["id"] for app in listed["apps"]} == {app["id"] for app in (await _map(admin, query))["other_apps"]}
+
+
+async def test_the_app_added_to_the_map_is_not_one_of_the_others(admin, engine):
+    ids = await _busy_and_others(engine)
+    query = f"timeframe=day&also={ids['other b']}"
+
+    listed = await _others(admin, query)
+
+    assert [app["name"] for app in listed["apps"]] == ["other a", "other c"]
+    assert listed["of"] == len((await _map(admin, query))["other_apps"]) == 2
+
+
+async def test_a_search_narrows_the_other_busy_apps_down(admin, engine):
+    ids = await _busy_and_others(engine)
+    for app_id in (ids["other c"], await _id_of(engine, "busy 01"), await _id_of(engine, "quiet")):
+        await _add_developer(engine, app_id, "Sam", "sam@example.com")
+
+    found = await _others(admin, "timeframe=day", "sam")
+
+    assert [(app["name"], app["found_by_developers"]) for app in found["apps"]] == [("other c", ["Sam"])]
+    assert found["of"] == 3  # the line's own number, not the search's
+    assert (await _others(admin, "timeframe=day", "busy"))["apps"] == []
+
+
+async def test_the_other_busy_apps_load_50_at_a_time(admin, engine):
+    for n in range(1, 21):
+        await _send(engine, f"busy {n:02}", 2)
+    for n in range(1, 53):
+        await _send(engine, f"other {n:02}", 1)
+
+    first = await _others(admin, "timeframe=day")
+    rest = await _others(admin, f"timeframe=day&after={first['apps'][-1]['id']}")
+
+    assert (len(first["apps"]), first["more"], first["of"]) == (50, True, 52)
+    assert ([app["name"] for app in rest["apps"]], rest["more"]) == (["other 51", "other 52"], False)
+
+
+async def test_more_other_busy_apps_take_no_more_queries(admin, engine):
+    await _busy_and_others(engine)
+    ask = lambda browser: _others(browser, "timeframe=day")
+    before = len(await queries_of(admin, ask))
+
+    for n in range(5):
+        await _send(engine, f"more {n}", 1)
+
+    assert len(await queries_of(admin, ask)) == before
+
+
+async def test_a_viewer_gets_the_other_busy_apps(admin, engine):
+    await _busy_and_others(engine)
+    async with viewer_of(admin, engine) as viewer:
+
+        assert await _others(viewer, "timeframe=day") == await _others(admin, "timeframe=day")
+
+
+@pytest.mark.parametrize(
+    "query", ["timeframe=year", "timeframe=custom", "timeframe=custom&from=2026-12-23&to=2026-12-01", "also=0"]
+)
+async def test_a_wrong_map_is_refused(admin, query):
+    refused = await admin.get(f"/api/apps?others=true&{query}")
+
+    assert refused.status_code == 400
+    assert refused.json()["error"]["type"] == "bad_request"

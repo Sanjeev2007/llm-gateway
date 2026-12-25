@@ -123,7 +123,7 @@ describe("the Live map", () => {
     expect(window.location.pathname).toBe("/apps/4");
   });
 
-  it("makes one row of all other busy apps, with a thread for each, that opens the Apps page", async () => {
+  it("makes one row of all other busy apps, with a thread for each, that opens the Apps page with only these", async () => {
     widthIs(1131);
     await openBands([app(1, "Pilot")], {
       otherApps: [
@@ -134,9 +134,20 @@ describe("the Live map", () => {
 
     expect(words("2 other busy apps:")).toEqual(["2 other busy apps", "80"]);
     expect(flow("2 other busy apps:")).toHaveAttribute("aria-label", "2 other busy apps: 80 requests, 4 refused, 6 failed");
-    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps");
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps?others=true&timeframe=3-days");
     const [first, second] = bands("2 other busy apps:");
     expect(first.height / second.height).toBeCloseTo(50 / 30);
+  });
+
+  it.each([
+    ["timeframe=week&also=7", "timeframe=week&also=7"],
+    ["timeframe=custom&from=2026-12-14&to=2026-12-20", "timeframe=custom&from=2026-12-14&to=2026-12-20"],
+  ])("says of which map the other apps are: %s", async (shown, linked) => {
+    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?${shown}`]: [traffic([app(7, "Pilot")], undefined, others(2))] });
+
+    await open(`/?${shown}`);
+
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", `/apps?others=true&${linked}`);
   });
 
   it("says 1 other busy app for one", async () => {

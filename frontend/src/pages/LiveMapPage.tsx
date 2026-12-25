@@ -13,8 +13,8 @@ import { getApps, getLiveMap, type AppName, type AppRow, type LiveMap, type Me }
 import Icon from "../Icon";
 import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
-import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
+import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
 import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
@@ -27,23 +27,6 @@ import { Tiles } from "./LiveMapTiles";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
-
-// How the page says each choice, and the period just as long before it, which the tiles compare with. A custom one
-// has its dates in the card's heading, and "this period" beside each number.
-const PERIODS = {
-  hour: ["last hour", "hour"],
-  day: ["last 24 hours", "24 hours"],
-  "3-days": ["last 3 days", "3 days"],
-  week: ["last 7 days", "7 days"],
-  month: ["last 30 days", "30 days"],
-  custom: ["this period", "period"],
-};
-
-function periodWords({ timeframe, from, to }: Timeframe) {
-  const [period, length] = PERIODS[timeframe];
-  const dates = from && to && (from === to ? formatDay(from) : `${formatDay(from)} to ${formatDay(to)}`);
-  return { heading: dates || period, period, before: `vs the ${length} before` };
-}
 
 // The app the search added to the map, in the page's address (?also=…) beside the timeframe, and remembered too.
 function useAddedApp(): [number | undefined, (app: number | undefined) => void] {
@@ -105,7 +88,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
 }
 
 type Words = ReturnType<typeof periodWords>;
-type Shown = LiveMap & { words: Words; also?: number };
+type Shown = LiveMap & { words: Words; timeframe: Timeframe; also?: number };
 
 // The apps with this text in their name, or in a developer's name or email, as many as the gateway gives at once.
 // A deleted one is never on the map. They come last, so with one among them there's no other app left to ask for.

@@ -155,17 +155,29 @@ def newest_months() -> Select:
 
 
 async def list_apps(
-    session_factory: async_sessionmaker[AsyncSession], now: datetime, today: date, search: str, after: int | None
+    session_factory: async_sessionmaker[AsyncSession],
+    now: datetime,
+    today: date,
+    search: str,
+    after: int | None,
+    only: ColumnElement[bool] | None = None,
 ) -> dict:
-    """50 apps, and whether there are more behind these. `after` is the id of the last app shown."""
-    query = select(App).where(*_matches(search, today)).order_by(*ORDER).limit(ROWS_TO_READ)
+    """50 apps, and whether there are more behind these. `after` is the id of the last app shown.
+
+    `only` keeps the list to some of the apps, and then "of" says how many those are, whatever is searched.
+    """
+    kept_to = [] if only is None else [only]
+    query = select(App).where(*kept_to, *_matches(search, today)).order_by(*ORDER).limit(ROWS_TO_READ)
     if after is not None:
         # Behind where that app is now, also if it was renamed or deleted and no longer matches.
         last = aliased(App)
         query = query.where(last.id == after, tuple_(*ORDER) > tuple_(last.is_deleted, func.lower(last.name)))
     async with session_factory() as session:
         apps, more = first_page((await session.scalars(query)).all())
-    return {"apps": await _rows(session_factory, apps, now, today, search), "more": more}
+        total = {}
+        if only is not None:
+            total = {"of": await session.scalar(select(func.count()).select_from(App).where(only))}
+    return {"apps": await _rows(session_factory, apps, now, today, search), "more": more, **total}
 
 
 async def list_apps_by_id(
