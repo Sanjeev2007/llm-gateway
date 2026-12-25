@@ -15,7 +15,7 @@ import {
   pass,
   press,
   refused,
-  type,
+  search,
   unreachable,
 } from "../test-gateway";
 
@@ -152,11 +152,6 @@ describe("the People page", () => {
     expect(heading("Waiting for approval")).toBeInTheDocument();
   });
 
-  async function search(words: string) {
-    type("Search people", words);
-    await pass(500);
-  }
-
   const person = (username: string) => ({ username, email: `${username}@example.com`, role: "viewer", status: "approved" });
 
   it("shows during a search only the lists with a match", async () => {
@@ -165,7 +160,7 @@ describe("the People page", () => {
     await open("/people");
     expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
 
-    await search("vic");
+    await search("Search people", "vic");
 
     expect(row("People", /vic/)).toBeInTheDocument();
     expect(list("People").getByText("1")).toHaveClass("count");
@@ -179,7 +174,7 @@ describe("the People page", () => {
     gateway({ "/api/me": [answer(ADMIN)], "/api/people": [answer(LISTS)], "/api/people?search=zz": [answer(none)] });
     await open("/people");
 
-    await search("zz");
+    await search("Search people", "zz");
 
     expect(screen.getAllByText("No one matches")).toHaveLength(1);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -196,9 +191,9 @@ describe("the People page", () => {
       "/api/people?search=zzz": [later.reply],
     });
     await open("/people");
-    await search("zz");
+    await search("Search people", "zz");
 
-    await search("zzz");
+    await search("Search people", "zzz");
     expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
 
     await later.release(answer(none));
@@ -255,7 +250,7 @@ describe("the People page", () => {
     await open("/people");
     await press("People");
 
-    await search("asha");
+    await search("Search people", "asha");
 
     expect(toggle("People")).toHaveAttribute("aria-expanded", "false");
     expect(list("People").getByText("1")).toHaveClass("count");
@@ -273,14 +268,14 @@ describe("the People page", () => {
     });
     await open("/people");
 
-    await search("asha");
+    await search("Search people", "asha");
     expect(heading("Only you so far")).not.toBeInTheDocument();
     expect(row("People", /asha/)).toBeInTheDocument();
 
-    await search("zz");
+    await search("Search people", "zz");
     expect(screen.getByText("No one matches")).toBeInTheDocument();
 
-    await search("");
+    await search("Search people", "");
     expect(heading("Only you so far")).not.toBeInTheDocument();
     expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
 
@@ -298,7 +293,7 @@ describe("the People page", () => {
       "/api/people/more?list=people&after=bo&search=example": [answer(part([person("cy")], 3))],
     });
     await open("/people");
-    await search("example");
+    await search("Search people", "example");
 
     await press("Load more");
 

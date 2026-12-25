@@ -390,7 +390,7 @@ async def test_status_unused_finds_the_apps_whose_row_says_so_also_at_a_months_e
     assert set(await _names_of(admin, today, "status:active")) == {"Added since", "Used since"}
 
 
-async def test_the_live_maps_box_and_a_viewer_search_by_field_too(admin, engine):
+async def test_a_viewer_can_search_by_field_too(admin, engine):
     await _add_app(engine, "Pilot", deleted=True)
     async with viewer_of(admin, engine) as viewer:
 

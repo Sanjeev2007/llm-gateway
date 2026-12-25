@@ -26,6 +26,7 @@ import {
   pickFrom,
   press,
   refused,
+  search,
   type,
   type Reply,
 } from "../test-gateway";
@@ -101,11 +102,6 @@ function dashboardWith(replies: Record<string, Reply[]> = {}) {
 const box = (label: string) => screen.getByRole("textbox", { name: label });
 const names = () => screen.getAllByRole("row").slice(1).map((row) => row.querySelector("b > span")?.textContent);
 const rowText = () => screen.getAllByRole("row").slice(1).map((row) => row.textContent).join(" ");
-
-async function search(label: string, words: string) {
-  type(label, words);
-  await pass(500);
-}
 
 async function enter(label: string) {
   fireEvent.submit(box(label));

@@ -15,7 +15,7 @@ import {
   pickFrom,
   press,
   refused,
-  type,
+  search,
   typeDate,
   unreachable,
   type Reply,
@@ -54,11 +54,6 @@ function audit(replies: Record<string, Reply[]>) {
 
 /** Each row's "What", top to bottom. */
 const listed = () => screen.queryAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[3]?.textContent);
-
-async function search(words: string) {
-  type("Search the audit", words);
-  await pass(500);
-}
 
 fakeTimersForEachTest();
 
@@ -101,13 +96,13 @@ describe("Audit page", () => {
     });
     await open("/audit");
     await pickFrom("Who", "tom");
-    await search(" marked down ");
+    await search("Search the audit", " marked down ");
     expect(listed()).toEqual(["Removed person4", "Removed person3"]);
     expect(screen.getByText("2 of 3 entries")).toBeInTheDocument();
     await press("Load more");
     expect(listed()).toEqual([4, 3, 1].map((id) => `Removed person${id}`));
     expect(screen.getByText("3 entries")).toBeInTheDocument();
-    await search("");
+    await search("Search the audit", "");
     expect(listed()).toEqual(["Removed person6", "Removed person5"]);
     expect(callsTo(fetch, "/api/audit?who=tom&timeframe=week")).toHaveLength(2);
   });
@@ -120,12 +115,12 @@ describe("Audit page", () => {
     });
     await open("/audit");
     const box = screen.getByRole("textbox", { name: "Search the audit" });
-    await search("zebra");
+    await search("Search the audit", "zebra");
     expect(listed()).toEqual(["Removed person2", "Removed person1"]); // the older list, until the answer
     await none.release(list([]));
     expect(screen.getByText("Nothing matches these filters")).toBeInTheDocument();
     expect(screen.getByText("0 entries")).toBeInTheDocument();
-    await search("zebras");
+    await search("Search the audit", "zebras");
     expect(heading("Can't reach the gateway")).toBeInTheDocument();
     expect(box).toBeInTheDocument();
     expect(box).toHaveValue("zebras");

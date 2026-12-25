@@ -97,6 +97,12 @@ export async function typeDate(label: string, value: string) {
   await pass();
 }
 
+// Types in a search box and waits until it has searched.
+export async function search(label: string, words: string) {
+  type(label, words);
+  await pass(500);
+}
+
 // Picks from a list. It opens with a short delay, and what's picked may be asked for only after a pause.
 export async function pickFrom(label: string, choice: string) {
   fireEvent.click(screen.getByRole("combobox", { name: label }));
