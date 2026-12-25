@@ -367,6 +367,12 @@ describe("Usage page: by model and why", () => {
     ]);
   });
 
+  it("says one request, not 1 requests", async () => {
+    await openUsage(answer(report({ total: { ...TOTAL, refused: 1, failed: 0 } })));
+
+    expect(card("Why refused or failed").getByText("1 request")).toBeInTheDocument();
+  });
+
   it("says when nothing was refused or failed, and when no model was reached", async () => {
     const total = { ...TOTAL, refused: 0, failed: 0 };
     await openUsage(answer(report({ total, reasons: [], models: [] })));

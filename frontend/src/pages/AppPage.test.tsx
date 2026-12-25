@@ -667,6 +667,20 @@ describe("an app's page: budgets", () => {
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
   });
 
+  // By the same rule as "Budget this month" on the Usage tab.
+  it.each([
+    ["a live app's as nothing", false, "100%"],
+    ["a deleted app's as spent", true, "20%"],
+  ])("draws the bar with an ended month's spending of %s", async (_, deleted, leftPart) => {
+    const months = [{ starts_on: "2026-10-23", added: "100.00", spent: "80.00", ended: true }];
+    const stopped = budget({ monthly_amount: "0.00", left: "20.00", reserved: "0.00", months });
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ deleted, budgets: [stopped] }))] });
+
+    await open(PAGE);
+
+    expect(document.querySelector<HTMLElement>(".budgets .bar i")!.style.width).toBe(leftPart);
+  });
+
   it("says nothing of past months before the first one has ended", async () => {
     const first = budget({ months: budget().months.slice(0, 1) });
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [first] }))] });

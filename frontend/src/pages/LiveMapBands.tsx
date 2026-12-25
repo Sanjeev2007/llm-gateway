@@ -3,7 +3,7 @@
 import { useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import type { AppTraffic, LiveMap } from "../api";
-import { formatCount } from "../shared/formatCount";
+import { counted, formatCount } from "../shared/formatCount";
 import { formatWholePercent } from "../shared/formatPercent";
 import { MODE_WORDS } from "../shared/providers";
 import { useWidth } from "../shared/useWidth";
@@ -19,10 +19,6 @@ const APP_ROW = { gap: 6, least: 19 }; // a row holds a band and a line of text
 const END_ROW = { gap: 16, least: 54 }; // a row on the right holds two lines
 const COLOURS = 5; // they repeat, so that neighbours always differ
 const bandColour = (place: number) => `a${(place % COLOURS) + 1}`;
-
-export function counted(count: number, word: string) {
-  return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
-}
 
 // A row on the left: an app, all the other apps together, or the unknown keys.
 interface LeftRow {
