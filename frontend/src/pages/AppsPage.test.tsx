@@ -402,19 +402,25 @@ describe("the Live map's other busy apps", () => {
     expect(names()).toEqual(["Report writer"]);
   });
 
-  it("show on Enter the apps whose key matches, as the plain page does", async () => {
-    server({
-      [MONTH]: [some([APPS[1]])],
-      [WITHIN]: [some([], 1)],
-      "/api/keys/search": [answer({ matches: [{ app_id: 1, cancelled: false }], apps: [APPS[0]] })],
-    });
+  it("are searched without the keys, whose apps may be others, and say nothing of Enter", async () => {
+    const fetch = server({ [MONTH]: [some([APPS[1]])], [WITHIN]: [some([], 1)] });
     await open(OTHERS);
+    expect(box()).toHaveAttribute("placeholder", "Name, developer, or status:unused");
     type("Search apps", "8f3k");
 
     fireEvent.submit(box());
     await pass();
 
-    expect(names()).toEqual(["Survey chat Key match"]);
+    expect(callsTo(fetch, "/api/keys/search")).toHaveLength(0);
+    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+  });
+
+  it.each(["-5", "1.5", "2147483648", "x"])("are listed without an added app that can't be one: %s", async (also) => {
+    server({ [MONTH]: [some([APPS[1]])] });
+
+    await open(`${OTHERS}&also=${also}`);
+
+    expect(names()).toEqual(["Report writer"]);
   });
 
   it("say when none are left, and not that there are no apps", async () => {

@@ -11,6 +11,7 @@ import {
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { getApps, getLiveMap, type AppName, type AppRow, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
+import { appIdOf } from "../shared/appIdOf";
 import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -31,9 +32,7 @@ import "./LiveMapPage.css";
 // The app the search added to the map, in the page's address (?also=…) beside the timeframe, and remembered too.
 function useAddedApp(): [number | undefined, (app: number | undefined) => void] {
   const [read, pick] = useKeptAddress("live map added app", "also");
-  const asked = Number(read("also"));
-  // What can't be an app's id isn't sent on, so a wrong address shows the map without it.
-  const also = Number.isInteger(asked) && asked > 0 && asked < 2 ** 31 ? asked : undefined;
+  const also = appIdOf(read("also")); // a wrong address shows the map without it
 
   const setAlso = (app: number | undefined) => pick({ also: app?.toString() }); // the timeframe stays
 

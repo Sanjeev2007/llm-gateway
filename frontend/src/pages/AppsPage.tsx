@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { appChangeCount, getApps, otherAppsQuery, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
+import { appIdOf } from "../shared/appIdOf";
 import { DemoTag } from "../shared/DemoTag";
 import { foundBy } from "../shared/foundBy";
 import { counted, formatCount } from "../shared/formatCount";
@@ -46,12 +47,13 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
     return <AppList key="all" role={role} />;
   }
   const timeframe = timeframeOf(address.get("timeframe"), address.get("from"), address.get("to"), "3-days");
-  const also = Number(address.get("also")) || undefined;
+  const also = appIdOf(address.get("also"));
   return <AppList key={key} role={role} others={{ timeframe, also, visit: key }} />;
 }
 
 function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   const isAdmin = role === "admin";
+  const searchesKeys = isAdmin && !others; // a key's app may be none of the other busy ones
   const navigate = useNavigate();
   // What's searched is kept for the whole list, and apart from it for each visit from the map, so Back finds it.
   const visit = others ? ` ${others.visit}` : "";
@@ -59,7 +61,7 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   const [search, setSearch] = useKept(`apps search${visit}`, "");
   const load = useCallback(() => getApps(search, undefined, query), [search, query]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
-  const { found, asked, dropFound, findKeys } = useKeySearch(isAdmin, `apps key search${visit}`);
+  const { found, asked, dropFound, findKeys } = useKeySearch(searchesKeys, `apps key search${visit}`);
   const loaded = page.state === "loaded" ? page.data : undefined;
 
   // The apps a key was found in come first, then those found by name or developer, each app once. While a newer
@@ -88,7 +90,7 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   // What an empty list says. An admin is told about Enter, which nothing else on the page says.
   function nothing() {
     if (loaded?.of === 0) return "No other busy apps in this period any more";
-    return isAdmin && !asked ? "No apps match. Press Enter to search the keys." : "No apps match";
+    return searchesKeys && !asked ? "No apps match. Press Enter to search the keys." : "No apps match";
   }
 
   return (
@@ -113,7 +115,7 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
           <div className="filters">
             <SearchBox
               label="Search apps"
-              placeholder={isAdmin ? "Name, developer, key, or status:unused" : "Name, developer, or status:unused"}
+              placeholder={searchesKeys ? "Name, developer, key, or status:unused" : "Name, developer, or status:unused"}
               start={search}
               onSearch={setSearch}
               onType={dropFound}
@@ -135,8 +137,8 @@ const NO_KEYS: KeyMatches = { matches: [], apps: [] };
 // What a key search found, the text it was asked for, and how many changes to apps had gone through by then.
 const NOT_ASKED = { part: "", found: NO_KEYS, changes: 0 };
 
-// Whose keys hold what's typed. Only for admins, and only on Enter: each match is saved as a look in the audit.
-function useKeySearch(isAdmin: boolean, name: string) {
+// Whose keys hold what's typed. Only if `allowed`, and only on Enter: each match is saved as a look in the audit.
+function useKeySearch(allowed: boolean, name: string) {
   // Kept with the search, so that coming back to the page doesn't ask again: that would be another look.
   const [kept, keep] = useKept(name, NOT_ASKED);
   // Dropped after a change to an app, or a row could show it as it was. Only Enter asks again.
@@ -158,7 +160,7 @@ function useKeySearch(isAdmin: boolean, name: string) {
   async function findKeys(typed: string) {
     // "key:8f3k" asks for 8f3k, as the part alone does.
     const part = typed.trim().replace(/^key:\s*/i, "");
-    if (!isAdmin || !part || asked === part) {
+    if (!allowed || !part || asked === part) {
       return;
     }
     setAsked(part);
@@ -180,7 +182,7 @@ function useKeySearch(isAdmin: boolean, name: string) {
   }
 
   // A viewer, who may have been an admin when it was found, sees none of it.
-  return { found: isAdmin ? current.found : NO_KEYS, asked, dropFound, findKeys };
+  return { found: allowed ? current.found : NO_KEYS, asked, dropFound, findKeys };
 }
 
 // `none`: what an empty list says, if it says something.
