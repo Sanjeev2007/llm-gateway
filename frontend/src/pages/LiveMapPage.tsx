@@ -19,7 +19,7 @@ import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
 import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
-import { useAddress } from "../shared/useAddress";
+import { useKeptAddress } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import { LiveMapBands } from "./LiveMapBands";
 import { Tiles } from "./LiveMapTiles";
@@ -44,20 +44,20 @@ function periodWords({ timeframe, from, to }: Timeframe) {
   return { heading: dates || period, period, before: `vs the ${length} before` };
 }
 
-// The app the search added to the map, kept in the page's address (?also=…) beside the timeframe.
+// The app the search added to the map, in the page's address (?also=…) beside the timeframe, and remembered too.
 function useAddedApp(): [number | undefined, (app: number | undefined) => void] {
-  const [address, changeAddress] = useAddress();
-  const asked = Number(address.get("also"));
+  const [read, pick] = useKeptAddress("live map added app", "also");
+  const asked = Number(read("also"));
   // What can't be an app's id isn't sent on, so a wrong address shows the map without it.
   const also = Number.isInteger(asked) && asked > 0 && asked < 2 ** 31 ? asked : undefined;
 
-  const setAlso = (app: number | undefined) => changeAddress({ also: app?.toString() }); // the timeframe stays
+  const setAlso = (app: number | undefined) => pick({ also: app?.toString() }); // the timeframe stays
 
   return [also, setAlso];
 }
 
 export default function LiveMapPage({ role }: { role: Me["role"] }) {
-  const [timeframe, setTimeframe] = useTimeframe("hour");
+  const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
   // Both come back with their numbers, so the words and marks on the page are always those of the map shown.

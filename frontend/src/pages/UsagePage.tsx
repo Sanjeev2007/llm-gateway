@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useLocation } from "react-router";
 import { getUsage, type AppUsage, type PriceList, type Usage } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -11,7 +10,8 @@ import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
-import UsageOfTimeframe, { UsagePicker } from "./usage/UsageOfTimeframe";
+import { TimeframePicker, type Timeframe } from "../shared/TimeframePicker";
+import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
 import { costOf, formatAnswered, formatUsageCost, tokensOf } from "./usage/usageWords";
 import "./UsagePage.css";
 
@@ -20,17 +20,21 @@ const FIRST_APPS = 12;
 const MORE_APPS = 50;
 
 export default function UsagePage() {
+  const [timeframe, setTimeframe] = useUsageTimeframe("usage");
+
   return (
     <>
       <PageHead title="Usage" description="Added up from the request log.">
-        <UsagePicker />
+        <TimeframePicker value={timeframe} onPick={setTimeframe} />
       </PageHead>
       <div className="usage">
-        <UsageOfTimeframe ask={getUsage}>
+        <UsageOfTimeframe page="usage" timeframe={timeframe} ask={getUsage}>
           {(usage) => (
             <>
               {usage.price_list === "demo" && <DemoTag />}
-              {usage.apps.length > 0 && <ByApp apps={usage.apps} priceList={usage.price_list} />}
+              {usage.apps.length > 0 && (
+                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} />
+              )}
             </>
           )}
         </UsageOfTimeframe>
@@ -39,8 +43,10 @@ export default function UsagePage() {
   );
 }
 
-function ByApp({ apps, priceList }: { apps: Usage["apps"]; priceList: PriceList }) {
+function ByApp({ apps, priceList, timeframe }: { apps: Usage["apps"]; priceList: PriceList; timeframe: Timeframe }) {
   const [shown, setShown] = useState(FIRST_APPS);
+  // An app's page opens on the same timeframe, also when this one is the default: it remembers one of its own.
+  const search = `?${new URLSearchParams(Object.entries(timeframe))}`;
 
   return (
     <section className="card usage-apps">
@@ -63,7 +69,7 @@ function ByApp({ apps, priceList }: { apps: Usage["apps"]; priceList: PriceList 
         </thead>
         <tbody>
           {apps.slice(0, shown).map((usage) => (
-            <Row key={usage.app?.id ?? "no app"} usage={usage} priceList={priceList} />
+            <Row key={usage.app?.id ?? "no app"} usage={usage} priceList={priceList} search={search} />
           ))}
         </tbody>
       </TableBox>
@@ -73,10 +79,8 @@ function ByApp({ apps, priceList }: { apps: Usage["apps"]; priceList: PriceList 
   );
 }
 
-function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
+function Row({ usage, priceList, search }: { usage: AppUsage; priceList: PriceList; search: string }) {
   const { app } = usage;
-  // The timeframe is in this page's address, and the app's page reads it from its own.
-  const { search } = useLocation();
   const numbers = (
     <>
       <td className="num">{formatCount(usage.requests)}</td>

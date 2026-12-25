@@ -18,7 +18,7 @@ import {
   widthIs,
 } from "../test-gateway";
 
-const MAP = "/api/live-map?timeframe=hour";
+const MAP = "/api/live-map?timeframe=3-days";
 const DAY = "/api/live-map?timeframe=day";
 
 const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
@@ -97,7 +97,7 @@ describe("the Live map", () => {
   it("shows each app with its requests, and its name opens its page", async () => {
     await openBands([app(4, "Survey chat"), app(7, "Pilot", { requests: 1284 }), app(9, "Quiet", { requests: 0 })]);
 
-    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
     expect(screen.getByText("Thicker = more requests")).toBeInTheDocument();
     expect(words("Survey chat:")).toEqual(["Survey chat", "3"]);
     expect(words("Pilot:")).toEqual(["Pilot", "1,284"]);
@@ -504,11 +504,11 @@ describe("the Live map", () => {
 
   const list = () => screen.getByRole("combobox", { name: "Timeframe" });
 
-  it("opens on the last hour and says so", async () => {
+  it("opens on the last 3 days and says so", async () => {
     await openMap(traffic([app(1, "Pilot")]));
 
-    expect(list()).toHaveTextContent("Last hour");
-    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(list()).toHaveTextContent("3 days");
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
   });
 
   it.each([
@@ -523,7 +523,7 @@ describe("the Live map", () => {
 
     expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
-    expect(document.body).not.toHaveTextContent(/last hour/i);
+    if (timeframe !== "3-days") expect(document.body).not.toHaveTextContent(/last 3 days/i);
   });
 
   it.each([
@@ -546,7 +546,7 @@ describe("the Live map", () => {
     await pickFrom("Timeframe", "1 day");
     expect(window.location.search).toBe("?timeframe=day");
     expect(flow("Pilot:")).toBe(row); // not drawn anew
-    expect(heading("Traffic, last hour")).toBeInTheDocument();
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
     expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
 
@@ -562,7 +562,7 @@ describe("the Live map", () => {
     await open();
 
     await pickFrom("Timeframe", "1 day");
-    await pickFrom("Timeframe", "Last hour");
+    await pickFrom("Timeframe", "3 days");
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
 
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
@@ -571,7 +571,7 @@ describe("the Live map", () => {
 
 describe("the Live map's search for an app", () => {
   const SEARCH = "POST /api/apps/search";
-  const also = (id: number, timeframe = "hour") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
+  const also = (id: number, timeframe = "3-days") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
   const page = (more: boolean, names: [id: number, name: string, status?: string][]) =>
     answer({ price_list: "real", more, apps: names.map(([id, name, status = "active"]) => ({ id, name, status })) });
   const found = (...names: [id: number, name: string, status?: string][]) => page(false, names);
@@ -948,9 +948,9 @@ describe("the Live map's tiles", () => {
     await openTiles(TILES);
 
     expect(LABELS.map(says)).toEqual([
-      ["184", "▲ 14% vs the hour before", ""],
-      ["98.4%", "▼ 0.4 pts vs the hour before", "refused 2 · failed 1"],
-      ["3.2 s", "▲ 0.3 s vs the hour before", "median 1.5 s"],
+      ["184", "▲ 14% vs the 3 days before", ""],
+      ["98.4%", "▼ 0.4 pts vs the 3 days before", "refused 2 · failed 1"],
+      ["3.2 s", "▲ 0.3 s vs the 3 days before", "median 1.5 s"],
       ["$79.15", "30% of $260.00 budget", ""],
     ]);
   });
@@ -980,16 +980,16 @@ describe("the Live map's tiles", () => {
       reply_time: { ...TILES.reply_time, p95_ms: 800 },
     });
 
-    expect(says("Requests per minute").slice(0, 2)).toEqual(["0.5", "▼ 50% vs the hour before"]);
+    expect(says("Requests per minute").slice(0, 2)).toEqual(["0.5", "▼ 50% vs the 3 days before"]);
     expect(toneOf("Requests per minute")).toBe("bad");
-    expect(says("Reply time, p95").slice(0, 2)).toEqual(["800 ms", "▼ 2.1 s vs the hour before"]);
+    expect(says("Reply time, p95").slice(0, 2)).toEqual(["800 ms", "▼ 2.1 s vs the 3 days before"]);
     expect(toneOf("Reply time, p95")).toBe("good");
   });
 
   it("show no arrow and no colour where nothing changed", async () => {
     await openTiles({ ...TILES, answered: { ...TILES.answered, before: 0.984 } });
 
-    expect(says("Answered")[1]).toBe("0.0 pts vs the hour before");
+    expect(says("Answered")[1]).toBe("0.0 pts vs the 3 days before");
     expect(within(tile("Answered")).queryByRole("img")).toBeNull();
     expect(toneOf("Answered")).toBe("");
     expect(smallLine("Answered")).toHaveClass("small-line", { exact: true });

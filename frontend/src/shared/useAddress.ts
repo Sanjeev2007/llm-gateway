@@ -6,7 +6,8 @@ export function useAddress() {
   const [address, setAddress] = useSearchParams();
 
   function change(values: Record<string, string | undefined>) {
-    const changed = new URLSearchParams(address);
+    // From the address as it is now, not as it was drawn: two changes made at once are then both in it.
+    const changed = new URLSearchParams(window.location.search);
     for (const [name, value] of Object.entries(values)) {
       if (value) {
         changed.set(name, value);

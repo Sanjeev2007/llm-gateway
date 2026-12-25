@@ -399,7 +399,7 @@ describe("Usage page: by app", () => {
 
     expect(tableOf("By app").map(([app]) => app)).toEqual(["OOld pilot (deleted)", "PPilot", "?No appunknown key"]);
     const links = card("By app").getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/apps/3", "/apps/7"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/apps/3?timeframe=month", "/apps/7?timeframe=month"]);
   });
 
   it("shows 12 apps, then 50 more each time, without asking again", async () => {
@@ -422,7 +422,7 @@ describe("Usage page: by app", () => {
     await follow("Pilot");
 
     expect(window.location.pathname).toBe("/apps/7");
-    expect(window.location.search).toBe("");
+    expect(window.location.search).toBe("?timeframe=month");
   });
 
   it.each(["?timeframe=week", "?timeframe=custom&from=2026-11-26&to=2026-11-28"])(
