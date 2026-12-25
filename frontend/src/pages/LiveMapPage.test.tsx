@@ -20,22 +20,23 @@ import {
 const MAP = "/api/live-map?timeframe=hour";
 const DAY = "/api/live-map?timeframe=day";
 
-const app = (id: number, name: string, changes = {}) => ({ id, name, developers: 2, requests: 3, refused: 0, ...changes });
+const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
 const openai = (changes = {}) => ({
   name: "openai",
   label: "OpenAI",
   is_down: false,
   models: ["gpt-6-luna"],
   mode: null,
-  requests: 3,
+  answered: 3,
   failed: 0,
   ...changes,
 });
 const anthropic = (changes = {}) =>
-  openai({ name: "anthropic", label: "Anthropic", models: ["claude-haiku-5-5"], requests: 0, ...changes });
+  openai({ name: "anthropic", label: "Anthropic", models: ["claude-haiku-5-5"], answered: 0, ...changes });
 const northwind = (changes = {}) =>
-  openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", requests: 0, ...changes });
-const GATEWAY = { running: 1, requests: 1284, refused: 2 };
+  openai({ name: "northwind", label: "Northwind AI", models: ["northwind-1"], mode: "normal", answered: 0, ...changes });
+const GATEWAY = { running: 1, requests: 1284, refused: 2, unknown_key: 0 };
+const others = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 100 + i, requests: 1, refused: 0, failed: 0 }));
 const SPENT = { amount: "79.15", budget: "260.00" };
 const NO_REQUESTS = { requests_per_minute: null, answered: null, reply_time: null, spent: SPENT };
 const trend = (...values: (number | null)[]) => [...Array<null>(12 - values.length).fill(null), ...values];
@@ -46,7 +47,7 @@ const TILES = {
   spent: SPENT,
 };
 const traffic = (apps: object[], providers = [openai(), anthropic(), northwind()], notShown = 0, tiles: object = TILES) =>
-  answer({ price_list: "real", tiles, apps, apps_not_shown: notShown, gateway: GATEWAY, providers });
+  answer({ price_list: "real", tiles, apps, other_apps: others(notShown), gateway: GATEWAY, providers });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
@@ -70,15 +71,13 @@ const appCards = () => nodes().filter((card) => card.querySelector("a"));
 fakeTimersForEachTest();
 
 describe("the Live map", () => {
-  it("shows each app with its developers and requests, and its name opens its page", async () => {
-    await openMap(
-      traffic([app(4, "Survey chat"), app(7, "Pilot", { developers: 1, requests: 1 }), app(9, "Quiet", { requests: 0 })])
-    );
+  it("shows each app with its requests, and its name opens its page", async () => {
+    await openMap(traffic([app(4, "Survey chat"), app(7, "Pilot", { requests: 1 }), app(9, "Quiet", { requests: 0 })]));
 
     expect(heading("Traffic, last hour")).toBeInTheDocument();
-    expect(sub("Survey chat")).toBe("2 developers · 3 requests");
-    expect(sub("Pilot")).toBe("1 developer · 1 request");
-    expect(sub("Quiet")).toBe("2 developers · no requests");
+    expect(sub("Survey chat")).toBe("3 requests");
+    expect(sub("Pilot")).toBe("1 request");
+    expect(sub("Quiet")).toBe("no requests");
     expect(screen.getByRole("link", { name: "Pilot" })).toHaveAttribute("href", "/apps/7");
   });
 
@@ -92,7 +91,7 @@ describe("the Live map", () => {
     await openMap(
       traffic(
         [app(1, "Pilot")],
-        [openai({ is_down: true, failed: 2 }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts", requests: 5, failed: 5 })]
+        [openai({ is_down: true, failed: 2 }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts", failed: 5 })]
       )
     );
 
@@ -106,7 +105,7 @@ describe("the Live map", () => {
 
   it("labels an app's line only when some were refused, and a provider's with its requests", async () => {
     await openMap(
-      traffic([app(1, "Pilot"), app(2, "Blocked", { refused: 2 })], [openai(), anthropic({ requests: 1 }), northwind()])
+      traffic([app(1, "Pilot"), app(2, "Blocked", { refused: 2 })], [openai(), anthropic({ answered: 1 }), northwind()])
     );
 
     expect(labels()).toEqual(["2 refused", "3 requests", "1 request", "no traffic"]);
@@ -126,7 +125,7 @@ describe("the Live map", () => {
   });
 
   it.each([0, 3])("draws a provider that's marked down in red, without a dot, after %i requests", async (requests) => {
-    await openMap(traffic([app(1, "Pilot")], [openai({ is_down: true, requests }), anthropic(), northwind()]));
+    await openMap(traffic([app(1, "Pilot")], [openai({ is_down: true, answered: requests }), anthropic(), northwind()]));
 
     expect(looks()[1]).toBe("down");
     expect(dots()[1]).toBe(false);
@@ -242,7 +241,7 @@ describe("the Live map", () => {
     await open(`/?timeframe=${timeframe}`);
 
     expect(heading(`Traffic, ${period}`)).toBeInTheDocument();
-    expect(sub("Pilot")).toBe("2 developers · 3 requests");
+    expect(sub("Pilot")).toBe("3 requests");
     expect(rows("Gateway")).toEqual(["Running now1", `Requests, ${period}1,284`, `Refused, ${period}2`]);
     expect(document.body).not.toHaveTextContent(/last hour/i);
   });
@@ -269,13 +268,13 @@ describe("the Live map", () => {
     expect(window.location.search).toBe("?timeframe=day");
     expect(node("Pilot")).toBe(card); // not drawn anew
     expect(heading("Traffic, last hour")).toBeInTheDocument();
-    expect(sub("Pilot")).toBe("2 developers · 3 requests");
+    expect(sub("Pilot")).toBe("3 requests");
     expect(screen.queryByRole("status", { name: "Loading" })).not.toBeInTheDocument();
 
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
     expect(node("Pilot")).toBe(card);
     expect(heading("Traffic, last 24 hours")).toBeInTheDocument();
-    expect(sub("Pilot")).toBe("2 developers · 40 requests");
+    expect(sub("Pilot")).toBe("40 requests");
   });
 
   it("drops an older timeframe's answer that comes late", async () => {
@@ -287,7 +286,7 @@ describe("the Live map", () => {
     await pickFrom("Timeframe", "Last hour");
     await slow.release(traffic([app(1, "Pilot", { requests: 40 })]));
 
-    expect(sub("Pilot")).toBe("2 developers · 3 requests");
+    expect(sub("Pilot")).toBe("3 requests");
   });
 });
 
@@ -391,7 +390,7 @@ describe("the Live map's search for an app", () => {
 
     expect(asked()).toBe("?also=7");
     expect(names()).toEqual(["Invoice bot", "Pilot"]);
-    expect(sub("Invoice bot")).toBe("2 developers · no requests");
+    expect(sub("Invoice bot")).toBe("no requests");
     expect(within(node("Invoice bot")).getByText("Added")).toBeInTheDocument();
     expect(within(node("Pilot")).queryByText("Added")).not.toBeInTheDocument();
     expect(box().value).toBe("Invoice bot");
@@ -557,7 +556,7 @@ describe("the Live map's search for an app", () => {
     await pass(500);
     expect(new URLSearchParams(asked()).get("also")).toBe("7");
     expect(new URLSearchParams(asked()).get("timeframe")).toBe("day");
-    expect(sub("Invoice bot")).toBe("2 developers · 9 requests");
+    expect(sub("Invoice bot")).toBe("9 requests");
 
     await typeSearch("invoice");
     await pick("Invoice helper");
@@ -769,7 +768,7 @@ describe("the Live map's tiles", () => {
   });
 
   it("come with the Demo prices tag when that list is in use", async () => {
-    await openMap(answer({ price_list: "demo", tiles: TILES, apps: [app(1, "Pilot")], apps_not_shown: 0, gateway: GATEWAY, providers: [] }));
+    await openMap(answer({ price_list: "demo", tiles: TILES, apps: [app(1, "Pilot")], other_apps: [], gateway: GATEWAY, providers: [] }));
 
     expect(screen.getByText("Demo prices")).toBeInTheDocument();
   });

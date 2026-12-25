@@ -1,14 +1,14 @@
 """What the Live map shows: the four tiles, the apps, the gateway and the providers over a timeframe."""
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, Row, Select, func, or_, select
+from sqlalchemy import ColumnElement, Row, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.core.settings import Settings
 from app.core.text import money_text
 from app.services.ai_providers import describe_providers
-from app.services.app_list import DEVELOPER_COUNTS, REQUEST_COUNTS, newest_months
+from app.services.app_list import REQUEST_COUNTS, newest_months
 from app.services.providers.base import Provider
 from app.services.request_queries import TOOK, counted, took_ms
 
@@ -17,40 +17,41 @@ PARTS = 12  # the equal parts of a timeframe, for the small line on a tile
 
 
 async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int | None) -> dict:
-    """The 20 apps that sent the most, busiest first and then by name, and before them the app `also`, whether or
-    not it's one of the 20. Deleted apps are never among them. "apps_not_shown" counts the others that aren't
-    deleted. It's one query however many apps there are."""
-    developers = DEVELOPER_COUNTS.subquery()
-    sent = REQUEST_COUNTS.add_columns(counted("refused")).where(models.Request.created_at.between(start, end)).subquery()
+    """"apps": the 20 that sent the most, busiest first and then by name, and before them the app `also`, whether or
+    not it's one of the 20. "other_apps": every other one that sent something, busiest first, without its name.
+    Deleted apps are in neither. It's one query however many apps there are."""
+    sent = (
+        REQUEST_COUNTS.add_columns(counted("refused"), counted("failed"))
+        .where(models.Request.created_at.between(start, end))
+        .subquery()
+    )
     requests = func.coalesce(sent.c.requests, 0)
-    # Every app with its place, and how many there are: both are worked out before any is left out.
+    # Every app with its place, which is worked out before any is left out.
     ranked = (
         select(
             models.App.id,
             models.App.name,
-            func.coalesce(developers.c.count, 0).label("developers"),
             requests.label("requests"),
             func.coalesce(sent.c.refused, 0).label("refused"),
+            func.coalesce(sent.c.failed, 0).label("failed"),
             func.row_number().over(order_by=(requests.desc(), func.lower(models.App.name))).label("place"),
-            func.count().over().label("total"),
         )
-        .outerjoin(developers, developers.c.app_id == models.App.id)
         .outerjoin(sent, sent.c.app_id == models.App.id)
         .where(~models.App.is_deleted)
         .subquery()
     )
-    wanted = ranked.c.place <= BUSIEST
+    drawn = ranked.c.place <= BUSIEST
     order = [ranked.c.place]
     if also is not None:
-        wanted = or_(wanted, ranked.c.id == also)
+        drawn = or_(drawn, ranked.c.id == also)
         # The added one comes first, so that it's seen beside the gateway without scrolling.
         order.insert(0, ranked.c.id != also)
-    shown = select(ranked).where(wanted).order_by(*order)
-    rows = (await session.execute(shown)).mappings().all()
-    fields = ("id", "name", "developers", "requests", "refused")
+    listed = select(ranked, drawn.label("drawn")).where(or_(drawn, ranked.c.requests > 0)).order_by(*order)
+    rows = (await session.execute(listed)).mappings().all()
+    numbers = ("id", "requests", "refused", "failed")
     return {
-        "apps": [{field: row[field] for field in fields} for row in rows],
-        "apps_not_shown": rows[0]["total"] - len(rows) if rows else 0,
+        "apps": [{field: row[field] for field in (*numbers, "name")} for row in rows if row["drawn"]],
+        "other_apps": [{field: row[field] for field in numbers} for row in rows if not row["drawn"]],
     }
 
 
@@ -64,6 +65,7 @@ def _measured(group: ColumnElement, since: datetime, until: datetime) -> Select:
             counted("done"),
             counted("failed"),
             counted("refused"),
+            func.count().filter(models.Request.gateway_key_id.is_(None)).label("unknown_key"),
             # The reply time of the answered ones only.
             func.percentile_cont(0.95).within_group(TOOK).filter(done).label("p95"),
             func.percentile_cont(0.5).within_group(TOOK).filter(done).label("median"),
@@ -137,7 +139,8 @@ async def _traffic(session: AsyncSession, start: datetime, end: datetime) -> tup
     now = periods.get(True)
     # How many wait for their answer now, whenever they arrived.
     running = await session.scalar(select(func.count()).where(models.Request.status == "started"))
-    gateway = {"running": running, "requests": now.requests if now else 0, "refused": now.refused if now else 0}
+    counts = {name: getattr(now, name) if now else 0 for name in ("requests", "refused", "unknown_key")}
+    gateway = {"running": running, **counts}
     return gateway, _traffic_tiles(now, periods.get(False), parts, length)
 
 
@@ -157,14 +160,20 @@ async def _spent(session: AsyncSession) -> dict:
 
 
 async def _tries(session: AsyncSession, start: datetime, end: datetime) -> dict[str, dict]:
-    """How often each provider was called, and how often that failed. One that wasn't called isn't in it."""
+    """How many tries at each provider answered, and how many failed. A try that's still running is in neither,
+    and a provider that wasn't called isn't in it."""
+    answered = and_(models.RequestAttempt.ended_at.is_not(None), ~models.RequestAttempt.is_failed)
     tries = await session.execute(
-        select(models.AiProvider.name, func.count(), func.count().filter(models.RequestAttempt.is_failed))
+        select(
+            models.AiProvider.name,
+            func.count().filter(answered),
+            func.count().filter(models.RequestAttempt.is_failed),
+        )
         .join(models.RequestAttempt, models.RequestAttempt.ai_provider_id == models.AiProvider.id)
         .where(models.RequestAttempt.created_at.between(start, end))
         .group_by(models.AiProvider.name)
     )
-    return {provider: {"requests": requests, "failed": failed} for provider, requests, failed in tries}
+    return {provider: {"answered": answered, "failed": failed} for provider, answered, failed in tries}
 
 
 async def describe_live_map(
@@ -184,7 +193,7 @@ async def describe_live_map(
         **await _apps(session, start, end, also),
         "gateway": gateway,
         "providers": [
-            provider | tries.get(provider["name"], {"requests": 0, "failed": 0})
+            provider | tries.get(provider["name"], {"answered": 0, "failed": 0})
             for provider in await describe_providers(session, settings, providers)
         ],
     }

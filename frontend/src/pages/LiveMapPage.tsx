@@ -256,7 +256,7 @@ function counted(count: number, word: string) {
   return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
 }
 
-function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: Shown) {
+function TrafficMap({ apps, other_apps, gateway, providers, words, also }: Shown) {
   const map = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
 
@@ -294,10 +294,11 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
     })),
     ...providers.map((provider, i): Line => ({
       id: provider.name,
-      look: provider.is_down ? "down" : provider.requests ? "flowing" : "quiet",
+      look: provider.is_down ? "down" : provider.answered + provider.failed ? "flowing" : "quiet",
       from: [gatewayLeft + size.gateway, lineEnd(i, providers.length)],
       to: [providersLeft, providerRow(i)],
-      label: provider.requests ? counted(provider.requests, "request") : "no traffic",
+      label:
+        provider.answered + provider.failed ? counted(provider.answered + provider.failed, "request") : "no traffic",
       // Halfway, and a little above the line.
       labelAt: [
         (gatewayLeft + size.gateway + providersLeft) / 2,
@@ -310,7 +311,7 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
     <div
       className={["map-wrap", size === NARROW && "narrow", gap < ONE_LINE_GAP && "tight"].filter(Boolean).join(" ")}
       ref={map}
-      style={{ height: TOP + rowsHeight + (apps_not_shown ? MORE_HEIGHT : 0) }}
+      style={{ height: TOP + rowsHeight + (other_apps.length ? MORE_HEIGHT : 0) }}
     >
       <div className="col-label" style={{ left: size.side }}>
         Apps
@@ -340,13 +341,13 @@ function TrafficMap({ apps, apps_not_shown, gateway, providers, words, also }: S
               {app.name}
             </Link>
           }
-          detail={`${counted(app.developers, "developer")} · ${app.requests ? counted(app.requests, "request") : "no requests"}`}
+          detail={app.requests ? counted(app.requests, "request") : "no requests"}
           end={app.id === also && <span className="pill added">Added</span>}
         />
       ))}
-      {apps_not_shown > 0 && (
+      {other_apps.length > 0 && (
         <div className="more-apps" style={{ left: size.side, top: TOP + rowsHeight }}>
-          +{formatCount(apps_not_shown)} more
+          +{formatCount(other_apps.length)} more
         </div>
       )}
 

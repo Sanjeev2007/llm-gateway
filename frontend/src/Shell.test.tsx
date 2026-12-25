@@ -76,9 +76,10 @@ describe("Dashboard frame", () => {
     const loaded: [name: string, address: string, data: object][] = [
       ["Live map", "/api/live-map?timeframe=hour", {
         tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "1.00", budget: "5.00" } },
-        apps: [{ ...app, requests: 1, refused: 0 }],
-        gateway: { running: 0, requests: 1, refused: 0 },
-        providers: [{ ...openai, requests: 1, failed: 0 }],
+        apps: [{ ...app, requests: 1, refused: 0, failed: 0 }],
+        other_apps: [],
+        gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0 },
+        providers: [{ ...openai, answered: 1, failed: 0 }],
       }],
       ["Usage", "/api/usage", { price_list: "real", total, apps: [{ ...total, app, last_request: "2026-12-20T09:10:00Z" }] }],
       ["Requests", "/api/requests", {
