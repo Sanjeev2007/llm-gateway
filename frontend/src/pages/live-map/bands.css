@@ -1,4 +1,4 @@
-/* The Live map's drawing: the bands of chrome and the gateway's box. Where the words
+/* The Live map's drawing: the bands of chrome, the gateway's box and the light that moves over them. Where the words
    at the sides go is in LiveMapPage.css. */
 .live-map {
   /* The five colours the apps' bands repeat, checked for colour blindness, and the green and red of the other bands. */
@@ -20,6 +20,7 @@
   --rim-lit: #6b727e;
   --box-text: #171717;
   --box-soft: #4d4d4d;
+  --bar-light: 0.6; /* with full white, the bar would look broken in the pale box */
 
   /* A colour's tones, from nearly black to nearly white. --c and --k come from toned() in tones.tsx. */
   .toned {
@@ -97,6 +98,58 @@
       stroke-width: 2;
     }
   }
+
+  /* The moving light lies over the drawing, in layers of its own. The drawing and the light are one layer to the rest
+     of the page: else each is put on a whole pixel by itself, and the light's edges are half a pixel beside the bands'. */
+  .map-drawing {
+    position: relative;
+    will-change: transform;
+  }
+
+  .lights,
+  .lights > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .lights {
+    transition: opacity 0.2s;
+
+    &.off {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      display: none;
+    }
+  }
+
+  /* It comes when the bands have been drawn. */
+  .flowing {
+    animation: appear 1.5s 0.8s backwards;
+  }
+
+  .cut {
+    clip-path: var(--cut);
+  }
+
+  /* A strip is the same all the way down, so its picture is an eighth of the map's height and stretched: that takes an
+     eighth of the memory. */
+  .strip {
+    position: absolute;
+    top: 43.75%;
+    height: 12.5%;
+    background: var(--light);
+    transform: translateX(var(--start)) skewX(var(--lean)) scaleY(8);
+    will-change: transform;
+  }
+
+  .paused .strip {
+    animation-play-state: paused;
+  }
 }
 
 html.dark .live-map {
@@ -116,8 +169,21 @@ html.dark .live-map {
   --rim-lit: #ffffff;
   --box-text: #f4f5f7;
   --box-soft: #c3c6cc;
+  --bar-light: 1;
 
   .toned {
     --edge: oklch(from var(--c) 0.2 calc(c * 0.5) h);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(var(--end)) skewX(var(--lean)) scaleY(8);
   }
 }

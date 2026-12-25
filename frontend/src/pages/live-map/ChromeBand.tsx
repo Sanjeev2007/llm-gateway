@@ -167,6 +167,8 @@ export function ChromeBand(band: DrawnBand) {
   );
 }
 
+export const horizonOf = (id: string) => `${id}-horizon`;
+
 // A plate is wide enough to mirror a room: a slanted streak of light above, and pools of light on a dark horizon below.
 function PlateFace({ id, shape, top, bottom }: { id: string; shape: Shape; top: number; bottom: number }) {
   const { x1, y1, x2, y2 } = shape;
@@ -224,7 +226,8 @@ function PlateFace({ id, shape, top, bottom }: { id: string; shape: Shape; top: 
       </defs>
       {fill("streak")}
       <g className="shine">{fill("plate-glow")}</g>
-      <g className="horizon">
+      {/* The moving light passes behind the horizon, so it's drawn once more over that light. */}
+      <g id={horizonOf(id)} className="horizon">
         {fill("floor")}
         {fill("far-pool")}
         {fill("near-pool")}

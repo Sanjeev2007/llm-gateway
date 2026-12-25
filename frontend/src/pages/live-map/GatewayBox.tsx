@@ -46,6 +46,7 @@ export function waistOf(x: number, left: DrawnBand[], right: DrawnBand[]) {
     barTop,
     left: fan(left, x, barFrom),
     right: fan(right, x + BOX_WIDTH, barTo),
+    bar: `M${barFrom} ${barTop}H${barTo}V${barTop + BAR}H${barFrom}Z`,
   };
 }
 

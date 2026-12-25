@@ -1,4 +1,4 @@
-// The shapes of the Live map's bands, as SVG paths.
+// The shapes of the Live map's bands, as SVG paths. Both what's drawn and the light that moves over it are cut from them.
 
 export const HEIGHT = 560; // the map's
 
@@ -60,4 +60,36 @@ export function bevelled(shape: Shape) {
     face: 1.5 + bevel + (plate ? 5 : 1.1),
     faceEnd: height - bevel - (plate ? 6 : 1.4), // the lower bevel starts 1 below
   };
+}
+
+/** The parts of a band that catch the moving light. The dark lines between them are left out, so they stay as drawn. */
+export function litParts(shape: Shape) {
+  const { height } = shape;
+  const part = (top: number, bottom: number) => slice(shape, top, bottom);
+  switch (buildOf(shape)) {
+    case "wire":
+      return { face: part(1.25, height * 0.66), bevels: "", line: part(0.35, 1.25) };
+    case "bar":
+      return { face: part(2.45, height - 2.6), bevels: part(height - 1.3, height - 0.6), line: part(0.55, 1.65) };
+    case "beam": {
+      const { bevel, face, faceEnd } = bevelled(shape);
+      return {
+        face: part(face + 0.5, faceEnd),
+        bevels: part(1.8, 1.45 + bevel) + part(faceEnd + 1, height - 1.4),
+        line: part(0.6, 1.8),
+      };
+    }
+    case "plate": {
+      const { bevel, face, faceEnd } = bevelled(shape);
+      return {
+        face: part(face + 0.5, faceEnd),
+        bevels:
+          part(1.8, 4.3) +
+          part(5.1, 1.5 + bevel) +
+          part(faceEnd + 1, faceEnd + 4.6) +
+          part(faceEnd + 5.4, faceEnd + 1 + bevel),
+        line: part(0.6, 1.8) + part(bevel + 3.7, bevel + 4.5),
+      };
+    }
+  }
 }

@@ -10,6 +10,7 @@ import type { Timeframe } from "../shared/TimeframePicker";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
 import { BOX_WIDTH, GatewayBox, waistOf } from "./live-map/GatewayBox";
+import { Glint, MovingLight } from "./live-map/MovingLight";
 import { HEIGHT, type DrawnBand, type Thread } from "./live-map/shapes";
 import { toned } from "./live-map/tones";
 import "./live-map/bands.css";
@@ -235,9 +236,11 @@ export function LiveMapBands(traffic: Traffic) {
   const x = columns(width);
   const leftDrawn = bandsOnLeft(left, leftPlaces, x, id);
   const rightDrawn = bandsOnRight(right, rightPlaces, x, id);
-  // Only what has a band meets the gateway.
+  // Only what has a band meets the gateway and catches the light.
   const atBox = { left: leftDrawn.filter(hasBand), right: rightDrawn.filter(hasBand) };
   const waist = waistOf(x.gateway, atBox.left, atBox.right);
+  const bands = [...atBox.left, ...atBox.right];
+  const pointedBand = bands.find((band) => band.row === pointed);
   // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus.
   const drawn = JSON.stringify([left, right]);
 
@@ -273,42 +276,46 @@ export function LiveMapBands(traffic: Traffic) {
   return (
     <>
       <div className="map-box" ref={box}>
-        <svg
-          className={`bands ${oneIsPointedAt ? "one" : ""}`}
-          // The bands' one sweep: from where the apps' begin to where the providers' end.
-          style={{ "--from": `${x.start}px`, "--to": `${x.end}px` } as CSSProperties}
-          width={width}
-          height={HEIGHT}
-          role="group"
-          aria-label="Requests from apps through the gateway to providers"
-        >
-          {left.map((row, i) => (
-            <LeftBand
-              key={row.key}
-              row={row}
-              place={leftPlaces[i]}
-              x={x}
-              band={leftDrawn[i]}
-              events={flow(row.key)}
-              drawn={drawn}
-            />
-          ))}
-          <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
-            <GatewayBox id={`${id}box`} waist={waist} {...atBox} requests={gateway.requests} pointed={pointed} />
-          </g>
-          {right.map((row, i) => (
-            <RightBand
-              key={row.key}
-              row={row}
-              place={rightPlaces[i]}
-              x={x}
-              band={rightDrawn[i]}
-              width={width}
-              events={flow(row.key)}
-              drawn={drawn}
-            />
-          ))}
-        </svg>
+        <div className="map-drawing" style={{ width }}>
+          <svg
+            className={`bands ${oneIsPointedAt ? "one" : ""}`}
+            // The bands' one sweep: from where the apps' begin to where the providers' end.
+            style={{ "--from": `${x.start}px`, "--to": `${x.end}px` } as CSSProperties}
+            width={width}
+            height={HEIGHT}
+            role="group"
+            aria-label="Requests from apps through the gateway to providers"
+          >
+            {left.map((row, i) => (
+              <LeftBand
+                key={row.key}
+                row={row}
+                place={leftPlaces[i]}
+                x={x}
+                band={leftDrawn[i]}
+                events={flow(row.key)}
+                drawn={drawn}
+              />
+            ))}
+            <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
+              <GatewayBox id={`${id}box`} waist={waist} {...atBox} requests={gateway.requests} pointed={pointed} />
+            </g>
+            {right.map((row, i) => (
+              <RightBand
+                key={row.key}
+                row={row}
+                place={rightPlaces[i]}
+                x={x}
+                band={rightDrawn[i]}
+                width={width}
+                events={flow(row.key)}
+                drawn={drawn}
+              />
+            ))}
+          </svg>
+          <MovingLight key={drawn} bands={bands} waist={waist} off={oneIsPointedAt} />
+          {pointedBand && <Glint key={pointedBand.id} band={pointedBand} />}
+        </div>
       </div>
       <div className="map-say">{said ?? atRest()}</div>
     </>
