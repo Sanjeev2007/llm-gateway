@@ -6,9 +6,9 @@
   --box-1: #f3f4f6;
   --box-2: #dcdfe5;
   --box-pool: #ffffff;
-  --rim: #a2a7b1;
-  --rim-dim: #b4b8c0;
-  --rim-lit: #6b727e;
+  --box-rim: #a2a7b1;
+  --box-rim-dim: #b4b8c0;
+  --box-rim-lit: #6b727e;
   --box-text: #171717;
   --box-soft: #4d4d4d;
   --bar-light: 0.6; /* with full white, the bar would look broken in the pale box */
@@ -97,6 +97,8 @@
   }
 
   .lights {
+    /* The strips are far wider than the drawing: what cuts them to their bands doesn't stop the map scrolling. */
+    overflow: clip;
     transition: opacity 0.2s;
 
     &.off {
@@ -138,9 +140,9 @@ html.dark .live-map {
   --box-1: #0d0e11;
   --box-2: #22252b;
   --box-pool: #6b727e;
-  --rim: #6d727c;
-  --rim-dim: #26282d;
-  --rim-lit: #ffffff;
+  --box-rim: #6d727c;
+  --box-rim-dim: #26282d;
+  --box-rim-lit: #ffffff;
   --box-text: #f4f5f7;
   --box-soft: #c3c6cc;
   --bar-light: 1;

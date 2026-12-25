@@ -83,12 +83,12 @@ const BACK: Stop[] = [
   [1, "var(--box-2)"],
 ];
 const RIM: Stop[] = [
-  [0, "var(--rim)"],
-  [0.12, "var(--rim-dim)"],
-  [0.6, "var(--rim-dim)"],
-  [0.8, "var(--rim)"],
-  [0.95, "var(--rim-lit)"],
-  [1, "var(--rim)"],
+  [0, "var(--box-rim)"],
+  [0.12, "var(--box-rim-dim)"],
+  [0.6, "var(--box-rim-dim)"],
+  [0.8, "var(--box-rim)"],
+  [0.95, "var(--box-rim-lit)"],
+  [1, "var(--box-rim)"],
 ];
 const UPPER_POOL: Stop[] = [
   [0, "var(--box-pool)", 0.62],
