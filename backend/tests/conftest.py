@@ -2,6 +2,7 @@ from argparse import Namespace
 import asyncio
 import os
 from pathlib import Path
+import time
 
 from alembic import command
 from alembic.config import Config
@@ -72,6 +73,16 @@ def no_real_providers(monkeypatch):
         raise AssertionError(f"a test tried to reach {request.url.host}")
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+
+
+@pytest.fixture
+def berlin(monkeypatch):
+    """The gateway's time zone for one test: its clocks go forward on 29 March 2026 and back on 25 October."""
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
 
 
 @pytest.fixture

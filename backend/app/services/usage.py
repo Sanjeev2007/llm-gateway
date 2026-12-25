@@ -1,0 +1,195 @@
+"""The usage numbers: the request log of a timeframe added up, for all apps or for one."""
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+
+from sqlalchemy import ARRAY, ColumnElement, DateTime, and_, cast, desc, func, literal_column, select, true, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.clock import day_start
+from app.core.settings import DEMO_PRICE_LIST
+from app.core.text import money_text
+from app.models import AiProvider, App, GatewayKey, Request, RequestAttempt
+from app.services.app_lookup import find_app
+from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms
+
+TOP_REASONS = 10
+
+COUNTS = ("requests", "done", "refused", "failed", "tokens_in", "tokens_out")
+COSTS = ("real_cost", "demo_cost")
+TIMES = ("median_ms", "p95_ms")
+# int: PostgreSQL adds up whole numbers to a Decimal, which would be sent as text.
+SENT_AS = dict.fromkeys(COUNTS, int) | dict.fromkeys(COSTS, money_text) | dict.fromkeys(TIMES, took_ms)
+NOTHING = dict.fromkeys(COUNTS + COSTS, 0) | dict.fromkeys(TIMES)
+
+
+def _as_sent(row: Mapping) -> dict:
+    """Those of the numbers that this row has, as the dashboard gets them."""
+    return {name: send(row[name]) for name, send in SENT_AS.items() if name in row}
+
+
+def _step_for(length: timedelta) -> str:
+    """How long a step of the graph is, so that a timeframe has neither one or two of them nor hundreds."""
+    an_hour_more = timedelta(hours=1)  # as much longer as some days are when the clocks go back
+    if length <= timedelta(hours=1):
+        return "5-minutes"
+    if length <= timedelta(days=3) + an_hour_more:
+        return "hour"
+    if length <= timedelta(days=120) + an_hour_more:
+        return "day"
+    return "month"
+
+
+def _step_start(step: str, moment: datetime) -> datetime:
+    """When the step with this moment in it began, on the gateway's clock."""
+    local = moment.astimezone()
+    if step == "5-minutes":
+        return local.replace(minute=local.minute // 5 * 5, second=0, microsecond=0)
+    if step == "hour":
+        return local.replace(minute=0, second=0, microsecond=0)
+    return day_start(local.date() if step == "day" else local.date().replace(day=1))
+
+
+# This much after a step's start is the next one, however long that day or month is.
+INTO_THE_NEXT = {
+    "5-minutes": timedelta(minutes=5),
+    "hour": timedelta(hours=1),
+    "day": timedelta(hours=36),
+    "month": timedelta(days=40),
+}
+
+
+def _step_starts(step: str, start: datetime, end: datetime) -> list[datetime]:
+    """When each step begins. The first may begin before `start`. None begins at `end`, which is the last one's."""
+    starts = [_step_start(step, start)]
+    while (following := _step_start(step, starts[-1] + INTO_THE_NEXT[step])) < end:
+        starts.append(following)
+    return starts
+
+
+async def _total_steps_and_apps(
+    session: AsyncSession, sent: list[ColumnElement[bool]], starts: list[datetime], cost: str
+) -> tuple[dict, list[dict], list[dict]]:
+    """All the numbers of these requests: together, for every step (also one without a request), and for every app
+    that sent any, also a deleted one. Highest cost first, and made-up keys as one row, the last."""
+    # Each request's attempts are added up first: joined as they are, a request with two attempts would count twice.
+    attempts = select(*ATTEMPT_SUMS).where(RequestAttempt.request_id == Request.id).lateral()
+    answered = Request.status == "done"
+    found = await session.execute(
+        select(
+            func.width_bucket(Request.created_at, cast(starts, ARRAY(DateTime(timezone=True)))).label("step"),
+            (func.grouping(App.id) == 0).label("is_app"),
+            App.id,
+            App.name,
+            App.is_deleted,
+            func.max(Request.created_at).label("last_request"),
+            func.count().label("requests"),
+            counted("done"),
+            counted("refused"),
+            counted("failed"),
+            *(func.coalesce(func.sum(column), 0).label(column.name) for column in attempts.c),
+            func.percentile_cont(0.5).within_group(TOOK).filter(answered).label("median_ms"),
+            func.percentile_cont(0.95).within_group(TOOK).filter(answered).label("p95_ms"),
+        )
+        .select_from(Request)
+        .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
+        .outerjoin(App, App.id == GatewayKey.app_id)
+        .join(attempts, true())  # always one row, of empty values when there's no attempt
+        .where(*sent)
+        # The three in one go: reading the requests is what takes long. () is all of them together, and that row
+        # is there even without a request.
+        .group_by(func.grouping_sets(tuple_(), literal_column("step"), tuple_(App.id, App.name, App.is_deleted)))
+        .order_by(App.id.is_(None), desc(cost), func.lower(App.name))
+    )
+    rows = found.mappings().all()
+    [total] = [_as_sent(row) for row in rows if row["step"] is None and not row["is_app"]]
+    by_step = {row["step"]: row for row in rows if row["step"] is not None}
+    series = [
+        {"starts_at": starts_at, **_as_sent(by_step.get(step, NOTHING))} for step, starts_at in enumerate(starts, 1)
+    ]
+    apps = [
+        {
+            "app": None if row["id"] is None else {"id": row["id"], "name": row["name"], "deleted": row["is_deleted"]},
+            **_as_sent(row),
+            "last_request": row["last_request"],
+        }
+        for row in rows
+        if row["is_app"]
+    ]
+    return total, series, apps
+
+
+async def _models(session: AsyncSession, sent: list[ColumnElement[bool]], cost: str) -> list[dict]:
+    """The models that were tried, highest cost first. A try that failed before any model answered has none."""
+    # Per request first, so that a request with two tries at one model counts there once.
+    tried = (
+        select(
+            AiProvider.name.label("provider"),
+            RequestAttempt.model_name.label("model"),
+            Request.status,
+            TOOK.label("took"),
+            func.bool_or(~RequestAttempt.is_failed).label("model_answered"),
+            *ATTEMPT_SUMS,
+        )
+        .join(RequestAttempt, RequestAttempt.request_id == Request.id)
+        .join(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
+        .where(*sent, RequestAttempt.model_name.is_not(None))
+        .group_by(Request.id, AiProvider.name, RequestAttempt.model_name)
+        .subquery()
+    )
+    # A request that another model answered after this one failed says nothing about how fast this one is.
+    answered = and_(tried.c.status == "done", tried.c.model_answered)
+    found = await session.execute(
+        select(
+            tried.c.provider,
+            tried.c.model,
+            func.count().label("requests"),
+            *(func.coalesce(func.sum(tried.c[each.name]), 0).label(each.name) for each in ATTEMPT_SUMS),
+            func.percentile_cont(0.5).within_group(tried.c.took).filter(answered).label("median_ms"),
+        )
+        .group_by(tried.c.provider, tried.c.model)
+        .order_by(desc(cost), tried.c.provider, tried.c.model)
+    )
+    return [{"provider": row["provider"], "model": row["model"], **_as_sent(row)} for row in found.mappings()]
+
+
+async def _reasons(session: AsyncSession, sent: list[ColumnElement[bool]], unanswered: int) -> list[dict]:
+    """Why requests were refused or failed, most frequent first: ten reasons, then the rest of the `unanswered`."""
+    count = func.count()
+    found = await session.execute(
+        select(Request.status, Request.status_reason.label("reason"), count.label("requests"))
+        .where(*sent, Request.status.in_(("refused", "failed")))
+        .group_by(Request.status, Request.status_reason)
+        .order_by(count.desc(), Request.status_reason, Request.status)
+        .limit(TOP_REASONS)
+    )
+    reasons = [dict(row) for row in found.mappings()]
+    rest = unanswered - sum(row["requests"] for row in reasons)
+    return reasons + ([{"status": None, "reason": None, "requests": rest}] if rest else [])
+
+
+async def describe_usage(
+    session: AsyncSession, price_list: str, start: datetime, end: datetime, app_id: int | None = None
+) -> dict:
+    """What arrived from `start` to `end`, both moments included, added up. With an app: only what that app sent,
+    and without "apps". `session` has to be a new one."""
+    # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
+    # in one part of the answer and not in another.
+    await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    sent = [Request.created_at.between(start, end)]
+    if app_id is not None:
+        await find_app(session, app_id)
+        sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
+    step = _step_for(end - start)
+    cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
+    total, series, apps = await _total_steps_and_apps(session, sent, _step_starts(step, start, end), cost)
+    usage = {
+        "price_list": price_list,
+        "step": step,
+        "total": total,
+        "series": series,
+        "models": await _models(session, sent, cost),
+        "reasons": await _reasons(session, sent, total["refused"] + total["failed"]),
+    }
+    if app_id is None:
+        usage["apps"] = apps
+    return usage
