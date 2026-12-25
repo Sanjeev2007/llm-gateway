@@ -1,0 +1,17 @@
+/* Amber, as an alert is. */
+.alert-slider {
+  --ui-primary: var(--amber);
+
+  & .ends {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 8px;
+    color: var(--faint);
+    font-size: 12px;
+
+    & span:nth-child(2) {
+      color: var(--muted);
+    }
+  }
+}

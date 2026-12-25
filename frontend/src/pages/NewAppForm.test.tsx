@@ -456,3 +456,75 @@ describe("the New app form", () => {
     noForm();
   });
 });
+
+describe("the New app form's alert slider", () => {
+  const slider = () => within(form()).getByRole("slider", { name: "OpenAI alert, part of the monthly amount" });
+  const drag = (part: number) => fireEvent.change(slider(), { target: { value: String(part) } });
+  const sentAlert = (fetch: ReturnType<typeof gateway>) =>
+    JSON.parse(String(fetch.mock.calls.find(([, init]) => init?.method === "POST")![1]!.body)).budgets[0]
+      .alert_amount;
+
+  it("can't be moved before there's a monthly amount", async () => {
+    await openForm();
+
+    expect(slider()).toBeDisabled();
+    type("OpenAI monthly amount", "5");
+
+    expect(slider()).toBeEnabled();
+  });
+
+  it("writes the dollars that are then saved", async () => {
+    const fetch = await openForm(SAVED);
+    fillIn();
+
+    drag(25);
+    expect(box("OpenAI alert when left drops to")).toHaveValue("5.00");
+    await save();
+
+    expect(sentAlert(fetch)).toBe("5.00");
+  });
+
+  it("follows what's typed in the box", async () => {
+    await openForm();
+    type("OpenAI monthly amount", "5");
+
+    type("OpenAI alert when left drops to", "2.50");
+
+    expect(slider()).toHaveValue("50");
+  });
+
+  it("saves no alert from its left end", async () => {
+    const fetch = await openForm(SAVED);
+    fillIn();
+    type("OpenAI alert when left drops to", "2");
+
+    drag(0);
+    await save();
+
+    expect(sentAlert(fetch)).toBeNull();
+  });
+
+  it("clears what Save said about the box it fills", async () => {
+    await openForm();
+    fillIn();
+    type("Name", "");
+    type("OpenAI alert when left drops to", "x");
+    await save();
+    expect(box("OpenAI alert when left drops to")).toHaveAttribute("aria-invalid", "true");
+
+    drag(25);
+
+    expect(box("OpenAI alert when left drops to")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("counts as something typed, so closing asks first", async () => {
+    await openForm();
+    type("OpenAI monthly amount", "5");
+    drag(20);
+    type("OpenAI monthly amount", "");
+
+    await pressEscape();
+
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Close without saving?");
+  });
+});
