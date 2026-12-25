@@ -70,7 +70,19 @@ describe("Dashboard frame", () => {
   it("has one title on each list page: loading, loaded and after moving on", async () => {
     vi.useFakeTimers();
     const app = { id: 1, name: "Survey chat", developers: 1 };
-    const total = { requests: 1, done: 1, refused: 0, failed: 0, tokens_in: 1, tokens_out: 1, real_cost: "0.01", demo_cost: "0.00" };
+    // Every number the gateway sends: a graph can't be drawn from a missing one.
+    const total = {
+      requests: 1,
+      done: 1,
+      refused: 0,
+      failed: 0,
+      tokens_in: 1,
+      tokens_out: 1,
+      real_cost: "0.01",
+      demo_cost: "0.00",
+      median_ms: 900,
+      p95_ms: 900,
+    };
     const openai = { name: "openai", label: "OpenAI", is_down: false, models: ["gpt-6-luna"], mode: null };
     const person = { username: "maria", email: "maria@example.com", role: "viewer", status: "approved" };
     const loaded: [name: string, address: string, data: object][] = [
