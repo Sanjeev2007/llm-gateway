@@ -1313,6 +1313,16 @@ describe("an app's page: budget this month", () => {
     expect(thisMonth("OpenAI")).toContain("$0.00 spent");
   });
 
+  it("draws nothing of an ended month's spending as spent", async () => {
+    const months = [{ starts_on: "2026-10-23", added: "100.00", spent: "80.00", ended: true }];
+    const stopped = budget({ monthly_amount: "0.00", alert_amount: null, left: "20.00", reserved: "0.00", months });
+    await openUsageTab({ budgets: [stopped] });
+
+    expect(thisMonth("OpenAI")).toContain("$20.00 left · $0.00 spent");
+    // All of the bar is what's left.
+    expect(document.querySelector<HTMLElement>(".budget-month .bar i")!.style.width).toBe("100%");
+  });
+
   it("is there when the timeframe has no usage", async () => {
     await openUsageTab({ budgets: BUDGETS }, usage({ requests: 0 }));
 

@@ -2,11 +2,17 @@ import type { AppBudget } from "../../api";
 import { formatMoney } from "../../shared/formatMoney";
 import { formatDay } from "../../shared/formatWhen";
 
+interface BudgetBarProps {
+  budget: AppBudget;
+  alert?: boolean;
+  spent?: string; // what's counted as spent this month, where that isn't the newest month's
+}
+
 /** Left, then reserved, as parts of one bar. With `alert`, a mark where the alert is. */
-export function BudgetBar({ budget, alert }: { budget: AppBudget; alert?: boolean }) {
-  const { left, reserved, months } = budget;
+export function BudgetBar({ budget, alert, spent = budget.months[0].spent }: BudgetBarProps) {
+  const { left, reserved } = budget;
   // The bar's full length: the monthly amount, or more when earlier money was carried into this month.
-  const full = Math.max(Number(budget.monthly_amount), Number(left) + Number(months[0].spent)) || 1;
+  const full = Math.max(Number(budget.monthly_amount), Number(left) + Number(spent)) || 1;
   const along = (amount: number) => `${Math.min(100, (Math.max(0, amount) / full) * 100)}%`;
 
   return (

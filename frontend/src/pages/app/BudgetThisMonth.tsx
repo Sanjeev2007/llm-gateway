@@ -39,7 +39,7 @@ function Money({ budget, deleted }: { budget: AppBudget; deleted: boolean }) {
 
   return (
     <>
-      <BudgetBar budget={budget} alert />
+      <BudgetBar budget={budget} spent={spent} alert />
       <p>
         <b>{formatMoney(budget.left)} left</b>{" "}
         <span>
