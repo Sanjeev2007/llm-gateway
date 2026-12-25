@@ -21,11 +21,12 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 | [09 Outage switch and request pages](09-outage-switch-and-request-pages-tasks-60-66.md) | 60–66 | Built, on `phase-1`, tried with the real keys | Nothing |
 | [10 Survey chat, the first demo app](10-survey-chat-task-102.md) | 102 | Built, on `phase-1`, tried with the real keys | Nothing. Both real keys for the demo |
 
-## Phase 1 feedback (tasks 114–144): before Phase 2
+## Phase 1 feedback (tasks 114–155): before Phase 2
 
 | File | Tasks | Status | Waits for |
 |---|---|---|---|
-| [11 Phase 1 feedback](11-phase-1-feedback-tasks-114-144.md) | 114–144 | Written 24 Dec, not started | My go |
+| [11 Phase 1 feedback](11-phase-1-feedback-tasks-114-144.md) | 114–144 | Built, on `phase-1-review` (25 Dec) | Nothing |
+| [12 What my test found](12-what-my-test-found-tasks-145-155.md) | 145–155 | Being built (25 Dec) | Nothing |
 
 The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 01 to 10 say at the top what these tasks change in them.
 
@@ -33,14 +34,14 @@ The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 
 
 | File | Tasks |
 |---|---|
-| 12 Retry, backup, timeout and streaming | 67–73, 109 |
-| 13 Limits, floods, trace and search | 74–82, 108 |
-| 14 Usage, alerts, emails and live map | 83–95, 110, 113 |
-| 15 Choosing the model, final checks, demo and README | 96–99, 101, 104, 107, 111, 112 |
+| 13 Retry, backup, timeout and streaming | 67–73, 109 |
+| 14 Limits, floods, trace and search | 74–82, 108 |
+| 15 Usage, alerts, emails and live map | 83–95, 110, 113 |
+| 16 Choosing the model, final checks, demo and README | 96–99, 101, 104, 107, 111, 112 |
 
 ### Kept for the Phase 2 files
 
-From the older design files. It moves into files 12–15 when they're written.
+From the older design files. It moves into files 13–16 when they're written.
 
 **When a company fails**
 
