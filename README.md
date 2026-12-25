@@ -23,6 +23,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 - **Live map:** bands show each app's monthly budget, money spent or requests. It opens on budgets, and can show one provider.
 - **Usage:** cost, tokens in and out, requests and reply times, for all providers or one.
 - **Search:** Apps and People take fields like `status:unused` or `role:admin`. Requests takes `App:` and `Developer:`, and can be grouped by app or provider.
+- **Forms:** a box says what's wrong about a second after typing stops, before Save. That includes a name or email that's already taken.
 - **People:** the first account is the admin. Others wait for approval. Admins change things, viewers only look.
 - **Audit:** who changed what and when. The database refuses to change or delete an entry.
 
@@ -293,7 +294,7 @@ Open http://127.0.0.1:8101. It uses the fake provider, so its "questions" repeat
 
 - One retry, switching to the backup when a call fails, and giving up on a silent provider
 - Limits on requests, tokens and requests at once. Each app's limits are saved but not enforced.
-- Protection against floods and password guessing
+- Protection against floods, password guessing, and trying many names at sign-up to see which are taken
 - Streaming replies
 - A step-by-step trace of each request, and request filters by status
 - Budget warnings and emails. An alert level can be set, but nothing is sent.
