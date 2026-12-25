@@ -1,14 +1,29 @@
 import { useCallback } from "react";
-import { getRequests, type PriceList, type RequestRow } from "../api";
+import {
+  getRequestGroups,
+  getRequests,
+  type Grouping,
+  type PriceList,
+  type RequestFilter,
+  type RequestGroup,
+  type RequestGroups,
+  type RequestList,
+  type RequestRow,
+} from "../api";
+import Icon from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
+import { formatCount } from "../shared/formatCount";
 import { costLabel, formatCost } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { PickList } from "../shared/PickList";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { formatTook, StatusPills } from "../shared/requestLooks";
 import { SearchBox } from "../shared/SearchBox";
+import { REQUEST_FIELDS } from "../shared/searchFields";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
@@ -16,19 +31,56 @@ import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import "./RequestsPage.css";
 
+const GROUPINGS = [
+  { value: "all", label: "All" },
+  { value: "app", label: "By app" },
+  { value: "provider", label: "By provider" },
+] as const;
+
+const MORE_GROUPS = 50; // the gateway's page size
+
 export default function RequestsPage() {
   const [search, setSearch] = useKept("requests search", "");
-  const load = useCallback(() => getRequests(search), [search]);
+  const [by, setBy] = useKept<Grouping | "all">("requests grouping", "all");
+  const [opened, setOpened] = useKept<string[]>("requests open groups", []);
+  const [show, setShow] = useKept("requests groups shown", MORE_GROUPS);
+  // The requests themselves, or their groups. Not asked again when only `show` grows: "Load more" does that.
+  const load = useCallback(
+    (): Promise<RequestList | RequestGroups> =>
+      by === "all" ? getRequests(search) : getRequestGroups(by, search, show),
+    [by, search]
+  );
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);
   const list = first.state === "loaded" ? first.data : undefined;
+  const requests = list && "requests" in list ? list.requests : undefined;
+  const groups = list && "groups" in list ? list.groups : undefined;
+  const none = (requests ?? groups)?.length === 0;
   // While a newer search is asked, what's shown isn't its answer: nothing is said about it yet.
-  const noneYet = !asking && !search && list?.requests.length === 0;
+  const noneYet = !asking && !search && none;
+  const noMatch = !asking && !!search && none;
 
   const more = () =>
-    loadMore(
-      (shown) => getRequests(search, shown.requests[shown.requests.length - 1].request_id),
-      (shown, next) => ({ ...next, requests: [...shown.requests, ...next.requests] })
+    loadMore<RequestList | RequestGroups>(
+      async (shown) => {
+        if ("requests" in shown) return getRequests(search, shown.requests[shown.requests.length - 1].request_id);
+        const next = await getRequestGroups(by as Grouping, search, show + MORE_GROUPS);
+        setShow(show + MORE_GROUPS);
+        return next;
+      },
+      // Groups come from the start again, in place of those shown. Requests come behind those shown.
+      (shown, next) =>
+        "requests" in shown && "requests" in next ? { ...next, requests: [...shown.requests, ...next.requests] } : next
     );
+
+  // Another search or grouping starts with every group closed: each open one would search all messages itself.
+  function closeGroups() {
+    setOpened([]);
+    setShow(MORE_GROUPS);
+  }
+
+  function toggle(key: string) {
+    setOpened(opened.includes(key) ? opened.filter((other) => other !== key) : [...opened, key]);
+  }
 
   return (
     <>
@@ -39,14 +91,38 @@ export default function RequestsPage() {
         <div className="filters">
           <SearchBox
             label="Search requests"
-            placeholder="Request ID, or words in a message"
+            placeholder="Request ID, words, App: or Developer:"
             start={search}
-            onSearch={setSearch}
+            onSearch={(words) => {
+              closeGroups();
+              setSearch(words);
+            }}
+            fields={REQUEST_FIELDS}
+          />
+          <PickList
+            label="Grouping"
+            items={[...GROUPINGS]}
+            value={by}
+            onPick={(next) => {
+              closeGroups();
+              setBy(next);
+            }}
           />
         </div>
-        {list && !noneYet && (
-          <Requests requests={list.requests} priceList={list.price_list} noMatch={!asking && !!search} />
-        )}
+        {requests && !noneYet && <Requests requests={requests} priceList={list!.price_list} noMatch={noMatch} />}
+        {groups && noMatch && <p className="no-groups muted">No requests match</p>}
+        {groups?.map((group) => {
+          const key = keyOf(group);
+          return (
+            <Group
+              key={key}
+              group={group}
+              search={search}
+              open={opened.includes(key)}
+              onToggle={() => toggle(key)}
+            />
+          );
+        })}
         {list?.more && <LoadMore firstPage={firstPage} onPress={more} />}
       </div>
       {first.state === "loading" && <LoadingCards />}
@@ -57,6 +133,67 @@ export default function RequestsPage() {
           <p>Every request an app sends, including refused ones, will be listed here.</p>
         </div>
       )}
+    </>
+  );
+}
+
+// Which requests are a group's, as the gateway is asked for them.
+function filterOf(group: RequestGroup): RequestFilter {
+  return "app" in group ? { app: String(group.app?.id ?? "none") } : { provider: group.provider ?? "none" };
+}
+
+const keyOf = (group: RequestGroup) => Object.entries(filterOf(group))[0].join(" ");
+
+interface GroupProps {
+  group: RequestGroup;
+  search: string;
+  open: boolean;
+  onToggle: () => void;
+}
+
+// A group's name and how many requests it has. A click opens it to those requests.
+function Group({ group, search, open, onToggle }: GroupProps) {
+  let name: string;
+  if ("app" in group) name = group.app?.name ?? "Unknown key";
+  else name = group.provider ? PROVIDER_LABELS[group.provider] : "No provider";
+
+  return (
+    <div className="group">
+      <h2>
+        <button type="button" aria-expanded={open} onClick={onToggle}>
+          <Icon>
+            <path d="m9 18 6-6-6-6" />
+          </Icon>
+          <span>{name}</span>
+          {"app" in group && group.app?.deleted && <span className="faint">(deleted)</span>}
+          <span className="count">{formatCount(group.requests)}</span>
+        </button>
+      </h2>
+      {open && <GroupRequests filter={filterOf(group)} search={search} />}
+    </div>
+  );
+}
+
+// An open group's requests, 50 at a time, newest first.
+function GroupRequests({ filter, search }: { filter: RequestFilter; search: string }) {
+  // The filter is a new object on every drawing, so it goes by its text.
+  const asked = JSON.stringify(filter);
+  const load = useCallback(() => getRequests(search, undefined, JSON.parse(asked)), [asked, search]);
+  const { list: first, asking, firstPage, reload, loadMore } = useList(load);
+
+  if (first.state === "loading") return <LoadingCards />;
+  if (first.state === "failed") return <Unreachable underTitle onTryAgain={reload} />;
+  const { requests, price_list, more } = first.data;
+  const loadNext = () =>
+    loadMore(
+      (shown) => getRequests(search, shown.requests[shown.requests.length - 1].request_id, filter),
+      (shown, next) => ({ ...next, requests: [...shown.requests, ...next.requests] })
+    );
+
+  return (
+    <>
+      <Requests requests={requests} priceList={price_list} noMatch={!asking} />
+      {more && <LoadMore firstPage={firstPage} onPress={loadNext} />}
     </>
   );
 }

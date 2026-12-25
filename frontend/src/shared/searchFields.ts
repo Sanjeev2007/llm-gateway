@@ -16,6 +16,9 @@ export const APP_AND_KEY_FIELDS: SearchFields = { ...APP_FIELDS, Key: true };
 /** The People list (people.py). */
 export const PEOPLE_FIELDS: SearchFields = { Name: true, Email: true, Role: true, Status: true };
 
+/** The Requests page's box (request_queries.py). */
+export const REQUEST_FIELDS: SearchFields = { App: true, Developer: true };
+
 /**
  * Where the search has a field's word, and how that word is written. The word ends behind `at`, before its colon.
  * The same rule as the gateway's field_conditions (core/search.py): a field starts a word, capitals don't count,

@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, type ReactNode } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
@@ -109,7 +109,16 @@ function Facts({ request }: { request: RequestDetails }) {
         </Button>
       </Fact>
       <Fact label="App">
-        {app ? app.name : <span className="faint">unknown key</span>}
+        {app ? (
+          <Link className="to-app" to={`/apps/${app.id}`}>
+            <span>{app.name}</span>
+            <Icon>
+              <path d="M7 17 17 7M8 7h9v9" />
+            </Icon>
+          </Link>
+        ) : (
+          <span className="faint">unknown key</span>
+        )}
         {app?.deleted && <span className="pill">Deleted</span>}
       </Fact>
       <Fact label="Key" note={request.key_cancelled ? "cancelled" : undefined}>

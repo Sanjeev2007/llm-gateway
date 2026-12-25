@@ -206,10 +206,26 @@ export interface RequestRow {
   sent_at: string;
 }
 
-interface RequestList {
+export interface RequestList {
   price_list: PriceList;
   more: boolean;
   requests: RequestRow[]; // 50 at a time, newest first
+}
+
+// The requests of one app or one provider. "none": of no app, or with no provider tried.
+export type RequestFilter = { app: string } | { provider: string };
+export type Grouping = "app" | "provider";
+
+// Grouped by app, each has `app`, and grouped by provider, `provider`. null: made-up keys, or no provider tried.
+export type RequestGroup = { requests: number } & (
+  | { app: (AppName & { deleted: boolean }) | null }
+  | { provider: Provider | null }
+);
+
+export interface RequestGroups {
+  price_list: PriceList;
+  more: boolean;
+  groups: RequestGroup[]; // the most requests first, apps 50 at a time
 }
 
 // null: nothing to add up, which isn't the same as 0.
@@ -545,10 +561,16 @@ export function getLiveMap(timeframe: Timeframe, also?: number) {
   return callGateway<LiveMap>("GET", `/api/live-map?${query}`);
 }
 
-// `before` is the last row's request ID, for "Load more".
-export function getRequests(search: string, before?: string) {
-  const query = new URLSearchParams({ ...(search && { search }), ...(before !== undefined && { before }) });
+// `before` is the last row's request ID, for "Load more". `group` keeps the list to one group of the grouped page.
+export function getRequests(search: string, before?: string, group?: RequestFilter) {
+  const query = new URLSearchParams({ ...group, ...(search && { search }), ...(before !== undefined && { before }) });
   return callGateway<RequestList>("GET", query.size ? `/api/requests?${query}` : "/api/requests");
+}
+
+// `show` is how many apps, when more than the first 50: "Load more" asks for them all again.
+export function getRequestGroups(by: Grouping, search: string, show?: number) {
+  const query = new URLSearchParams({ by, ...(search && { search }), ...(show && show > 50 && { show: String(show) }) });
+  return callGateway<RequestGroups>("GET", `/api/requests/groups?${query}`);
 }
 
 export function getRequest(requestId: string) {

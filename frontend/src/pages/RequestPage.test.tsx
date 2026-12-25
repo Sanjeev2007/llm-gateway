@@ -275,12 +275,21 @@ describe("A request's page", () => {
 
     expect(fact("App")).toEqual(["Old pilot appDeleted"]);
     expect(fact("Key")).toEqual(["gw_8f3k…", "cancelled"]);
+    // A deleted app's page is still there.
+    expect(screen.getByRole("link", { name: "Old pilot app" })).toHaveAttribute("href", "/apps/2");
+  });
+
+  it("links the app's name to its page", async () => {
+    await openRequest();
+
+    expect(screen.getByRole("link", { name: "Survey chat" })).toHaveAttribute("href", "/apps/1");
   });
 
   it("shows an unknown key", async () => {
     await openRequest({ ...nothingCharged, app: null, key_start: null, status: "refused", reason: "invalid key" });
 
     expect(fact("App")).toEqual(["unknown key"]);
+    expect(screen.queryByRole("link", { name: "unknown key" })).not.toBeInTheDocument();
     expect(fact("Key")).toEqual(["Not recognised"]);
   });
 
