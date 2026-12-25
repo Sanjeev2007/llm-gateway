@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getUsage, type AppUsage, type PriceList, type Usage } from "../api";
+import { getUsage, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
 import { costLabel } from "../shared/formatMoney";
@@ -8,6 +8,7 @@ import { LinkRow } from "../shared/LinkRow";
 import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { useProvider } from "../shared/ProviderPicker";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import type { Timeframe } from "../shared/TimeframePicker";
@@ -21,17 +22,25 @@ const MORE_APPS = 50;
 
 export default function UsagePage() {
   const [timeframe, setTimeframe] = useUsageTimeframe("usage");
+  const [provider, setProvider] = useProvider("usage");
 
   return (
     <>
       <PageHead title="Usage" description="Added up from the request log." />
       <div className="usage">
-        <UsageOfTimeframe page="usage" timeframe={timeframe} onPick={setTimeframe} ask={getUsage}>
+        <UsageOfTimeframe
+          page="usage"
+          timeframe={timeframe}
+          onPick={setTimeframe}
+          provider={provider}
+          onPickProvider={setProvider}
+          ask={getUsage}
+        >
           {(usage) => (
             <>
               {usage.price_list === "demo" && <DemoTag />}
               {usage.apps.length > 0 && (
-                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} />
+                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} provider={provider} />
               )}
             </>
           )}
@@ -41,10 +50,18 @@ export default function UsagePage() {
   );
 }
 
-function ByApp({ apps, priceList, timeframe }: { apps: Usage["apps"]; priceList: PriceList; timeframe: Timeframe }) {
+interface ByAppProps {
+  apps: Usage["apps"];
+  priceList: PriceList;
+  timeframe: Timeframe;
+  provider?: Provider;
+}
+
+function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
   const [shown, setShown] = useState(FIRST_APPS);
-  // An app's page opens on the same timeframe, also when this one is the default: it remembers one of its own.
-  const search = `?${new URLSearchParams(Object.entries(timeframe))}`;
+  // An app's page opens on the same picks, also when they're the defaults: it remembers its own. So "all providers"
+  // is said too, as a name that's none of them.
+  const search = `?${new URLSearchParams([...Object.entries(timeframe), ["provider", provider ?? "all"]])}`;
 
   return (
     <section className="card usage-apps">

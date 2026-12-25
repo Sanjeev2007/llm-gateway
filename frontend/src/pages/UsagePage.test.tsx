@@ -446,7 +446,9 @@ describe("Usage page: by app", () => {
 
     expect(tableOf("By app").map(([app]) => app)).toEqual(["OOld pilot (deleted)", "PPilot", "?No appunknown key"]);
     const links = card("By app").getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/apps/3?timeframe=month", "/apps/7?timeframe=month"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      ["/apps/3?timeframe=month&provider=all", "/apps/7?timeframe=month&provider=all"]
+    );
   });
 
   it("shows 12 apps, then 50 more each time, without asking again", async () => {
@@ -469,20 +471,20 @@ describe("Usage page: by app", () => {
     await follow("Pilot");
 
     expect(window.location.pathname).toBe("/apps/7");
-    expect(window.location.search).toBe("?timeframe=month");
+    expect(window.location.search).toBe("?timeframe=month&provider=all");
   });
 
   it.each(["?timeframe=week", "?timeframe=custom&from=2026-11-26&to=2026-11-28"])(
     "opens an app's page on the same timeframe: %s",
     async (query) => {
       await openOn(query.slice(1));
-      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}`);
+      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}&provider=all`);
 
       // A click anywhere in the row does the same as the link.
       fireEvent.click(card("By app").getByText("648"));
       await pass();
 
-      expect(window.location.pathname + window.location.search).toBe(`/apps/7${query}`);
+      expect(window.location.pathname + window.location.search).toBe(`/apps/7${query}&provider=all`);
     }
   );
 });
@@ -632,5 +634,63 @@ describe("Usage page: where the timeframe list is", () => {
     await openUsage(reply());
 
     expect(firstOfPage()).toBe(true);
+  });
+});
+
+describe("Usage page: the provider", () => {
+  const ANTHROPIC = `${MONTH}&provider=anthropic`;
+  const NOT_COUNTED = "Requests refused before any provider was called aren't in these numbers.";
+  const list = () => screen.getByRole("combobox", { name: "Provider" });
+  const its = () => answer(report({ total: { ...TOTAL, requests: 12 } }));
+
+  it("opens on all providers, and asks for the picked one", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], [ANTHROPIC]: [its()] });
+    await open("/usage");
+    expect(list()).toHaveTextContent("All providers");
+    expect(screen.queryByText(NOT_COUNTED)).not.toBeInTheDocument();
+
+    await pickFrom("Provider", "Anthropic");
+
+    expect(window.location.search).toBe("?provider=anthropic");
+    expect(tile("Requests")[0]).toBe("12");
+    expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
+    expect(card("By app").getByRole("link")).toHaveAttribute("href", "/apps/7?timeframe=month&provider=anthropic");
+  });
+
+  it("takes it from the address, and keeps the timeframe beside it", async () => {
+    await openOn("timeframe=week&provider=openai");
+
+    expect(list()).toHaveTextContent("OpenAI");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 week");
+    expect(tile("Requests")[0]).toBe("648");
+  });
+
+  it("takes a name that's none of them as none", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())] });
+    await open("/usage?provider=mistral");
+
+    expect(list()).toHaveTextContent("All providers");
+    expect(tile("Requests")[0]).toBe("648");
+  });
+
+  it("is still picked when the page is opened again from the menu", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], [ANTHROPIC]: [its()], "/api/apps": [unreachable] });
+    await open("/usage");
+    await pickFrom("Provider", "Anthropic");
+
+    await follow("Apps");
+    await follow("Usage");
+
+    expect(list()).toHaveTextContent("Anthropic");
+    expect(window.location.search).toBe("?provider=anthropic");
+  });
+
+  it("says so when the provider has no usage", async () => {
+    const nothing = report({ total: { ...TOTAL, requests: 0 }, series: [], apps: [] });
+    await openOn("timeframe=month&provider=northwind", answer(nothing));
+
+    expect(heading("No usage in this timeframe")).toBeInTheDocument();
+    expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
+    expect(list()).toHaveTextContent("Northwind AI");
   });
 });

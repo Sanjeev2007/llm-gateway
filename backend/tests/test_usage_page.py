@@ -533,3 +533,80 @@ async def test_a_request_that_arrives_while_adding_up_is_in_no_part_of_the_answe
     usage = await _usage(admin)
 
     assert (usage["total"], usage["models"], usage["reasons"]) == (NOTHING, [], [])
+
+
+async def _two_providers(engine):
+    """Requests at both providers: of a live app, a deleted one and a made-up key."""
+    pilot_id, pilot = await _add_app(engine, "Pilot")
+    _, old = await _add_app(engine, "Old pilot", deleted=True)
+    luna = {"model": "gpt-6-luna"}
+    haiku = {"model": "claude-haiku-5-5", "provider": "anthropic"}
+    await _add_request(engine, pilot, "done", _attempt(100, 10, "1", "10", **luna), took=100)
+    # Tried at OpenAI first, and answered by Anthropic.
+    lost = _attempt(20, 2, "0.2", "2", failed=True, **luna)
+    await _add_request(engine, pilot, "done", lost, _attempt(30, 3, "0.3", "3", **haiku), took=300)
+    await _add_request(engine, old, "done", _attempt(40, 4, "0.4", "4", **haiku), took=500)
+    await _add_request(engine, pilot, "failed", _attempt(50, 0, "0.5", "5", failed=True, **haiku), reason="broke")
+    await _add_request(engine, pilot, "refused", reason="no budget")
+    await _add_request(engine, None, "refused", reason="invalid key")
+    return pilot_id
+
+
+def _sums(numbers):
+    names = ("requests", "done", "refused", "failed", "tokens_in", "tokens_out", "real_cost", "demo_cost", "median_ms")
+    return tuple(numbers.get(name) for name in names)
+
+
+async def test_with_a_provider_only_its_requests_and_their_tries_there_are_added_up(admin, engine):
+    pilot_id = await _two_providers(engine)
+
+    usage = await _usage(admin, provider="openai")
+
+    openai = (2, 2, 0, 0, 120, 12, "1.20", "12.00", 200)
+    assert _sums(usage["total"]) == _sums(usage["series"][-1]) == openai
+    assert _names(usage) == ["Pilot"]
+    assert _sums(usage["apps"][0]) == openai
+    assert [(model["provider"], model["requests"], model["real_cost"]) for model in usage["models"]] == [
+        ("openai", 2, "1.20")
+    ]
+    assert usage["reasons"] == []
+    assert _sums((await _usage(admin, pilot_id, provider="openai"))["total"]) == openai
+
+    usage = await _usage(admin, provider="anthropic")
+
+    assert _sums(usage["total"]) == (3, 2, 0, 1, 120, 7, "1.20", "12.00", 400)
+    assert _names(usage) == ["Pilot", "Old pilot"]
+    assert _sums(usage["apps"][0]) == (2, 1, 0, 1, 80, 3, "0.80", "8.00", 300)
+    assert _sums(usage["apps"][1]) == (1, 1, 0, 0, 40, 4, "0.40", "4.00", 500)
+    assert [model["provider"] for model in usage["models"]] == ["anthropic"]
+    assert usage["reasons"] == [{"status": "failed", "reason": "broke", "requests": 1}]
+    assert _sums((await _usage(admin, pilot_id, provider="anthropic"))["total"]) == _sums(usage["apps"][0])
+
+
+async def test_the_providers_together_are_everything_but_what_was_refused_before_any_of_them(admin, engine):
+    await _two_providers(engine)
+
+    everything = (await _usage(admin))["total"]
+    each = [(await _usage(admin, provider=name))["total"] for name in ("openai", "anthropic", "northwind")]
+
+    for name in ("tokens_in", "tokens_out", "real_cost", "demo_cost"):
+        assert sum(Decimal(total[name]) for total in each) == Decimal(everything[name]), name
+    # The request tried at both is one of each.
+    assert sum(total["requests"] for total in each) == everything["requests"] - everything["refused"] + 1
+    assert each[2] == NOTHING
+
+
+async def test_a_provider_takes_no_more_queries(admin, engine):
+    async def of_openai(browser):
+        return await _usage(browser, provider="openai")
+
+    await _two_providers(engine)
+
+    assert len(await queries_of(admin, of_openai)) == len(await queries_of(admin, _usage))
+
+
+async def test_a_name_that_is_no_provider_is_refused(admin, engine):
+    app_id, _ = await _add_app(engine, "Pilot")
+
+    for address in ("/api/usage", f"/api/apps/{app_id}/usage"):
+        assert refusal_of(await admin.get(address, params={"provider": "mistral"}))[:2] == (400, "bad_request")
