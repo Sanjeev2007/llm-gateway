@@ -30,6 +30,16 @@ interface Days {
   to?: string;
 }
 
+// The browser's date, like 2026-12-23, which is how "en-CA" writes it.
+const today = () => new Date().toLocaleDateString("en-CA");
+
+/** Whether it goes on up to now: all but a custom one whose last day is gone. */
+export const isRunning = ({ to }: Timeframe) => !to || to >= today();
+
+/** Whether it has more than one day, so that a time of day alone doesn't say which. */
+export const isLongerThanADay = ({ timeframe, from, to }: Timeframe) =>
+  timeframe === "custom" ? from !== to : timeframe !== "hour" && timeframe !== "day";
+
 // A real date, within the days the gateway takes: 2000 and later.
 function isDay(text: string | undefined): text is string {
   if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text) || text < "2000-01-01" || text > "9999-12-30") {
@@ -39,12 +49,12 @@ function isDay(text: string | undefined): text is string {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
 }
 
-// Why two dates can't be a timeframe, although each is one. "en-CA" writes the browser's today like 2026-12-23.
+// Why two dates can't be a timeframe, although each is one.
 function whyNot(from: string, to: string): string | undefined {
   if (to < from) {
     return "To can't be before From";
   }
-  if (from > new Date().toLocaleDateString("en-CA")) {
+  if (from > today()) {
     return "From can't be after today";
   }
 }

@@ -1,0 +1,65 @@
+/* Three providers side by side (notes/ui/app-page-usage.html). The card's title is styled by usage.css. */
+.budget-month {
+  & .key.left {
+    margin-left: auto;
+    --tone: var(--ok-line);
+  }
+
+  & .alert-key {
+    color: var(--muted);
+  }
+
+  & .providers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    & > div {
+      padding: 12px 16px;
+      border-left: 1px solid var(--border);
+    }
+
+    & > div:first-child {
+      border-left: 0;
+    }
+
+    @media (max-width: 1150px) {
+      grid-template-columns: minmax(0, 1fr);
+
+      & > div {
+        border-top: 1px solid var(--border);
+        border-left: 0;
+      }
+
+      & > div:first-child {
+        border-top: 0;
+      }
+    }
+  }
+
+  & p {
+    margin: 0;
+    color: var(--muted);
+
+    & b {
+      color: var(--text);
+    }
+  }
+
+  /* The alert's mark reaches over the bar. */
+  & .bar {
+    position: relative;
+    margin: 8px 0 6px;
+
+    & i {
+      border-radius: 99px;
+    }
+
+    & u {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 100%;
+      background: var(--text);
+    }
+  }
+}

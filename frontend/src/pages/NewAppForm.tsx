@@ -164,7 +164,7 @@ export default function NewAppForm() {
       popUp("App saved. Next: create its key.");
       // The browser's Back button may have left the page while the gateway was saving.
       if (onScreen.current) {
-        navigate(`/apps/${app.id}`);
+        navigate(`/apps/${app.id}?tab=settings`); // where its key is made
       }
     } catch (refusal) {
       if (!(refusal instanceof GatewayError)) {

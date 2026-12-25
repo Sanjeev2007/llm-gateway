@@ -80,7 +80,15 @@ describe("Dashboard frame", () => {
         gateway: { running: 0, requests: 1, refused: 0 },
         providers: [{ ...openai, requests: 1, failed: 0 }],
       }],
-      ["Usage", "/api/usage?timeframe=week", { price_list: "real", total, apps: [{ ...total, app, last_request: "2026-12-20T09:10:00Z" }] }],
+      ["Usage", "/api/usage?timeframe=month", {
+        price_list: "real",
+        step: "day",
+        total,
+        series: [{ ...total, starts_at: "2026-12-20T00:00:00Z" }],
+        models: [],
+        reasons: [],
+        apps: [{ ...total, app, last_request: "2026-12-20T09:10:00Z" }],
+      }],
       ["Requests", "/api/requests", {
         price_list: "real",
         more: false,
@@ -124,7 +132,7 @@ describe("Dashboard frame", () => {
     const nothing = { price_list: "real", total: 0, more: false };
     const pages: [name: string, address: string, data: object, box: string][] = [
       ["Live map", "/api/live-map?timeframe=hour", { apps: [], gateway: {}, providers: [] }, "No apps yet"],
-      ["Usage", "/api/usage?timeframe=week", { ...nothing, total: {}, apps: [] }, "No usage yet"],
+      ["Usage", "/api/usage?timeframe=month", { ...nothing, total: { requests: 0 }, apps: [] }, "No usage in this timeframe"],
       ["Requests", "/api/requests", { ...nothing, requests: [] }, "No requests yet"],
       ["Apps", "/api/apps", { ...nothing, apps: [] }, "No apps yet"],
       ["Providers", "/api/providers", { providers: [] }, "Can't reach the gateway"],

@@ -120,6 +120,7 @@ describe("the New app form", () => {
       max_running: 8,
     });
     expect(window.location.pathname).toBe("/apps/7");
+    expect(window.location.search).toBe("?tab=settings"); // where its key is made
     expect(popUps()).toHaveTextContent("App saved. Next: create its key.");
     noForm();
   });

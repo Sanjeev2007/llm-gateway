@@ -1,5 +1,18 @@
-/* v6's app page: details, key and developers on the left, budgets on the right. */
+/* The tabs Usage and Settings. Settings is v6's app page: details, key and developers on the left, budgets on the
+   right. */
 .app-page {
+  /* As in notes/ui/app-page-usage.html: only the picked tab is underlined. */
+  & [data-slot="tabs-list"] {
+    gap: 16px;
+    border-bottom: 0;
+  }
+
+  & [data-slot="tabs-tab"] {
+    padding-inline: 4px;
+    font-size: 14px;
+    font-weight: 400;
+  }
+
   & .section-title {
     display: flex;
     flex-wrap: wrap;
@@ -173,23 +186,9 @@
     }
   }
 
-  /* Left, then reserved. */
   & .bar {
-    display: flex;
     overflow: hidden;
-    height: 6px;
     margin-top: 10px;
-    border-radius: 99px;
-    background: var(--hover);
-
-    & i:first-child {
-      background: var(--ok-line);
-    }
-
-    & i:last-child {
-      background: var(--c1);
-      opacity: 0.6;
-    }
   }
 
   & .help b {
