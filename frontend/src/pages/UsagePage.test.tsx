@@ -479,6 +479,74 @@ describe("Usage page: the timeframe", () => {
   });
 });
 
+// The graphs and bars animate with CSS when their elements appear, which jsdom doesn't play. So what's tested is
+// when an element is a new one.
+describe("Usage page: when the graphs are drawn anew", () => {
+  // One of each: the big graph's line, a column, a reason's bar and a tile's small line.
+  const drawings = () => [
+    graph("Cost|Tokens").querySelector("path.line")!,
+    graph("Refused and failed").querySelector("rect.refused")!,
+    document.querySelector(".reasons i")!,
+    document.querySelector(".tile polyline")!,
+  ];
+  const OTHERS = report({
+    series: [day(26, { demo_cost: "2", requests: 9, refused: 1 }), day(27), day(28)],
+    reasons: [{ status: "refused", reason: "key cancelled", requests: 1 }],
+  });
+  async function openWeek(week: Usage) {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], [WEEK]: [answer(week)] });
+    await open("/usage");
+    const before = drawings();
+    await pickFrom("Timeframe", "1 week");
+    return before;
+  }
+
+  it("draws them anew for another timeframe's numbers", async () => {
+    const before = await openWeek(OTHERS);
+
+    drawings().forEach((drawn, i) => expect(drawn).not.toBe(before[i]));
+  });
+
+  it("keeps them when the same numbers come again", async () => {
+    const before = await openWeek(report());
+
+    drawings().forEach((drawn, i) => expect(drawn).toBe(before[i]));
+  });
+
+  it("keeps them when a graph is pointed at and when the window gets wider", async () => {
+    widthIs(600);
+    await openUsage();
+    const before = drawings();
+
+    pointAt("Cost per day", 1);
+    pointAt("Refused and failed per day", 1);
+    widthIs(900);
+    fireEvent.resize(window);
+
+    expect(graph("Cost per day")).toHaveAttribute("viewBox", "0 0 900 224");
+    drawings().forEach((drawn, i) => expect(drawn).toBe(before[i]));
+  });
+
+  it("draws only the big graph anew when what it shows is switched", async () => {
+    await openUsage();
+    const [line, column] = drawings();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Tokens" }));
+    await pass();
+
+    expect(drawings()[0]).not.toBe(line);
+    expect(drawings()[1]).toBe(column);
+  });
+
+  it.each([2, 31])("starts the last of %i columns as late after the first", async (count) => {
+    await openUsage(answer(report({ step: "hour", series: hourly(count) })));
+
+    const columns = [...graph("Refused and failed").querySelectorAll<SVGElement>(".rise")];
+    const places = columns.map((column) => column.style.getPropertyValue("--at"));
+    expect([places.length, places[0], places.at(-1)]).toEqual([count, "0", "1"]);
+  });
+});
+
 describe("Usage page: who and when", () => {
   it("shows a viewer the same", async () => {
     await openUsage(answer(report()), VIEWER);

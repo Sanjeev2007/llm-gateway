@@ -1,5 +1,5 @@
 // The usage graphs, in plain SVG: the axes, and a line or columns over them. Pointing at a step shows its numbers.
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useWidth } from "../../shared/useWidth";
 
 const LEFT = 52; // room for the numbers beside the grid
@@ -79,7 +79,8 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale, width: numbe
               </text>
             )
         )}
-        {children(x, y, width)}
+        {/* Keyed by what the graph says, so other numbers are drawn, and animated, anew. */}
+        <g key={JSON.stringify([steps, tips])}>{children(x, y, width)}</g>
         {at !== undefined && <line className="cross" x1={x(at)} x2={x(at)} y1={8} y2={height} />}
         {/* What's pointed at: the whole height of each step. */}
         {steps.map((_, i) => {
@@ -131,26 +132,31 @@ export function LineGraph({ lines, ...graph }: Omit<GraphProps, "most"> & { line
 
   return (
     <Graph {...graph} most={most}>
-      {(x, y) =>
-        lines.map((line) =>
-          unbroken(line.values).map((run) => {
-            const points = run.map(([step, value]) => `${x(step).toFixed(1)} ${y(value).toFixed(1)}`).join("L");
-            const [first] = run[0];
-            const [last] = run[run.length - 1];
-            if (run.length === 1) {
-              return <circle key={`${line.tone} ${first}`} className={line.tone} cx={x(first)} cy={y(run[0][1])} r="4" />;
-            }
-            return (
-              <g key={`${line.tone} ${first}`} className={line.tone}>
-                {lines.length === 1 && (
-                  <path className="area" d={`M${points}L${x(last)} ${graph.height}L${x(first)} ${graph.height}Z`} />
-                )}
-                <path className="line" d={`M${points}`} />
-              </g>
-            );
-          })
-        )
-      }
+      {(x, y) => (
+        // One sweep from the first step on, so that every line and gap appears in step with the time axis.
+        <g className="sweep" style={{ "--from": `${LEFT}px` } as CSSProperties}>
+          {lines.map((line) =>
+            unbroken(line.values).map((run) => {
+              const points = run.map(([step, value]) => `${x(step).toFixed(1)} ${y(value).toFixed(1)}`).join("L");
+              const [first] = run[0];
+              const [last] = run[run.length - 1];
+              if (run.length === 1) {
+                return (
+                  <circle key={`${line.tone} ${first}`} className={line.tone} cx={x(first)} cy={y(run[0][1])} r="4" />
+                );
+              }
+              return (
+                <g key={`${line.tone} ${first}`} className={line.tone}>
+                  {lines.length === 1 && (
+                    <path className="area" d={`M${points}L${x(last)} ${graph.height}L${x(first)} ${graph.height}Z`} />
+                  )}
+                  <path className="line" d={`M${points}`} />
+                </g>
+              );
+            })
+          )}
+        </g>
+      )}
     </Graph>
   );
 }
@@ -182,8 +188,9 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
           const first = tall(below.values[step]);
           const second = tall(above.values[step]);
           const bar = { x: x(step) - wide / 2, width: wide, rx: 2 };
+          const at = { "--at": step / Math.max(1, graph.steps.length - 1) } as CSSProperties;
           return (
-            <g key={step}>
+            <g key={step} className="rise" style={at}>
               {first > 0 && <rect {...bar} className={below.tone} y={graph.height - first} height={first} />}
               {/* A gap of 2 between the two. */}
               {second > 0 && (

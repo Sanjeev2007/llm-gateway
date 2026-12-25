@@ -1,6 +1,6 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
 // "refused". The thicker a band, the more requests, on one scale for the whole map.
-import { useState, type CSSProperties, type DOMAttributes } from "react";
+import { Fragment, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import { otherAppsQuery, type AppTraffic, type LiveMap } from "../api";
 import { counted, formatCount } from "../shared/formatCount";
@@ -20,6 +20,8 @@ const APP_ROW = { gap: 6, least: 19 }; // a row holds a band and a line of text
 const END_ROW = { gap: 16, least: 54 }; // a row on the right holds two lines
 const COLOURS = 5; // they repeat, so that neighbours always differ
 const bandColour = (place: number) => `a${(place % COLOURS) + 1}`;
+// A sheen can't be seen on a band thinner than this, and hundreds of them would make the page slow.
+const SHEEN_LEAST = 3;
 
 // A row on the left: an app, all the other apps together, or the unknown keys.
 interface LeftRow {
@@ -170,6 +172,51 @@ function bandPath([x1, y1]: number[], [x2, y2]: number[], height: number) {
   );
 }
 
+interface Shape {
+  from: number[]; // where the band's top edge starts
+  to: number[]; // and ends
+  height: number;
+}
+
+// One band, with a sheen over it if it's thick enough: darker at its edges and a streak of light a little above the
+// middle, as on a polished tube.
+function Band({ from, to, height }: Shape) {
+  return (
+    <>
+      <path className="band" d={bandPath(from, to, height)} />
+      {height >= SHEEN_LEAST && <Sheen from={from} to={to} height={height} />}
+    </>
+  );
+}
+
+// Slices of the band, one over the other, so that the light and the shade follow its curve. A thicker band has more
+// of them, so that no steps show.
+function Sheen({ from, to, height }: Shape) {
+  const steps = Math.min(32, Math.ceil(height / 3) + 1);
+  // From `top` to `bottom`, as parts of the thickness. All the steps together are as strong as `most`.
+  const slice = (tone: string, most: number, top: number, bottom: number) => (
+    <path
+      className={tone}
+      fillOpacity={1 - (1 - most) ** (1 / steps)}
+      d={bandPath([from[0], from[1] + top * height], [to[0], to[1] + top * height], (bottom - top) * height)}
+    />
+  );
+  return (
+    <g className="sheen">
+      {Array.from({ length: steps }, (_, i) => {
+        const part = (i + 1) / steps;
+        return (
+          <Fragment key={i}>
+            {slice("shade", 0.18, 0, 0.22 * part)}
+            {slice("shade", 0.28, 1 - 0.4 * part, 1)}
+            {slice("lit", 0.6, 0.34 - 0.24 * part, 0.34 + 0.3 * part)}
+          </Fragment>
+        );
+      })}
+    </g>
+  );
+}
+
 const colour = (name: string) => ({ "--c": `var(--${name})` }) as CSSProperties;
 
 function leftNumbers({ name, requests, refused, failed }: LeftRow) {
@@ -197,6 +244,8 @@ export function LiveMapBands(traffic: Traffic) {
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
   const x = columns(width);
+  // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus.
+  const drawn = JSON.stringify([left, right]);
 
   const gatewayNumbers =
     `Gateway: ${counted(gateway.requests, "request")}, ${formatCount(gateway.refused)} refused, ` +
@@ -234,6 +283,8 @@ export function LiveMapBands(traffic: Traffic) {
       <div className="map-box" ref={box}>
         <svg
           className={`bands ${said && pointed !== "gateway" ? "one" : ""}`}
+          // The bands' one sweep: from where the apps' begin to where the providers' end.
+          style={{ "--from": `${x.start}px`, "--to": `${x.end}px` } as CSSProperties}
           width={width}
           height={HEIGHT}
           role="group"
@@ -247,6 +298,7 @@ export function LiveMapBands(traffic: Traffic) {
               x={x}
               index={i}
               events={flow(row.key)}
+              drawn={drawn}
             />
           ))}
           <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
@@ -262,7 +314,15 @@ export function LiveMapBands(traffic: Traffic) {
             </text>
           </g>
           {right.map((row, i) => (
-            <RightBand key={row.key} row={row} place={rightPlaces[i]} x={x} width={width} events={flow(row.key)} />
+            <RightBand
+              key={row.key}
+              row={row}
+              place={rightPlaces[i]}
+              x={x}
+              width={width}
+              events={flow(row.key)}
+              drawn={drawn}
+            />
           ))}
         </svg>
       </div>
@@ -276,24 +336,30 @@ interface RowProps<Row> {
   place: Place;
   x: ReturnType<typeof columns>;
   events: DOMAttributes<Element> & { className: string }; // for pointing at it and focusing it
+  drawn: string; // the key of its bands
 }
 
 // `index`: the row's place from the top, which gives it its colour.
-function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index: number }) {
+function LeftBand({ row, index, place, x, events, drawn }: RowProps<LeftRow> & { index: number }) {
   const { band, room, middle, atGateway } = place;
   const from = [x.start, middle - band / 2];
   const to = [x.gateway, atGateway];
   const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
-  const colourName = row.key === "unknown" ? "red" : bandColour(index);
+  const colourName = row.key === "unknown" ? "band-red" : bandColour(index);
   const shared = { ...events, "aria-label": label, style: colour(colourName) };
   const drawing = (
     <>
       {/* Only as far as the bands begin, so that a band is pointed at by its own shape. */}
       <rect x={0} y={middle - room / 2} width={x.start} height={room} fill="transparent" />
-      {row.threads ? (
-        <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={index} />
-      ) : (
-        band > 0 && <path className="band" d={bandPath(from, to, band)} />
+      {band > 0 && (
+        <g key={drawn} className="sweep">
+          {row.threads ? (
+            // Flat: each thread is too thin for a sheen.
+            <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={index} />
+          ) : (
+            <Band from={from} to={to} height={band} />
+          )}
+        </g>
       )}
       <foreignObject x={16} y={middle - 9.5} width={x.start - 28} height={19}>
         <div className="map-label">
@@ -318,7 +384,7 @@ function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index:
   );
 }
 
-function RightBand({ row, place, x, width, events }: RowProps<RightRow> & { width: number }) {
+function RightBand({ row, place, x, width, events, drawn }: RowProps<RightRow> & { width: number }) {
   const { band, middle, atGateway } = place;
   const second = `${formatCount(row.requests)} · ${row.under}`;
 
@@ -328,10 +394,12 @@ function RightBand({ row, place, x, width, events }: RowProps<RightRow> & { widt
       role="group"
       {...events}
       aria-label={[rightNumbers(row), row.state?.words].filter(Boolean).join(". ")}
-      style={colour(row.bad ? "red" : "ok")}
+      style={colour(row.bad ? "band-red" : "band-ok")}
     >
       {band > 0 && (
-        <path className="band" d={bandPath([x.gateway + GATEWAY.width, atGateway], [x.end, middle - band / 2], band)} />
+        <g key={drawn} className="sweep">
+          <Band from={[x.gateway + GATEWAY.width, atGateway]} to={[x.end, middle - band / 2]} height={band} />
+        </g>
       )}
       <foreignObject x={x.end + 14} y={middle - 16} width={width - x.end - 22} height={34}>
         <div className="map-end">

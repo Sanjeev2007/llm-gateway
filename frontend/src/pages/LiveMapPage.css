@@ -2,12 +2,15 @@
 .live-map {
   font-variant-numeric: tabular-nums;
 
-  /* The five colours the apps' bands repeat, checked for colour blindness, and the gateway's edge. */
-  --a1: #3a72e8;
-  --a2: #b07614;
-  --a3: #0a94a8;
-  --a4: #8a4fc4;
-  --a5: #d1508f;
+  /* The five colours the apps' bands repeat, checked for colour blindness, the green and red of the other bands, and
+     the gateway's edge. */
+  --a1: #1666ff;
+  --a2: #bd7500;
+  --a3: #0098b1;
+  --a4: #9132e5;
+  --a5: #e5278c;
+  --band-ok: #00a145;
+  --band-red: #db0017;
   --node: #c4c4c4;
 
   /* The page's first row, as far from the tiles as the cards are from each other. */
@@ -142,13 +145,30 @@
 
   .band {
     fill: var(--c);
-    fill-opacity: 0.78;
+    fill-opacity: 0.92;
     transition: fill-opacity 0.12s;
+  }
+
+  .sheen {
+    transition: opacity 0.12s;
+
+    /* The band's own colour, very light: with white a wide band would turn grey. */
+    & .lit {
+      fill: oklch(from var(--c) 0.9 c h);
+    }
+
+    & .shade {
+      fill: #000;
+    }
   }
 
   /* One row is pointed at or has the focus: the others are dimmed. */
   .one .flow:not(.hit) .band {
     fill-opacity: 0.12;
+  }
+
+  .one .flow:not(.hit) .sheen {
+    opacity: 0.08;
   }
 
   .flow.hit .band {
@@ -264,11 +284,13 @@
 }
 
 html.dark .live-map {
-  --a1: #5b8ffc;
-  --a2: #c9902f;
-  --a3: #1fa3b6;
-  --a4: #9a6ce8;
-  --a5: #e65a96;
+  --a1: #4987ff;
+  --a2: #d58d00;
+  --a3: #00aec6;
+  --a4: #9f5fff;
+  --a5: #f93c96;
+  --band-ok: #26cb5f;
+  --band-red: #ff5258;
   --node: #4a4a4a;
 }
 

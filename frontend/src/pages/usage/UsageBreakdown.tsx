@@ -69,7 +69,8 @@ function Why({ reasons, unanswered }: { reasons: UsageReason[]; unanswered: numb
         <span className="total">{counted(unanswered, "request")}</span>
       </div>
       {reasons.length ? (
-        <ul className="reasons">
+        // Keyed by the numbers, so that all the bars grow again with other ones.
+        <ul className="reasons" key={JSON.stringify(reasons)}>
           {reasons.map((reason) => (
             <li key={`${reason.status} ${reason.reason}`} className={reason.status ?? "other"}>
               <span>
@@ -79,7 +80,7 @@ function Why({ reasons, unanswered }: { reasons: UsageReason[]; unanswered: numb
               </span>
               <span>{formatCount(reason.requests)}</span>
               <div className="track" aria-hidden="true">
-                <i style={{ width: `${Math.max(1, (reason.requests / most) * 100)}%` }} />
+                <i className="widen" style={{ width: `${Math.max(1, (reason.requests / most) * 100)}%` }} />
               </div>
             </li>
           ))}
