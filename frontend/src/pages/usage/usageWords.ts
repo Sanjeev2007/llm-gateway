@@ -23,10 +23,10 @@ export const finishedOf = ({ done, refused, failed }: UsageTotals) => done + ref
 /** From 0 to 1, and null when no request has finished. */
 export const answeredShare = (usage: UsageTotals) => (finishedOf(usage) ? usage.done / finishedOf(usage) : null);
 
-/** "98.6%", and "–" when no request has finished. */
+/** "98.6%", and "—" when no request has finished. */
 export function formatAnswered(usage: UsageTotals) {
   const share = answeredShare(usage);
-  return share === null ? "–" : formatPercent(share);
+  return share === null ? "—" : formatPercent(share);
 }
 
 export const PER_STEP: Record<UsageReport["step"], string> = {

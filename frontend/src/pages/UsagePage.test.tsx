@@ -154,9 +154,9 @@ describe("Usage page: the tiles", () => {
     const running = { requests: 1, done: 0, refused: 0, failed: 0, median_ms: null, p95_ms: null };
     await openUsage(answer(report({ total: { ...TOTAL, ...running }, apps: [{ ...PILOT, ...running }] })));
 
-    expect(tile("Answered")[0]).toBe("–");
+    expect(tile("Answered")[0]).toBe("—");
     expect(tile("Reply time, p95")).toEqual(["—", ""]);
-    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["–", "—"]);
+    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["—", "—"]);
   });
 
   /** The points of the small line in the Tokens tile, each as [x, y]. */
