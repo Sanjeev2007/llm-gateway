@@ -69,9 +69,21 @@
     padding: 10px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--head-face);
+
+    /* The search and the pick never move, however long the heading and the words at the end are: in one row their
+       columns are as wide for each, and where that has no room, also for two dates, the heading has its own row. */
+    @container (min-width: 1020px) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px max-content 160px;
+    }
+
+    & h2 {
+      flex-basis: 100%;
+    }
   }
 
   .thicker {
+    margin-left: auto;
     color: var(--muted);
     font-size: 13px;
   }
@@ -81,7 +93,6 @@
     display: flex;
     align-items: center;
     width: 280px;
-    margin: 0 auto;
 
     & input {
       flex: 1;
@@ -96,21 +107,6 @@
       border: 0;
       background: transparent;
       color: var(--faint);
-    }
-  }
-
-  /* Where one row has no room for all of the head, also with two dates in the heading, the rest goes under that. */
-  @container (max-width: 1020px) {
-    .traffic .card-h h2 {
-      flex-basis: 100%;
-    }
-
-    .app-search {
-      margin: 0;
-    }
-
-    .thicker {
-      margin-left: auto;
     }
   }
 
