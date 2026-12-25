@@ -7,6 +7,7 @@ import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
 import Waiting from "./pages/Waiting";
 import { AuthCard } from "./shared/AuthCard";
+import { LoopLight } from "./shared/LoopLight";
 import { popUpRefusal } from "./shared/PopUp";
 import { Unreachable } from "./shared/Unreachable";
 import Shell from "./Shell";
@@ -188,6 +189,7 @@ export default function App() {
       </Routes>
       {/* Where pop-up messages and the "Are you sure?" box show. */}
       <OverlayHost />
+      <LoopLight />
     </BrowserRouter>
   );
 }

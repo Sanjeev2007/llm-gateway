@@ -56,6 +56,7 @@
   & .dialog-buttons {
     position: sticky;
     bottom: -24px;
+    z-index: 2; /* over the light of a box that scrolls under it */
     margin: 0 0 -24px;
     padding: 12px 0 24px;
     border-top: 1px solid var(--border);
