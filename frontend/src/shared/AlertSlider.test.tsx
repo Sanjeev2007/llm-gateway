@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import AlertSlider from "./AlertSlider";
 
 function draw(monthly: string, alert: string) {
@@ -15,6 +16,8 @@ const thumb = () => screen.getByRole<HTMLInputElement>("slider", { name: "Alert"
 const drag = (part: number) => fireEvent.change(thumb(), { target: { value: String(part) } });
 
 describe("the alert slider", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it.each([
     ["5", 20, "1.00"],
     ["4.35", 7, "0.30"],
@@ -42,6 +45,43 @@ describe("the alert slider", () => {
     fireEvent.keyDown(thumb(), { key: "ArrowRight" });
 
     expect(onChange).toHaveBeenCalledWith("1.05");
+  });
+
+  it.each([
+    ["ArrowRight", "", "4.35"],
+    ["ArrowLeft", "4.35", ""],
+  ])("reaches the other end with %s on a monthly amount with cents", (key, from, to) => {
+    function Box() {
+      const [alert, setAlert] = useState(from);
+      return (
+        <>
+          <AlertSlider aria-label="Alert" monthly="4.35" alert={alert} onChange={setAlert} />
+          <output data-testid="box">{alert}</output>
+        </>
+      );
+    }
+    render(<Box />);
+
+    for (let step = 0; step < 100; step++) fireEvent.keyDown(thumb(), { key });
+
+    expect(screen.getByTestId("box").textContent).toBe(to);
+  });
+
+  it("keeps an amount between two steps when a press on the thumb doesn't move", () => {
+    // jsdom has no pointer events, and without their fields the slider takes no press.
+    class Pointer extends MouseEvent {
+      pointerId = 1;
+      isPrimary = true;
+    }
+    vi.stubGlobal("PointerEvent", Pointer);
+    const { onChange } = draw("5", "1.02");
+    const onThumb = { button: 0, buttons: 1, clientX: 10, clientY: 10 };
+
+    fireEvent.pointerDown(thumb().parentElement!, onThumb);
+    fireEvent.pointerMove(thumb().parentElement!, onThumb);
+    fireEvent.pointerUp(thumb().parentElement!, onThumb);
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("says the amount and its share, to the eye and to a screen reader", () => {

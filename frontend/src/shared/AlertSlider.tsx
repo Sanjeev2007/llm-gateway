@@ -29,7 +29,8 @@ export default function AlertSlider({ monthly, alert, onChange, "aria-label": la
   return (
     <div className="alert-slider">
       <Slider<number>
-        value={Math.min(percent ?? 0, 100)}
+        // Whole, as its steps are: from a part like 0.92%, a step can round to the same cents and never leave.
+        value={Math.min(Math.round(percent ?? 0), 100)}
         disabled={!month}
         thumbAlignment="edge"
         // What a screen reader says for the thumb, in place of the number.

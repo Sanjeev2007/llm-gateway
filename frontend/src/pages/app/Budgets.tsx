@@ -140,11 +140,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
                     aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`}
                     monthly={boxes.monthly_amount}
                     alert={boxes.alert_amount}
-                    onChange={(text) => {
-                      edit(provider, "alert_amount", text, saved.alert_amount);
-                      // Moved back to the saved amount, the box shows it as it's saved again.
-                      leave(provider, "alert_amount", saved.alert_amount);
-                    }}
+                    onChange={(text) => edit(provider, "alert_amount", text, saved.alert_amount)}
                   />
                 </>
               ) : (
