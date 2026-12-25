@@ -1,7 +1,6 @@
 // How the usage pages say their numbers.
 import type { PriceList, UsageReport, UsageTotals } from "../../api";
 import { formatCost, formatMoney } from "../../shared/formatMoney";
-import { formatPercent } from "../../shared/formatPercent";
 import { formatDay, formatFullTime, formatWhen } from "../../shared/formatWhen";
 
 // The colours of the graphs, bars and legends, as names of CSS variables. `main` is any line on its own, and the median.
@@ -17,18 +16,6 @@ export function formatUsageCost(amount: string) {
 }
 
 export const tokensOf = (usage: Pick<UsageTotals, "tokens_in" | "tokens_out">) => usage.tokens_in + usage.tokens_out;
-
-// Requests still running are neither answered nor not answered.
-const finishedOf = ({ done, refused, failed }: UsageTotals) => done + refused + failed;
-
-/** From 0 to 1, and null when no request has finished. */
-export const answeredShare = (usage: UsageTotals) => (finishedOf(usage) ? usage.done / finishedOf(usage) : null);
-
-/** "98.6%", and "—" when no request has finished. */
-export function formatAnswered(usage: UsageTotals) {
-  const share = answeredShare(usage);
-  return share === null ? "—" : formatPercent(share);
-}
 
 export const PER_STEP: Record<UsageReport["step"], string> = {
   "5-minutes": "per 5 minutes",

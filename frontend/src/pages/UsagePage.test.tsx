@@ -109,7 +109,7 @@ const tableOf = (title: string) =>
 fakeTimersForEachTest(NOW);
 
 describe("Usage page: the tiles", () => {
-  it("opens on 1 month, with five tiles from the gateway's totals", async () => {
+  it("opens on 1 month, with four tiles from the gateway's totals", async () => {
     await openUsage();
 
     expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 month");
@@ -117,7 +117,7 @@ describe("Usage page: the tiles", () => {
     expect(tile("Cost (demo)")).toEqual(["$1.9358", "real $0.0039"]);
     expect(tile("Tokens")).toEqual(["17,139", "In 9,947 Out 7,192"]); // 9,947 + 7,192 = 17,139
     expect(tile("Requests")).toEqual(["648", "$0.0030 each on average"]);
-    expect(tile("Answered")).toEqual(["85.0%", "62 refused · 35 failed"]);
+    expect(screen.queryByText("Answered", { selector: ".tile .label" })).not.toBeInTheDocument();
     expect(tile("Reply time, p95")).toEqual(["3.9 s", "median 2.1 s"]);
     expect(screen.getByText("Demo prices")).toBeInTheDocument();
   });
@@ -130,18 +130,10 @@ describe("Usage page: the tiles", () => {
     expect(screen.queryByText("(demo)", { exact: false })).not.toBeInTheDocument();
   });
 
-  it("cuts the percentage, so one failure in thousands doesn't show as 100%", async () => {
-    const almost = { requests: 10000, done: 9999, refused: 0, failed: 1 };
-    await openUsage(answer(report({ total: { ...TOTAL, ...almost }, apps: [{ ...PILOT, ...almost }] })));
-
-    expect(tile("Answered")[0]).toBe("99.9%");
-  });
-
-  it("shows dashes while nothing has finished", async () => {
+  it("shows dashes while no reply has come", async () => {
     const running = { requests: 1, done: 0, refused: 0, failed: 0, median_ms: null, p95_ms: null };
     await openUsage(answer(report({ total: { ...TOTAL, ...running }, apps: [{ ...PILOT, ...running }] })));
 
-    expect(tile("Answered")[0]).toBe("—");
     expect(tile("Reply time, p95")).toEqual(["—", ""]);
     expect(tableOf("By app")[0][5]).toBe("—"); // the median reply
   });

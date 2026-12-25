@@ -1,4 +1,4 @@
-// The five tiles over the graphs, each with its small line.
+// The four tiles over the graphs, each with its small line.
 import type { ReactNode } from "react";
 import type { PriceList, UsageReport, UsageStep, UsageTotals } from "../../api";
 import { formatCount } from "../../shared/formatCount";
@@ -6,7 +6,7 @@ import { costLabel, formatCost } from "../../shared/formatMoney";
 import { formatTook } from "../../shared/requestLooks";
 import { SmallLine } from "../../shared/SmallLine";
 import "../../shared/tiles.css";
-import { LOOKS, answeredShare, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usageWords";
+import { LOOKS, costOf, formatUsageCost, tokensOf } from "./usageWords";
 
 // `running`: the timeframe goes on up to now.
 export default function UsageTiles({ total, series, price_list, running }: UsageReport & { running: boolean }) {
@@ -42,12 +42,6 @@ export default function UsageTiles({ total, series, price_list, running }: Usage
         value={formatCount(total.requests)}
         note={`${averageCost(total, price_list)} each on average`}
         line={lineOf((step) => step.requests)}
-      />
-      <Tile
-        label="Answered"
-        value={formatAnswered(total)}
-        note={`${formatCount(total.refused)} refused · ${formatCount(total.failed)} failed`}
-        line={lineOf(answeredShare)}
       />
       <Tile
         label="Reply time, p95"

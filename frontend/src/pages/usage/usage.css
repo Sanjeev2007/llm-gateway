@@ -36,19 +36,17 @@
 
   & .usage-tiles {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
 
-    @media (max-width: 1150px) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    @media (max-width: 600px) {
+    @media (max-width: 900px) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     & .tile {
       overflow-wrap: anywhere;
+      /* The small line at the bottom, so that all stand level also when one tile's note takes two lines. */
+      grid-template-rows: auto auto 1fr auto;
     }
 
     /* A line keeps its place when there's nothing to say, and the small lines of all tiles stand level: as high as
