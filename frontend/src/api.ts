@@ -512,6 +512,18 @@ export function createApp(app: NewApp) {
   return callGateway<AppName>("POST", "/api/apps", app);
 }
 
+// Asked while someone types: what Save would say, or null. In the body, so that no email ends up in an address.
+type Checked = { problem: string | null };
+
+// `appId` is the app being renamed, null for a new one.
+export function checkAppName(name: string, appId: number | null) {
+  return callGateway<Checked>("POST", "/api/apps/check-name", { name, app_id: appId });
+}
+
+export function checkDeveloperEmail(developerId: number, email: string) {
+  return callGateway<Checked>("POST", `/api/developers/${developerId}/check-email`, { email });
+}
+
 export function renameApp(appId: AppId, name: string) {
   return changeApp<AppName>(`${appPath(appId)}/rename`, { name });
 }

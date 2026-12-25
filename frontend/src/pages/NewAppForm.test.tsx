@@ -14,6 +14,7 @@ import {
   press,
   refused,
   type,
+  unreachable,
 } from "../test-gateway";
 
 const LIST = { price_list: "real", apps: [] };
@@ -455,6 +456,86 @@ describe("the New app form", () => {
     await pressEscape();
     await answerTheQuestion("Confirm");
     noForm();
+  });
+});
+
+describe("the New app form asks the gateway about the name while it's typed", () => {
+  const CHECK = "/api/apps/check-name";
+  const TAKEN = "app name already taken";
+  const taken = answer({ problem: TAKEN });
+  const message = () => box("Name").closest('[data-slot="field"]')!.querySelector('[data-slot="field-error"]');
+
+  it("says a name is taken a second after typing stops, without Save, and not once typing goes on", async () => {
+    const fetch = await openForm({ [CHECK]: [taken] });
+
+    type("Name", " Pilot ");
+    await pass(999);
+    expect(callsTo(fetch, CHECK)).toHaveLength(0);
+    expect(message()).toBeNull();
+    await pass(1);
+
+    describes("Name", TAKEN);
+    expect(JSON.parse(String(callsTo(fetch, CHECK)[0][1]?.body))).toEqual({ name: "Pilot", app_id: null });
+    type("Name", "Pilot2");
+    expect(message()).toBeNull();
+  });
+
+  it("ignores an answer about an earlier name", async () => {
+    const first = held();
+    await openForm({ [CHECK]: [first.reply, answer({ problem: null })] });
+
+    type("Name", "Pilot");
+    await pass(1000);
+    type("Name", "Rocket");
+    await pass(1000);
+    await first.release(taken);
+
+    expect(message()).toBeNull();
+  });
+
+  it("stays quiet when the gateway can't be asked", async () => {
+    const fetch = await openForm({ [CHECK]: [unreachable] });
+
+    type("Name", "Pilot");
+    await pass(1000);
+
+    expect(callsTo(fetch, CHECK)).toHaveLength(1);
+    expect(message()).toBeNull();
+    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
+  });
+
+  it("asks nothing while the page's own check complains", async () => {
+    const fetch = await openForm();
+
+    type("Name", "!!");
+    await pass(1000);
+
+    expect(callsTo(fetch, CHECK)).toHaveLength(0);
+  });
+
+  it("marks a name known to be taken at Save, sends nothing, and says it once", async () => {
+    const fetch = await openForm({ ...SAVED, [CHECK]: [taken] });
+    fillIn();
+    await pass(1000);
+    act(() => box("Developer name").focus());
+
+    await save();
+
+    expect(box("Name")).toHaveFocus();
+    describes("Name", TAKEN);
+    expect(within(form()).getAllByText(TAKEN)).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([to, init]) => to === "/api/apps" && init?.method === "POST")).toHaveLength(0);
+  });
+
+  it("doesn't ask about a name that's being saved", async () => {
+    const saving = held();
+    const fetch = await openForm({ "POST /api/apps": [saving.reply], [CHECK]: [taken] });
+    fillIn();
+
+    await save();
+    await pass(1000);
+
+    expect(callsTo(fetch, CHECK)).toHaveLength(0);
   });
 });
 

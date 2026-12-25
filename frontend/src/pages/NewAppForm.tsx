@@ -3,7 +3,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
-import { createApp, GatewayError, type NewApp, type Provider } from "../api";
+import { checkAppName, createApp, GatewayError, type NewApp, type Provider } from "../api";
 import Icon, { PLUS_SHAPE } from "../Icon";
 import AlertSlider from "../shared/AlertSlider";
 import { amountProblem, appNameProblem, emailProblem, textProblem } from "../shared/boxChecks";
@@ -13,6 +13,7 @@ import { ErrorMessage } from "../shared/ErrorMessage";
 import { formatCount } from "../shared/formatCount";
 import { popUp } from "../shared/PopUp";
 import { PROVIDERS, PROVIDER_LABELS } from "../shared/providers";
+import { useGatewayProblem } from "../shared/useGatewayProblem";
 import { useOnScreen } from "../shared/useOnScreen";
 import "./NewAppForm.css";
 
@@ -123,7 +124,11 @@ export default function NewAppForm() {
     const reached = [...typedIn].find((box) => box.startsWith("developer-"));
     if (reached) typing[reached] = NO_DEVELOPER;
   }
-  const boxes: Checked = { refused: problems, typing };
+  // Not while saving, or the app's own name, just saved, would be called taken.
+  const taken = useGatewayProblem(open && !saving && !found.name ? typed.name : undefined, (name) =>
+    checkAppName(name.trim(), null)
+  );
+  const boxes: Checked = { refused: taken ? { ...problems, name: taken } : problems, typing };
 
   // For what Save app finds. The first box with a message gets the cursor, which also scrolls it into view.
   function showProblems(found: Problems) {
@@ -153,8 +158,9 @@ export default function NewAppForm() {
   }
 
   async function save() {
-    showProblems(found);
-    if (Object.keys(found).length) {
+    const wrong = taken ? { ...found, name: taken } : found;
+    showProblems(wrong);
+    if (Object.keys(wrong).length) {
       return;
     }
     setSaving(true);

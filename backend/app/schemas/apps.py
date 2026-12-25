@@ -27,6 +27,10 @@ class NewName(BaseModel):
     name: CleanName
 
 
+class NameToCheck(NewName):
+    app_id: PositiveInteger | None = None  # the app being renamed, None for a new one
+
+
 class NewEmail(BaseModel):
     email: Email
 

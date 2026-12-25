@@ -11,6 +11,9 @@ from app.services.app_lookup import lock_app
 from app.services.audit import add_audit_record
 from app.services.keys import add_key, cancel_working_key, check_working_key
 
+EMAIL_TAKEN = "another developer has this email"
+NO_DEVELOPER = "There is no such developer"
+
 
 async def lock_developers(session: AsyncSession) -> None:
     """One change to developers at a time, until the caller's transaction ends. Reading isn't held up.
@@ -146,7 +149,7 @@ async def change_email(
         await lock_developers(session)
         developer = await session.get(Developer, developer_id)
         if developer is None:
-            raise not_found("There is no such developer")
+            raise not_found(NO_DEVELOPER)
         if developer.email != email:
             add_audit_record(
                 session, done_by_id=admin_id, action="developer_email_changed", when=now,
@@ -156,5 +159,14 @@ async def change_email(
             try:
                 await session.flush()  # the unique index decides
             except IntegrityError:
-                raise already_taken("another developer has this email")
+                raise already_taken(EMAIL_TAKEN)
     return developer
+
+
+async def email_problem(session: AsyncSession, developer_id: int, email: str) -> str | None:
+    """What Save would say about this email for this developer, or nothing. It only reads: Save still decides."""
+    if await session.get(Developer, developer_id) is None:
+        raise not_found(NO_DEVELOPER)
+    # The same emails as the unique index takes for the same.
+    other = select(Developer.id).where(func.lower(Developer.email) == func.lower(email), Developer.id != developer_id)
+    return EMAIL_TAKEN if await session.scalar(other.limit(1)) is not None else None

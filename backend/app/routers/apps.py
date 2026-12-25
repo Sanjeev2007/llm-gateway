@@ -2,8 +2,8 @@
 from fastapi import APIRouter, Request
 
 from app.core.db import PositiveInteger
-from app.schemas.apps import NewApp, NewDeveloper, NewEmail, NewName, SeenKey
-from app.services import apps, developers
+from app.schemas.apps import NameToCheck, NewApp, NewDeveloper, NewEmail, NewName, SeenKey
+from app.services import app_names, apps, developers
 from app.services.app_lookup import AppId
 from app.services.role_check import Admin
 
@@ -27,6 +27,20 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
         now=state.clock.now(),
     )
     return {"id": app.id, "name": app.name}
+
+
+# The two checks ask what Save would say, while the admin types. They save nothing, and are a POST to keep
+# what's typed out of the address. "Taken" is an answer here, not an error.
+@router.post("/apps/check-name")
+async def check_app_name(typed: NameToCheck, admin: Admin, request: Request) -> dict:
+    async with request.app.state.session_factory() as session:
+        return {"problem": await app_names.name_problem(session, typed.name, typed.app_id)}
+
+
+@router.post("/developers/{developer_id}/check-email")
+async def check_email(developer_id: PositiveInteger, typed: NewEmail, admin: Admin, request: Request) -> dict:
+    async with request.app.state.session_factory() as session:
+        return {"problem": await developers.email_problem(session, developer_id, typed.email)}
 
 
 @router.post("/apps/{app_id}/rename")

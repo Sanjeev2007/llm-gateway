@@ -24,6 +24,7 @@ import {
   press,
   refused,
   type,
+  type Reply,
   unreachable,
   whereAmI,
   USAGE_TOTAL as TOTAL,
@@ -1093,6 +1094,102 @@ describe("an app's page: what's invalid shows while typing", () => {
     await pass(1000);
 
     expect(messageAt("OpenAI monthly amount")).toBeUndefined();
+  });
+});
+
+describe("an app's page asks the gateway while a name or an email is typed", () => {
+  const BOXES = [
+    ["App name", "/api/apps/check-name", "Comet", { name: "Comet", app_id: 1 }, "app name already taken"],
+    [
+      "Sam's email",
+      "/api/developers/7/check-email",
+      "lea@example.com",
+      { email: "lea@example.com" },
+      "another developer has this email",
+    ],
+  ] as const;
+
+  async function openWith(check: string, ...replies: Reply[]) {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ developers: [SAM] }))], [check]: replies });
+    await open(PAGE);
+    return fetch;
+  }
+
+  it.each(BOXES)("%s: says it's taken after a second, without Save", async (label, check, typed, sent, problem) => {
+    const fetch = await openWith(check, answer({ problem }));
+
+    type(label, typed);
+    await pass(999);
+    expect(callsTo(fetch, check)).toHaveLength(0);
+    expect(messageAt(label)).toBeUndefined();
+    await pass(1);
+
+    expect(messageAt(label)).toBe(problem);
+    expect(bodyOf(fetch, check)).toEqual(sent);
+    type(label, `${typed}x`);
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each(BOXES)("%s: says it once when Save is pressed then, and sends nothing", async (label, check, typed, _, problem) => {
+    const fetch = await openWith(check, answer({ problem }));
+    type(label, typed);
+    await pass(1000);
+    const calls = fetch.mock.calls.length;
+
+    await press("Save");
+
+    expect(fetch.mock.calls).toHaveLength(calls);
+    expect(screen.getAllByText(problem)).toHaveLength(1);
+  });
+
+  it.each(BOXES)("%s: ignores an answer about an earlier text", async (label, check, typed, _, problem) => {
+    const first = held();
+    await openWith(check, first.reply, answer({ problem: null }));
+
+    type(label, typed);
+    await pass(1000);
+    type(label, `${typed}x`);
+    await pass(1000);
+    await first.release(answer({ problem }));
+
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each(BOXES)("%s: stays quiet when the gateway can't be asked", async (label, check, typed) => {
+    const fetch = await openWith(check, unreachable);
+
+    type(label, typed);
+    await pass(1000);
+
+    expect(callsTo(fetch, check)).toHaveLength(1);
+    expect(messageAt(label)).toBeUndefined();
+  });
+
+  it.each([
+    ["App name", "/api/apps/check-name", "!!", "Survey chat"],
+    ["Sam's email", "/api/developers/7/check-email", "abc", SAM.email],
+  ])("%s: asks nothing while the page complains, or once the saved value is back", async (label, check, wrong, saved) => {
+    const fetch = await openWith(check, answer({ problem: null }));
+
+    type(label, wrong);
+    await pass(1000);
+    type(label, saved);
+    await pass(1000);
+
+    expect(callsTo(fetch, check)).toHaveLength(0);
+  });
+
+  it("says a new developer is already on the app, whatever the capitals, without asking", async () => {
+    const fetch = await openWith("/api/apps/check-name", answer({ problem: null }));
+    const calls = fetch.mock.calls.length;
+
+    type("Developer email", " SAM@Example.com ");
+    await pass(999);
+    expect(messageAt("Developer email")).toBeUndefined();
+    await pass(1);
+
+    expect(messageAt("Developer email")).toBe("Sam is already on this app");
+    expect(fetch.mock.calls).toHaveLength(calls);
   });
 });
 

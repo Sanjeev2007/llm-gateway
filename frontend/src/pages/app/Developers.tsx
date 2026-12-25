@@ -1,5 +1,11 @@
 import { Button } from "@ui-sdk/react/button";
-import { addDeveloper, changeDeveloperEmail, removeDeveloper, type Developer } from "../../api";
+import {
+  addDeveloper,
+  changeDeveloperEmail,
+  checkDeveloperEmail,
+  removeDeveloper,
+  type Developer,
+} from "../../api";
 import Icon, { PLUS_SHAPE } from "../../Icon";
 import { emailProblem, textProblem } from "../../shared/boxChecks";
 import { CheckedBox } from "../../shared/CheckedBox";
@@ -7,6 +13,7 @@ import { areYouSure } from "../../shared/ConfirmBox";
 import { NameCell } from "../../shared/NameCell";
 import { TableBox } from "../../shared/TableBox";
 import { useDraft } from "../../shared/useDraft";
+import { useGatewayProblem } from "../../shared/useGatewayProblem";
 import type { PartProps } from "../AppPage";
 
 // Who works on the app now.
@@ -54,7 +61,14 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
   const { id, name } = developer;
   const [email, setTyped, forget] = useDraft(developer.email);
 
+  const changed = email.trim() !== developer.email;
+  const problem = changed ? emailProblem(email) : undefined;
+  const taken = useGatewayProblem(changed && !problem ? email : undefined, (typed) =>
+    checkDeveloperEmail(id, typed.trim())
+  );
+
   async function save() {
+    if (taken) return; // the box already says so
     const message = "Email saved · every app they are on shows it";
     if (await act(() => changeDeveloperEmail(id, email.trim()), message)) {
       forget(email);
@@ -96,9 +110,10 @@ function Row({ developer, app, canChange, act, onNewKey }: RowProps) {
               aria-label={`${name}'s email`}
               value={email}
               onChange={(event) => setTyped(event.currentTarget.value)}
-              problem={email.trim() === developer.email ? undefined : emailProblem(email)}
+              problem={problem}
+              refused={taken}
             />
-            {email.trim() !== developer.email && (
+            {changed && (
               <Button type="submit" onClick={save}>
                 Save
               </Button>
@@ -122,6 +137,12 @@ function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
   const [typed, setTyped, forget] = useDraft(NOBODY);
   const { name, email } = typed;
 
+  // The page knows who is on the app, so it needs no question to the gateway. Capitals don't count.
+  function emailOnApp(typed: string) {
+    const there = app.developers.find((developer) => developer.email.toLowerCase() === typed.trim().toLowerCase());
+    return there && `${there.name} is already on this app`;
+  }
+
   async function add() {
     const send = () => addDeveloper(app.id, (name ?? "").trim(), (email ?? "").trim());
     if (await act(send, "Developer added")) {
@@ -144,7 +165,7 @@ function AddDeveloper({ app, act }: Pick<PartProps, "app" | "act">) {
         placeholder="Email"
         value={email ?? ""}
         onChange={(event) => setTyped({ ...typed, email: event.currentTarget.value })}
-        problem={email === undefined ? undefined : emailProblem(email)}
+        problem={email === undefined ? undefined : (emailProblem(email) ?? emailOnApp(email))}
       />
       <Button type="submit" onClick={add}>
         <Icon>{PLUS_SHAPE}</Icon>
