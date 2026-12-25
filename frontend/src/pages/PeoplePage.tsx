@@ -46,7 +46,7 @@ export default function PeoplePage() {
       />
       {/* Above what loads, so that it keeps what's typed. */}
       <div className="filters people-search">
-        <SearchBox label="Search people" placeholder="Name, email, role or status" start={search} onSearch={setSearch} />
+        <SearchBox label="Search people" placeholder="Name, email, or e.g. role:admin" start={search} onSearch={setSearch} />
       </div>
       {page.state === "loading" && <LoadingCards count={3} />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
