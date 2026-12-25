@@ -682,6 +682,14 @@ describe("the Live map's search for an app", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  it("says in the added app's label that it was added", async () => {
+    server();
+    await open("/?also=7");
+
+    expect(flow("Invoice bot:")).toHaveAccessibleName("Invoice bot: 0 requests, 0 refused, 0 failed. Added");
+    expect(flow("Pilot:")).toHaveAccessibleName("Pilot: 3 requests, 0 refused, 0 failed");
+  });
+
   it("is used with the keyboard alone", async () => {
     server();
     await open();

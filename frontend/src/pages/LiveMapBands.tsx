@@ -300,7 +300,8 @@ function LeftBand({ row, place, x, colourName, threadsAfter, events }: LeftBandP
   const { band, room, middle, atGateway } = place;
   const from = [x.start, middle - band / 2];
   const to = [x.gateway, atGateway];
-  const shared = { ...events, "aria-label": leftNumbers(row), style: colour(colourName) };
+  const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
+  const shared = { ...events, "aria-label": label, style: colour(colourName) };
   const drawing = (
     <>
       {/* Only as far as the bands begin, so that a band is pointed at by its own shape. */}
