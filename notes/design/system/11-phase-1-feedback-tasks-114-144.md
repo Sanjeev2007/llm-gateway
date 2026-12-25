@@ -191,7 +191,7 @@ One function on the gateway turns the choice into a start and an end. The Audit 
 ### What's invalid shows right away (129)
 
 - One shared piece of code waits about a second after typing stops, then checks the boxes that were typed in. Boxes not reached yet stay quiet. Typing again hides the message. **Save** still checks everything.
-- It only shows what the page can know by itself: empty, too long, not an email, not an amount, password under 8 characters, the same email twice. "Already taken" still comes from the gateway on Save.
+- What the page can know by itself: empty, too long, not an email, not an amount, password under 8 characters, invisible characters in a name, the same email twice, a developer who's already on the app. What only the gateway knows shows the same way since 25 Dec: after the pause the page asks it whether an app name (New app, renaming) or a developer's new email is taken. The question only reads, and only admins can ask. **Save** still decides. Sign-up does the same for its username and its email, each under its own box. That question works without a login, so anyone can find out whether a username or email has an account. It says only "already taken" or "blocked", never whose it is.
 - The New app form has these rules already (`findProblems`). The other forms get theirs in the same way.
 
 ## 5. Data

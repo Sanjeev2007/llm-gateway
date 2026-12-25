@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>Live map: chrome bands, moving light and the gateway (trial)</title>
+<style>
+:root {
+  --bg: #ececee; --panel: #fbfbfc; --border: #e2e3e6; --text: #171717; --muted: #4d4d4d; --faint: #666;
+  --ok: hsl(133 50% 32%); --red: #c62a2f; --node: #c4c4c4; --press: #fff;
+  --a1: #1666ff; --a2: #bd7500; --a3: #0098b1; --a4: #9132e5; --a5: #e5278c; --band-ok: #00a145; --band-red: #db0017;
+}
+html.dark {
+  --bg: #000; --panel: #070707; --border: #1d1d1d; --text: #ededed; --muted: #a1a1a1; --faint: #8c8c8c;
+  --ok: hsl(131 43% 57%); --red: #ff6369; --node: #4a4a4a; --press: #1a1a1a;
+  --a1: #4987ff; --a2: #d58d00; --a3: #00aec6; --a4: #9f5fff; --a5: #f93c96; --band-ok: #26cb5f; --band-red: #ff5258;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 13px/1.5 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.bar { display: flex; gap: 12px; width: 1133px; margin: 0 auto 16px; align-items: center; }
+.bar p { margin: 0 auto 0 0; color: var(--muted); }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--panel); }
+.seg button { font: inherit; color: var(--muted); background: none; border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.seg button[aria-pressed=true] { color: var(--text); background: var(--press); box-shadow: 0 0 0 1px var(--border); }
+.card { width: 1133px; margin: 0 auto; border-radius: 14px; border: 1px solid var(--border); background: var(--panel); overflow: hidden; }
+html.dark .card { border-color: transparent; background:
+  radial-gradient(110px circle at 100% 0, #ffffff0a, transparent 70%) padding-box,
+  linear-gradient(var(--panel), var(--panel)) padding-box,
+  radial-gradient(360px 240px at 100% 0, #ffffff30, #ffffff00) border-box, #171717; }
+.card-h { display: flex; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.card-h b { font-size: 15px; font-weight: 500; } .card-h span { color: var(--muted); }
+.say { padding: 0 16px 12px; min-height: 32px; color: var(--muted); }
+
+svg { display: block; font-size: 13px; fill: var(--muted); }
+.name { fill: var(--text); } .bad { fill: var(--red); } .small { font-size: 12px; fill: var(--faint); } .up { fill: var(--ok); }
+.node rect { fill: var(--panel); stroke: var(--node); } .node text { text-anchor: middle; }
+.num { text-anchor: end; }
+
+/* --- Chrome: every tone comes from the band's own --c. --k: how much of its colour a dark tone can hold; amber, teal
+   and green would turn brown or grass green with more. --- */
+.flow { --k: 0.9; }
+.flow:is([style*="a2"], [style*="a3"], [style*="ok"]) { --k: 0.58; }
+.t0 { stop-color: oklch(from var(--c) 0.16 calc(c * var(--k) * 0.55) h); }   /* nearly black */
+.t1 { stop-color: oklch(from var(--c) 0.36 calc(c * var(--k)) h); }  /* deep */
+.t2 { stop-color: oklch(from var(--c) 0.54 calc(c * (0.5 + var(--k) * 0.55)) h); }               /* rich */
+.t3 { stop-color: oklch(from var(--c) 0.70 c h); }               /* lit */
+.t4 { stop-color: oklch(from var(--c) 0.92 calc(c * 0.42) h); }  /* hot */
+.edge { fill: oklch(from var(--c) 0.36 calc(c * var(--k)) h); }  /* the outline on white */
+html.dark .edge { fill: oklch(from var(--c) 0.20 calc(c * 0.5) h); }
+.cut { stroke: oklch(from var(--c) 0.09 calc(c * 0.3) h); }
+.line { fill: none; }
+.metal { transition: opacity 0.2s; }
+.more { opacity: 0; transition: opacity 0.2s; }
+.hit .more { opacity: 1; }
+.one .flow:not(.hit) .metal { opacity: 0.22; }
+.flow { cursor: pointer; outline: none; }
+
+.thread { fill: var(--c); }
+
+/* The app's opening sweep. */
+@media (prefers-reduced-motion: no-preference) { .sweep { animation: sweep 0.7s ease-out backwards; } }
+@keyframes sweep {
+  from { clip-path: inset(0 calc(100% - 330px) 0 0) view-box; }
+  to { clip-path: inset(0 calc(100% - 850px) 0 0) view-box; }
+}
+
+/* --- The gateway: B, the waist. --- */
+.gw { --gw-text: #f4f5f7; --gw-soft: #c3c6cc; pointer-events: none; }
+.gw text { text-anchor: middle; fill: var(--gw-soft); font-size: 12px; }
+.gw .gw-name { fill: var(--gw-text); font-size: 13px; }
+.gw .gw-num { fill: var(--gw-text); font-size: 16px; font-weight: 500; }
+.gw .gw-num.long { font-size: 13px; }
+.gw-c { --k: 0.9; }
+.gw-c:is([style*="a2"], [style*="a3"], [style*="ok"]) { --k: 0.58; }
+.gw-in { transition: opacity 0.2s; }
+.one :is(.gw-in:not(.hit), .gw-ends) { opacity: 0.22; }
+.gw-hair { fill: none; stroke: #fff; }
+/* B in light: a pale box, so dark text and pale steel. */
+html:not(.dark) .gw-b { --gw-text: #171717; --gw-soft: #4d4d4d; }
+.gw-b { --s0: #050506; --s1: #0d0e11; --s2: #22252b; --pool: #6b727e; --rim: #6d727c; --rim2: #26282d; --rim3: #fff; }
+html:not(.dark) .gw-b { --s0: #ffffff; --s1: #f3f4f6; --s2: #dcdfe5; --pool: #ffffff; --rim: #a2a7b1; --rim2: #b4b8c0; --rim3: #6b727e; }
+
+/* --- Moving light: strips of light slide over the drawing in layers of their own, each cut to the shape of the
+   bands, so that the drawing itself is never painted again. A strip's picture is
+   only 70 high and stretched by 8, as it's the same all the way down: an eighth of the memory. --- */
+#map { position: relative; }
+.lights, .lights div { position: absolute; inset: 0; pointer-events: none; }
+.lights { transition: opacity 0.2s; }
+/* The light on the bar in the pale box: with full white the bar would seem to be broken. */
+.lights { --lit: 0.6; }
+html.dark .lights { --lit: 1; }
+.lights svg { position: absolute; inset: 0; }
+.lights .strip { inset: 0 auto auto 0; top: 245px; height: 70px; width: var(--w); background: var(--light); will-change: transform;
+  transform: translateX(var(--from)) skewX(var(--lean)) scaleY(8); }
+.lights.drifting { animation: appear 1.5s 0.8s backwards; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes glide { from { transform: translateX(var(--from)) skewX(var(--lean)) scaleY(8); } to { transform: translateX(var(--to)) skewX(var(--lean)) scaleY(8); } }
+/* Calm: every strip goes the same 640 pixels, which takes it out of sight, and then stands still. */
+.lights.off { opacity: 0; }
+@keyframes once { from { transform: translateX(var(--from)) skewX(var(--lean)) scaleY(8); } to { transform: translateX(var(--to)) skewX(var(--lean)) scaleY(8); } }
+.away .strip { animation-play-state: paused !important; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <p>Trial: moving light and the gateway. Point at a band.</p>
+  <div class="seg" data-set="motion"><button value="calm">Calm</button><button value="flowing">Flowing</button><button value="still">Still</button></div>
+  <div class="seg" data-set="theme"><button value="dark">Dark</button><button value="light">Light</button></div>
+</div>
+<div class="card">
+  <div class="card-h"><b>Traffic, last 30 days</b><span>Thicker = more requests</span></div>
+  <div id="map"></div>
+  <div class="say" id="say"></div>
+</div>
+<script>
+// ---------- How fast the light moves: all of it is here ----------
+const TIME = {
+  start: 2.5, // seconds after the page opens until the first light
+  light: 3.6, // Calm, and a band pointed at: seconds from the apps to the gateway. It keeps its pace: 1.3 through the gateway, 2.3 to the providers.
+  loop: 20, // seconds from one glint to the next, the pause included
+  drift: 7, // Flowing: pixels a second
+  steps: 15, // Flowing: how many times a second it moves on. At 7 pixels a second more isn't seen, only paid for.
+};
+const PACE = 260 / TIME.light, WAY = 640; // pixels a second, and pixels from out of sight to out of sight
+document.head.insertAdjacentHTML("beforeend", `<style>@keyframes calm { from { transform: translateX(var(--from)) skewX(var(--lean)) scaleY(8); }
+  ${f((WAY / PACE / TIME.loop) * 100)}%, to { transform: translateX(var(--to)) skewX(var(--lean)) scaleY(8); } }</style>`);
+function f(n) { return +n.toFixed(2); }
+const LAG = 0.2; // seconds the face's light is behind the bevels'
+
+// ---------- The numbers in the picture ----------
+const APPS = [["Invoice helper (dummy 0001)",671],["Survey summaries (dummy 0002)",493],["Support replies (dummy 0003)",466],["Contract reader (dummy 0004)",405],["Admissions notes (dummy 0005)",364],["Airline sorter (dummy 0006)",299],["Ambulance drafts (dummy 0007)",269],["Apprentice digest (dummy 0008)",243],["Aquarium search (dummy 0009)",234],["Archive checker (dummy 0010)",229],["Auction finder (dummy 0011)",212],["Bakery assistant (dummy 0012)",175],["Ballet planner (dummy 0013)",175],["Barn tracker (dummy 0014)",171],["Bicycle insights (dummy 0015)",167],["Boiler desk (dummy 0016)",147],["Bridge briefings (dummy 0018)",143],["Campaign reports (dummy 0021)",138],["Booking reminders (dummy 0017)",135],["Butcher guide (dummy 0019)",125]];
+const THREADS = [116,109,100,99,98,97,95,94,89,86,85,80,80,80,79,77,77,76,76,74,72,72,65,65,63,60,59,57,57,55,55,53,53,51,51,49,49,49,48,48,47,46,45,44,44,44,44,43,42,42,41,40,39,38,38,38,38,37,37,36,35,35,35,35,35,35,35,34,33,33,32,32,32,31,31,30,30,29,29,27];
+const LEFT = [...APPS.map(([name, n]) => ({ name, n })), { name: "80 other busy apps", n: 4289, threads: THREADS }, { name: "Unknown key", n: 440, bad: true }];
+const RIGHT = [
+  { name: "OpenAI", state: "Up", n: 0, under: "gpt-6-luna" }, { name: "Anthropic", state: "Up", n: 0, under: "claude-haiku-5-5" },
+  { name: "Northwind AI", state: "Fake · Normal", n: 8490, under: "answered · northwind-1" },
+  { name: "Northwind AI", n: 500, under: "failed", bad: true }, { name: "Refused", n: 1000, under: "by the gateway", bad: true }];
+const GATEWAY = 9990;
+
+// ---------- The app's geometry (LiveMapBands.tsx) ----------
+const W = 1131, H = 560, TOP = 14, THINNEST = 2, X = { start: 330, gateway: 590, node: 96, end: 850 };
+const sum = (a) => a.reduce((t, n) => t + n, 0);
+function sizes(scale) {
+  const right = sum(RIGHT.map((r) => r.n)), rs = right > GATEWAY ? (scale * GATEWAY) / right : scale;
+  const thick = (px) => (r) => r.n && Math.max(THINNEST, r.n * px), room = (gap, least) => (b) => Math.max(b + gap, least);
+  const lb = LEFT.map(thick(scale)), rb = RIGHT.map(thick(rs));
+  return { lb, lr: lb.map(room(6, 19)), rb, rr: rb.map(room(16, 54)) };
+}
+let fits = 0, tooBig = THINNEST;
+for (let i = 0; i < 40; i++) {
+  const s = (fits + tooBig) / 2, { lr, rr } = sizes(s);
+  if (sum(lr) > H - 2 * TOP || sum(rr) > H) tooBig = s; else fits = s;
+}
+const S = sizes(fits);
+function places(bands, rooms) {
+  let top = (H - sum(rooms)) / 2, at = (H - sum(bands)) / 2;
+  return bands.map((band, i) => { const p = { band, room: rooms[i], middle: top + rooms[i] / 2, at }; top += rooms[i]; at += band; return p; });
+}
+// The top edge of a band, moved down by d.
+const curve = ({ x1, y1, x2, y2 }, d) => { const m = (x1 + x2) / 2; return `M${x1} ${f(y1 + d)}C${m} ${f(y1 + d)} ${m} ${f(y2 + d)} ${x2} ${f(y2 + d)}`; };
+// The plane between the offsets a and b.
+const plane = (s, a, b) => { const m = (s.x1 + s.x2) / 2; return `${curve(s, a)}V${f(s.y2 + b)}C${m} ${f(s.y2 + b)} ${m} ${f(s.y1 + b)} ${s.x1} ${f(s.y1 + b)}Z`; };
+
+// ---------- Chrome ----------
+// Two pools of light a band, as parts of its length. They move along from band to band, as one lamp's reflection
+// does over a row of bars, with a small fixed difference for each.
+const NUDGE = [0, 0.05, -0.03, 0.07, -0.05, 0.02, -0.06];
+const pools = (i) => { const n = NUDGE[i % 7]; const p = 0.17 + n + (i % 20) * 0.006; return [p, p + 0.5 - n * 0.4]; };
+const stop = (at, tone, o) => `<stop offset="${f(Math.min(1, Math.max(0, at)))}" class="${tone}"${o === undefined ? "" : ` stop-opacity="${o}"`}/>`;
+const white = (at, o) => `<stop offset="${f(Math.min(1, Math.max(0, at)))}" stop-color="#fff" stop-opacity="${o}"/>`;
+// Along the length. `lean` tilts it around the band's middle, so that the light lies slanted over the plane.
+const along = (id, s, stops, lean = 0) => { const y = (s.y1 + s.y2) / 2; return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${s.x1}" y1="${f(y - lean / 2)}" x2="${s.x2}" y2="${f(y + lean / 2)}">${stops}</linearGradient>`; };
+
+function chrome(s, h, i) {
+  const [p, q] = pools(i), id = `c${s.x1}-${i}`, url = (k) => `url(#${id}${k})`;
+  const line = (d, w, paint, cls = "") => `<path class="line ${cls}" d="${curve(s, d)}" stroke-width="${w}"${paint ? ` stroke="${paint}"` : ""}/>`;
+  const fill = (a, b, paint) => `<path d="${plane(s, a, b)}" fill="${paint}"/>`;
+  const defs =
+    // the face: deep, rising softly to a pool, then a sharp fall to nearly black
+    along(id + "f", s, stop(0, "t1") + stop(p - 0.13, "t2") + stop(p, "t4") + stop(p + 0.05, "t3") + stop(p + 0.12, "t1") + stop(p + 0.2, "t0") +
+      stop(q - 0.2, "t1") + stop(q - 0.06, "t3") + stop(q, "t4") + stop(q + 0.04, "t2") + stop(q + 0.13, "t0") + stop(1, "t1"), h > 100 ? 90 : 40) +
+    // the bevel: bright where the face is dark
+    along(id + "b", s, stop(0, "t3") + stop(p - 0.1, "t1") + stop(p + 0.05, "t0") + stop(p + 0.2, "t3") + stop(p + 0.27, "t4") + stop(q - 0.12, "t1") + stop(q, "t0") + stop(q + 0.16, "t3") + stop(1, "t2")) +
+    // the white edge line
+    along(id + "w", s, white(0, 0.55) + white(p - 0.08, 0.95) + white(p + 0.06, 1) + white(p + 0.18, 0.35) + white(q - 0.16, 0.4) + white(q - 0.04, 1) + white(q + 0.08, 0.95) + white(q + 0.2, 0.3)) +
+    // the finer one, which shines elsewhere
+    along(id + "v", s, white(0, 0.1) + white(p, 0.15) + white(p + 0.2, 0.85) + white(p + 0.3, 0.7) + white(q, 0.1) + white(q + 0.2, 0.8) + white(1, 0.3)) +
+    // pointed at: more light in the face's pools
+    along(id + "g", s, white(p - 0.14, 0) + white(p, 0.7) + white(p + 0.08, 0) + white(q - 0.14, 0) + white(q, 0.7) + white(q + 0.08, 0), 40);
+  let out = "", more = line(1.2, 1.6, "#fff"), extra = "";
+  if (h < 6.5) { // a wire: lit above, dark below
+    out = fill(0, h, url("f")) + `<path class="edge" d="${plane(s, h * 0.66, h)}"/>` + line(0.8, 0.9, url("w"));
+    more = line(0.8, 1.3, "#fff") + fill(0, h * 0.66, url("g"));
+  } else if (h < 11.5) { // a flat bar: the edge line, the face, a dark turn and the finer line
+    const low = h - 2.6;
+    out = `<path class="edge" d="${plane(s, 0, h)}"/>` + fill(0.6, low, url("f")) + line(2.1, 0.7, "", "cut") + fill(low + 0.7, h - 0.6, url("b")) +
+      line(1.1, 1.1, url("w")) + line(low + 1, 0.6, url("v"));
+    more += fill(2.4, low, url("g"));
+  } else {
+    const wide = h > 100, b = wide ? 9 : h * 0.16, top = 1.5, face = top + b + (wide ? 5 : 1.1), low = h - b - (wide ? 6 : 1.4);
+    out = `<path class="edge" d="${plane(s, 0, h)}"/>` + fill(top, top + b, url("b")) + (wide ? "" : fill(face, low, url("f"))) + fill(low + 1, low + 1 + b, url("b")) +
+      line(top + b + 0.4, 0.9, "", "cut") + line(low + 0.5, 1, "", "cut");
+    if (wide) {
+      const plate = platePaint(id, s, face, low);
+      extra = plate.defs;
+      out += plate.out + line(top + 3.2, 0.8, "", "cut") + line(top + b + 2.6, 0.8, url("w")) + line(low + 5, 0.8, "", "cut") + line(low + b + 3, 0.7, url("v"));
+    }
+    if (!wide) more += fill(face, low, url("g"));
+    out += line(face + 0.2, 0.6, url("v")) + line(1.2, 1.2, url("w")) + line(h - 1, 0.7, url("v"));
+  }
+  return `<defs>${defs}${extra}</defs>${out}<g class="more">${more}</g>`;
+}
+
+// The face of a wide band is a plate, so its light lies on it in pools, over a dark horizon.
+function platePaint(id, s, a, b) {
+  const w = s.x2 - s.x1, h = b - a, at = (x, y) => [s.x1 + w * x, (s.y1 + s.y2) / 2 + a + h * y];
+  const pool = (k, x, y, rx, ry, turn, stops) => { const [cx, cy] = at(x, y);
+    return `<radialGradient id="${id}${k}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${f(cx)} ${f(cy)}) rotate(${turn}) scale(${rx} ${ry})">${stops}</radialGradient>`; };
+  const fill = (from, to, k) => `<path d="${plane(s, a + h * from, a + h * to)}" fill="url(#${id}${k})"/>`;
+  return {
+    defs: along(id + "h", { ...s, y1: s.y1 + a + h / 2, y2: s.y2 + a + h / 2 }, white(0.05, 0) + white(0.29, 0.6) + white(0.4, 0) + white(0.72, 0) + white(0.9, 0.3) + white(1, 0), 90) +
+      along(id + "p", { ...s, y1: s.y1 + a + h / 2, y2: s.y2 + a + h / 2 }, stop(0, "t1") + stop(0.12, "t3") + stop(0.25, "t4") + white(0.29, 1) + stop(0.32, "t4") + stop(0.36, "t3") + stop(0.47, "t1") + stop(0.62, "t0") + stop(0.76, "t1") + stop(0.88, "t3") + stop(1, "t2"), 90) +
+      pool("s", 0.3, 1.72, 340, h * 1.2, 5, stop(0, "t0") + stop(0.92, "t0") + stop(0.955, "t1", 0.95) + stop(1, "t3", 0)) +
+      pool("t", 0.75, 0.7, 130, 12, 6, stop(0, "t4", 0.9) + stop(0.3, "t3", 0.8) + stop(0.65, "t2", 0.6) + stop(1, "t1", 0)) +
+      pool("u", 0.2, 1.0, 120, 44, -8, stop(0, "t4") + stop(0.3, "t3", 0.9) + stop(0.6, "t2", 0.6) + stop(1, "t1", 0)),
+    out: fill(0, 1, "p") + `<g class="more">${fill(0, 1, "h")}</g>` + `<g id="horizon">${fill(0.3, 1, "s") + fill(0.5, 1, "t") + fill(0.6, 1, "u")}</g>`,
+  };
+}
+
+// ---------- The gateway ----------
+// The bands run together into one polished bar and leave it as answered, failed and refused.
+let gate; // the shapes in it that catch the moving light
+const gwStop = (at, paint, o = 1) => `<stop offset="${at}" ${/^t\d$/.test(paint) ? `class="${paint}"` : `style="stop-color:${paint}"`} stop-opacity="${o}"/>`;
+const gwStops = (list) => list.map((s) => gwStop(...s)).join("");
+const gwLinear = (id, x1, y1, x2, y2, list, more = "") => `<linearGradient id="gw-${id}" gradientUnits="userSpaceOnUse" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" ${more}>${gwStops(list)}</linearGradient>`;
+const gwPool = (id, cx, cy, rx, ry, turn, list) => `<radialGradient id="gw-${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(${f(cx)} ${f(cy)}) rotate(${turn}) scale(${f(rx)} ${f(ry)})">${gwStops(list)}</radialGradient>`;
+const gwFill = (d, paint, more = "") => `<path d="${d}" fill="${paint[0] === "#" || paint.startsWith("var") ? paint : `url(#gw-${paint})`}" ${more}/>`;
+
+// One gradient for every colour that touches this side; x1 is the outside, x2 the inside.
+const gwColours = (side, bands, x1, x2, list) => [...new Set(bands.flatMap((b) => (b.threads ? [1, 2, 3, 4, 5].map((n) => "a" + n) : b.tone)))]
+  .map((tone) => gwLinear(`${side}-${tone}`, x1, 0, x2, 0, list, `class="gw-c" style="--c:var(--${tone})"`)).join("");
+// Every band's own strip inside the box. shape(y, h) gives its outline; the threads of one colour are one path.
+const gwStrips = (side, bands, shape) => bands.map((b) => {
+  const parts = {}; let y = b.at;
+  if (b.threads) { const all = sum(b.threads); b.threads.forEach((n, i) => { const h = (b.band * n) / all, tone = "a" + (((b.i + i) % 5) + 1); parts[tone] = (parts[tone] ?? "") + shape(y, h); y += h; }); }
+  else parts[b.tone] = shape(y, b.band);
+  return `<g class="gw-in" data-band="${side}${b.i}">${Object.entries(parts).map(([tone, d]) => gwFill(d, `${side}-${tone}`)).join("")}</g>`;
+}).join("");
+
+function gwText({ x, w }, count, lines) {
+  const c = x + w / 2, n = fmt(count);
+  return `<text class="gw-name" x="${c}" y="${f(lines[0])}">Gateway</text><text class="gw-num${n.length > 7 ? " long" : ""}" x="${c}" y="${f(lines[1])}">${n}</text><text x="${c}" y="${f(lines[2])}">requests</text>`;
+}
+
+// B. The waist: every band runs together into one polished bar, and leaves it as answered and failed.
+function gwWaist(box, left, right, count) {
+  const { x, y, w, h } = box, r = x + w, bot = y + h, mid = y + h / 2, bar = mid - 7, T = 7;
+  // How far the colours reach in: less in a low box, so that a long number has room, and more in a high one, where
+  // they'd be a hair's breadth otherwise. 297 is the box of the picture that was chosen.
+  const size = Math.abs(h - 297) < 4 ? 0 : Math.max(-1, Math.min(1, (h - 297) / 220)), run = 25 + (size < 0 ? 8 : 1) * size, bend = 0.4 + 0.1 * size;
+  const away = Math.min(7, h / 60) + Math.max(0, size) * 20; // the words' distance from the bar
+  const total = (bands) => sum(bands.map((b) => b.band)), from = (bands) => bands[0]?.at ?? mid;
+  // A strip that narrows from its place at the edge to its share of the bar.
+  const narrow = (bands, x1, x2) => { const all = total(bands), start = from(bands), m = x1 + (x2 - x1) * bend;
+    return (a, b) => { const p = bar - T / 2 + ((a - start) / all) * T, q = p + (b / all) * T;
+      return `M${f(x1)} ${f(a)}C${f(m)} ${f(a)} ${f(m)} ${f(p)} ${f(x2)} ${f(p)}V${f(q)}C${f(m)} ${f(q)} ${f(m)} ${f(a + b)} ${f(x1)} ${f(a + b)}Z`; }; };
+  const outline = `M${x + 10} ${f(y)}H${r - 10}a10 10 0 0 1 10 10V${f(bot - 10)}a10 10 0 0 1 -10 10H${x + 10}a10 10 0 0 1 -10 -10V${f(y + 10)}a10 10 0 0 1 10 -10Z`;
+  const run1 = x + run, run2 = r - run, blend = [[0, "t1"], [0.1, "t2"], [0.2, "t4"], [0.3, "t3"], [0.44, "t2"], [0.52, "t1"], [0.62, "t2"], [0.76, "t3"], [0.92, "t4"], [1, "#c9d0da"]];
+  // The two whole fans as one outline each: for the shade and the edge line that all their strips share.
+  const whole = (bands, x1, x2) => narrow(bands, x1, x2)(from(bands), total(bands));
+  // Where the moving light goes on its way through.
+  gate = { fans: whole(left, x, run1) + whole(right, r, run2), bar: `M${f(run1)} ${f(bar - T / 2)}H${f(run2)}V${f(bar + T / 2)}H${f(run1)}Z` };
+  const defs = gwColours("l", left, x, run1, blend) + gwColours("r", right, r, run2, blend) +
+    gwLinear("b-back", x, bot, r, y, [[0, "var(--s1)"], [0.5, "var(--s0)"], [0.8, "var(--s1)"], [1, "var(--s2)"]]) +
+    gwLinear("b-rim", x, bot, r, y, [[0, "var(--rim)"], [0.12, "var(--rim2)"], [0.6, "var(--rim2)"], [0.8, "var(--rim)"], [0.95, "var(--rim3)"], [1, "var(--rim)"]]) +
+    gwPool("b-high", r - 20, y + h * 0.12, 84, Math.min(40, h * 0.18), -28, [[0, "var(--pool)", 0.62], [0.3, "var(--pool)", 0.34], [0.65, "var(--pool)", 0.1], [1, "var(--pool)", 0]]) + gwPool("b-low", x + 30, bot - h * 0.06, 84, Math.min(34, h * 0.14), -18, [[0, "var(--pool)", 0.4], [0.35, "var(--pool)", 0.2], [0.7, "var(--pool)", 0.05], [1, "var(--pool)", 0]]) +
+    gwLinear("b-bar", 0, bar - T / 2, 0, bar + T / 2, [[0, "#6b727e"], [0.16, "#f4f6fa"], [0.34, "#c9d0da"], [0.55, "#6b727e"], [0.8, "#2a2e35"], [0.92, "#5b616c"], [1, "#aab2bf"]]) +
+    gwLinear("b-shade", 0, y, 0, bot, [[0, "#000", 0.35], [0.2, "#000", 0], [0.42, "#000", 0.12], [0.62, "#000", 0.5], [0.8, "#000", 0.05], [1, "#000", 0.4]]);
+  return `<g class="gw gw-b"><defs>${defs}</defs>` + gwFill(outline, "b-back") + gwFill(outline, "b-high") + gwFill(outline, "b-low") +
+    gwStrips("l", left, narrow(left, x, run1)) + gwStrips("r", right, narrow(right, r, run2)) +
+    `<path class="gw-hair" stroke-opacity=".7" stroke-width=".7" style="fill:url(#gw-b-shade)" d="${whole(left, x, run1)}${whole(right, r, run2)}"/>` +
+    `<rect x="${run1 - 1}" y="${f(bar - T / 2)}" width="${w - 2 * run + 2}" height="${T}" fill="url(#gw-b-bar)"/>` +
+    `<path class="gw-hair" style="stroke:url(#gw-b-rim)" stroke-width="1.4" d="${outline}"/>` +
+    gwText(box, count, [bar - 11 - away, bar + 20 + away, bar + 35 + away]) + "</g>";
+}
+
+// Pointing at a band lights its strip inside the box too.
+function gwFollow(svg) {
+  svg.querySelectorAll(".flow").forEach((g, i) => {
+    const own = svg.querySelector(`[data-band="${i < LEFT.length ? "l" + i : "r" + (i - LEFT.length)}"]`);
+    g.addEventListener("pointerenter", () => own?.classList.add("hit"));
+    g.addEventListener("pointerleave", () => own?.classList.remove("hit"));
+  });
+}
+
+// ---------- Moving light ----------
+// The planes that catch the light, as in chrome(): the face, and the bevels with their lines.
+function planes(s, h) {
+  if (h < 6.5) return { face: plane(s, 1.3, h * 0.66), bevel: plane(s, 0.35, 1.3) };
+  if (h < 11.5) return { face: plane(s, 2.5, h - 2.6), bevel: plane(s, 0.55, 1.75) + plane(s, h - 1.9, h - 0.6) };
+  const wide = h > 100, b = wide ? 9 : h * 0.16, face = 1.5 + b + (wide ? 5 : 1.1), low = h - b - (wide ? 6 : 1.4);
+  return { a: face, b: low, face: plane(s, face, low), bevel: plane(s, 0.6, 1.5 + b) + plane(s, low + 1, low + 1 + b) + (wide ? plane(s, b + 3.7, b + 4.5) : "") };
+}
+// The green plate above its dark horizon: the ellipse "s" in platePaint().
+function sky(s, a, b) {
+  const h = b - a, w = s.x2 - s.x1, cx = s.x1 + w * 0.3, cy = (s.y1 + s.y2) / 2 + a + h * 1.72, t = (5 * Math.PI) / 180, rx = 340 * 0.965, ry = h * 1.2 * 0.965;
+  let d = curve(s, a);
+  for (let x = s.x2; x >= s.x1; x -= 4) { // where the vertical at x meets the ellipse's upper side
+    const u = x - cx, A = (Math.sin(t) / rx) ** 2 + (Math.cos(t) / ry) ** 2, B = 2 * u * Math.sin(t) * Math.cos(t) * (1 / rx ** 2 - 1 / ry ** 2), C = (u * Math.cos(t) / rx) ** 2 + (u * Math.sin(t) / ry) ** 2 - 1;
+    d += `L${f(x)} ${f(cy + (-B - Math.sqrt(B * B - 4 * A * C)) / (2 * A))}`;
+  }
+  return d + "Z";
+}
+// The horizon once more, to lie over the drifting light.
+const horizon = `<svg width="${W}" height="${H}"><use href="#horizon"/></svg>`;
+// Soft in front, a hot core, then a fall into shade: that turn is what makes it metal. `to right` is the way it goes,
+// so the first stops are its back. In the
+// band's own tones, as white alone would turn grey over the dark.
+const tone = (l, c, o) => `oklch(from var(--c) ${l} calc(c * ${c}) h / ${o})`;
+const glint = (o) => `linear-gradient(to right, ${tone(0.3, 0.9, 0)}, ${tone(0.3, 0.9, 0.7 * o)} 24%, ${tone(0.42, 0.9, 0.6 * o)} 35%, ${tone(0.72, 1, 0.9 * o)} 42%, ${tone(0.93, 0.4, o)} 48%, rgb(255 255 255 / ${o}) 51%, ${tone(0.92, 0.42, 0.95 * o)} 56%, ${tone(0.72, 1, 0.7 * o)} 68%, ${tone(0.7, 1, 0)})`;
+const edgeGlint = `linear-gradient(to right, ${tone(0.7, 1, 0)}, ${tone(0.72, 1, 0.6)} 25%, ${tone(0.92, 0.42, 0.95)} 44%, #fff 54%, ${tone(0.92, 0.42, 0.9)} 62%, ${tone(0.72, 1, 0.5)} 78%, ${tone(0.7, 1, 0)})`;
+const steel = "linear-gradient(to right, #0000, rgb(0 0 0 / .55) 25%, rgb(0 0 0 / .2) 40%, rgb(255 255 255 / var(--lit)) 50%, rgb(255 255 255 / var(--lit)) 58%, rgb(255 255 255 / .4) 75%, #fff0)";
+const soft = (o) => `linear-gradient(to right, #fff0, rgb(255 255 255 / ${o}) 50%, #fff0)`;
+// One strip of light, w wide, over the shape d between x1 and x2, always at one pace. `at`: the second its hot core
+// comes to x1, at the height y. Past x2, out of sight, it waits until the loop is over: that's the pause.
+// A drifting one is as long as the shape and one period more, and moves by that period.
+function strip(kind, d, x1, x2, w, light, lean, at, c, y = H / 2) {
+  const tan = Math.tan((Math.abs(lean) * Math.PI) / 180), reach = (H / 2) * tan, from = x1 - w - reach;
+  let to = from + WAY, seconds = TIME.loop, wide = w, delay = at - (x1 - from - w * 0.52 - (H / 2 - y) * tan) / PACE, how = "linear infinite";
+  if (kind === "once") { how = "linear both"; seconds = WAY / PACE; }
+  if (kind === "drift") { to = x1 - reach; seconds = w / TIME.drift; wide = x2 - x1 + 2 * reach + w; delay = at; how = `steps(${Math.round(seconds * TIME.steps)}) infinite`; }
+  return `<div style="clip-path:path('${d}')"><div class="strip" style="--c:var(--${c});--k:${["a2", "a3", "band-ok"].includes(c) ? 0.58 : 0.9};--w:${f(wide)}px;--light:${light};--lean:${lean}deg;--from:${f(from)}px;--to:${f(to)}px;animation:${kind === "calm" ? "calm" : "glide"} ${f(seconds)}s ${f(delay)}s ${how}"></div></div>`;
+}
+const drawnBands = () => {
+  const L = places(S.lb, S.lr), R = places(S.rb, S.rr);
+  return [...LEFT.map((r, i) => ({ ...r, h: L[i].band, s: { x1: X.start, y1: L[i].middle - L[i].band / 2, x2: X.gateway, y2: L[i].at } })),
+    ...RIGHT.map((r, i) => ({ ...r, right: true, h: R[i].band, s: { x1: X.gateway + X.node, y1: R[i].at, x2: X.end, y2: R[i].middle - R[i].band / 2 } }))];
+};
+const colourOf = (b, i) => (b.bad ? "band-red" : b.right ? "band-ok" : `a${(i % 5) + 1}`);
+function lights() {
+  const bands = drawnBands(), start = TIME.start, join = (list, part) => list.map((b) => planes(b.s, b.h)[part]).join("");
+  const left = bands.filter((b) => !b.right && !b.threads), others = bands.find((b) => b.threads), right = bands.filter((b) => b.right && b.h);
+  const [green, ...reds] = right, G = planes(green.s, green.h), out = [];
+  // One group a colour, each a little out of step. The bevels' light runs ahead of the face's.
+  Object.entries({ a1: 0, a2: 0.8, a3: 0.3, a4: 1.1, a5: 0.55, "band-red": 0.4 }).forEach(([c, late]) => {
+    const mine = left.filter((_, i) => colourOf(left[i], i) === c);
+    out.push(strip("calm", join(mine, "face"), X.start, X.gateway, 130, glint(0.95), -14, start + late + LAG, c), strip("calm", join(mine, "bevel"), X.start, X.gateway, 90, edgeGlint, -14, start + late, c));
+  });
+  out.push(strip("calm", plane(others.s, 0, others.h), X.start, X.gateway, 150, soft(0.3), -14, start + 0.5));
+  const x1 = X.gateway + X.node, gateway = start + 0.5 + TIME.light, out2 = gateway + X.node / PACE; // when the light has reached the gateway
+  out.push(strip("calm", gate.fans, X.gateway, x1, 90, soft(0.55), -14, gateway), strip("calm", gate.bar, X.gateway, x1, 70, steel, -14, gateway));
+  out.push(strip("calm", sky(green.s, G.a, G.b), x1, X.end, 150, glint(0.95), -28.8, out2 + LAG, "band-ok"), strip("calm", G.bevel, x1, X.end, 90, edgeGlint, -28.8, out2, "band-ok"),
+    strip("calm", join(reds, "face"), x1, X.end, 110, glint(0.95), -14, out2 + LAG, "band-red"), strip("calm", join(reds, "bevel"), x1, X.end, 80, edgeGlint, -14, out2, "band-red"));
+  return out.join("");
+}
+// The one glint of the band pointed at.
+function runAlong(b, i) {
+  if (!b.h) return "";
+  const P = b.threads ? null : planes(b.s, b.h), { x1, x2 } = b.s, lean = b.h > 100 ? -28.8 : -14;
+  if (!P) return strip("once", plane(b.s, 0, b.h), x1, x2, 150, soft(0.4), lean, 0.4, "a1", b.s.y1);
+  return strip("once", b.h > 100 ? sky(b.s, P.a, P.b) : P.face, x1, x2, 130, glint(1), lean, 0.4 + LAG, colourOf(b, i), b.s.y1) + strip("once", P.bevel, x1, x2, 90, edgeGlint, lean, 0.4, colourOf(b, i), b.s.y1);
+}
+
+// Flowing: the same way of moving, but the strips are wide, opaque and repeat: they carry all the tones that chrome()
+// gives a face, a bevel and a line. After one period of the pattern they stand as they stood before, so no loop shows.
+const T = [tone(0.16, "var(--k) * 0.55", 1), tone(0.36, "var(--k)", 1), tone(0.54, "(0.5 + var(--k) * 0.55)", 1), tone(0.7, 1, 1), tone(0.92, 0.42, 1)];
+const wave = (stops, period) => `repeating-linear-gradient(in srgb to right, ${stops.map(([at, c]) => `${c} ${f(at * period)}px`).join(", ")})`;
+const w = (o) => `color-mix(in srgb, #fff ${o * 100}%, ${T[1]})`;
+const FACE = [[0, T[1]], [0.07, T[2]], [0.2, T[4]], [0.25, T[3]], [0.32, T[1]], [0.4, T[0]], [0.5, T[1]], [0.64, T[3]], [0.7, T[4]], [0.74, T[2]], [0.83, T[0]], [1, T[1]]];
+const BEVEL = [[0, T[3]], [0.1, T[1]], [0.25, T[0]], [0.4, T[3]], [0.47, T[4]], [0.58, T[1]], [0.7, T[0]], [0.86, T[3]], [1, T[3]]];
+const LINE = [[0, w(0.55)], [0.12, w(0.95)], [0.26, w(1)], [0.38, w(0.35)], [0.54, w(0.4)], [0.66, w(1)], [0.78, w(0.95)], [0.9, w(0.3)], [1, w(0.55)]];
+const PLATE = [[0, T[1]], [0.09, T[3]], [0.2, T[4]], [0.23, "#fff"], [0.255, T[4]], [0.285, T[3]], [0.375, T[1]], [0.5, T[0]], [0.62, T[1]], [0.74, T[3]], [0.84, T[2]], [1, T[1]]];
+// chrome()'s planes without the fixed dark lines between them, which stay as drawn.
+function tiles(s, h) {
+  if (h < 6.5) return { face: plane(s, 1.25, h * 0.66), bevel: "", line: plane(s, 0.35, 1.25) };
+  if (h < 11.5) return { face: plane(s, 2.45, h - 2.6), bevel: plane(s, h - 1.3, h - 0.6), line: plane(s, 0.55, 1.65) };
+  const { a, b: low } = planes(s, h), wide = h > 100, b = wide ? 9 : h * 0.16, line = plane(s, 0.6, 1.8);
+  if (wide) return { face: plane(s, a + 0.5, a + (low - a) * 0.75), bevel: plane(s, 1.8, 4.3) + plane(s, 5.1, 1.5 + b) + plane(s, low + 1, low + 4.6) + plane(s, low + 5.4, low + 1 + b), line: line + plane(s, b + 3.7, b + 4.5) };
+  return { face: plane(s, a + 0.5, low), bevel: plane(s, 1.8, 1.45 + b) + plane(s, low + 1, h - 1.4), line };
+}
+function drift() {
+  const groups = {};
+  drawnBands().forEach((b, i) => { if (b.h && !b.threads) (groups[(b.right ? "right " : "left ") + colourOf(b, i)] ??= []).push(b); });
+  const others = drawnBands().find((b) => b.threads), out = [];
+  const add = (d, { x1, x2 }, stops, period, lean, c, ahead) => { if (d) out.push(strip("drift", d, x1, x2, period, wave(stops, period), lean, -ahead / TIME.drift, c)); };
+  Object.entries(groups).forEach(([key, list], n) => {
+    const c = key.split(" ")[1], green = c === "band-ok", all = list.map((b) => tiles(b.s, b.h)), join = (part) => all.map((t) => t[part]).join("");
+    const ahead = [0, 90, 35, 150, 65, 120, 20, 80][n]; // pixels: a little out of step
+    add(join("face"), list[0].s, green ? PLATE : FACE, green ? 340 : 260, green ? -28.8 : -9, c, ahead);
+    if (green) out.push(horizon);
+    add(join("bevel"), list[0].s, BEVEL, 260, green ? -28.8 : -9, c, ahead);
+    add(join("line"), list[0].s, LINE, 260, green ? -28.8 : -9, c, ahead);
+  });
+  const clear = "rgb(255 255 255 / 0)";
+  add(plane(others.s, 0, others.h), others.s, [[0, clear], [0.3, "rgb(255 255 255 / 0.2)"], [0.6, clear], [1, clear]], 390, -13, "a1", 0);
+  const x = { x1: X.gateway, x2: X.gateway + X.node }, dark = (o) => `rgb(0 0 0 / ${o})`, light = (o) => `rgb(255 255 255 / ${o})`;
+  add(gate.fans, x, [[0, clear], [0.3, light(0.3)], [0.6, clear], [1, clear]], 130, -9, "a1", 40);
+  add(gate.bar, x, [[0, dark(0)], [0.25, dark(0.6)], [0.45, dark(0.15)], [0.55, light("var(--lit)")], [0.65, light(0.6)], [0.85, clear], [1, dark(0)]], 130, -9, "a1", 40);
+  return out.join("");
+}
+
+const calmer = matchMedia("(prefers-reduced-motion: reduce)");
+function move() {
+  const motion = calmer.matches ? "still" : state.motion;
+  if (motion !== "still") map.insertAdjacentHTML("beforeend", `<div class="lights all ${motion === "flowing" ? "drifting" : ""}">${motion === "calm" ? lights() : drift()}</div>`);
+  if (motion !== "still") {
+    const bands = drawnBands();
+    map.querySelectorAll(".flow").forEach((g, i) => {
+      g.addEventListener("pointerenter", () => { map.querySelector(".all")?.classList.add("off"); map.querySelector(".once")?.remove(); map.insertAdjacentHTML("beforeend", `<div class="lights once">${runAlong(bands[i], i)}</div>`); });
+      g.addEventListener("pointerleave", () => { map.querySelector(".all")?.classList.remove("off"); map.querySelector(".once")?.remove(); });
+    });
+  }
+}
+document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("away", document.hidden));
+
+function threads(s, h, counts, after) {
+  const all = sum(counts); let done = 0;
+  const flat = counts.map((n, i) => { const t = (h * n) / all, d = plane(s, done, done + t); done += t; return `<path class="thread" style="--c:var(--a${((after + i) % 5) + 1})" d="${d}"/>`; }).join("");
+  // One shared light over all of them.
+  return `<defs>${along("shadow", s, `<stop offset="0" stop-opacity=".5"/><stop offset=".22" stop-opacity="0"/><stop offset=".45" stop-opacity=".68"/><stop offset=".72" stop-opacity="0"/><stop offset="1" stop-opacity=".6"/>`, 60)}
+    ${along("shared", s, white(0.08, 0) + white(0.22, 0.24) + white(0.32, 0) + white(0.62, 0) + white(0.73, 0.22) + white(0.82, 0), 60)}
+    ${along("sharedline", s, white(0, 0.3) + white(0.22, 1) + white(0.45, 0.2) + white(0.73, 1) + white(1, 0.3))}</defs>
+    ${flat}<path d="${plane(s, 0, h)}" fill="url(#shadow)"/><path d="${plane(s, 0, h)}" fill="url(#shared)"/><path class="line" d="${curve(s, 0.8)}" stroke="url(#sharedline)" stroke-width="1"/>`;
+}
+
+const fmt = (n) => n.toLocaleString("en-US");
+function draw() {
+  const L = places(S.lb, S.lr), R = places(S.rb, S.rr);
+  const body = (s, h, i) => `<g class="metal">${chrome(s, h, i)}</g>`;
+  const left = LEFT.map((r, i) => {
+    const { band, room, middle, at } = L[i], s = { x1: X.start, y1: middle - band / 2, x2: X.gateway, y2: at };
+    const drawn = r.threads ? `<g class="metal">${threads(s, band, r.threads, i)}</g>` : body(s, band, i);
+    return `<g class="flow" data-say="${r.name}: ${fmt(r.n)} requests" style="--c:var(--${r.bad ? "band-red" : "a" + ((i % 5) + 1)})">
+      <rect x="0" y="${f(middle - room / 2)}" width="${X.start}" height="${f(room)}" fill="transparent"/><g class="sweep">${drawn}</g>
+      <text class="name" x="16" y="${f(middle + 4.5)}">${r.name}</text><text class="num" x="318" y="${f(middle + 4.5)}">${fmt(r.n)}</text></g>`;
+  }).join("");
+  const right = RIGHT.map((r, i) => {
+    const { band, middle, at } = R[i], s = { x1: X.gateway + X.node, y1: at, x2: X.end, y2: middle - band / 2 };
+    return `<g class="flow" data-say="${r.name}, ${r.under}: ${fmt(r.n)} requests" style="--c:var(--${r.bad ? "band-red" : "band-ok"})">
+      ${band ? `<g class="sweep">${body(s, band, i)}</g>` : ""}
+      <text x="${X.end + 14}" y="${f(middle - 4)}"><tspan class="name ${r.bad ? "bad" : ""}">${r.name}</tspan>${r.state ? `<tspan dx="9" class="small ${r.state === "Up" ? "up" : ""}">${r.state}</tspan>` : ""}</text>
+      <text x="${X.end + 14}" y="${f(middle + 13)}">${fmt(r.n)} · ${r.under}</text></g>`;
+  }).join("");
+  const bh = Math.max(sum(S.lb), sum(S.rb)) + 16;
+  const touching = (rows, places) => rows.map((r, i) => ({ i, tone: r.bad ? "band-red" : rows === LEFT ? "a" + ((i % 5) + 1) : "band-ok", at: places[i].at, band: places[i].band, threads: r.threads })).filter((b) => b.band);
+  const node = gwWaist({ x: X.gateway, y: (H - bh) / 2, w: X.node, h: bh }, touching(LEFT, L), touching(RIGHT, R), GATEWAY);
+  map.innerHTML = `<svg width="${W}" height="${H}">${left}${node}${right}</svg>`;
+  const svg = map.firstChild, rest = "20 apps have their own band: 52% of all requests. Point at a band for its numbers.";
+  say.textContent = rest;
+  gwFollow(svg);
+  svg.querySelectorAll(".flow").forEach((g) => {
+    g.onpointerenter = () => { g.classList.add("hit"); svg.classList.add("one"); say.textContent = g.dataset.say; };
+    g.onpointerleave = () => { g.classList.remove("hit"); svg.classList.remove("one"); say.textContent = rest; };
+  });
+}
+
+// ---------- The switches (also from the address: #light, #flowing, #still) ----------
+const map = document.getElementById("map"), say = document.getElementById("say");
+const state = { theme: location.hash.includes("light") ? "light" : "dark",
+  motion: ["still", "flowing"].find((m) => location.hash.includes(m)) ?? "calm" };
+calmer.addEventListener("change", () => show("motion"));
+function show(changed) {
+  document.documentElement.classList.toggle("dark", state.theme === "dark");
+  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", state[b.parentNode.dataset.set] === b.value));
+  if (changed !== "theme") { draw(); move(); }
+}
+document.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { const set = b.parentNode.dataset.set; state[set] = b.value; show(set); }));
+addEventListener("hashchange", () => location.reload());
+show();
+</script>
+</body>
+</html>

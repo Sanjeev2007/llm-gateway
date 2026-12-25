@@ -59,7 +59,7 @@ Changed: **US-17** (Usage page: the graphs come now, with one line for all apps)
 - Coming back asks the gateway again, so the results are fresh. It shows the first 50.
 - **The key search isn't asked again.** Each match is saved as a look in the audit, and coming back to a page isn't a look. What it found is kept instead, until the text changes.
 - After I change an app (its name, key, budgets or developers, or I delete it), what the key search found is dropped, or its row would show the app as it was. The text stays in the box, and Enter asks again.
-- A timeframe isn't part of this. It stays in the page's address, as today.
+- **A timeframe is kept too** (my pick after a second look): each page has its own, until I change it or log out. It's also in the page's address, so a reload keeps it for the page I'm on, and the other pages start again. The Live map opens on 3 days, Usage and an app's page on 1 month.
 
 ### Search by field (146, 148)
 
@@ -80,14 +80,18 @@ One reader for both pages, in `core/search.py`. It splits what's typed into fiel
 |---|---|---|
 | People | `name:`, `email:` | The text is anywhere in it |
 | | `role:`, `status:` | The word on the page starts with it: Admin, Viewer; Waiting, Approved, Removed, Blocked |
-| Apps | `name:` | The text is anywhere in it |
-| | `developer:` | It's anywhere in the name or email of a developer who is on the app now |
+| Apps | `name:` | The text is anywhere in the app's name, or in the name of a developer who is on it now |
+| | `developer:`, `people:` | It's anywhere in the name or email of a developer who is on the app now |
+| | `email:` | It's anywhere in the email of a developer who is on the app now |
 | | `status:` | The word starts with it: active, unused, deleted |
+| | `key:` | Admins only, on Enter: part of a gateway key, as the key search without a field |
 
 - Capitals don't count, in the field's name either. `%` and `_` are plain characters.
 - `role:` finds nobody who is waiting or blocked, because no page shows a role for them (the rule since 136).
 - **"Unused"** isn't saved anywhere. It's worked out from the last use, or from the day the app was added. The search has to use the same rule as the word on the page, over all apps, or the two disagree.
-- The Live map's "Add an app" box uses the same address, so it can do this too.
+- The Live map's "Add an app" box uses the same address, so it can do this too, but not `key:`.
+- **A row says why it's there:** an app found by a developer has "Developer: …" beside its name. With `name:` and plain words only if the app's own name doesn't have the text, or a search for "a" would name a developer on every row.
+- **The box shows which words it knows.** When the colon is typed, `name:` becomes `Name: ` with a small box around it. The space is added only when typing, not when pasting. `team:` isn't a field, so it stays as it is. The rule is the gateway's (`core/search.py`), written once more for the browser in `shared/searchFields.ts`, with the same test cases. Requests and Audit have no fields, so nothing changes there.
 
 ### People (147)
 
@@ -97,7 +101,7 @@ One reader for both pages, in `core/search.py`. It splits what's typed into fiel
 
 ### Flow bands (149, 150)
 
-The look and the sizes are the mockup's: [live-map-flow-bands](../../ui/live-map-flow-bands.html).
+The layout is the mockup's: [live-map-flow-bands](../../ui/live-map-flow-bands.html). The look came later the same day: [live-map-chrome-bands](../../ui/live-map-chrome-bands.html), and the list of apps from [2c-sized-by-traffic](../../ui/type-options/2c-sized-by-traffic.html).
 
 - **Left:** the 20 busiest apps, and before them the one I added. Then one row for "86 other busy apps", drawn as one thin line per app. Then "Unknown key".
 - **Middle:** the gateway, with its number of requests. Pointing at it also says how many are running now.
@@ -106,6 +110,9 @@ The look and the sizes are the mockup's: [live-map-flow-bands](../../ui/live-map
 - **Colours:** five that repeat, so neighbours always differ. Green is "answered". Red is only for failed, refused, and unknown keys, which are always refused.
 - An app or provider without requests has its name and a 0, and no band.
 - Pointing at a band, or moving to it with the Tab key, says its numbers under the map and dims the others.
+- **Other busy apps:** a click opens the Apps page with only those apps, in the map's timeframe. Keys can't be searched in that list, because a key's app may not be one of them.
+- **The light** flows along all bands and through the box, 7 pixels a second, in 10 small moves a second. The drawing never changes: long strips with a pattern lie over it, each cut to its bands, and only slide. That costs far less than painting the bands again: in the real Safari 7 to 12% of one processor core more than the still Usage page (two rounds of 11 seconds, macOS's own drawing counted, the graphics chip not). It stands still on a hidden page and with animations turned off. Pointing at a band doesn't stop it: a veil lies over the others.
+- **An app's name** stands beside its number and band. Its size goes from 13 to 17 pixels by the square root of its requests, beside the busiest single app. It's never bigger than its row has room for, so a thin band has at most 15.
 
 ### The alert slider (151)
 
@@ -179,9 +186,19 @@ numbers:     requests, done, refused, failed, tokens_in, tokens_out, real_cost, 
 
 ## 7. UI
 
+**The look (156–159).** All of it is my pick of 25 Dec, from prototypes.
+
+| Part | How it works | Where |
+|---|---|---|
+| 3D look, version C | Edges, shadows and faces are variables, one set for each theme | `theme.css`, `shared/tiles.css`, `shared/tables.css` |
+| Metal | The bands' tones, once for the map, the lines, the columns and the bars | `shared/metal/` |
+| Animations | Lines and bars draw themselves once when they appear | the graphs' own CSS |
+| Font | Mona Sans, wide. Digits are as wide as they are, so decimal points can be a few pixels apart in a column | `theme.css` |
+| Circling light | One listener for the whole dashboard. The ring is cut out of a layer over the box, with one sliding strip on each side | `shared/LoopLight.tsx`, `shared/loopRing.ts` |
+
 The two mockups are what I said OK to: [live-map-flow-bands](../../ui/live-map-flow-bands.html) and [app-page-usage](../../ui/app-page-usage.html), at 1440×900, dark and light.
 
-**Colours**, checked for colour blindness and contrast against both backgrounds:
+**Colours of the mockups**, checked for colour blindness and contrast against both backgrounds. The graphs now use the richer tones of the metal look (`shared/metal/metal.css`), with the same meaning:
 
 | For | Dark | Light |
 |---|---|---|
@@ -216,6 +233,10 @@ The two mockups are what I said OK to: [live-map-flow-bands](../../ui/live-map-f
 
 **Known limits**
 
+- On a window under about 1100 pixels long app names on the map are cut with "…". At 700 the map scrolls sideways.
+- `add-usage` works best within about a week after `add`. Later it can put requests on the wrong month.
+- After an undo, a field's word can stay in small letters until something is typed. It still works.
+
 - Requests of deleted apps are in the gateway's number on the Live map but have no band, because deleted apps aren't on the map (19 Dec). None in `llm_gateway_phase1` today.
 - When a backup or a retry comes (Phase 2), one request can be two tries, so the right side can hold more than the gateway. It's drawn to the gateway's height.
 - A request that's still running is in the gateway's number, but in no band on the right, so the right side is then a little lower.
@@ -239,6 +260,10 @@ My picks are in the [decisions log](../../log/02-decisions-log.md), all from 25 
 | Usage rounds percentages, the Live map cuts them | Both cut, as in the mockup. That was open since 143 | 153 |
 
 **Small choices by the AI.** Not picked by me. Any of them can change.
+
+- The space after a field's word, and that a pasted text doesn't get one.
+- One loop around a text box takes about 13 seconds: at the bands' pace it would be almost 2 minutes.
+- The single glint along a band that's pointed at is gone, because it looked like a second light over the flow.
 
 1. The steps of a graph: 5 minutes, hour, day or month, by the length of the timeframe.
 2. Coming back shows the first 50 again, not all that "Load more" had added.
@@ -293,7 +318,11 @@ My picks are in the [decisions log](../../log/02-decisions-log.md), all from 25 
 | 151 | Move a slider, type in the box | Each follows the other |
 | 153 | Switch Cost, Tokens, Requests, and the timeframe | The line, the tiles and the tables change |
 | 154 | Click an app on the Live map, then Settings, then reload | Usage first, and Settings stays after the reload |
-| All | Dark and light | It looks like the mockups |
+| 145 | Pick another timeframe on Usage, go away and come back, then log out and in | It's kept, then 1 month again. The Live map has 3 days |
+| 148 | Type `name:` on Apps, on People and in the Live map's search | `Name: ` in a small box |
+| 150 | Point at a band and wait | The others are darker, and the light goes on |
+| 159 | Click into a search box. Rest the pointer on a row for 1.5 seconds. Log out and do the same on the log-in page | A thin light circles, without a gray outline |
+| All | Dark and light | It looks like the prototypes |
 
 ## 12. What I have to do
 

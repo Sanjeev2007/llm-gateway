@@ -25,8 +25,9 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 
 | File | Tasks | Status | Waits for |
 |---|---|---|---|
-| [11 Phase 1 feedback](11-phase-1-feedback-tasks-114-144.md) | 114–144 | Built, on `phase-1-review` (25 Dec) | Nothing |
-| [12 What my test found](12-what-my-test-found-tasks-145-155.md) | 145–155 | Being built (25 Dec) | Nothing |
+| [11 Phase 1 feedback](11-phase-1-feedback-tasks-114-144.md) | 114–144 | Built, on `main` (25 Dec) | Nothing |
+| [12 What my test found](12-what-my-test-found-tasks-145-155.md) | 145–159 | Built, on `main` (25 Dec) | Nothing |
+| [13 Ideas from my review](13-ideas-from-my-review-tasks-160-167.md) | 160–167 | Built, on `main` (25 Dec) | Nothing |
 
 The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 01 to 10 say at the top what these tasks change in them.
 

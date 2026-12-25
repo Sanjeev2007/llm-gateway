@@ -29,8 +29,10 @@
 
 ### `ui/`: how it looks
 - [[notes/ui/ui-prototype-v5.html|ui-prototype-v5]]: the design Phase 1 was built from (final from 22 to 24 Dec), with every screen and both roles. Replaced by v6. The older ones (v1 to v4) are only on my computer, in `notes/ui/old/`
-- [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: **the final UI design** (locked 24 Dec): v5's look with less empty space and less noise. The real app doesn't look like this yet
+- [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: **the final UI design** (locked 24 Dec): v5's look with less empty space and less noise. The real app has this look since 25 Dec, with metal bands and graphs on top
 - [[notes/ui/live-map-flow-bands.html|live-map-flow-bands]]: mockup of the Live map as flow bands, 20 apps, with colours, dark and light (25 Dec)
+- [[notes/ui/type-options/2c-sized-by-traffic.html|type-options]]: the font samples (25 Dec). **Chosen: 2c**, Mona Sans, wide, with the apps' names sized by traffic
+- [[notes/ui/live-map-chrome-bands.html|live-map-chrome-bands]]: **the chosen look of the Live map** (25 Dec): bands like polished chrome, the "Waist" gateway box and light that flows along. The switch at the top must be on Flowing
 - [[notes/ui/app-page-usage.html|app-page-usage]]: mockup of an app's page with its usage, the alert slider and the fuller Usage page (25 Dec)
 - [[notes/ui/12-dashboard-research|12-dashboard-research]]: what went into v4, which v5 is built on
 - `ui-references/`: screenshots I liked
@@ -43,6 +45,7 @@
 - [[notes/work/building-workflow|building-workflow]]: how the rest of Phase 1 is built: orchestrator, subagents, rounds, models and how I stay in the loop (22 Dec)
 - [[notes/work/implementation-plan|implementation-plan]]: the plan for the rest of Phase 1: each round's tasks, files, table changes, tests and branches, the demo steps for 24 Dec, and what gets cut first (22 Dec)
 - [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]]: the plan for the Phase 1 feedback, tasks 114–144: rounds 6 to 9, who changes which files, how the real database is changed in place, and what I do at the end (24 Dec)
+- [[notes/work/implementation-plan-review-ideas|implementation-plan-review-ideas]]: the plan for the ideas from my review, tasks 160–167: four lanes, who changes which files, the checks (25 Dec)
 - [[notes/work/implementation-plan-test-findings|implementation-plan-test-findings]]: the plan for what my test found, tasks 145–155: four lanes, who changes which files, the checks, and what I do after (25 Dec)
 - [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)
 - [[notes/work/code-rules|code-rules]]: how the code has to be written: simple, readable, fast enough. With a check before each commit, and the sources (22 Dec)
@@ -55,6 +58,7 @@
 - [[notes/log/05-prompt-log|05-prompt-log]]: the prompts that mattered, what AI got wrong, what I did
 - [[notes/log/06-bug-notes|06-bug-notes]]: one entry per bug
 - [[notes/log/13-task-notes|13-task-notes]]: notes on each built task
+- [[notes/log/14-what-i-did-from-24-dec|14-what-i-did-from-24-dec]]: my own work since 24 Dec, noon: what I decided, reviewed, tested and asked for
 
 ### Outside these folders
 - [[notes/prompts-raw|prompts-raw]]: every prompt I type in Claude Code in this folder, saved automatically (Antigravity adds its own, tagged [gemini])

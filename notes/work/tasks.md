@@ -10,7 +10,7 @@
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
 - **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the UI prototype Phase 1 was built from. Since 24 Dec the final look is v6, `notes/ui/ui-prototype-v6.html`: where they differ, v6 wins).
-- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–155 on 25 Dec, and both come before 67. The order is under "Rounds".
+- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–167 on 25 Dec, and both come before 67. The order is under "Rounds".
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
 - **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.
@@ -36,6 +36,8 @@
 | T | Search, timeframes and big lists | 130–141 | |
 | U | Clean-up and last check | 142–144 | |
 | V | What I found in my test (25 Dec) | 145–155 | 17, live map |
+| W | Look and movement (25 Dec) | 156–159 | |
+| X | Ideas from my review (25 Dec) | 160–167 | 17, 18, live map |
 | **Phase 2: it survives and explains itself (by 27 Dec)** | | | |
 | H | Retry, backup, early timeout | 67–73 | 12, 13, 14 |
 | I | Limits | 74–77 | 15, 19 |
@@ -137,7 +139,7 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 ## Rounds: what can run side by side (tasks 114–144 and Phase 2)
 
 > Asked for on 24 Dec, for the orchestrator and subagents in [[notes/work/building-workflow|building-workflow]]. The numbers go on from its rounds 0 to 5. **No round starts until I say so.**
-> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 155 is done and tested, and I've gone through the code and my own part of the feedback file. No Phase 2 task is pulled forward to fill a gap.
+> **All of the Phase 1 feedback comes first (my rule, 24 Dec).** Rounds run in the order of their numbers. Round 10, the first of Phase 2, can't start before every task from 114 to 167 is done and tested, and I've gone through the code and my own part of the feedback file. No Phase 2 task is pulled forward to fill a gap.
 > For rounds 6–9, the files, tests and stops are in [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]].
 > Each **lane** is one line of work, built in the order shown. Lanes in the same round run at the same time, because they change different files.
 > When the model changes inside a lane, the next task gets a new subagent.
@@ -650,7 +652,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 # Phase 1 feedback: before Phase 2 starts
 
-> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **All of 114–144 is built (25 Dec), on `phase-1-review`.** My test found nine things (25 Dec): stage V, tasks 145–155, **built too (25 Dec)**.
+> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **All of 114–144 is built and merged into `main` with PR 35 (25 Dec).** My test found nine things (25 Dec): stage V, tasks 145–155, built and merged with it.
 > A code like "A3" is the point in that file. Tables, columns, unique rules and indexes are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 > **How** it works is in the design file, `notes/design/system/11-phase-1-feedback-tasks-114-144.md`.
 > The order below was left to the AI (24 Dec). What can run side by side is under "Rounds" at the top.
@@ -771,7 +773,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **129. Show what's invalid right away**
 - Build: about a second after typing stops, a box shows what's wrong with it. On every form: New app (with its limits), login, sign-up, a person's new password, app details, developers, budgets. One shared piece of code. Login only shows what's wrong with the boxes, such as an empty one.
-- Done when: on each of these forms I type something wrong and wait → the message shows without Save. Fixing it removes the message.
+- Done when: on each of these forms I type something wrong and wait → the message shows without Save. Fixing it removes the message. The same for an app name, a developer's email, or a username or email at sign-up that's already taken (25 Dec).
 - From: D6
 - After 126–128, because it changes the same forms
 - Model: Sonnet · Effort: medium
@@ -887,7 +889,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage V: What I found in my test
 
-> Written 25 Dec from my test of `phase-1-review`. The design is in `notes/design/system/12-what-my-test-found-tasks-145-155.md`, the order in `notes/work/implementation-plan-test-findings.md`. **I said go on 25 Dec, for all of it. All of it is built (25 Dec), waiting for my test.**
+> Written 25 Dec from my test of `phase-1-review`. The design is in `notes/design/system/12-what-my-test-found-tasks-145-155.md`, the order in `notes/work/implementation-plan-test-findings.md`. **I said go on 25 Dec, for all of it. All of it is built, tested by me and merged into `main` with PR 35 (25 Dec).**
 
 **145. A search stays until I clear it**
 - Build: on Requests, Apps, People and Audit, the search box and its results are still there when I come back to the page, also the audit's "Who" and "Kind of change". It's kept in the dashboard's memory, page by page, and never in an address, because on the Apps page it may be part of a key. Logging out, an ended login or a reload forgets it.
@@ -963,13 +965,100 @@ Needs the $5 credits bought first (it's on my to-do list).
 - After 145–154
 - Model: Sonnet · Effort: medium
 
+**Changed after my second look (25 Dec), in the same tasks**
+
+- **130:** the dummy apps without usage got some: 2,029 requests for 810 apps, 90 stay at zero (`scripts.dummy_data add-usage`).
+- **132, 145:** every page keeps its own timeframe until I change it or log out. The Live map opens on 3 days. The picker is on the left, as the page's first row.
+- **148:** also `email:`, `people:` and `key:` (admins). `name:` finds the app or its developer. A row says which developer it was found by. A field's word corrects itself (`name:` → `Name: `) and gets a small box, on Apps, People and the Live map's search.
+- **150:** the bands are polished chrome with a light that flows along them, also while one is pointed at. The gateway box is "Waist". "Other busy apps" opens the Apps page with only those apps. The apps' names stand beside their band, bigger for busier apps.
+
+## Stage W: Look and movement
+
+> Asked for on 25 Dec, while I tested. **All built, reviewed by me and merged into `main` with PR 35 (25 Dec).** How it looks and works: section 7 of `notes/design/system/12-what-my-test-found-tasks-145-155.md`.
+
+**156. Simple animations**
+- Build: graphs and bars draw themselves when they appear. Short and quiet, and none for people who turned animations off.
+- Done when: I open Usage or the Live map → the lines, bars and bands draw themselves once.
+- From: me, 25 Dec
+
+**157. The 3D look, and metal for every graph**
+- Build: version C of the prototype on every page, in both themes. All bars, lines and small trend lines get the metal look of the Live map's bands.
+- Done when: every page has the look, a card's top right edge shines under the pointer, also on the log-in, sign-up and waiting cards, and the graphs match the bands.
+- From: me, 25 Dec
+
+**158. Mona Sans, wide**
+- Build: the font on every page, the side bar included, as in `notes/ui/type-options/2c-sized-by-traffic.html`.
+- Done when: no page shows Inter any more, and nothing is cut that wasn't before at 1440 px.
+- From: me, 25 Dec
+
+**159. A light that circles**
+- Build: a thin light goes around a selected text box, around a table's row after the pointer rests on it for 1.5 seconds, and around the log-in button. White in the dark theme, dark in the light one, without a gray outline.
+- Done when: it does on every page and in every dialog. With animations turned off, a selected box has a still, bright edge.
+- From: me, 25 Dec
+
+## Stage X: Ideas from my review
+
+> Asked for on 25 Dec, while I reviewed. **All built, reviewed by me and merged into `main` with PR 35 (25 Dec).** How it works: `notes/design/system/13-ideas-from-my-review-tasks-160-167.md`. The order: `notes/work/implementation-plan-review-ideas.md`. Everything by model stays in Phase 2, with 82, 111 and 112.
+
+**160. From a request to its app**
+- Build: in a request's details, the app's name opens the app's page.
+- Done when: I click it → the app's Usage. A deleted app works too. "Unknown key" is no link.
+- From: me, 25 Dec
+- Model: Sonnet · Effort: medium
+
+**161. People: tiles at the top**
+- Build: three tiles: waiting for approval, people, blocked, each with its number. A click goes to that list and opens it.
+- Done when: the numbers stay the same while I search. I collapse a list and click its tile → the page moves there, and it's open.
+- From: me, 25 Dec
+- Model: Sonnet · Effort: medium
+
+**162. Usage: tokens in and out, and no "Answered" column**
+- Build: In and Out as readable numbers in the Tokens tile, and a column each in "By app" and "By model". "By app" loses "Answered", and the Answered tile goes too.
+- Done when: on the Usage page and on an app's page, In plus Out is the total.
+- From: me, 25 Dec
+- After 163
+- Model: Sonnet · Effort: medium
+
+**163. Usage by provider**
+- Build: a pick for the provider beside the timeframe, on the Usage page and on an app's Usage tab. Every number, graph and table follows it.
+- Done when: for one provider, every number equals what's added up by hand. The pick is kept like the timeframe, and an app opened from "By app" has it too.
+- From: me, 25 Dec
+- Model: Sonnet · Effort: high
+
+**164. Requests in groups, and by developer**
+- Build: a pick on the Requests page: all, by app, by provider. Groups show their number, and open to their requests. The search also takes `App:` and `Developer:`.
+- Done when: the groups' numbers add up to all requests. A group opens to its newest 50, with "Load more". `Developer:raj` gives only requests of Raj's apps, also in groups. It's fast with 1,000 apps.
+- From: me, 25 Dec
+- After 160
+- Model: Sonnet · Effort: high
+
+**165. Live map: budget, spent or requests**
+- Build: a pick in the map's card for what the thickness means. Budget opens first. The one that's on has another colour.
+- Done when: each pick shows its own 20 biggest apps, and every number equals the address's. The budget total is the one in the tile. "Other apps" opens exactly those apps.
+- From: me, 25 Dec. Changes 150: thickness was always requests
+- Model: Opus · Effort: medium
+
+**166. Live map by provider**
+- Build: the pick of 163 on the Live map. The tiles, the bands and "other apps" follow it.
+- Done when: I pick OpenAI → only OpenAI on the right, only apps that called it on the left, and the numbers equal Usage's for the same pick and timeframe.
+- From: me, 25 Dec
+- After 163 and 165
+- Model: Opus · Effort: medium
+
+**167. Last check of the ideas**
+- Build: go through every "Done when" of 160–166 with the real data, in dark and light, as an admin and a viewer.
+- Done when: every line holds, every address answers in under 1 second, and all tests pass.
+- From: 25 Dec
+- After 160–166
+- Model: Sonnet · Effort: medium
+
 ---
 
 # Phase 2: it survives and explains itself
 
 > **Scope locked on 24 Dec:** 42 tasks, 67–113 without 100, 102, 103, 105 and 106. The short version is in `notes/design/01-scope.md`.
 
-> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec), which is tasks 114–144, and what my test found, 145–155.
+> **Starts only when everything in `notes/work/phase-1-feedback.md` is done** (my rule, 24 Dec), which is tasks 114–144, and what my test found, 145–167.
 
 > These tasks were written before the feedback. Where they say "company", read "provider" (115, 116). Tables and columns have their new names, "part" is now "attempt" (122), and new tables and columns follow `notes/design/07-schema-table-format.md`. The look is v6.
 
@@ -1125,6 +1214,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Done when: a budget at its alert amount → the bar shows on every page except the Live map. Close hides it, and the warning is still in the Budgets section. The link opens that section.
 - From: US-20, 19 Dec
 - Open Q8
+- **My idea, 25 Dec: a notification center, like the one in macOS.** A new alert shows for about 5 seconds, then stays in the notification center, where I can see all alerts. To decide before building: whether it replaces this bar and "Needs attention" (94), which alerts it lists, and when one goes away.
 - Model: Sonnet · Effort: medium
 
 **90. Alert emails**
@@ -1157,6 +1247,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Model: Sonnet · Effort: medium
 
 **94. Live map: status line, "Needs attention", limit headroom** (v5 extra)
+- "Needs attention" may become part of the notification center instead (89, my idea of 25 Dec).
 - The four tiles moved to 141 (24 Dec). These three stay live and don't follow the timeframe.
 - Build: the one-line status, the "Needs attention" list (company down, low budget, app at its limit, unused 3 months) and the bars of requests per minute against each app's limit.
 - Done when: with OpenAI marked down and one budget low, both are in "Needs attention" and the status line says OpenAI is down. With nothing wrong, the list is empty.
@@ -1226,6 +1317,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Build: the steps to install, fill `.env`, set up the database, start the gateway, the dashboard and the demo.
 - Done when: following only the README on a clean folder, everything starts.
 - From: README ("Nothing to run yet")
+- **25 Dec: a first version comes with Phase 1**, on the same branch as the code: what the gateway does, screenshots and a short clip of the Live map, setup tried on a clean folder. This task then updates it for Phase 2.
 - Model: Sonnet · Effort: medium
 
 ## Stage O: Added 24 Dec
@@ -1234,7 +1326,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **108. Stop floods and break-in attempts**
 - Already in the list: an app that sends too much (1,000 requests, say) is refused by tasks 74–76, per app.
-- Build, new: limits for whoever has no working key or login. Too many wrong passwords or made-up keys in a short time → refused for a while. Counted per address they come from, and wrong passwords per username too (my pick, 24 Dec).
+- Build, new: limits for whoever has no working key or login. Too many wrong passwords or made-up keys in a short time → refused for a while. Counted per address they come from, and wrong passwords per username too (my pick, 24 Dec). Also how often sign-up can ask whether a username or email is taken, because that works without a login (25 Dec).
 - Why it's needed: tasks 74–76 count per app, and a made-up key belongs to no app. Login has no limit on wrong passwords today.
 - Done when: 1,000 requests at once with a made-up key → most are refused before any key is looked up, and a real app still gets answers. Many wrong passwords in a row → login is refused for a while, also with the right one.
 - From: 24 Dec
