@@ -2,7 +2,7 @@
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 
-from sqlalchemy import ARRAY, ColumnElement, DateTime, cast, desc, func, literal_column, select, true, tuple_
+from sqlalchemy import ARRAY, ColumnElement, DateTime, and_, cast, desc, func, literal_column, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import day_start
@@ -127,6 +127,7 @@ async def _models(session: AsyncSession, sent: list[ColumnElement[bool]], cost: 
             RequestAttempt.model_name.label("model"),
             Request.status,
             TOOK.label("took"),
+            func.bool_or(~RequestAttempt.is_failed).label("model_answered"),
             *ATTEMPT_SUMS,
         )
         .join(RequestAttempt, RequestAttempt.request_id == Request.id)
@@ -135,13 +136,15 @@ async def _models(session: AsyncSession, sent: list[ColumnElement[bool]], cost: 
         .group_by(Request.id, AiProvider.name, RequestAttempt.model_name)
         .subquery()
     )
+    # A request that another model answered after this one failed says nothing about how fast this one is.
+    answered = and_(tried.c.status == "done", tried.c.model_answered)
     found = await session.execute(
         select(
             tried.c.provider,
             tried.c.model,
             func.count().label("requests"),
             *(func.coalesce(func.sum(tried.c[each.name]), 0).label(each.name) for each in ATTEMPT_SUMS),
-            func.percentile_cont(0.5).within_group(tried.c.took).filter(tried.c.status == "done").label("median_ms"),
+            func.percentile_cont(0.5).within_group(tried.c.took).filter(answered).label("median_ms"),
         )
         .group_by(tried.c.provider, tried.c.model)
         .order_by(desc(cost), tried.c.provider, tried.c.model)

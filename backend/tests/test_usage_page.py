@@ -366,6 +366,29 @@ async def test_three_days_with_the_extra_hour_still_go_per_hour(admin, berlin):
     assert (usage["step"], len(usage["series"])) == ("hour", 73)
 
 
+@pytest.mark.parametrize(
+    ("first_day", "last_day", "step", "starts"),
+    [
+        ("2026-10-23", "2026-10-27", "day", [(10, day) for day in range(23, 28)]),
+        # 120 days, and one more.
+        (
+            "2026-08-01",
+            "2026-11-28",
+            "day",
+            [(month, day) for month, days in ((8, 31), (9, 30), (10, 31), (11, 28)) for day in range(1, days + 1)],
+        ),
+        ("2026-08-01", "2026-11-29", "month", [(8, 1), (9, 1), (10, 1), (11, 1)]),
+    ],
+)
+async def test_days_and_months_when_the_clocks_go_back_are_one_step_each(
+    admin, berlin, first_day, last_day, step, starts
+):
+    # The clocks go back in the night of 25 October, so that day has 25 hours.
+    usage = await _usage(admin, **{"timeframe": "custom", "from": first_day, "to": last_day})
+
+    assert (usage["step"], _starts(usage)) == (step, [_local(2026, month, day) for month, day in starts])
+
+
 async def test_a_request_tried_on_two_models_counts_at_both_and_once_in_the_total(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
     luna = {"model": "gpt-6-luna"}
@@ -401,7 +424,7 @@ async def test_a_request_tried_on_two_models_counts_at_both_and_once_in_the_tota
             "tokens_out": 8,
             "real_cost": "0.80",
             "demo_cost": "8.00",
-            "median_ms": 500,
+            "median_ms": 100,  # only of the request it answered itself
         },
     ]
     assert {name: usage["total"][name] for name in ("requests", "tokens_in", "real_cost")} == {
@@ -409,6 +432,15 @@ async def test_a_request_tried_on_two_models_counts_at_both_and_once_in_the_tota
         "tokens_in": 150,
         "real_cost": "2.80",
     }
+
+
+async def test_a_model_that_only_failed_has_no_reply_time_when_another_one_answered(admin, engine):
+    failed_try = _attempt(1, 0, "2", model="broken", failed=True)
+    await _add_request(engine, None, "done", failed_try, _attempt(1, 1, "1", model="good"), took=9000)
+
+    models = (await _usage(admin))["models"]
+
+    assert [(model["model"], model["median_ms"]) for model in models] == [("broken", None), ("good", 9000)]
 
 
 async def test_a_model_without_an_answered_request_has_no_reply_time(admin, engine):
