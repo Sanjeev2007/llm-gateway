@@ -1,7 +1,5 @@
 /* Everything is nested under .live-map, so these short names can't clash with another screen's. */
 .live-map {
-  font-variant-numeric: tabular-nums;
-
   /* The page's first row, as far from the tiles as the cards are from each other. */
   & > .timeframe {
     margin-bottom: 16px;
@@ -23,17 +21,13 @@
     }
   }
 
-  .tile {
-    font-size: 13px;
-    color: var(--muted);
-  }
-
   .tile-main {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
     min-height: 32px;
+    margin: 3px 0 2px;
 
     & b {
       color: var(--text);
@@ -50,6 +44,7 @@
   /* The change, and not the arrow inside it. */
   .tile-under > span {
     color: var(--text);
+    font-weight: 600;
   }
 
   .tile-under > .good {
@@ -97,6 +92,7 @@
 
   .thicker {
     color: var(--muted);
+    font-size: 13px;
   }
 
   /* The search for an app to add, with its button inside the box's end. */
@@ -185,6 +181,18 @@
       column-gap: 9px;
       color: var(--text);
     }
+
+    /* The provider's name, and the line under it. */
+    & > :first-child .map-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      font-stretch: 110%;
+    }
+
+    & > .map-name {
+      font-size: 12.5px;
+    }
   }
 
   .map-name {
@@ -200,6 +208,7 @@
   .map-state {
     flex: none;
     font-size: 12px;
+    font-weight: 500;
     color: var(--faint);
 
     &.up {
@@ -215,6 +224,7 @@
     min-height: 20px;
     padding: 0 16px 10px;
     color: var(--muted);
+    font-size: 13px;
   }
 }
 

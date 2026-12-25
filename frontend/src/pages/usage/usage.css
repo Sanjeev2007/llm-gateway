@@ -7,7 +7,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  font-variant-numeric: tabular-nums;
 
   & .card {
     min-width: 0;
@@ -20,10 +19,6 @@
     padding-block: 12px;
     border-bottom: 1px solid var(--border);
     background: var(--head-face);
-  }
-
-  & .card-h h2 {
-    font-size: 15px;
   }
 
   & .card > .tbl {
@@ -63,12 +58,6 @@
 
     & .tile {
       overflow-wrap: anywhere;
-    }
-
-    & .label,
-    & .note {
-      color: var(--muted);
-      font-size: 13px;
     }
 
     /* A line keeps its place when there's nothing to say. */

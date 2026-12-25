@@ -12,11 +12,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-
-  & b {
-    font-size: 13px;
-    font-weight: 600;
-  }
 }
 
 .auth-card {
@@ -38,8 +33,6 @@
 
 .auth h1 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 500;
 }
 
 .auth p {
