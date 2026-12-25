@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
+import { appChangeCount, getApps, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
@@ -38,7 +38,11 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
   // search is asked, the loaded rows aren't its answer, so they aren't put behind a key's apps.
   const stale = asking && found.apps.length > 0;
   const byName = stale ? [] : (loaded?.apps ?? []);
-  const apps = [...found.apps, ...byName.filter((app) => !found.apps.some((byKey) => byKey.id === app.id))];
+  // A key's app shows as the list has it, if it's in there: that row was loaded later.
+  const apps = [
+    ...found.apps.map((byKey) => byName.find((app) => app.id === byKey.id) ?? byKey),
+    ...byName.filter((app) => !found.apps.some((byKey) => byKey.id === app.id)),
+  ];
 
   const more = () =>
     loadMore(
@@ -85,15 +89,17 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
 }
 
 const NO_KEYS: KeyMatches = { matches: [], apps: [] };
-// What a key search found, and the text it was asked for.
-const NOT_ASKED = { part: "", found: NO_KEYS };
+// What a key search found, the text it was asked for, and how many changes to apps had gone through by then.
+const NOT_ASKED = { part: "", found: NO_KEYS, changes: 0 };
 
 // Whose keys hold what's typed. Only for admins, and only on Enter: each match is saved as a look in the audit.
 function useKeySearch(isAdmin: boolean) {
   // Kept with the search, so that coming back to the page doesn't ask again: that would be another look.
   const [kept, keep] = useKept("apps key search", NOT_ASKED);
+  // Dropped after a change to an app, or a row could show it as it was. Only Enter asks again.
+  const current = kept.changes === appChangeCount() ? kept : NOT_ASKED;
   // The text whose keys were asked for, until something else is typed.
-  const asked = useRef(kept.part);
+  const asked = useRef(current.part);
   // Numbered, so that a late answer to an older search is dropped, also one for the same text.
   const newest = useRef(0);
   const onScreen = useOnScreen();
@@ -112,13 +118,14 @@ function useKeySearch(isAdmin: boolean) {
       return;
     }
     asked.current = part;
+    const changes = appChangeCount();
     const mine = ++newest.current;
     // Also dropped once the page was left, or it could be kept beside what's searched by then.
     const wanted = () => mine === newest.current && onScreen.current;
     try {
       const found = await searchKeys(part);
       if (wanted()) {
-        keep({ part, found });
+        keep({ part, found, changes });
       }
     } catch (refusal) {
       if (wanted()) {
@@ -129,7 +136,7 @@ function useKeySearch(isAdmin: boolean) {
   }
 
   // A viewer, who may have been an admin when it was found, sees none of it.
-  return { found: isAdmin ? kept.found : NO_KEYS, dropFound, findKeys };
+  return { found: isAdmin ? current.found : NO_KEYS, dropFound, findKeys };
 }
 
 // `none`: an empty list says that nothing matches. Not while the answer is still awaited.

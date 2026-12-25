@@ -2,6 +2,16 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  addDeveloper,
+  cancelKey,
+  changeDeveloperEmail,
+  createKey,
+  deleteApp,
+  removeDeveloper,
+  renameApp,
+  setBudgets,
+} from "../api";
+import {
   ADMIN,
   VIEWER,
   answer,
@@ -231,6 +241,64 @@ describe("a search that stays", () => {
     expect(window.location.href).not.toContain("PART8f3k");
     expect(fetch.mock.calls.filter(([path]) => String(path).includes("PART8f3k"))).toEqual([]);
     expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain("PART8f3k");
+  });
+
+  it("shows a key's app as the list has just loaded it", async () => {
+    const renamed = { ...app(9, "Renamed owner"), status: "unused" };
+    dashboardWith({
+      "/api/apps/search": [apps(), answer({ price_list: "real", more: false, apps: [renamed] })],
+    });
+    await open("/apps");
+    await search("Search apps", "PART8f3k");
+    await enter("Search apps");
+
+    await goTo("Requests");
+    await goTo("Apps");
+
+    expect(names()).toEqual(["Renamed owner"]);
+    expect(rowText()).toContain("Unused 3 months");
+    expect(rowText()).toContain("Key match");
+  });
+
+  const developer = { developers: [] };
+  it.each([
+    ["a rename", "/api/apps/9/rename", () => renameApp(9, "New name")],
+    ["a delete", "/api/apps/9/delete", () => deleteApp(9)],
+    ["a new key", "/api/apps/9/key/create", () => createKey(9)],
+    ["a cancelled key", "/api/apps/9/key/cancel", () => cancelKey(9, 1)],
+    ["new budgets", "/api/apps/9/budgets", () => setBudgets(9, [])],
+    ["an added developer", "/api/apps/9/developers", () => addDeveloper(9, "Sam", "sam@example.com")],
+    ["a removed developer", "/api/apps/9/developers/2/remove", () => removeDeveloper(9, 2, 1)],
+    ["a developer's new email", "/api/developers/2/email", () => changeDeveloperEmail(2, "sam@example.com")],
+  ])("drops what a key search found after %s, and asks again only on Enter", async (_, path, change) => {
+    const fetch = dashboardWith({ [path]: [answer(developer)] });
+    await open("/apps");
+    await search("Search apps", "PART8f3k");
+    await enter("Search apps");
+    await goTo("Requests");
+
+    await act(async () => void (await change()));
+    await goTo("Apps");
+
+    expect(box("Search apps")).toHaveValue("PART8f3k");
+    expect(screen.getByRole("cell", { name: "No apps match" })).toBeInTheDocument();
+    expect(callsTo(fetch, "/api/keys/search")).toHaveLength(1);
+    await enter("Search apps");
+    expect(callsTo(fetch, "/api/keys/search")).toHaveLength(2);
+    expect(names()).toEqual(["Key owner"]);
+  });
+
+  it("keeps what a key search found when a change to an app was refused", async () => {
+    dashboardWith({ "/api/apps/9/rename": [refused(409, "already_taken", "already taken")] });
+    await open("/apps");
+    await search("Search apps", "PART8f3k");
+    await enter("Search apps");
+    await goTo("Requests");
+
+    await act(async () => void (await renameApp(9, "Survey chat").catch(() => {})));
+    await goTo("Apps");
+
+    expect(names()).toEqual(["Key owner"]);
   });
 
   it("forgets the key matches when the text changes after coming back", async () => {
