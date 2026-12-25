@@ -40,7 +40,7 @@ function ByModel({ report: { models, price_list } }: { report: UsageReport }) {
               <td className="num">{formatCount(usage.requests)}</td>
               <td className="num">{formatCount(tokensOf(usage))}</td>
               <td className="num">{formatUsageCost(costOf(usage, price_list))}</td>
-              <td className="num">{usage.median_ms === null ? "–" : formatTook(usage.median_ms)}</td>
+              <td className="num">{formatTook(usage.median_ms)}</td>
             </tr>
           ))}
           {!models.length && <NoneRow columns={5}>No request reached a model.</NoneRow>}

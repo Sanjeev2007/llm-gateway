@@ -41,7 +41,7 @@ export default function UsageTiles({ total, series, price_list, running }: Usage
       />
       <Tile
         label="Reply time, p95"
-        value={total.p95_ms === null ? "–" : formatTook(total.p95_ms)}
+        value={formatTook(total.p95_ms)}
         note={total.median_ms === null ? undefined : `median ${formatTook(total.median_ms)}`}
         line={lineOf((step) => step.p95_ms)}
       />

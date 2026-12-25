@@ -45,26 +45,13 @@
     }
   }
 
-  /* Left, then reserved, then the alert's mark, which reaches over the bar. */
+  /* The alert's mark reaches over the bar. */
   & .bar {
     position: relative;
-    display: flex;
-    height: 6px;
     margin: 8px 0 6px;
-    border-radius: 99px;
-    background: var(--hover);
 
     & i {
       border-radius: 99px;
-    }
-
-    & i:first-child {
-      background: var(--ok-line);
-    }
-
-    & i:nth-child(2) {
-      background: var(--c1);
-      opacity: 0.6;
     }
 
     & u {

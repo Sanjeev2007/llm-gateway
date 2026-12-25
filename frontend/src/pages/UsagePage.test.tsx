@@ -154,8 +154,8 @@ describe("Usage page: the tiles", () => {
     await openUsage(answer(report({ total: { ...TOTAL, ...running }, apps: [{ ...PILOT, ...running }] })));
 
     expect(tile("Answered")[0]).toBe("–");
-    expect(tile("Reply time, p95")).toEqual(["–", ""]);
-    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["–", "–"]);
+    expect(tile("Reply time, p95")).toEqual(["—", ""]);
+    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["–", "—"]);
   });
 
   /** The points of the small line in the Tokens tile, each as [x, y]. */
@@ -261,7 +261,7 @@ describe("Usage page: the graphs", () => {
     const reply = graph("Reply time per day");
     expect(reply.querySelectorAll("path.line")).toHaveLength(4);
     expect(reply.querySelectorAll("circle")).toHaveLength(2);
-    expect(pointAt("Reply time per day", 2)).toBe("24 Novp95–Median–");
+    expect(pointAt("Reply time per day", 2)).toBe("24 Novp95—Median—");
   });
 
   it.each([

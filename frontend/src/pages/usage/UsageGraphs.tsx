@@ -138,7 +138,6 @@ function range(values: (number | null)[]) {
 function ReplyTimes({ series, steps, per }: { series: UsageStep[]; steps: Step[]; per: string }) {
   const p95 = series.map((step) => step.p95_ms);
   const median = series.map((step) => step.median_ms);
-  const say = (ms: number | null) => (ms === null ? "–" : formatTook(ms));
 
   return (
     <section className="card">
@@ -151,8 +150,8 @@ function ReplyTimes({ series, steps, per }: { series: UsageStep[]; steps: Step[]
         label={`Reply time ${per}: p95 ${range(p95)}, median ${range(median)}`}
         steps={steps}
         tips={series.map((step) => [
-          ["p95", say(step.p95_ms)],
-          ["Median", say(step.median_ms)],
+          ["p95", formatTook(step.p95_ms)],
+          ["Median", formatTook(step.median_ms)],
         ])}
         lines={[
           { tone: "p95", values: p95 },

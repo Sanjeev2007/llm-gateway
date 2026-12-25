@@ -186,23 +186,9 @@
     }
   }
 
-  /* Left, then reserved. */
   & .bar {
-    display: flex;
     overflow: hidden;
-    height: 6px;
     margin-top: 10px;
-    border-radius: 99px;
-    background: var(--hover);
-
-    & i:first-child {
-      background: var(--ok-line);
-    }
-
-    & i:last-child {
-      background: var(--c1);
-      opacity: 0.6;
-    }
   }
 
   & .help b {

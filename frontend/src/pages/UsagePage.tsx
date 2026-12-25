@@ -82,7 +82,7 @@ function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
       <td className="num">{formatCount(tokensOf(usage))}</td>
       <td className="num">{formatUsageCost(costOf(usage, priceList))}</td>
       <td className="num">{formatAnswered(usage)}</td>
-      <td className="num">{usage.median_ms === null ? "–" : formatTook(usage.median_ms)}</td>
+      <td className="num">{formatTook(usage.median_ms)}</td>
       <td className="num muted">{formatWhen(usage.last_request)}</td>
     </>
   );

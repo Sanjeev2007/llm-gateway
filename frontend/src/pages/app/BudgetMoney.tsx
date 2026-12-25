@@ -1,6 +1,7 @@
 import type { AppBudget } from "../../api";
 import { formatMoney } from "../../shared/formatMoney";
 import { formatDay } from "../../shared/formatWhen";
+import "./BudgetMoney.css";
 
 interface BudgetBarProps {
   budget: AppBudget;
