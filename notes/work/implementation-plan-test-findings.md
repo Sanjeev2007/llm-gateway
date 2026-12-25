@@ -1,6 +1,6 @@
 # Implementation plan: what my test found (tasks 145–155)
 
-> Written 25 Dec 2026 by AI. **Being built since 25 Dec, on my go** ("create tasks, create design files, create implementation plan and then start working on it").
+> Written 25 Dec 2026 by AI. **Built on 25 Dec, on my go, waiting for my test** ("create tasks, create design files, create implementation plan and then start working on it").
 > It says **in what order, by whom and in which files**. How each part works is in the [design file](../design/system/12-what-my-test-found-tasks-145-155.md). The "Build" and "Done when" lines are in [tasks](tasks.md). How rounds run is in [building-workflow](building-workflow.md).
 > The rules of [implementation-plan-phase-1-feedback](implementation-plan-phase-1-feedback.md), sections 2 and 3, stay: one branch, one commit per task, a separate review of each task, a throwaway secret and test database per agent.
 > If this plan and the [decisions log](../log/02-decisions-log.md) disagree, the log wins.
@@ -74,7 +74,7 @@ The orchestrator copies a task's line into the subagent's instructions.
 ## 5. My turn after that
 
 1. The "By hand" table in the design file, section 11.
-2. The eight small choices in its section 9.
+2. The small choices of the AI in its section 9.
 3. Then the one PR from `phase-1-review` to `main`. Merged only when I say so.
 
 ## 6. Flagged, not built

@@ -1,6 +1,6 @@
 # Phase 1 feedback: what to add, fix and change
 
-> From the Phase 1 review, 24 Dec 2026. **Everything here for the AI is built (25 Dec, tasks 114–144), on `phase-1-review`.** Still open: my own points. **My test (25 Dec) found nine things: tasks 145–155,** in [[notes/work/implementation-plan-test-findings|implementation-plan-test-findings]].
+> From the Phase 1 review, 24 Dec 2026. **Everything here for the AI is built (25 Dec, tasks 114–144), on `phase-1-review`.** Still open: my own points. **My test (25 Dec) found nine things: tasks 145–155, built the same day,** in [[notes/work/implementation-plan-test-findings|implementation-plan-test-findings]].
 > **Phase 2 starts only when everything here is done** (my rule, 24 Dec).
 > "Picked" = I chose it on 24 Dec. If a gap turns up, the AI asks me and doesn't assume (my rule, 24 Dec).
 
@@ -12,7 +12,8 @@
 - [x] 3b. The implementation plan: [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]] (24 Dec)
 - [x] 4. Only then we build (24 and 25 Dec)
 - [ ] 5. I go through the code flow by flow, and test by hand (first test done 25 Dec)
-- [ ] 6. What the test found is built: 145–155. Then I test again
+- [x] 6. What the test found is built: 145–155 (25 Dec)
+- [ ] 7. I test again
 
 ## General, from now on: I can explain every flow
 I should know exactly how something works and how it gets onto the page. In the review I couldn't answer how the waiting page opens right after an admin approves someone.

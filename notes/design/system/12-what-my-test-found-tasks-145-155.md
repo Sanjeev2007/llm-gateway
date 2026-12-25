@@ -2,7 +2,7 @@
 
 > **Before Phase 2.** Written 25 Dec 2026 by AI from the nine points of my test, my picks, the two mockups I said OK to, and the code on `phase-1-review`.
 > If this file and the [decisions log](../../log/02-decisions-log.md) disagree, the log wins.
-> **Status:** being built since 25 Dec, on my go. In which order and which files: [implementation-plan-test-findings](../../work/implementation-plan-test-findings.md).
+> **Status:** built 25 Dec on `phase-1-review`, waiting for my test. In which order and which files: [implementation-plan-test-findings](../../work/implementation-plan-test-findings.md).
 > The "Build" and "Done when" lines are in [tasks](../../work/tasks.md) and aren't repeated here.
 
 ## 1. Goal
@@ -58,6 +58,7 @@ Changed: **US-17** (Usage page: the graphs come now, with one line for all apps)
 - **Never in an address or in the browser's storage.** On the Apps page the text may be a part of a key.
 - Coming back asks the gateway again, so the results are fresh. It shows the first 50.
 - **The key search isn't asked again.** Each match is saved as a look in the audit, and coming back to a page isn't a look. What it found is kept instead, until the text changes.
+- After I change an app (its name, key, budgets or developers, or I delete it), what the key search found is dropped, or its row would show the app as it was. The text stays in the box, and Enter asks again.
 - A timeframe isn't part of this. It stays in the page's address, as today.
 
 ### Search by field (146, 148)
@@ -101,7 +102,7 @@ The look and the sizes are the mockup's: [live-map-flow-bands](../../ui/live-map
 - **Left:** the 20 busiest apps, and before them the one I added. Then one row for "86 other busy apps", drawn as one thin line per app. Then "Unknown key".
 - **Middle:** the gateway, with its number of requests. Pointing at it also says how many are running now.
 - **Right:** a band per provider for what it answered, one for what failed there, and one for what the gateway refused.
-- **Thickness** is the number of requests, on one scale for the whole map. A band is never thinner than 2 pixels, so a small app is still there.
+- **Thickness** is the number of requests, on one scale for the whole map. A band is never thinner than 2 pixels, so a small app is still there. One request is never drawn thicker than 2 pixels either, so three requests don't look like thousands.
 - **Colours:** five that repeat, so neighbours always differ. Green is "answered". Red is only for failed, refused, and unknown keys, which are always refused.
 - An app or provider without requests has its name and a 0, and no band.
 - Pointing at a band, or moving to it with the Tab key, says its numbers under the map and dims the others.
@@ -122,7 +123,9 @@ The look and the sizes are the mockup's: [live-map-flow-bands](../../ui/live-map
 - **Cost and tokens** come from every try at a provider. **Reply times** come from answered requests only, as on the Live map.
 - **By model:** the tries that reached a model. A try that failed before any model answered has none, so it's only in the totals and under "why".
 - **Why refused or failed:** the saved reason, the ten most frequent, then the rest as one row.
-- The small trend line in a tile leaves out the last step, because it isn't over yet and would always seem to drop.
+- The small trend line in a tile leaves out the last step while the timeframe still runs, because that step isn't over yet and would always seem to drop.
+- A graph over more than one day has the date on its axis, also when it goes per hour.
+- An app in "By app" opens its page on the same timeframe.
 
 ### Usage and Settings (154)
 
@@ -215,6 +218,11 @@ The two mockups are what I said OK to: [live-map-flow-bands](../../ui/live-map-f
 
 - Requests of deleted apps are in the gateway's number on the Live map but have no band, because deleted apps aren't on the map (19 Dec). None in `llm_gateway_phase1` today.
 - When a backup or a retry comes (Phase 2), one request can be two tries, so the right side can hold more than the gateway. It's drawn to the gateway's height.
+- A request that's still running is in the gateway's number, but in no band on the right, so the right side is then a little lower.
+- What a key search found is out of date if another admin changes the app meanwhile, or I do in another tab. It stays until I press Enter or change the text.
+- When another person logs in from another tab, this tab can show the last person's Apps search until the gateway answers.
+- `role:` without a value finds everyone, but already counts as a search on People, so empty lists are hidden.
+- The numbers of one step in a graph only show when pointing with the mouse. Screen readers get the totals.
 - Reply times of steps can't be added up to the total's: a median isn't a sum.
 
 ## 9. Decisions that apply
@@ -240,6 +248,10 @@ My picks are in the [decisions log](../../log/02-decisions-log.md), all from 25 
 6. A new app opens on Settings, because its key is made there.
 7. "By app" shows 12 first, as in the mockup, then 50 more each time.
 8. Ten reasons at most, then "other reasons".
+9. Costs on Usage have four decimals under $10 and two from $10, as in the mockup.
+10. "Failed" and "Refused" on the Live map only have a row when there are some.
+11. A stopped or $0 budget whose month is over shows $0.00 spent on the Usage tab.
+12. In "By app", the last request is a date and time, not "2 min ago", as in the mockup.
 
 ## 10. Tasks
 

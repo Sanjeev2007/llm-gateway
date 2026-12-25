@@ -650,7 +650,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 # Phase 1 feedback: before Phase 2 starts
 
-> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **All of 114–144 is built (25 Dec), on `phase-1-review`.** My test found nine things (25 Dec): stage V, tasks 145–155.
+> Written 24 Dec from [[notes/work/phase-1-feedback|phase-1-feedback]] and my picks. **All of 114–144 is built (25 Dec), on `phase-1-review`.** My test found nine things (25 Dec): stage V, tasks 145–155, **built too (25 Dec)**.
 > A code like "A3" is the point in that file. Tables, columns, unique rules and indexes are in [[notes/design/07-schema-table-format|07-schema-table-format]].
 > **How** it works is in the design file, `notes/design/system/11-phase-1-feedback-tasks-114-144.md`.
 > The order below was left to the AI (24 Dec). What can run side by side is under "Rounds" at the top.
@@ -887,7 +887,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage V: What I found in my test
 
-> Written 25 Dec from my test of `phase-1-review`. The design is in `notes/design/system/12-what-my-test-found-tasks-145-155.md`, the order in `notes/work/implementation-plan-test-findings.md`. **I said go on 25 Dec, for all of it.**
+> Written 25 Dec from my test of `phase-1-review`. The design is in `notes/design/system/12-what-my-test-found-tasks-145-155.md`, the order in `notes/work/implementation-plan-test-findings.md`. **I said go on 25 Dec, for all of it. All of it is built (25 Dec), waiting for my test.**
 
 **145. A search stays until I clear it**
 - Build: on Requests, Apps, People and Audit, the search box and its results are still there when I come back to the page, also the audit's "Who" and "Kind of change". It's kept in the dashboard's memory, page by page, and never in an address, because on the Apps page it may be part of a key. Logging out, an ended login or a reload forgets it.
