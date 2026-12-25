@@ -1,28 +1,14 @@
-/* The tiles: a label, the number and a quieter line under it. */
-.usage-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-  font-variant-numeric: tabular-nums;
-
-  & .tile {
-    overflow-wrap: anywhere;
+.usage-apps {
+  /* The whole app's name, over several lines if it's long. */
+  & .name b {
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
-  & .label {
-    color: var(--muted);
-    font-size: 13px;
+  /* Its many columns don't fit beside the menu on a narrower window. */
+  @media (max-width: 1200px) {
+    & .tbl :is(th, td):not(.go) {
+      padding-inline: 10px;
+    }
   }
-
-  & .note {
-    color: var(--faint);
-    font-size: 13px;
-  }
-}
-
-/* The whole app's name, over several lines if it's long. */
-.usage-apps .name b {
-  white-space: normal;
-  overflow-wrap: break-word;
 }

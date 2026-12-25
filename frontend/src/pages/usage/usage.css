@@ -1,0 +1,281 @@
+/* The usage pages (notes/ui/app-page-usage.html): tiles, graphs, by model and why, one under the other. */
+.usage {
+  /* The main line and the median are --c1, and refused is --c3. */
+  --p95: #b07614;
+  --failed: #c62a2f;
+  --grid: #f0f0f0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+
+  & .card {
+    min-width: 0;
+  }
+
+  /* A card's title, with a line under it. */
+  & .card-h {
+    justify-content: flex-start;
+    gap: 4px 14px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  & .card-h h2 {
+    font-size: 15px;
+  }
+
+  & .card > .tbl {
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  /* The card's title is above, so the first column's head is as quiet as the others. */
+  & .tbl th:first-child {
+    color: var(--faint);
+    font-weight: 400;
+  }
+
+  /* The picked one is inverted. */
+  & [data-slot="segmented-control-indicator"] {
+    border-color: var(--text);
+    background: var(--text);
+  }
+
+  & [data-slot="segmented-control-item"][data-checked] {
+    color: var(--bg);
+  }
+
+  & .usage-tiles {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+
+    @media (max-width: 1150px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    @media (max-width: 600px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    & .tile {
+      overflow-wrap: anywhere;
+    }
+
+    & .label,
+    & .note {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* A line keeps its place when there's nothing to say. */
+    & .note {
+      min-height: 1.5em;
+    }
+
+    & .small-line {
+      display: block;
+      margin-top: 8px;
+
+      & polyline {
+        fill: none;
+        stroke: var(--c1);
+        stroke-width: 1.6;
+        vector-effect: non-scaling-stroke;
+      }
+    }
+  }
+
+  & .usage-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+
+    &.wide {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    @media (max-width: 1150px) {
+      &,
+      &.wide {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  }
+
+  /* "By model" is the narrower card: its heads wrap, and on a narrower window its columns move together. */
+  & .usage-two.wide .tbl th {
+    white-space: normal;
+  }
+
+  @media (max-width: 1300px) {
+    & .usage-two.wide .tbl :is(th, td) {
+      padding-inline: 10px;
+    }
+  }
+
+  & .sum,
+  & .total {
+    color: var(--muted);
+  }
+
+  /* At the right end of the card's title: the pick, the legend or the count. */
+  & :is(.sum + *, h2 + .key, .total) {
+    margin-left: auto;
+  }
+
+  & .key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+
+    &::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      background: var(--tone);
+    }
+  }
+
+  /* The colour of a line, a column, a key or a bar. */
+  & .main {
+    --tone: var(--c1);
+  }
+
+  & .p95 {
+    --tone: var(--p95);
+  }
+
+  & .refused {
+    --tone: var(--c3);
+  }
+
+  & .failed {
+    --tone: var(--failed);
+  }
+
+  & .other {
+    --tone: var(--faint);
+  }
+
+  & .usage-graph {
+    position: relative;
+    padding: 12px 16px 10px;
+
+    & svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+    }
+
+    & text {
+      fill: var(--faint);
+      font-size: 11px;
+    }
+
+    & .grid {
+      stroke: var(--grid);
+    }
+
+    & .cross {
+      stroke: var(--faint);
+    }
+
+    & :is(circle, rect) {
+      fill: var(--tone);
+    }
+
+    & .line {
+      fill: none;
+      stroke: var(--tone);
+      stroke-width: 2;
+      stroke-linejoin: round;
+    }
+
+    & .area {
+      fill: var(--tone);
+      opacity: 0.12;
+    }
+
+    & rect.step {
+      fill: transparent;
+    }
+  }
+
+  & .tip {
+    position: absolute;
+    top: 8px;
+    z-index: 2;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+    box-shadow: 0 8px 24px #0003;
+    font-size: 13px;
+    white-space: nowrap;
+    translate: 12px;
+    pointer-events: none;
+
+    &.before {
+      translate: calc(-100% - 12px);
+    }
+
+    & div {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      color: var(--muted);
+    }
+
+    & div b {
+      color: var(--text);
+    }
+  }
+
+  & .reasons {
+    margin: 0;
+    padding: 6px 16px 14px;
+    list-style: none;
+
+    & li {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 5px 12px;
+      padding: 9px 0;
+      overflow-wrap: anywhere;
+    }
+
+    & .track {
+      grid-column: 1 / -1;
+      height: 6px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: var(--hover);
+
+      & i {
+        display: block;
+        height: 100%;
+        border-radius: 99px;
+        background: var(--tone);
+      }
+    }
+  }
+
+  & .nothing {
+    margin: 0;
+    padding: 16px;
+    color: var(--muted);
+  }
+}
+
+html.dark .usage {
+  --p95: #c9902f;
+  --failed: #e5484d;
+  --grid: #1f1f1f;
+}
