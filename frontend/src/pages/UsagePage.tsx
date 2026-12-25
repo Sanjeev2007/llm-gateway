@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getUsage, type AppUsage, type PriceList, type Usage } from "../api";
+import { getUsage, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
 import { costLabel } from "../shared/formatMoney";
@@ -8,11 +8,12 @@ import { LinkRow } from "../shared/LinkRow";
 import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { useProvider } from "../shared/ProviderPicker";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import type { Timeframe } from "../shared/TimeframePicker";
 import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
-import { costOf, formatAnswered, formatUsageCost, tokensOf } from "./usage/usageWords";
+import { costOf, formatUsageCost } from "./usage/usageWords";
 import "./UsagePage.css";
 
 // "By app" shows this many, and "Load more" this many more.
@@ -21,17 +22,25 @@ const MORE_APPS = 50;
 
 export default function UsagePage() {
   const [timeframe, setTimeframe] = useUsageTimeframe("usage");
+  const [provider, setProvider] = useProvider("usage");
 
   return (
     <>
       <PageHead title="Usage" description="Added up from the request log." />
       <div className="usage">
-        <UsageOfTimeframe page="usage" timeframe={timeframe} onPick={setTimeframe} ask={getUsage}>
+        <UsageOfTimeframe
+          page="usage"
+          timeframe={timeframe}
+          onPick={setTimeframe}
+          provider={provider}
+          onPickProvider={setProvider}
+          ask={getUsage}
+        >
           {(usage) => (
             <>
               {usage.price_list === "demo" && <DemoTag />}
               {usage.apps.length > 0 && (
-                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} />
+                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} provider={provider} />
               )}
             </>
           )}
@@ -41,10 +50,18 @@ export default function UsagePage() {
   );
 }
 
-function ByApp({ apps, priceList, timeframe }: { apps: Usage["apps"]; priceList: PriceList; timeframe: Timeframe }) {
+interface ByAppProps {
+  apps: Usage["apps"];
+  priceList: PriceList;
+  timeframe: Timeframe;
+  provider?: Provider;
+}
+
+function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
   const [shown, setShown] = useState(FIRST_APPS);
-  // An app's page opens on the same timeframe, also when this one is the default: it remembers one of its own.
-  const search = `?${new URLSearchParams(Object.entries(timeframe))}`;
+  // An app's page opens on the same picks, also when they're the defaults: it remembers its own. So "all providers"
+  // is said too, as a name that's none of them.
+  const search = `?${new URLSearchParams([...Object.entries(timeframe), ["provider", provider ?? "all"]])}`;
 
   return (
     <section className="card usage-apps">
@@ -57,9 +74,9 @@ function ByApp({ apps, priceList, timeframe }: { apps: Usage["apps"]; priceList:
           <tr>
             <th>App</th>
             <th className="num">Requests</th>
-            <th className="num">Tokens</th>
+            <th className="num">Tokens in</th>
+            <th className="num">Tokens out</th>
             <th className="num">{costLabel(priceList)}</th>
-            <th className="num">Answered</th>
             <th className="num">Median reply</th>
             <th className="num">Last request</th>
             <th className="go" />
@@ -82,9 +99,9 @@ function Row({ usage, priceList, search }: { usage: AppUsage; priceList: PriceLi
   const numbers = (
     <>
       <td className="num">{formatCount(usage.requests)}</td>
-      <td className="num">{formatCount(tokensOf(usage))}</td>
+      <td className="num">{formatCount(usage.tokens_in)}</td>
+      <td className="num">{formatCount(usage.tokens_out)}</td>
       <td className="num">{formatUsageCost(costOf(usage, priceList))}</td>
-      <td className="num">{formatAnswered(usage)}</td>
       <td className="num">{formatTook(usage.median_ms)}</td>
       <td className="num muted">{formatWhen(usage.last_request)}</td>
     </>

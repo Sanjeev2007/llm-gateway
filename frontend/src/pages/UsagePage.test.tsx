@@ -115,7 +115,7 @@ describe("Usage page: the tiles", () => {
     expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 month");
     expect(screen.getByText("Added up from the request log.")).toBeInTheDocument();
     expect(tile("Cost (demo)")).toEqual(["$1.9358", "real $0.0039"]);
-    expect(tile("Tokens")).toEqual(["17,139", "9,947 in · 7,192 out"]);
+    expect(tile("Tokens")).toEqual(["17,139", "In 9,947 Out 7,192"]); // 9,947 + 7,192 = 17,139
     expect(tile("Requests")).toEqual(["648", "$0.0030 each on average"]);
     expect(tile("Answered")).toEqual(["85.0%", "62 refused · 35 failed"]);
     expect(tile("Reply time, p95")).toEqual(["3.9 s", "median 2.1 s"]);
@@ -135,7 +135,6 @@ describe("Usage page: the tiles", () => {
     await openUsage(answer(report({ total: { ...TOTAL, ...almost }, apps: [{ ...PILOT, ...almost }] })));
 
     expect(tile("Answered")[0]).toBe("99.9%");
-    expect(tableOf("By app")[0][4]).toBe("99.9%");
   });
 
   it("shows dashes while nothing has finished", async () => {
@@ -144,7 +143,7 @@ describe("Usage page: the tiles", () => {
 
     expect(tile("Answered")[0]).toBe("—");
     expect(tile("Reply time, p95")).toEqual(["—", ""]);
-    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["—", "—"]);
+    expect(tableOf("By app")[0][5]).toBe("—"); // the median reply
   });
 
   /** The points of the small line in the Tokens tile, each as [x, y]. */
@@ -404,7 +403,7 @@ describe("Usage page: by model and why", () => {
     ];
     await openUsage(answer(report({ reasons })));
 
-    expect(tableOf("By model")).toEqual([["northwind-1 Northwind AI", "551", "17,139", "$1.9358", "2.1 s"]]);
+    expect(tableOf("By model")).toEqual([["northwind-1 Northwind AI", "551", "9,947", "7,192", "$1.9358", "2.1 s"]]);
     const why = card("Why refused or failed");
     expect(why.getByText("97 requests")).toBeInTheDocument();
     expect(why.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -434,10 +433,10 @@ describe("Usage page: by app", () => {
     await openUsage();
 
     expect(card("By app").getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(
-      ["App", "Requests", "Tokens", "Cost (demo)", "Answered", "Median reply", "Last request", ""]
+      ["App", "Requests", "Tokens in", "Tokens out", "Cost (demo)", "Median reply", "Last request", ""]
     );
     expect(tableOf("By app")[0].slice(0, -1)).toEqual(
-      ["PPilot", "648", "17,139", "$1.9358", "85.0%", "2.1 s", "22 Dec 23:15"]
+      ["PPilot", "648", "9,947", "7,192", "$1.9358", "2.1 s", "22 Dec 23:15"]
     );
   });
 
@@ -446,7 +445,9 @@ describe("Usage page: by app", () => {
 
     expect(tableOf("By app").map(([app]) => app)).toEqual(["OOld pilot (deleted)", "PPilot", "?No appunknown key"]);
     const links = card("By app").getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/apps/3?timeframe=month", "/apps/7?timeframe=month"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(
+      ["/apps/3?timeframe=month&provider=all", "/apps/7?timeframe=month&provider=all"]
+    );
   });
 
   it("shows 12 apps, then 50 more each time, without asking again", async () => {
@@ -469,20 +470,20 @@ describe("Usage page: by app", () => {
     await follow("Pilot");
 
     expect(window.location.pathname).toBe("/apps/7");
-    expect(window.location.search).toBe("?timeframe=month");
+    expect(window.location.search).toBe("?timeframe=month&provider=all");
   });
 
   it.each(["?timeframe=week", "?timeframe=custom&from=2026-11-26&to=2026-11-28"])(
     "opens an app's page on the same timeframe: %s",
     async (query) => {
       await openOn(query.slice(1));
-      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}`);
+      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}&provider=all`);
 
       // A click anywhere in the row does the same as the link.
       fireEvent.click(card("By app").getByText("648"));
       await pass();
 
-      expect(window.location.pathname + window.location.search).toBe(`/apps/7${query}`);
+      expect(window.location.pathname + window.location.search).toBe(`/apps/7${query}&provider=all`);
     }
   );
 });
@@ -632,5 +633,63 @@ describe("Usage page: where the timeframe list is", () => {
     await openUsage(reply());
 
     expect(firstOfPage()).toBe(true);
+  });
+});
+
+describe("Usage page: the provider", () => {
+  const ANTHROPIC = `${MONTH}&provider=anthropic`;
+  const NOT_COUNTED = "Requests refused before any provider was called aren't in these numbers.";
+  const list = () => screen.getByRole("combobox", { name: "Provider" });
+  const its = () => answer(report({ total: { ...TOTAL, requests: 12 } }));
+
+  it("opens on all providers, and asks for the picked one", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], [ANTHROPIC]: [its()] });
+    await open("/usage");
+    expect(list()).toHaveTextContent("All providers");
+    expect(screen.queryByText(NOT_COUNTED)).not.toBeInTheDocument();
+
+    await pickFrom("Provider", "Anthropic");
+
+    expect(window.location.search).toBe("?provider=anthropic");
+    expect(tile("Requests")[0]).toBe("12");
+    expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
+    expect(card("By app").getByRole("link")).toHaveAttribute("href", "/apps/7?timeframe=month&provider=anthropic");
+  });
+
+  it("takes it from the address, and keeps the timeframe beside it", async () => {
+    await openOn("timeframe=week&provider=openai");
+
+    expect(list()).toHaveTextContent("OpenAI");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 week");
+    expect(tile("Requests")[0]).toBe("648");
+  });
+
+  it("takes a name that's none of them as none", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())] });
+    await open("/usage?provider=mistral");
+
+    expect(list()).toHaveTextContent("All providers");
+    expect(tile("Requests")[0]).toBe("648");
+  });
+
+  it("is still picked when the page is opened again from the menu", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], [ANTHROPIC]: [its()], "/api/apps": [unreachable] });
+    await open("/usage");
+    await pickFrom("Provider", "Anthropic");
+
+    await follow("Apps");
+    await follow("Usage");
+
+    expect(list()).toHaveTextContent("Anthropic");
+    expect(window.location.search).toBe("?provider=anthropic");
+  });
+
+  it("says so when the provider has no usage", async () => {
+    const nothing = report({ total: { ...TOTAL, requests: 0 }, series: [], apps: [] });
+    await openOn("timeframe=month&provider=northwind", answer(nothing));
+
+    expect(heading("No usage in this timeframe")).toBeInTheDocument();
+    expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
+    expect(list()).toHaveTextContent("Northwind AI");
   });
 });

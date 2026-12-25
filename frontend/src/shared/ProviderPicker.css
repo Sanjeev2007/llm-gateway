@@ -1,0 +1,5 @@
+/* As high and wide as the timeframe's list beside it. */
+.provider-pick [data-slot="select-trigger"] {
+  min-width: 160px;
+  min-height: 32px;
+}

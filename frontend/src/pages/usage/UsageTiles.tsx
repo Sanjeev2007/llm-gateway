@@ -1,4 +1,5 @@
 // The five tiles over the graphs, each with its small line.
+import type { ReactNode } from "react";
 import type { PriceList, UsageReport, UsageStep, UsageTotals } from "../../api";
 import { formatCount } from "../../shared/formatCount";
 import { costLabel, formatCost } from "../../shared/formatMoney";
@@ -24,7 +25,16 @@ export default function UsageTiles({ total, series, price_list, running }: Usage
       <Tile
         label="Tokens"
         value={formatCount(tokensOf(total))}
-        note={`${formatCount(total.tokens_in)} in · ${formatCount(total.tokens_out)} out`}
+        note={
+          <span className="in-out">
+            <span>
+              In <b>{formatCount(total.tokens_in)}</b>
+            </span>{" "}
+            <span>
+              Out <b>{formatCount(total.tokens_out)}</b>
+            </span>
+          </span>
+        }
         line={lineOf(tokensOf)}
       />
       <Tile
@@ -53,7 +63,7 @@ export default function UsageTiles({ total, series, price_list, running }: Usage
 const averageCost = (total: UsageTotals, priceList: PriceList) =>
   formatCost(String(Number(costOf(total, priceList)) / total.requests));
 
-function Tile({ label, value, note, line }: { label: string; value: string; note?: string; line: (number | null)[] }) {
+function Tile({ label, value, note, line }: { label: string; value: string; note?: ReactNode; line: (number | null)[] }) {
   return (
     <div className="card tile">
       <div className="label">{label}</div>

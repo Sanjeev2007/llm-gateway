@@ -11,6 +11,7 @@ import {
   done,
   fakeTimersForEachTest,
   follow,
+  followInMenu,
   gateway,
   heading,
   held,
@@ -1346,6 +1347,48 @@ describe("an app's page: the two tabs", () => {
     await pickFrom("Timeframe", "1 week");
 
     expect(requestsTile()).toHaveTextContent("12");
+  });
+
+  it("asks for one provider's usage of this app, and leaves the budget as it is", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: BUDGETS }))],
+      [USAGE]: [answer(usage())],
+      [`${USAGE}&provider=openai`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+    const budget = () => heading("Budget this month")!.closest("section")!.textContent;
+    const before = budget();
+
+    await pickFrom("Provider", "OpenAI");
+
+    expect(screen.getByText("Requests", { selector: ".tile .label" }).nextSibling).toHaveTextContent("12");
+    expect(window.location.search).toBe("?provider=openai");
+    expect(budget()).toBe(before);
+  });
+
+  // What "By app" on the Usage page relies on when nothing is picked there.
+  it("shows all providers for a link with provider=all, whatever the page remembers", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      "/api/apps": [unreachable],
+      [USAGE]: [answer(usage())],
+      [`${USAGE}&provider=openai`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+    await pickFrom("Provider", "OpenAI");
+    await followInMenu("Apps");
+
+    await act(async () => {
+      history.pushState(null, "", `${USAGE_PAGE}?timeframe=month&provider=all`);
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await pass();
+
+    expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("All providers");
+    expect(callsTo(fetch, USAGE)).toHaveLength(2);
+    expect(callsTo(fetch, `${USAGE}&provider=openai`)).toHaveLength(1);
   });
 
   it("still has Settings when the usage can't be loaded", async () => {

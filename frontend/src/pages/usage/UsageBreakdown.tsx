@@ -6,7 +6,7 @@ import { toned } from "../../shared/metal/tones";
 import { PROVIDER_LABELS } from "../../shared/providers";
 import { formatTook } from "../../shared/requestLooks";
 import { NoneRow, TableBox } from "../../shared/TableBox";
-import { LOOKS, costOf, formatUsageCost, tokensOf } from "./usageWords";
+import { LOOKS, costOf, formatUsageCost } from "./usageWords";
 
 export default function UsageBreakdown({ report }: { report: UsageReport }) {
   return (
@@ -28,7 +28,8 @@ function ByModel({ report: { models, price_list } }: { report: UsageReport }) {
           <tr>
             <th>Model</th>
             <th className="num">Requests</th>
-            <th className="num">Tokens</th>
+            <th className="num">Tokens in</th>
+            <th className="num">Tokens out</th>
             <th className="num">{costLabel(price_list)}</th>
             <th className="num">Median reply</th>
           </tr>
@@ -40,12 +41,13 @@ function ByModel({ report: { models, price_list } }: { report: UsageReport }) {
                 {usage.model} <span className="faint">{PROVIDER_LABELS[usage.provider]}</span>
               </td>
               <td className="num">{formatCount(usage.requests)}</td>
-              <td className="num">{formatCount(tokensOf(usage))}</td>
+              <td className="num">{formatCount(usage.tokens_in)}</td>
+              <td className="num">{formatCount(usage.tokens_out)}</td>
               <td className="num">{formatUsageCost(costOf(usage, price_list))}</td>
               <td className="num">{formatTook(usage.median_ms)}</td>
             </tr>
           ))}
-          {!models.length && <NoneRow columns={5}>No request reached a model.</NoneRow>}
+          {!models.length && <NoneRow columns={6}>No request reached a model.</NoneRow>}
         </tbody>
       </TableBox>
     </section>

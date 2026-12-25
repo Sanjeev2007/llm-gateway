@@ -4,11 +4,13 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import ARRAY, ColumnElement, DateTime, and_, cast, desc, func, literal_column, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from app.core.clock import day_start
 from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
 from app.models import AiProvider, App, GatewayKey, Request, RequestAttempt
+from app.models.providers import provider_id
 from app.services.app_lookup import find_app
 from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms
 
@@ -67,12 +69,16 @@ def _step_starts(step: str, start: datetime, end: datetime) -> list[datetime]:
 
 
 async def _total_steps_and_apps(
-    session: AsyncSession, sent: list[ColumnElement[bool]], starts: list[datetime], cost: str
+    session: AsyncSession,
+    sent: list[ColumnElement[bool]],
+    counted_tries: list[ColumnElement[bool]],
+    starts: list[datetime],
+    cost: str,
 ) -> tuple[dict, list[dict], list[dict]]:
     """All the numbers of these requests: together, for every step (also one without a request), and for every app
     that sent any, also a deleted one. Highest cost first, and made-up keys as one row, the last."""
     # Each request's attempts are added up first: joined as they are, a request with two attempts would count twice.
-    attempts = select(*ATTEMPT_SUMS).where(RequestAttempt.request_id == Request.id).lateral()
+    attempts = select(*ATTEMPT_SUMS).where(RequestAttempt.request_id == Request.id, *counted_tries).lateral()
     answered = Request.status == "done"
     found = await session.execute(
         select(
@@ -118,7 +124,9 @@ async def _total_steps_and_apps(
     return total, series, apps
 
 
-async def _models(session: AsyncSession, sent: list[ColumnElement[bool]], cost: str) -> list[dict]:
+async def _models(
+    session: AsyncSession, sent: list[ColumnElement[bool]], provider: str | None, cost: str
+) -> list[dict]:
     """The models that were tried, highest cost first. A try that failed before any model answered has none."""
     # Per request first, so that a request with two tries at one model counts there once.
     tried = (
@@ -132,7 +140,7 @@ async def _models(session: AsyncSession, sent: list[ColumnElement[bool]], cost: 
         )
         .join(RequestAttempt, RequestAttempt.request_id == Request.id)
         .join(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
-        .where(*sent, RequestAttempt.model_name.is_not(None))
+        .where(*sent, RequestAttempt.model_name.is_not(None), *([AiProvider.name == provider] if provider else []))
         .group_by(Request.id, AiProvider.name, RequestAttempt.model_name)
         .subquery()
     )
@@ -173,9 +181,10 @@ async def describe_usage(
     start: datetime,
     end: datetime,
     app_id: int | None = None,
+    provider: str | None = None,
 ) -> dict:
     """What arrived from `start` to `end`, both moments included, added up. With an app: only what that app sent,
-    and without "apps"."""
+    and without "apps". With a provider: only the requests tried there, and of their tries only those."""
     async with session_factory() as session:
         # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
         # in one part of the answer and not in another.
@@ -184,15 +193,27 @@ async def describe_usage(
         if app_id is not None:
             await find_app(session, app_id)
             sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
+        # A request can have tries at two providers, and the other one's tokens and cost mustn't come along.
+        counted_tries = []
+        if provider is not None:
+            counted_tries.append(RequestAttempt.ai_provider_id == provider_id(provider))
+            # Its own name for the table: two of the queries below read the tries themselves.
+            there = aliased(RequestAttempt)
+            sent.append(
+                select(there.id)
+                .where(there.request_id == Request.id, there.ai_provider_id == provider_id(provider))
+                .exists()
+            )
         step = _step_for(end - start)
         cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
-        total, series, apps = await _total_steps_and_apps(session, sent, _step_starts(step, start, end), cost)
+        starts = _step_starts(step, start, end)
+        total, series, apps = await _total_steps_and_apps(session, sent, counted_tries, starts, cost)
         usage = {
             "price_list": price_list,
             "step": step,
             "total": total,
             "series": series,
-            "models": await _models(session, sent, cost),
+            "models": await _models(session, sent, provider, cost),
             "reasons": await _reasons(session, sent, total["refused"] + total["failed"]),
         }
         if app_id is None:
