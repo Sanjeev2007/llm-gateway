@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 from sqlalchemy import ARRAY, ColumnElement, DateTime, and_, cast, desc, func, literal_column, select, true, tuple_
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import day_start
 from app.core.settings import DEMO_PRICE_LIST
@@ -168,28 +168,33 @@ async def _reasons(session: AsyncSession, sent: list[ColumnElement[bool]], unans
 
 
 async def describe_usage(
-    session: AsyncSession, price_list: str, start: datetime, end: datetime, app_id: int | None = None
+    session_factory: async_sessionmaker[AsyncSession],
+    price_list: str,
+    start: datetime,
+    end: datetime,
+    app_id: int | None = None,
 ) -> dict:
     """What arrived from `start` to `end`, both moments included, added up. With an app: only what that app sent,
-    and without "apps". `session` has to be a new one."""
-    # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
-    # in one part of the answer and not in another.
-    await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-    sent = [Request.created_at.between(start, end)]
-    if app_id is not None:
-        await find_app(session, app_id)
-        sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
-    step = _step_for(end - start)
-    cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
-    total, series, apps = await _total_steps_and_apps(session, sent, _step_starts(step, start, end), cost)
-    usage = {
-        "price_list": price_list,
-        "step": step,
-        "total": total,
-        "series": series,
-        "models": await _models(session, sent, cost),
-        "reasons": await _reasons(session, sent, total["refused"] + total["failed"]),
-    }
-    if app_id is None:
-        usage["apps"] = apps
+    and without "apps"."""
+    async with session_factory() as session:
+        # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
+        # in one part of the answer and not in another.
+        await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        sent = [Request.created_at.between(start, end)]
+        if app_id is not None:
+            await find_app(session, app_id)
+            sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
+        step = _step_for(end - start)
+        cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
+        total, series, apps = await _total_steps_and_apps(session, sent, _step_starts(step, start, end), cost)
+        usage = {
+            "price_list": price_list,
+            "step": step,
+            "total": total,
+            "series": series,
+            "models": await _models(session, sent, cost),
+            "reasons": await _reasons(session, sent, total["refused"] + total["failed"]),
+        }
+        if app_id is None:
+            usage["apps"] = apps
     return usage

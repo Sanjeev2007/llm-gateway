@@ -1,10 +1,12 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
 // "refused". The thicker a band, the more requests, on one scale for the whole map.
-import { useLayoutEffect, useRef, useState, type CSSProperties, type DOMAttributes } from "react";
+import { useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import type { AppTraffic, LiveMap } from "../api";
 import { formatCount } from "../shared/formatCount";
+import { formatWholePercent } from "../shared/formatPercent";
 import { MODE_WORDS } from "../shared/providers";
+import { useWidth } from "../shared/useWidth";
 
 // Sizes in pixels, as in the mockup (notes/ui/live-map-flow-bands.html), which is 1131 wide.
 const MOCKUP_WIDTH = 1131;
@@ -16,6 +18,7 @@ const THINNEST = 2; // so that the band of one request is still there
 const APP_ROW = { gap: 6, least: 19 }; // a row holds a band and a line of text
 const END_ROW = { gap: 16, least: 54 }; // a row on the right holds two lines
 const COLOURS = 5; // they repeat, so that neighbours always differ
+const bandColour = (place: number) => `a${(place % COLOURS) + 1}`;
 
 export function counted(count: number, word: string) {
   return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
@@ -177,25 +180,11 @@ function rightNumbers({ name, under, requests }: RightRow) {
   return `${name}, ${under}: ${counted(requests, "request")}`;
 }
 
-// The width the map has, which is measured: the letters keep their size, and the bands stretch.
-function useWidth() {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-
-  // After every drawing too: a longer page can get a scrollbar, which takes width without a resize.
-  useLayoutEffect(() => {
-    const measure = () => setWidth(box.current?.clientWidth ?? 0);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  });
-
-  return [box, Math.max(width, NARROWEST)] as const;
-}
-
 export function LiveMapBands(traffic: Traffic) {
   const { apps, gateway } = traffic;
-  const [box, width] = useWidth();
+  // The letters keep their size, and the bands stretch.
+  const [box, measured] = useWidth();
+  const width = Math.max(measured, NARROWEST);
   // The row under the mouse, and the one with the keyboard's focus. They're kept apart, so that the mouse passing
   // over another row doesn't lose the focused one.
   const [hovered, setHovered] = useState<string | null>(null);
@@ -222,11 +211,10 @@ export function LiveMapBands(traffic: Traffic) {
     if (!gateway.requests) return "No requests in this timeframe.";
     const own = apps.filter((app) => app.requests);
     if (!own.length) return "Point at a band for its numbers.";
-    // Cut, not rounded. The tiny addition keeps 29 of 100, which computes as 28.999…, from being cut to 28.
-    const share = Math.floor((sum(own.map((app) => app.requests)) / gateway.requests) * 100 + 1e-6);
+    const share = (sum(own.map((app) => app.requests)) / gateway.requests) * 100;
     return (
       `${counted(own.length, "app")} ${own.length === 1 ? "has its" : "have their"} own band: ` +
-      `${share || "<1"}% of all requests. Point at a band for its numbers.`
+      `${formatWholePercent(share)}% of all requests. Point at a band for its numbers.`
     );
   }
 
@@ -257,8 +245,7 @@ export function LiveMapBands(traffic: Traffic) {
               row={row}
               place={leftPlaces[i]}
               x={x}
-              colourName={row.key === "unknown" ? "red" : `a${(i % COLOURS) + 1}`}
-              threadsAfter={apps.length}
+              index={i}
               events={flow(row.key)}
             />
           ))}
@@ -291,23 +278,20 @@ interface RowProps<Row> {
   events: DOMAttributes<Element> & { className: string }; // for pointing at it and focusing it
 }
 
-interface LeftBandProps extends RowProps<LeftRow> {
-  colourName: string;
-  threadsAfter: number; // how many rows with a colour come before the threads
-}
-
-function LeftBand({ row, place, x, colourName, threadsAfter, events }: LeftBandProps) {
+// `index`: the row's place from the top, which gives it its colour.
+function LeftBand({ row, index, place, x, events }: RowProps<LeftRow> & { index: number }) {
   const { band, room, middle, atGateway } = place;
   const from = [x.start, middle - band / 2];
   const to = [x.gateway, atGateway];
   const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
+  const colourName = row.key === "unknown" ? "red" : bandColour(index);
   const shared = { ...events, "aria-label": label, style: colour(colourName) };
   const drawing = (
     <>
       {/* Only as far as the bands begin, so that a band is pointed at by its own shape. */}
       <rect x={0} y={middle - room / 2} width={x.start} height={room} fill="transparent" />
       {row.threads ? (
-        <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={threadsAfter} />
+        <Threads apps={row.threads} total={row.requests} from={from} to={to} height={band} after={index} />
       ) : (
         band > 0 && <path className="band" d={bandPath(from, to, band)} />
       )}
@@ -382,6 +366,6 @@ function Threads({ apps, total, from, to, height, after }: ThreadsProps) {
     const thread = (height * app.requests) / total;
     const path = bandPath([from[0], from[1] + done], [to[0], to[1] + done], thread);
     done += thread;
-    return <path key={app.id} className="band" style={colour(`a${((after + i) % COLOURS) + 1}`)} d={path} />;
+    return <path key={app.id} className="band" style={colour(bandColour(after + i))} d={path} />;
   });
 }

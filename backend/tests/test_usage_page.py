@@ -11,6 +11,7 @@ from app.services import usage as usage_service
 from tests.helpers import (
     add_unusable_key,
     another_browser,
+    local,
     make_settings,
     queries_of,
     refusal_of,
@@ -262,11 +263,6 @@ async def test_more_apps_days_and_models_take_no_more_queries(admin, engine):
     assert len(await queries_of(admin, _usage)) == for_none
 
 
-def _local(*moment):
-    """A moment on the gateway's own clock."""
-    return datetime(*moment).astimezone()
-
-
 def _starts(usage):
     return [datetime.fromisoformat(step["starts_at"]) for step in usage["series"]]
 
@@ -279,17 +275,17 @@ def _by_start(usage, name):
 @pytest.mark.parametrize(
     ("asked", "step", "first", "second", "steps"),
     [
-        ({"timeframe": "hour"}, "5-minutes", _local(2026, 12, 23, 11), _local(2026, 12, 23, 11, 5), 12),
-        ({"timeframe": "day"}, "hour", _local(2026, 12, 22, 12), _local(2026, 12, 22, 13), 24),
-        ({"timeframe": "3-days"}, "hour", _local(2026, 12, 20, 12), _local(2026, 12, 20, 13), 72),
-        ({"timeframe": "week"}, "day", _local(2026, 12, 16), _local(2026, 12, 17), 8),
-        ({"timeframe": "month"}, "day", _local(2026, 11, 23), _local(2026, 11, 24), 31),
-        ({"from": "2026-12-01", "to": "2026-12-03"}, "hour", _local(2026, 12, 1), _local(2026, 12, 1, 1), 72),
-        ({"from": "2026-12-01", "to": "2026-12-04"}, "day", _local(2026, 12, 1), _local(2026, 12, 2), 4),
+        ({"timeframe": "hour"}, "5-minutes", local(2026, 12, 23, 11), local(2026, 12, 23, 11, 5), 12),
+        ({"timeframe": "day"}, "hour", local(2026, 12, 22, 12), local(2026, 12, 22, 13), 24),
+        ({"timeframe": "3-days"}, "hour", local(2026, 12, 20, 12), local(2026, 12, 20, 13), 72),
+        ({"timeframe": "week"}, "day", local(2026, 12, 16), local(2026, 12, 17), 8),
+        ({"timeframe": "month"}, "day", local(2026, 11, 23), local(2026, 11, 24), 31),
+        ({"from": "2026-12-01", "to": "2026-12-03"}, "hour", local(2026, 12, 1), local(2026, 12, 1, 1), 72),
+        ({"from": "2026-12-01", "to": "2026-12-04"}, "day", local(2026, 12, 1), local(2026, 12, 2), 4),
         # 120 days, and one more.
-        ({"from": "2026-01-01", "to": "2026-04-30"}, "day", _local(2026, 1, 1), _local(2026, 1, 2), 120),
-        ({"from": "2026-01-01", "to": "2026-05-01"}, "month", _local(2026, 1, 1), _local(2026, 2, 1), 5),
-        ({"from": "2006-12-31", "to": "2026-12-23"}, "month", _local(2006, 12, 1), _local(2007, 1, 1), 241),
+        ({"from": "2026-01-01", "to": "2026-04-30"}, "day", local(2026, 1, 1), local(2026, 1, 2), 120),
+        ({"from": "2026-01-01", "to": "2026-05-01"}, "month", local(2026, 1, 1), local(2026, 2, 1), 5),
+        ({"from": "2006-12-31", "to": "2026-12-23"}, "month", local(2006, 12, 1), local(2007, 1, 1), 241),
     ],
 )
 async def test_the_steps_follow_the_length_of_the_timeframe(admin, asked, step, first, second, steps):
@@ -299,20 +295,20 @@ async def test_the_steps_follow_the_length_of_the_timeframe(admin, asked, step, 
 
 
 async def test_steps_start_on_the_clock_and_the_first_and_last_are_cut_off(admin, engine):
-    now = _local(2026, 12, 23, 12, 2, 30)
+    now = local(2026, 12, 23, 12, 2, 30)
     admin.app.state.clock.now = lambda: now
     await _add_request(engine, None, "refused", sent_at=now - timedelta(minutes=61))
     await _add_request(engine, None, "refused", sent_at=now - timedelta(minutes=60))
 
     usage = await _usage(admin, timeframe="hour")
 
-    assert (_starts(usage)[0], _starts(usage)[-1]) == (_local(2026, 12, 23, 11), _local(2026, 12, 23, 12))
-    assert _by_start(usage, "requests") == {_local(2026, 12, 23, 11): 1}
+    assert (_starts(usage)[0], _starts(usage)[-1]) == (local(2026, 12, 23, 11), local(2026, 12, 23, 12))
+    assert _by_start(usage, "requests") == {local(2026, 12, 23, 11): 1}
 
 
 async def test_each_step_has_the_numbers_of_its_own_requests_and_they_add_up_to_the_total(admin, engine):
     _, key = await _add_app(engine, "Pilot")
-    midnight = _local(2026, 12, 20)
+    midnight = local(2026, 12, 20)
     await _add_request(engine, key, "done", _attempt(1, 2, "0.1", "1"), sent_at=NOW - MONTH, took=100)
     await _add_request(engine, key, "failed", _attempt(10, 0, "0.2", "2"), sent_at=midnight - timedelta(microseconds=1))
     await _add_request(engine, key, "done", _attempt(100, 5, "0.3", "3"), sent_at=midnight, took=200)
@@ -321,7 +317,7 @@ async def test_each_step_has_the_numbers_of_its_own_requests_and_they_add_up_to_
 
     usage = await _usage(admin)
 
-    days = [_local(2026, 11, 23), _local(2026, 12, 19), midnight, _local(2026, 12, 23)]
+    days = [local(2026, 11, 23), local(2026, 12, 19), midnight, local(2026, 12, 23)]
     assert _by_start(usage, "requests") == dict(zip(days, (1, 1, 2, 1), strict=True))
     assert usage["series"][27] == {
         "starts_at": midnight.isoformat(),
@@ -351,13 +347,13 @@ async def test_a_request_at_the_very_last_moment_is_in_the_last_step(admin, engi
 
 async def test_a_day_when_the_clocks_change_is_one_step(admin, engine, berlin):
     # The clocks go forward in the night of 29 March, so that day has 23 hours.
-    for sent_at in (_local(2026, 3, 29), _local(2026, 3, 29, 23, 59), _local(2026, 3, 30), _local(2026, 3, 30, 0, 30)):
+    for sent_at in (local(2026, 3, 29), local(2026, 3, 29, 23, 59), local(2026, 3, 30), local(2026, 3, 30, 0, 30)):
         await _add_request(engine, None, "refused", sent_at=sent_at)
 
     usage = await _usage(admin, **{"timeframe": "custom", "from": "2026-03-27", "to": "2026-03-31"})
 
-    assert _starts(usage) == [_local(2026, 3, day) for day in range(27, 32)]
-    assert _by_start(usage, "requests") == {_local(2026, 3, 29): 2, _local(2026, 3, 30): 2}
+    assert _starts(usage) == [local(2026, 3, day) for day in range(27, 32)]
+    assert _by_start(usage, "requests") == {local(2026, 3, 29): 2, local(2026, 3, 30): 2}
 
 
 async def test_three_days_with_the_extra_hour_still_go_per_hour(admin, berlin):
@@ -386,7 +382,7 @@ async def test_days_and_months_when_the_clocks_go_back_are_one_step_each(
     # The clocks go back in the night of 25 October, so that day has 25 hours.
     usage = await _usage(admin, **{"timeframe": "custom", "from": first_day, "to": last_day})
 
-    assert (usage["step"], _starts(usage)) == (step, [_local(2026, month, day) for month, day in starts])
+    assert (usage["step"], _starts(usage)) == (step, [local(2026, month, day) for month, day in starts])
 
 
 async def test_a_request_tried_on_two_models_counts_at_both_and_once_in_the_total(admin, engine):
@@ -515,8 +511,8 @@ async def test_an_app_that_does_not_exist_is_not_found(admin):
 
 async def test_both_addresses_take_a_timeframe_and_refuse_a_wrong_one(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
-    await _add_request(engine, key, "refused", sent_at=_local(2026, 12, 10, 23, 59))
-    await _add_request(engine, key, "refused", sent_at=_local(2026, 12, 11))
+    await _add_request(engine, key, "refused", sent_at=local(2026, 12, 10, 23, 59))
+    await _add_request(engine, key, "refused", sent_at=local(2026, 12, 11))
     the_10th = {"timeframe": "custom", "from": "2026-12-10", "to": "2026-12-10"}
 
     for address in ("/api/usage", f"/api/apps/{app_id}/usage"):

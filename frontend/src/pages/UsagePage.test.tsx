@@ -17,7 +17,9 @@ import {
   pickFrom,
   press,
   unreachable,
+  widthIs,
   type Reply,
+  USAGE_TOTAL as TOTAL,
 } from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
@@ -25,19 +27,6 @@ const MONTH = "/api/usage?timeframe=month";
 const WEEK = "/api/usage?timeframe=week";
 // Further east than any browser the tests run in, so a day's name read in the browser's zone would be the day before.
 const GATEWAY_ZONE = "+14:00";
-
-const TOTAL: UsageTotals = {
-  requests: 648,
-  done: 551,
-  refused: 62,
-  failed: 35,
-  tokens_in: 9947,
-  tokens_out: 7192,
-  real_cost: "0.0039",
-  demo_cost: "1.9358",
-  median_ms: 2070,
-  p95_ms: 3860,
-};
 
 /** A day of November, as the gateway on its own clock sends it. */
 const day = (date: number, more: Partial<UsageTotals> = {}): UsageStep => ({
@@ -153,9 +142,9 @@ describe("Usage page: the tiles", () => {
     const running = { requests: 1, done: 0, refused: 0, failed: 0, median_ms: null, p95_ms: null };
     await openUsage(answer(report({ total: { ...TOTAL, ...running }, apps: [{ ...PILOT, ...running }] })));
 
-    expect(tile("Answered")[0]).toBe("–");
+    expect(tile("Answered")[0]).toBe("—");
     expect(tile("Reply time, p95")).toEqual(["—", ""]);
-    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["–", "—"]);
+    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["—", "—"]);
   });
 
   /** The points of the small line in the Tokens tile, each as [x, y]. */
@@ -290,6 +279,37 @@ describe("Usage page: the graphs", () => {
     expect(axis("Reply time per hour")).toEqual([name]);
   });
 
+  it.each([
+    [150, 240], // narrower than the least, so it's scaled down
+    [394, 394], // half of a window of about 1150px
+    [1125, 1125], // the whole width of a window of 1440px
+  ])("draws a graph in a box %ipx wide as %spx, so that its letters keep their size", async (box, drawn) => {
+    widthIs(box);
+    await openUsage();
+
+    expect(graph("Cost per day")).toHaveAttribute("viewBox", `0 0 ${drawn} 224`);
+  });
+
+  it("names fewer steps under a narrower graph, and none on top of another", async () => {
+    widthIs(394);
+    // 72 hours: the last step is 3 after the one named before it, which would be too close.
+    await openUsage(answer(report({ step: "hour", series: hourly(72) })));
+
+    const places = [...graph("Cost per hour").querySelectorAll('text[text-anchor="middle"]')].map((name) =>
+      Number(name.getAttribute("x"))
+    );
+    expect(places).toHaveLength(5);
+    places.slice(1).forEach((place, i) => expect(place - places[i]).toBeGreaterThanOrEqual(75));
+  });
+
+  it("leaves out a long name of the last step, which would stick out of the card", async () => {
+    widthIs(394);
+    // 69 hours: the last one is a fifth name's turn.
+    await openUsage(answer(report({ step: "hour", series: hourly(69) })));
+
+    expect(axis("Cost per hour")).toHaveLength(4);
+  });
+
   it("keeps what's pointed at inside the graph, also with few steps", async () => {
     await openUsage(answer(report({ series: [day(26), day(27)] })));
 
@@ -322,11 +342,7 @@ describe("Usage page: the graphs", () => {
   });
 
   it("keeps the names under a graph few, however many steps it has", async () => {
-    const hours = Array.from({ length: 300 }, (_, i) => ({
-      ...TOTAL,
-      starts_at: new Date(2026, 11, 1, i).toISOString(),
-    }));
-    await openUsage(answer(report({ step: "hour", series: hours })));
+    await openUsage(answer(report({ step: "hour", series: hourly(300) })));
 
     expect(axis("Cost per hour").length).toBeLessThanOrEqual(6);
   });

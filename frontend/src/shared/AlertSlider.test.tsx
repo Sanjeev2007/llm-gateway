@@ -6,13 +6,13 @@ import AlertSlider from "./AlertSlider";
 function draw(monthly: string, alert: string) {
   const onChange = vi.fn();
   const element = (monthly: string, alert: string) => (
-    <AlertSlider aria-label="Alert" monthly={monthly} alert={alert} onChange={onChange} />
+    <AlertSlider provider="openai" monthly={monthly} alert={alert} onChange={onChange} />
   );
   const view = render(element(monthly, alert));
   return { onChange, redraw: (monthly: string, alert: string) => view.rerender(element(monthly, alert)) };
 }
 
-const thumb = () => screen.getByRole<HTMLInputElement>("slider", { name: "Alert" });
+const thumb = () => screen.getByRole<HTMLInputElement>("slider", { name: "OpenAI alert, part of the monthly amount" });
 const drag = (part: number) => fireEvent.change(thumb(), { target: { value: String(part) } });
 
 describe("the alert slider", () => {
@@ -55,7 +55,7 @@ describe("the alert slider", () => {
       const [alert, setAlert] = useState(from);
       return (
         <>
-          <AlertSlider aria-label="Alert" monthly="4.35" alert={alert} onChange={setAlert} />
+          <AlertSlider provider="openai" monthly="4.35" alert={alert} onChange={setAlert} />
           <output data-testid="box">{alert}</output>
         </>
       );

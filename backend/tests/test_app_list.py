@@ -16,6 +16,7 @@ from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
     add_request,
+    local,
     make_settings,
     queries_of,
     query_rows,
@@ -342,7 +343,7 @@ async def test_a_search_by_field_looks_only_there_and_every_part_has_to_fit(admi
 
 
 def _day(day, hour=12, minute=0):
-    return datetime(day.year, day.month, day.day, hour, minute).astimezone()
+    return local(day.year, day.month, day.day, hour, minute)
 
 
 async def _names_of(admin, today, search=""):

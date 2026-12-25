@@ -8,12 +8,7 @@ import pytest
 from app.core.clock import Clock
 from app.core.dashboard_errors import DashboardError, add_error_answers
 from app.core.timeframe import start_and_end, timeframe_or
-
-
-def local(*moment):
-    """A moment on the gateway's own clock."""
-    return datetime(*moment).astimezone()
-
+from tests.helpers import local
 
 NOW = local(2026, 12, 24, 15, 30)
 

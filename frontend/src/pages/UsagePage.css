@@ -4,11 +4,4 @@
     white-space: normal;
     overflow-wrap: break-word;
   }
-
-  /* Its many columns don't fit beside the menu on a narrower window. */
-  @media (max-width: 1200px) {
-    & .tbl :is(th, td):not(.go) {
-      padding-inline: 10px;
-    }
-  }
 }

@@ -1,6 +1,8 @@
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
+import type { Provider } from "../api";
 import { amountProblem } from "./boxChecks";
 import { formatMoney } from "./formatMoney";
+import { PROVIDER_LABELS } from "./providers";
 import "./AlertSlider.css";
 
 // The dollars written in a box, as whole cents, so that no sum is off by a float's error. Null when it's no amount.
@@ -12,14 +14,14 @@ function toCents(typed: string) {
 interface AlertSliderProps {
   monthly: string; // as typed in its box
   alert: string; // as typed in its box. Empty: no alert
-  "aria-label": string;
+  provider: Provider;
   // What the alert's box then says.
   onChange: (alert: string) => void;
 }
 
 // Sets the alert's dollar amount as a part of the monthly amount. The box stays what counts: a typed amount
 // only moves the slider, and one above the monthly amount leaves it at its right end.
-export default function AlertSlider({ monthly, alert, onChange, "aria-label": label }: AlertSliderProps) {
+export default function AlertSlider({ provider, monthly, alert, onChange }: AlertSliderProps) {
   const month = amountProblem(monthly.trim()) ? null : toCents(monthly);
   const cents = toCents(alert);
   const percent = month && cents !== null ? (cents * 100) / month : null;
@@ -40,7 +42,7 @@ export default function AlertSlider({ monthly, alert, onChange, "aria-label": la
         <SliderControl>
           <SliderTrack>
             <SliderIndicator />
-            <SliderThumb aria-label={label} />
+            <SliderThumb aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`} />
           </SliderTrack>
         </SliderControl>
       </Slider>

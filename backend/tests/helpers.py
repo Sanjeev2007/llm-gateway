@@ -52,6 +52,11 @@ def write_settings_file(folder: Path, **changes) -> Path:
     return path
 
 
+def local(*moment):
+    """A moment on the gateway's own clock."""
+    return datetime(*moment).astimezone()
+
+
 @asynccontextmanager
 async def running_gateway(settings: Settings | None = None, providers=None):
     """Start a gateway on the test database and give a client for it. `client.app` is the app."""

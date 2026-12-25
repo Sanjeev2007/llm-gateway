@@ -4,8 +4,6 @@ import { formatCost, formatMoney } from "../../shared/formatMoney";
 import { formatPercent } from "../../shared/formatPercent";
 import { formatDay, formatFullTime, formatWhen } from "../../shared/formatWhen";
 
-export const costLabel = (priceList: PriceList) => (priceList === "demo" ? "Cost (demo)" : "Cost");
-
 export const costOf = (usage: Pick<UsageTotals, "real_cost" | "demo_cost">, priceList: PriceList) =>
   priceList === "demo" ? usage.demo_cost : usage.real_cost;
 
@@ -18,15 +16,15 @@ export function formatUsageCost(amount: string) {
 export const tokensOf = (usage: Pick<UsageTotals, "tokens_in" | "tokens_out">) => usage.tokens_in + usage.tokens_out;
 
 // Requests still running are neither answered nor not answered.
-export const finishedOf = ({ done, refused, failed }: UsageTotals) => done + refused + failed;
+const finishedOf = ({ done, refused, failed }: UsageTotals) => done + refused + failed;
 
 /** From 0 to 1, and null when no request has finished. */
 export const answeredShare = (usage: UsageTotals) => (finishedOf(usage) ? usage.done / finishedOf(usage) : null);
 
-/** "98.6%", and "–" when no request has finished. */
+/** "98.6%", and "—" when no request has finished. */
 export function formatAnswered(usage: UsageTotals) {
   const share = answeredShare(usage);
-  return share === null ? "–" : formatPercent(share);
+  return share === null ? "—" : formatPercent(share);
 }
 
 export const PER_STEP: Record<UsageReport["step"], string> = {

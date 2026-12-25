@@ -1,7 +1,11 @@
 // The usage graphs, in plain SVG: the axes, and a line or columns over them. Pointing at a step shows its numbers.
 import { useState, type ReactNode } from "react";
+import { useWidth } from "../../shared/useWidth";
 
 const LEFT = 52; // room for the numbers beside the grid
+const NARROWEST = 240; // below this the drawing is scaled down
+const NAME_ROOM = 80; // the longest name under a graph, "23 Dec 14:35", and a gap
+const MARGIN = 16; // free in the card beside a graph, as usage.css has it
 
 export interface Step {
   axis: string; // its name under the graph
@@ -14,7 +18,6 @@ interface GraphProps {
   label: string; // what the graph shows, for screen readers
   steps: Step[];
   tips: [name: string, value: string][][]; // each step's numbers, as the tooltip says them
-  width: number; // of the drawing, which is scaled to the card
   height: number;
   most: number; // the highest value drawn
   sayTick: (value: number, top: number) => string;
@@ -27,8 +30,11 @@ function topOf(most: number) {
   return part * size * 4;
 }
 
-function Graph(props: GraphProps & { children: (x: Scale, y: Scale) => ReactNode }) {
-  const { label, steps, tips, width, height, most, sayTick, children } = props;
+function Graph(props: GraphProps & { children: (x: Scale, y: Scale, width: number) => ReactNode }) {
+  const { label, steps, tips, height, most, sayTick, children } = props;
+  // Drawn as wide as it is on the screen, so that the letters keep their size.
+  const [box, measured] = useWidth();
+  const width = Math.max(measured, NARROWEST);
   const [pointed, setPointed] = useState<number>();
   // Another timeframe can have fewer steps than the one that was pointed at.
   const at = pointed !== undefined && pointed < steps.length ? pointed : undefined;
@@ -36,13 +42,19 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale) => ReactNode
   const apart = (width - LEFT - 6) / Math.max(1, steps.length - 1);
   const x = (step: number) => LEFT + step * apart;
   const y = (value: number) => 8 + (height - 8) * (1 - value / top);
-  // Four or five names fit under a graph, however many steps it has.
-  const every = Math.max(1, Math.ceil(steps.length / 4.5));
-  const isNamed = (step: number) =>
-    step % every === 0 || (step === steps.length - 1 && step % every > every / 2);
+  // Four or five names fit under a graph, however many steps it has, and fewer under a narrow one.
+  const every = Math.max(1, Math.ceil(steps.length / Math.min(4.5, (width - LEFT) / NAME_ROOM)));
+  const isNamed = (step: number) => {
+    const after = step % every; // the steps since the last one named
+    // The last step is named too when it's far enough behind the one before it.
+    const atEnd = step === steps.length - 1 && after > every / 2 && after * apart >= NAME_ROOM;
+    // A name is centred under its step, so a long one near the end would stick out of the card. A letter is about
+    // 6px wide.
+    return (after === 0 || atEnd) && x(step) + 3 * steps[step].axis.length <= width + MARGIN;
+  };
 
   return (
-    <div className="usage-graph">
+    <div className="usage-graph" ref={box}>
       <svg
         viewBox={`0 0 ${width} ${height + 24}`}
         role="img"
@@ -67,7 +79,7 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale) => ReactNode
               </text>
             )
         )}
-        {children(x, y)}
+        {children(x, y, width)}
         {at !== undefined && <line className="cross" x1={x(at)} x2={x(at)} y1={8} y2={height} />}
         {/* What's pointed at: the whole height of each step. */}
         {steps.map((_, i) => {
@@ -91,7 +103,7 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale) => ReactNode
         // Beside the line, on the side that has more room, so that it stays inside the card.
         <div
           className={x(at) > width / 2 ? "tip before" : "tip"}
-          style={{ left: `calc(16px + (100% - 32px) * ${x(at) / width})` }}
+          style={{ left: `${(x(at) / width) * 100}%` }}
         >
           <b>{steps[at].full}</b>
           {tips[at].map(([name, value]) => (
@@ -159,12 +171,12 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
   const [below, above] = columns;
   // At least 4, so that the grid's numbers are whole.
   const most = Math.max(4, ...below.values.map((value, step) => value + above.values[step]));
-  const wide = Math.min(12, ((graph.width - LEFT) / graph.steps.length) * 0.62);
 
   return (
     <Graph {...graph} most={most}>
-      {(x, y) =>
-        graph.steps.map((_, step) => {
+      {(x, y, width) => {
+        const wide = Math.min(12, ((width - LEFT) / graph.steps.length) * 0.62);
+        return graph.steps.map((_, step) => {
           // At least 2 high, so that one failure beside thousands can be seen.
           const tall = (count: number) => (count ? Math.max(2, y(0) - y(count)) : 0);
           const first = tall(below.values[step]);
@@ -184,8 +196,8 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
               )}
             </g>
           );
-        })
-      }
+        });
+      }}
     </Graph>
   );
 }

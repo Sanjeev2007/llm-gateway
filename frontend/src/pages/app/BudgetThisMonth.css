@@ -1,7 +1,6 @@
 /* Three providers side by side (notes/ui/app-page-usage.html). The card's title is styled by usage.css. */
 .budget-month {
   & .key.left {
-    margin-left: auto;
     --tone: var(--ok-line);
   }
 

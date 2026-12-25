@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { LiveMapTiles, Trend } from "../api";
 import { formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
-import { cut, formatPercent } from "../shared/formatPercent";
+import { formatPercent, formatWholePercent } from "../shared/formatPercent";
 import { formatTook } from "../shared/requestLooks";
 import { SmallLine } from "../shared/SmallLine";
 import "../shared/tiles.css";
@@ -43,7 +43,7 @@ function perMinute(value: number) {
 function spentOfBudget({ amount, budget }: LiveMapTiles["spent"]) {
   if (Number(budget) === 0) return "no monthly budget";
   const share = (Number(amount) / Number(budget)) * 100;
-  return `${share > 0 && share < 1 ? "<1" : cut(share)}% of ${formatMoney(budget)} budget`;
+  return `${formatWholePercent(share)}% of ${formatMoney(budget)} budget`;
 }
 
 export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }) {
