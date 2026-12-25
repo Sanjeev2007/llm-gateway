@@ -1,19 +1,24 @@
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { getApp, type AppDetails, type Me } from "../api";
+import { getApp, getAppUsage, type AppDetails, type Me } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
 import { TimeAgo } from "../shared/TimeAgo";
+import type { Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useAct, type Act } from "../shared/useAct";
+import { useAddress } from "../shared/useAddress";
 import { useLoad } from "../shared/useLoad";
 import { useOnScreen } from "../shared/useOnScreen";
 import Budgets from "./app/Budgets";
+import BudgetThisMonth from "./app/BudgetThisMonth";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
+import UsageOfTimeframe, { UsagePicker } from "./usage/UsageOfTimeframe";
 import "./AppPage.css";
 
 export interface PartProps {
@@ -22,7 +27,7 @@ export interface PartProps {
   act: Act;
 }
 
-// Opened as /apps/1
+// Opened as /apps/1 for its usage, and as /apps/1?tab=settings.
 export default function AppPage({ role }: { role: Me["role"] }) {
   const { appId = "" } = useParams();
   const load = useCallback(() => getApp(appId), [appId]);
@@ -48,13 +53,17 @@ export default function AppPage({ role }: { role: Me["role"] }) {
 function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; reload: (done?: string) => Promise<void> }) {
   const navigate = useNavigate();
   const onScreen = useOnScreen();
+  const [address, changeAddress] = useAddress();
+  const tab = address.get("tab") === "settings" ? "settings" : "usage";
+  const askUsage = useCallback((timeframe: Timeframe) => getAppUsage(app.id, timeframe), [app.id]);
   // Counts the removals that replaced the key. The key section then starts again, without any key it held.
   const [newKeys, setNewKeys] = useState(0);
 
   // Going to the same address makes the app ask who's logged in again: their role may have changed.
   function goAgain(said?: string) {
     if (onScreen.current) {
-      navigate(".", { replace: true });
+      // Without the parameters, the tab and the timeframe would be lost.
+      navigate({ search: window.location.search }, { replace: true });
     }
     return reload(said);
   }
@@ -85,18 +94,38 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             "Never used"
           )
         }
-      />
+      >
+        {tab === "usage" && <UsagePicker />}
+      </PageHead>
 
-      <div className="two-col">
-        <div>
-          <Details {...part} onDeleted={backToApps} />
-          <GatewayKey key={newKeys} {...part} />
-          <Developers {...part} onNewKey={() => setNewKeys((count) => count + 1)} />
-        </div>
-        <div>
-          <Budgets {...part} />
-        </div>
-      </div>
+      <Tabs
+        value={tab}
+        // The usage is the plain address, and the timeframe stays.
+        onValueChange={(next) => changeAddress({ tab: next === "settings" ? "settings" : undefined })}
+      >
+        <TabsList aria-label="About this app">
+          <TabsTab value="usage">Usage</TabsTab>
+          <TabsTab value="settings">Settings</TabsTab>
+        </TabsList>
+        <TabsPanel value="usage">
+          <div className="usage">
+            <UsageOfTimeframe ask={askUsage} />
+            <BudgetThisMonth app={app} />
+          </div>
+        </TabsPanel>
+        <TabsPanel value="settings">
+          <div className="two-col">
+            <div>
+              <Details {...part} onDeleted={backToApps} />
+              <GatewayKey key={newKeys} {...part} />
+              <Developers {...part} onNewKey={() => setNewKeys((count) => count + 1)} />
+            </div>
+            <div>
+              <Budgets {...part} />
+            </div>
+          </div>
+        </TabsPanel>
+      </Tabs>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AppDetails } from "../api";
+import type { AppDetails, UsageReport, UsageTotals } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
   ADMIN,
@@ -18,6 +18,7 @@ import {
   messageAt,
   open,
   pass,
+  pickFrom,
   popUps,
   press,
   refused,
@@ -27,7 +28,7 @@ import {
 } from "../test-gateway";
 
 const APP = "/api/apps/1";
-const PAGE = "/apps/1";
+const PAGE = "/apps/1?tab=settings"; // what an app's page is opened on for everything but its usage
 const FULL_KEY = "gw_8f3kQ2mZ7xVbN4tRcW9a";
 const KEY = { id: 4, start: "gw_8f3k…", last_looked_at: null, last_looked_by: null };
 const HIDDEN = `gw_8f3k${"•".repeat(16)}`;
@@ -1067,6 +1068,8 @@ describe("a deleted app's page", () => {
     await open("/apps");
 
     await follow("Survey chat key cancelled");
+    fireEvent.click(screen.getByRole("tab", { name: "Settings" }));
+    await pass();
 
     expect(screen.getByText("No working key.")).toBeInTheDocument();
   });
@@ -1102,5 +1105,219 @@ describe("an app's page that can't be shown", () => {
     await pass();
 
     expect(heading("Survey chat")).toBeInTheDocument();
+  });
+});
+
+const USAGE = `${APP}/usage?timeframe=month`;
+const USAGE_PAGE = "/apps/1";
+const TOTAL: UsageTotals = {
+  requests: 648,
+  done: 551,
+  refused: 62,
+  failed: 35,
+  tokens_in: 9947,
+  tokens_out: 7192,
+  real_cost: "0.0039",
+  demo_cost: "1.9358",
+  median_ms: 2070,
+  p95_ms: 3860,
+};
+const usage = (changes: Partial<UsageTotals> = {}): UsageReport => ({
+  price_list: "real",
+  step: "day",
+  total: { ...TOTAL, ...changes },
+  series: [{ ...TOTAL, ...changes, starts_at: "2026-12-23T00:00:00+05:30" }],
+  models: [],
+  reasons: [],
+});
+const tab = (name: string) => screen.getByRole("tab", { name });
+async function pickTab(name: string) {
+  fireEvent.click(tab(name));
+  await pass();
+}
+const requestsTile = () => screen.getByText("Requests", { selector: ".tile .label" }).nextElementSibling;
+/** What "Budget this month" says for this provider. */
+const thisMonth = (provider: string) => {
+  const card = screen.getByRole("heading", { level: 2, name: "Budget this month" }).closest("section")!;
+  return within(card).getByText(provider).textContent;
+};
+const alertMark = () => document.querySelector<HTMLElement>(".budget-month u");
+
+async function openUsageTab(changes: Partial<AppDetails> = {}, report = usage(), me: object = ADMIN) {
+  const fetch = gateway({
+    "/api/me": [answer(me)],
+    [APP]: [answer(app(changes))],
+    [USAGE]: [answer(report)],
+  });
+  await open(USAGE_PAGE);
+  return fetch;
+}
+
+describe("an app's page: the two tabs", () => {
+  it("opens on Usage, with this app's numbers of 1 month", async () => {
+    const fetch = await openUsageTab();
+
+    expect(tab("Usage")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 month");
+    expect(callsTo(fetch, USAGE)).toHaveLength(1);
+    expect(requestsTile()).toHaveTextContent("648");
+    expect(screen.getByRole("img", { name: /^Cost per day/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("App name")).not.toBeInTheDocument();
+  });
+
+  it("opens on Usage from the Apps list", async () => {
+    const row = {
+      id: 1, name: "Survey chat", status: "active", key_start: null, key_state: "none", developers: 0,
+      requests_7d: 3, spent: "0", last_used: null,
+    };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer({ price_list: "real", apps: [row] })],
+      [APP]: [answer(app())],
+      [USAGE]: [answer(usage())],
+    });
+    await open("/apps");
+
+    fireEvent.click(screen.getByRole("link", { name: /Survey chat/ }));
+    await pass();
+
+    expect(tab("Usage")).toHaveAttribute("aria-selected", "true");
+    expect(requestsTile()).toHaveTextContent("648");
+  });
+
+  it("has the tab in the address, keeps the timeframe, and adds no step to Back", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())], [`${APP}/usage?timeframe=week`]: [answer(usage())] });
+    await open(`${USAGE_PAGE}?timeframe=week`);
+    const steps = window.history.length;
+
+    await pickTab("Settings");
+    expect(window.location.search).toBe("?timeframe=week&tab=settings");
+    expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+    expect(screen.queryByRole("combobox", { name: "Timeframe" })).not.toBeInTheDocument();
+
+    await pickTab("Usage");
+    expect(window.location.search).toBe("?timeframe=week");
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 week");
+    expect(window.history.length).toBe(steps);
+  });
+
+  it("opens on the tab and the timeframe of its address, as after a reload", async () => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+
+    await open(`${USAGE_PAGE}?tab=settings&timeframe=week`);
+
+    expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("App name")).toBeInTheDocument();
+    // The usage isn't asked for until its tab is looked at.
+    expect(callsTo(fetch, `${APP}/usage?timeframe=week`)).toHaveLength(0);
+  });
+
+  it("keeps the tab and the timeframe after a change is saved", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ name: "Comet" }))],
+      [`${APP}/rename`]: [answer({ id: 1, name: "Comet" })],
+    });
+    await open(`${USAGE_PAGE}?tab=settings&timeframe=week`);
+
+    type("App name", "Comet");
+    await pressSave();
+
+    expect(heading("Comet")).toBeInTheDocument();
+    expect(window.location.search).toBe("?tab=settings&timeframe=week");
+    expect(tab("Settings")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("asks for another timeframe's usage of this app", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      [USAGE]: [answer(usage())],
+      [`${APP}/usage?timeframe=week`]: [answer(usage({ requests: 12 }))],
+    });
+    await open(USAGE_PAGE);
+
+    await pickFrom("Timeframe", "1 week");
+
+    expect(requestsTile()).toHaveTextContent("12");
+  });
+
+  it("still has Settings when the usage can't be loaded", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))], [USAGE]: [unreachable] });
+    await open(USAGE_PAGE);
+    expect(heading("Can't reach the gateway")).toBeInTheDocument();
+    expect(heading("Budget this month")).toBeInTheDocument();
+
+    await pickTab("Settings");
+
+    expect(screen.getByLabelText("App name")).toHaveValue("Survey chat");
+  });
+
+  it("shows a viewer both tabs, with nothing to change on either", async () => {
+    await openUsageTab({ budgets: BUDGETS }, usage(), VIEWER);
+    expect(requestsTile()).toHaveTextContent("648");
+    const page = within(document.querySelector<HTMLElement>(".app-page")!);
+    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(page.queryByRole("button")).not.toBeInTheDocument();
+
+    await pickTab("Settings");
+
+    expect(heading("Details")).toBeInTheDocument();
+    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(page.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("has both tabs for a deleted app", async () => {
+    await openUsageTab({ deleted: true, key: null, budgets: BUDGETS.map(allEnded) });
+    expect(requestsTile()).toHaveTextContent("648");
+    expect(thisMonth("OpenAI")).toContain("$3.50 spent");
+
+    await pickTab("Settings");
+
+    expect(screen.getByText("No working key.")).toBeInTheDocument();
+  });
+});
+
+describe("an app's page: budget this month", () => {
+  it("shows each provider's money left, spent and reserved, and where the alert is", async () => {
+    await openUsageTab({ budgets: [budget(), budget({ provider: "anthropic", alert_amount: null })] });
+
+    expect(thisMonth("OpenAI")).toBe("OpenAI$72.15 left · $3.50 spent · $1.10 reserved · alert at $10.00");
+    expect(thisMonth("Anthropic")).toContain("no alert");
+    expect(thisMonth("Northwind AI")).toBe("Northwind AINo budget");
+  });
+
+  it("marks the alert on the bar", async () => {
+    // $10 of a bar of $75.65: what's left and what's spent, which is more than the monthly amount.
+    await openUsageTab({ budgets: [budget()] });
+
+    expect(parseFloat(alertMark()!.style.left)).toBeCloseTo((10 / 75.65) * 100);
+  });
+
+  it("has no mark without an alert", async () => {
+    await openUsageTab({ budgets: [budget({ alert_amount: null })] });
+
+    expect(alertMark()).not.toBeInTheDocument();
+  });
+
+  it("shows four decimals for what was spent under 10 cents", async () => {
+    const months = [{ starts_on: "2026-12-23", added: "5.00", spent: "0.09575", ended: false }];
+    await openUsageTab({ budgets: [budget({ months })] });
+
+    expect(thisMonth("OpenAI")).toContain("$0.0958 spent");
+  });
+
+  it("says nothing was spent this month when the budget's newest month is long over", async () => {
+    await openUsageTab({ budgets: [allEnded(budget())] });
+
+    expect(thisMonth("OpenAI")).toContain("$0.00 spent");
+  });
+
+  it("is there when the timeframe has no usage", async () => {
+    await openUsageTab({ budgets: BUDGETS }, usage({ requests: 0 }));
+
+    expect(heading("No usage in this timeframe")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Timeframe" })).toBeInTheDocument();
+    expect(thisMonth("OpenAI")).toContain("$72.15 left");
   });
 });
