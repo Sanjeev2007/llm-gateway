@@ -1,18 +1,14 @@
 """Dashboard addresses for the usage numbers: of all apps, for the Usage page, and of one app."""
 from datetime import datetime
-from typing import Literal
 
 from fastapi import APIRouter, Request
 
 from app.core.timeframe import timeframe_or
-from app.schemas.budgets import PROVIDERS
+from app.schemas.providers import Provider
 from app.services.app_lookup import AppId
 from app.services.usage import describe_usage
 
 router = APIRouter()
-
-# Left out: all providers. A name that's none of them is refused.
-Provider = Literal[PROVIDERS] | None
 
 
 @router.get("/usage")

@@ -424,9 +424,9 @@ const report = answer({
 const map = answer({
   price_list: "real",
   tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "0.00", budget: "0.00" } },
-  apps: [{ id: 1, name: "Survey chat", requests: 1, refused: 0, failed: 0 }],
+  apps: [{ id: 1, name: "Survey chat", requests: 1, refused: 0, failed: 0, amount: "0.00" }],
   other_apps: [],
-  gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0 },
+  gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0, amount: "0.00" },
   providers: [],
 });
 const records = answer({ records: [record], total: 1, more: false });
@@ -571,6 +571,30 @@ describe("a timeframe that stays", () => {
 
     expect(screen.getByRole("radio", { name: "Spent" })).toBeChecked();
     expect(address()).toBe("?bands=spent");
+  });
+
+  it("keeps the Live map's provider, and an app opened from there leaves that app page's own pick alone", async () => {
+    timeframesWith({
+      [`${MAP}timeframe=3-days&provider=openai`]: [map],
+      "/api/apps/1/usage?timeframe=month&provider=anthropic": [report],
+      "/api/apps/1/usage?timeframe=month&provider=openai": [report],
+    });
+    const provider = () => screen.getByRole("combobox", { name: "Provider" });
+    await open("/apps/1");
+    await pickFrom("Provider", "Anthropic");
+    await followInMenu("Live map");
+    await follow("Survey chat: $0.00 a month");
+    expect(provider()).toHaveTextContent("All providers");
+
+    await followInMenu("Live map");
+    await pickFrom("Provider", "OpenAI");
+    await follow("Survey chat: $0.00 a month");
+    expect(provider()).toHaveTextContent("OpenAI");
+
+    await openApp("App 1");
+    expect(provider()).toHaveTextContent("Anthropic");
+    await followInMenu("Live map");
+    expect(provider()).toHaveTextContent("OpenAI");
   });
 
   // The Live map on 1 week, with an app added by the search.

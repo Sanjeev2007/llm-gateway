@@ -111,11 +111,11 @@ describe("the Live map", () => {
     expect(words("Survey chat:")).toEqual(["Survey chat", "3"]);
     expect(words("Pilot:")).toEqual(["Pilot", "1,284"]);
     expect(words("Quiet:")).toEqual(["Quiet", "0"]);
-    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7");
+    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7?provider=all");
     expect([...theMap().querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
-      "/apps/4",
-      "/apps/7",
-      "/apps/9",
+      "/apps/4?provider=all",
+      "/apps/7?provider=all",
+      "/apps/9?provider=all",
     ]);
   });
 
@@ -969,6 +969,73 @@ describe("the Live map's bands of money", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(theMap().querySelector("path.band")).toBeNull();
     expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
+  });
+});
+
+describe("the Live map of one provider", () => {
+  const OPENAI = `${MAP}&provider=openai`;
+  const NOTE = "Requests refused before any provider was called aren't in these numbers.";
+  const all = traffic([app(1, "Pilot"), app(2, "Bot")], undefined, others(3));
+  const atOpenai = traffic([app(1, "Pilot")], [openai()], others(2), TILES, { ...GATEWAY, refused: 0 });
+  const server = (replies: Parameters<typeof gateway>[0] = {}) =>
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [all], [OPENAI]: [atOpenai], ...replies });
+
+  it("opens with all of them, and shows one with a pick, which stays in the address", async () => {
+    server();
+    await open();
+    expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("All providers");
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+
+    await pickFrom("Provider", "OpenAI");
+
+    expect(window.location.search).toBe("?bands=requests&provider=openai");
+    expect(numbers().map((each) => each.split(":")[0])).toEqual([
+      "Pilot",
+      "2 other busy apps",
+      "Gateway",
+      "OpenAI, gpt-6-luna",
+    ]);
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+  });
+
+  it("goes back to all of them", async () => {
+    server();
+    await open("/?provider=openai");
+
+    await pickFrom("Provider", "All providers");
+
+    expect(window.location.search).toBe("?bands=requests");
+    expect(flow("Bot:")).toBeInTheDocument();
+  });
+
+  it("takes the provider along to an app's page and to the other apps", async () => {
+    server();
+    await open("/?provider=openai");
+
+    expect(flow("Pilot:")).toHaveAttribute("href", "/apps/1?provider=openai");
+    expect(flow("2 other busy apps:")).toHaveAttribute(
+      "href",
+      "/apps?others=true&measure=requests&timeframe=3-days&provider=openai"
+    );
+  });
+
+  it("shows all of them for a name that's no provider", async () => {
+    server();
+    await open("/?provider=mistral");
+
+    expect(flow("Bot:")).toBeInTheDocument();
+  });
+
+  it("is an empty map when nobody called it, and doesn't say there are no apps", async () => {
+    const none = { running: 0, requests: 0, refused: 0, unknown_key: 0 };
+    server({ [OPENAI]: [traffic([], [openai({ answered: 0 })], [], NO_REQUESTS, none)] });
+    await open("/?provider=openai");
+
+    expect(heading("No apps yet")).not.toBeInTheDocument();
+    expect(numbers()).toEqual(["Gateway: 0 requests, 0 refused, 0 running now", "OpenAI, gpt-6-luna: 0 requests. Up"]);
+    expect(theMap().querySelector("path.band")).toBeNull();
+    expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
+    expect(said()).toBe("No requests in this timeframe.");
   });
 });
 

@@ -86,7 +86,8 @@ function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Tra
     key: `app ${app.id}`,
     name: app.name,
     ...numbers(app),
-    to: `/apps/${app.id}`,
+    // Its page opens on the map's provider, also on "all", which is said because the page remembers its own.
+    to: `/apps/${app.id}?provider=${view.provider ?? "all"}`,
     added: app.id === view.also,
   }));
   if (other_apps.length) {

@@ -36,6 +36,7 @@ import PageHead from "../shared/PageHead";
 import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
 import { APP_FIELDS } from "../shared/searchFields";
+import { NotCounted, ProviderPicker, useProvider } from "../shared/ProviderPicker";
 import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useKeptAddress } from "../shared/useKept";
@@ -64,15 +65,16 @@ function useMeasure(): [Measure, (measure: Measure) => void] {
 
 export default function LiveMapPage({ role }: { role: Me["role"] }) {
   const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
+  const [provider, setProvider] = useProvider("live map");
   const [measure, setMeasure] = useMeasure();
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
   // They come back with their numbers, so the words and marks on the page are always those of the map shown.
   const load = useCallback(() => {
-    const view = { timeframe, measure, also };
+    const view = { timeframe, provider, measure, also };
     return getLiveMap(view).then((map) => ({ ...map, ...view }));
-  }, [timeframe, measure, also]);
-  // As for a searched list: another timeframe, measure or app keeps the map until its answer comes, and a late one is dropped.
+  }, [timeframe, provider, measure, also]);
+  // As for a searched list: another pick keeps the map until its answer comes, and a late one is dropped.
   const { list: page, reload } = useList(load);
   const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
   // The search box names the added app: from the map, or as it was picked while that map is on its way. A map that
@@ -92,12 +94,17 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
         title="Live map"
         description="Which apps are calling, and which provider is answering, as of when it was loaded."
       />
-      <TimeframePicker value={timeframe} onPick={setTimeframe} />
+      <div className="page-picks">
+        <TimeframePicker value={timeframe} onPick={setTimeframe} />
+        <ProviderPicker value={provider} onPick={setProvider} />
+      </div>
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
-        (page.data.apps.length ? (
+        // At one provider there can be no app while there are some elsewhere, and that map is an empty one.
+        (page.data.apps.length || page.data.provider ? (
           <>
+            {page.data.provider && <NotCounted />}
             {page.data.price_list === "demo" && <DemoTag />}
             <Tiles tiles={page.data.tiles} before={words.before} />
             <Traffic {...page.data} words={words}>

@@ -15,6 +15,8 @@ import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { periodWords } from "../shared/periodWords";
 import { popUpRefusal } from "../shared/PopUp";
+import { providerOf } from "../shared/ProviderPicker";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { SearchBox } from "../shared/SearchBox";
 import { APP_AND_KEY_FIELDS, APP_FIELDS } from "../shared/searchFields";
 import { NoneRow, TableBox } from "../shared/TableBox";
@@ -49,7 +51,8 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
   const timeframe = timeframeOf(address.get("timeframe"), address.get("from"), address.get("to"), "3-days");
   const also = appIdOf(address.get("also"));
   const measure = measureOf(address.get("measure"));
-  return <AppList key={key} role={role} others={{ timeframe, measure, also, visit: key }} />;
+  const provider = providerOf(address.get("provider"));
+  return <AppList key={key} role={role} others={{ timeframe, measure, also, provider, visit: key }} />;
 }
 
 function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
@@ -91,8 +94,8 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   // What an empty list says. An admin is told about Enter, which nothing else on the page says.
   function nothing() {
     if (others && loaded?.of === 0) {
-      const { others: name, which, followsTimeframe } = MEASURES[others.measure];
-      return `No ${name}s${which}${followsTimeframe ? " in this period" : ""} any more`;
+      const { others: name, followsTimeframe } = MEASURES[others.measure];
+      return `No ${name}s${whichOthers(others)}${followsTimeframe ? " in this period" : ""} any more`;
     }
     return searchesKeys && !asked ? "No apps match. Press Enter to search the keys." : "No apps match";
   }
@@ -136,11 +139,14 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   );
 }
 
-// "980 other apps with a budget from the Live map"
-function fromMap({ measure, timeframe }: MapView, count: number) {
-  const { others, which, followsTimeframe } = MEASURES[measure];
-  const period = followsTimeframe ? `, ${periodWords(timeframe).heading}` : "";
-  return `${counted(count, others)}${which} from the Live map${period}`;
+const whichOthers = ({ measure, provider }: MapView) =>
+  `${MEASURES[measure].which}${provider ? ` at ${PROVIDER_LABELS[provider]}` : ""}`;
+
+// "980 other apps with a budget at OpenAI from the Live map"
+function fromMap(map: MapView, count: number) {
+  const { others, followsTimeframe } = MEASURES[map.measure];
+  const period = followsTimeframe ? `, ${periodWords(map.timeframe).heading}` : "";
+  return `${counted(count, others)}${whichOthers(map)} from the Live map${period}`;
 }
 
 const NO_KEYS: KeyMatches = { matches: [], apps: [] };

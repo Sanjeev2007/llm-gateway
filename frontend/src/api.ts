@@ -445,17 +445,19 @@ type AppId = number | string; // a string when it comes from the page's address
 
 const appPath = (appId: AppId) => `/api/apps/${encodeURIComponent(appId)}`;
 
-// Which Live map it is. `also` is the app the search added to it.
+// Which Live map it is. `also` is the app the search added to it. Without a provider: all of them.
 export interface MapView {
   timeframe: Timeframe;
   measure: Measure;
   also?: number;
+  provider?: Provider;
 }
 
-const mapParameters = ({ timeframe, measure, also }: MapView) => ({
+const mapParameters = ({ timeframe, measure, also, provider }: MapView) => ({
   measure,
   ...timeframe,
   ...(also && { also: String(also) }),
+  ...(provider && { provider }),
 });
 
 // The query that keeps the Apps list to the "other apps" of this Live map. The Apps page has it in its own address too.

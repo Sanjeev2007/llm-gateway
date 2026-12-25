@@ -1,8 +1,12 @@
 /* Everything is nested under .live-map, so these short names can't clash with another screen's. */
 .live-map {
   /* The page's first row, as far from the tiles as the cards are from each other. */
-  & > .timeframe {
+  & > .page-picks {
     margin-bottom: 16px;
+  }
+
+  & > p.faint {
+    margin: 0 0 16px;
   }
 
   /* Four tiles side by side, or two by two where there's less room. */

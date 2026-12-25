@@ -15,7 +15,7 @@ from app.core.text import money_text
 from app.services.ai_providers import describe_providers
 from app.services.app_list import REQUEST_COUNTS, newest_months
 from app.services.providers.base import Provider
-from app.services.request_queries import TOOK, counted, took_ms
+from app.services.request_queries import TOOK, counted, took_ms, tried_at
 
 BIGGEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
 PARTS = 12  # the equal parts of a timeframe, for the small line on a tile
@@ -34,38 +34,49 @@ class MapView:
     measure: Measure
     price_list: str
     also: int | None  # an app to draw beside the 20 biggest
+    provider: str | None  # none: all of them
+
+
+def _went_there(view: MapView) -> list[ColumnElement[bool]]:
+    """With a provider only the requests that went there. Refused ones mostly went to none."""
+    return [tried_at(view.provider)] if view.provider else []
 
 
 def _money(view: MapView) -> Subquery | None:
     """The money that this map's bands stand for, in parts that each belong to an app and a provider. The monthly
     budgets of apps that aren't deleted, whatever the timeframe, or what the tries of the timeframe's requests cost.
-    None for a map of requests."""
+    With a provider only its part. None for a map of requests."""
     if view.measure == "budget":
-        return (
+        money = (
             select(models.Budget.app_id, models.Budget.ai_provider_id, models.Budget.monthly_amount.label("amount"))
             .join(models.App, models.App.id == models.Budget.app_id)
             .where(~models.App.is_deleted)
-            .subquery()
         )
-    if view.measure == "spent":
+        provider = models.Budget.ai_provider_id
+    elif view.measure == "spent":
         tries = models.RequestAttempt
         cost = tries.demo_cost if view.price_list == DEMO_PRICE_LIST else tries.real_cost
-        return (
+        money = (
             select(models.GatewayKey.app_id, tries.ai_provider_id, cost.label("amount"))
             .join(models.Request, models.Request.id == tries.request_id)
             .outerjoin(models.GatewayKey, models.GatewayKey.id == models.Request.gateway_key_id)
             .where(models.Request.created_at.between(view.start, view.end), cost.is_not(None))
-            .subquery()
         )
-    return None
+        provider = tries.ai_provider_id
+    else:
+        return None
+    if view.provider:
+        money = money.where(provider == models.provider_id(view.provider))
+    return money.subquery()
 
 
 def _ranked(view: MapView) -> tuple[Subquery, ColumnElement[bool]]:
     """Every app that isn't deleted, with what it sent, its money and its place: by what the map measures, the biggest
-    first, then by name. And which of them the map draws: the 20 biggest, and the added one."""
+    first, then by name. And which of them the map draws: the 20 biggest, and the added one. With a provider none of the
+    20 is there without a part of it."""
     sent = (
         REQUEST_COUNTS.add_columns(counted("refused"), counted("failed"))
-        .where(models.Request.created_at.between(view.start, view.end))
+        .where(models.Request.created_at.between(view.start, view.end), *_went_there(view))
         .subquery()
     )
     requests = func.coalesce(sent.c.requests, 0)
@@ -90,6 +101,8 @@ def _ranked(view: MapView) -> tuple[Subquery, ColumnElement[bool]]:
         .subquery()
     )
     drawn = ranked.c.place <= BIGGEST
+    if view.provider:
+        drawn = and_(drawn, ranked.c.size > 0)
     return ranked, drawn if view.also is None else or_(drawn, ranked.c.id == view.also)
 
 
@@ -145,8 +158,8 @@ async def _amounts(session: AsyncSession, view: MapView) -> tuple[dict, dict[str
     return {"amount": money_text(total)}, {name: {"amount": money_text(part)} for name, part in by_provider.items()}
 
 
-def _measured(group: ColumnElement, since: datetime, until: datetime) -> Select:
-    """The requests that arrived from `since` to `until`, measured for each value of `group`, as "part"."""
+def _measured(view: MapView, group: ColumnElement, since: datetime) -> Select:
+    """The map's requests that arrived from `since` to the view's end, measured for each value of `group`, as "part"."""
     done = models.Request.status == "done"
     return (
         select(
@@ -160,7 +173,7 @@ def _measured(group: ColumnElement, since: datetime, until: datetime) -> Select:
             func.percentile_cont(0.95).within_group(TOOK).filter(done).label("p95"),
             func.percentile_cont(0.5).within_group(TOOK).filter(done).label("median"),
         )
-        .where(models.Request.created_at.between(since, until))
+        .where(models.Request.created_at.between(since, view.end), *_went_there(view))
         .group_by("part")
     )
 
@@ -212,33 +225,39 @@ def _traffic_tiles(now: Row | None, before: Row | None, parts: dict[int, Row], l
     }
 
 
-async def _traffic(session: AsyncSession, start: datetime, end: datetime) -> tuple[dict, dict]:
+async def _traffic(session: AsyncSession, view: MapView) -> tuple[dict, dict]:
     """The gateway's card and the tiles that follow the timeframe. Both count everything that arrived, so also the
-    requests of made-up keys and of deleted apps."""
+    requests of made-up keys and of deleted apps. With a provider, everything that went there."""
+    start, end = view.start, view.end
     length = end - start
     # "The period before" is just as long and ends where this one starts, so both are read in one go: the rows
     # are the one from `start` on (True) and the one before it (False).
-    periods = await session.execute(_measured(models.Request.created_at >= start, start - length, end))
+    periods = await session.execute(_measured(view, models.Request.created_at >= start, start - length))
     periods = {row.part: row for row in periods}
     # 1 to 12. The very last moment would make a 13th.
     part = func.least(
         func.width_bucket(func.extract("epoch", models.Request.created_at), start.timestamp(), end.timestamp(), PARTS),
         PARTS,
     )
-    parts = {row.part: row for row in await session.execute(_measured(part, start, end))}
+    parts = {row.part: row for row in await session.execute(_measured(view, part, start))}
     now = periods.get(True)
     # How many wait for their answer now, whenever they arrived.
-    running = await session.scalar(select(func.count()).where(models.Request.status == "started"))
+    waiting = select(func.count()).where(models.Request.status == "started", *_went_there(view))
+    running = await session.scalar(waiting)
     counts = {name: getattr(now, name) if now else 0 for name in ("requests", "refused", "unknown_key")}
     gateway = {"running": running, **counts}
     return gateway, _traffic_tiles(now, periods.get(False), parts, length)
 
 
-async def _spent(session: AsyncSession) -> dict:
-    """The Apps page's "Spent this month", added up over the apps that aren't deleted, and their monthly budgets.
+async def _spent(session: AsyncSession, provider: str | None) -> dict:
+    """The Apps page's "Spent this month", added up over the apps that aren't deleted, and their monthly budgets: at
+    this provider, or at all of them.
     A deleted app gets no top-up any more, so its last month would be counted for ever."""
     months = newest_months().join(models.App, models.App.id == models.Budget.app_id)
-    months = months.where(~models.App.is_deleted).subquery()
+    months = months.where(~models.App.is_deleted)
+    if provider:
+        months = months.where(models.Budget.ai_provider_id == models.provider_id(provider))
+    months = months.subquery()
     amount, budget = (
         await session.execute(
             select(
@@ -249,9 +268,9 @@ async def _spent(session: AsyncSession) -> dict:
     return {"amount": money_text(amount), "budget": money_text(budget)}
 
 
-async def _tries(session: AsyncSession, start: datetime, end: datetime) -> dict[str, dict]:
-    """How many tries at each provider answered, and how many failed. A try that's still running is in neither,
-    and a provider that wasn't called isn't in it."""
+async def _tries(session: AsyncSession, view: MapView) -> dict[str, dict]:
+    """How many tries of the timeframe's requests each provider answered, and how many failed there. A try that's
+    still running is in neither, and a provider that wasn't called isn't in it."""
     is_answered = and_(models.RequestAttempt.ended_at.is_not(None), ~models.RequestAttempt.is_failed)
     tries = await session.execute(
         select(
@@ -260,7 +279,8 @@ async def _tries(session: AsyncSession, start: datetime, end: datetime) -> dict[
             func.count().filter(models.RequestAttempt.is_failed),
         )
         .join(models.RequestAttempt, models.RequestAttempt.ai_provider_id == models.AiProvider.id)
-        .where(models.RequestAttempt.created_at.between(start, end))
+        .join(models.Request, models.Request.id == models.RequestAttempt.request_id)
+        .where(models.Request.created_at.between(view.start, view.end))
         .group_by(models.AiProvider.name)
     )
     return {provider: {"answered": answered, "failed": failed} for provider, answered, failed in tries}
@@ -271,17 +291,18 @@ async def describe_live_map(
 ) -> dict:
     """Counts what happened from the view's start to its end, both moments included. "Spent this month" and the
     monthly budgets don't follow them."""
-    tries = await _tries(session, view.start, view.end)
-    gateway, tiles = await _traffic(session, view.start, view.end)
+    tries = await _tries(session, view)
+    gateway, tiles = await _traffic(session, view)
     all_money, by_provider = await _amounts(session, view)
     nothing = {"answered": 0, "failed": 0} | ({"amount": "0.00"} if all_money else {})
     return {
         "price_list": settings.price_list,
-        "tiles": tiles | {"spent": await _spent(session)},
+        "tiles": tiles | {"spent": await _spent(session, view.provider)},
         **await _apps(session, view),
         "gateway": gateway | all_money,
         "providers": [
             provider | nothing | tries.get(provider["name"], {}) | by_provider.get(provider["name"], {})
             for provider in await describe_providers(session, settings, providers)
+            if view.provider in (None, provider["name"])
         ],
     }

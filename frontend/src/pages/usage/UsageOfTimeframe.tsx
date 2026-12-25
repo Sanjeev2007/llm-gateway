@@ -2,7 +2,7 @@
 import { useCallback, type ReactNode } from "react";
 import type { Provider, UsageReport } from "../../api";
 import { LoadingCards } from "../../shared/LoadingCards";
-import { ProviderPicker } from "../../shared/ProviderPicker";
+import { NotCounted, ProviderPicker } from "../../shared/ProviderPicker";
 import { TimeframePicker, isLongerThanADay, isRunning, useTimeframe, type Timeframe } from "../../shared/TimeframePicker";
 import { Unreachable } from "../../shared/Unreachable";
 import { useList } from "../../shared/useList";
@@ -49,10 +49,7 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
     const { report } = page.data;
     return (
       <>
-        {/* They're most of what's refused, so a low "refused" would mislead without this. */}
-        {page.data.provider && (
-          <p className="faint">Requests refused before any provider was called aren't in these numbers.</p>
-        )}
+        {page.data.provider && <NotCounted />}
         {report.total.requests ? (
           <>
             <UsageTiles {...report} running={isRunning(page.data.timeframe)} />
@@ -77,7 +74,7 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
   return (
     <>
       {/* Always the first row, so it stays where it is, with what's typed in it, whatever is under it. */}
-      <div className="usage-picks">
+      <div className="page-picks">
         <TimeframePicker value={timeframe} onPick={onPick} />
         <ProviderPicker value={provider} onPick={onPickProvider} />
       </div>

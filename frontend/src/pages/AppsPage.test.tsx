@@ -368,10 +368,31 @@ describe("the Live map's other busy apps", () => {
   });
 
   it.each([
-    ["budget", "No other apps with a budget any more"],
-    ["spent", "No other apps with spending in this period any more"],
-  ])("say when none are left on a map of %s", async (measure, none) => {
-    const query = `others=true&measure=${measure}&timeframe=month`;
+    ["budget", "2 other apps with a budget at OpenAI from the Live map"],
+    ["requests", "2 other busy apps at OpenAI from the Live map, last 30 days"],
+  ])("say which provider's map of %s they're from", async (measure, line) => {
+    const query = `others=true&measure=${measure}&timeframe=month&provider=openai`;
+    server({ [`/api/apps?${query}`]: [some([APPS[1], APPS[2]])] });
+
+    await open(`/apps?${query}`);
+
+    expect(said()).toBe(line);
+  });
+
+  it("are of all providers for a name that's none of them", async () => {
+    server({ [MONTH]: [some([APPS[1]])] });
+
+    await open(`${OTHERS}&provider=mistral`);
+
+    expect(said()).toBe("1 other busy app from the Live map, last 30 days");
+  });
+
+  it.each([
+    ["budget", "", "No other apps with a budget any more"],
+    ["spent", "", "No other apps with spending in this period any more"],
+    ["spent", "&provider=openai", "No other apps with spending at OpenAI in this period any more"],
+  ])("say when none are left on a map of %s%s", async (measure, provider, none) => {
+    const query = `others=true&measure=${measure}&timeframe=month${provider}`;
     server({ [`/api/apps?${query}`]: [some([])] });
 
     await open(`/apps?${query}`);
