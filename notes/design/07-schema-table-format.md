@@ -1,7 +1,7 @@
 # One format for every table
 
 > **Final (24 Dec 2026).** I checked it with sample data in a throwaway database, `table_format_preview`. That database is only for viewing.
-> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Built, and `llm_gateway_phase1` has it, since 25 Dec** (tasks 117–124). [[notes/design/07-schema|07-schema]] has the old names, and why each column exists.
+> Picked by me, for A1 to A7 of [[notes/work/phase-1-feedback|phase-1-feedback]]. **Built, and `llm_gateway_phase1` has it, since 25 Dec** (tasks 117–124). [[notes/design/07-schema|07-schema]] has what each column holds and why it exists, with the same names. The old names are only here, in brackets.
 
 **The main rule: every name is clear.** Seeing a table or column name is enough to know what it means.
 

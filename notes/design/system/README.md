@@ -100,4 +100,4 @@ The boards were not changed. Rows from 24 Dec aren't built yet. The files follow
 | Companies | Providers (24 Dec) |
 | A viewer can look at People | Viewers don't get it (24 Dec) |
 | Unblocked people sign up again | They go back to "waiting" (24 Dec) |
-| The old tables, also in `07-schema-diagram.svg` | The [new table format](../07-schema-table-format.md) (24 Dec) |
+| The old tables | The [new table format](../07-schema-table-format.md) (24 Dec) |

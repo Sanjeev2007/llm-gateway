@@ -22,7 +22,7 @@
 - [[notes/design/03-requirements|03-requirements]]: what each feature must do and how to test it (AI draft, I check it)
 - [[notes/design/04-user-stories|04-user-stories]]: user stories with "Given / When / Then" acceptance criteria for each feature (reviewed 18 Dec)
 - [[notes/design/07-schema|07-schema]]: the tables, written by AI only from my answers to its questions, with what's still open
-- [[notes/design/07-schema-diagram.svg|07-schema-diagram]]: the schema as a picture, saved from the [schema whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs) (23 Dec)
+- [[notes/design/07-schema-diagram.svg|07-schema-diagram]]: the schema as a picture, the same as the [schema whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs), with the exact names from the database (25 Dec)
 - [[notes/design/07-schema-table-format|07-schema-table-format]]: one format for every table, with the old and new names (24 Dec). Built 25 Dec
 - [[notes/design/hld/hld.canvas|hld.canvas]]: an early, unfinished HLD try. The finished HLD is on the [HLD whiteboard](https://claude.ai/artifact/CA5rjGTLysfuG5FhaEUzaZ)
 - `07-…` and `08-…questions-and-answers.pdf`: my answers on the schema and UI flows
