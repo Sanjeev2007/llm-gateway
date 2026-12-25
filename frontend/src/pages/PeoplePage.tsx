@@ -162,7 +162,8 @@ function List({ title, columns, part, hideEmpty, loadMore, children }: ListProps
         </h2>
         <span className="count">{part.total}</span>
       </div>
-      <CollapsiblePanel className="inner">
+      {/* Kept while closed, so that "Load more" still waits for its answer when the list is opened again. */}
+      <CollapsiblePanel className="inner" keepMounted>
         <TableBox>
           <thead>
             <tr>

@@ -5,6 +5,7 @@ import {
   ADMIN,
   VIEWER,
   answer,
+  callsTo,
   fakeTimersForEachTest,
   follow,
   gateway,
@@ -287,6 +288,29 @@ describe("the People page", () => {
     ].map((text) => expect.stringContaining(text)));
     expect(list("Blocked").getAllByRole("link")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't ask for more twice when the list was collapsed and opened again while Load more waits", async () => {
+    const next = held();
+    const more = "/api/people/more?list=people&after=bo";
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer({ ...LISTS, people: part([person("ann"), person("bo")], 3, true) })],
+      [more]: [next.reply],
+    });
+    await open("/people");
+    await press("Load more");
+
+    await press("People");
+    // Closed, neither the rows nor the button can be reached.
+    expect(list("People").queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(list("People").queryByRole("link")).not.toBeInTheDocument();
+    await press("People");
+    await press("Load more");
+
+    expect(callsTo(fetch, more)).toHaveLength(1);
+    await next.release(answer(part([person("cy")], 3)));
+    expect(list("People").getAllByRole("link")).toHaveLength(3);
   });
 
   it("shows no one twice when someone shown was blocked again meanwhile, and goes on from the end", async () => {
