@@ -3,7 +3,7 @@
   font-variant-numeric: tabular-nums;
 
   /* The five colours the apps' bands repeat, checked for colour blindness, the green and red of the other bands, and
-     the gateway's edge. */
+     the gateway's face, edge and shadow. */
   --a1: #1666ff;
   --a2: #bd7500;
   --a3: #0098b1;
@@ -11,7 +11,9 @@
   --a5: #e5278c;
   --band-ok: #00a145;
   --band-red: #db0017;
-  --node: #c4c4c4;
+  --node: #b9bec6;
+  --node-face: #f7f8fa;
+  --node-shadow: 1px -1px 0 #ffffff, -4px 6px 12px #10182840;
 
   /* The page's first row, as far from the tiles as the cards are from each other. */
   & > .timeframe {
@@ -103,6 +105,7 @@
   .traffic .card-h {
     padding: 10px 16px;
     border-bottom: 1px solid var(--border);
+    background: var(--head-face);
   }
 
   .thicker {
@@ -257,8 +260,14 @@
     text-anchor: middle;
 
     & rect {
-      fill: var(--panel);
+      fill: var(--node-face);
       stroke: var(--node);
+    }
+
+    & .map-cast {
+      height: 100%;
+      border-radius: 10px; /* as the box's */
+      box-shadow: var(--node-shadow);
     }
 
     &:focus-visible rect {
@@ -291,7 +300,9 @@ html.dark .live-map {
   --a5: #f93c96;
   --band-ok: #26cb5f;
   --band-red: #ff5258;
-  --node: #4a4a4a;
+  --node: #383838;
+  --node-face: var(--panel);
+  --node-shadow: 1px -1px 0 #ffffff40;
 }
 
 /* The search's list, which is drawn outside the page: a long name is cut as on the map, and the line about what

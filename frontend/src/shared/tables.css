@@ -80,6 +80,7 @@ h1 .count {
     height: auto;
     padding: 0;
     background: none;
+    box-shadow: none;
     color: var(--faint);
     font-weight: 400;
   }
@@ -143,6 +144,7 @@ h1 .count {
   border-radius: var(--radius-chip);
   background: var(--chip);
   color: var(--chip-ink);
+  box-shadow: var(--rim);
   font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
@@ -185,6 +187,7 @@ h1 .count {
     height: 22px;
     border-radius: 50%;
     background: var(--chip);
+    box-shadow: var(--token);
     color: var(--chip-ink);
     font-size: 11px;
     font-weight: 600;
@@ -197,8 +200,10 @@ h1 .count {
   }
 }
 
-.skeleton {
+/* A card too, so this has to be the stronger of the two. */
+.card.skeleton {
   min-height: 160px;
+  border-color: var(--border);
   background: linear-gradient(90deg, transparent, var(--hover), transparent) var(--panel);
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -215,7 +220,7 @@ h1 .count {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .card.skeleton {
     background: var(--hover);
     opacity: 0.5;
     animation: none;

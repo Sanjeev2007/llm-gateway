@@ -302,6 +302,10 @@ export function LiveMapBands(traffic: Traffic) {
             />
           ))}
           <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
+            {/* Its shadow and lit edge lie under it, as a box of the page's own: Safari draws none on SVG's. */}
+            <foreignObject x={x.gateway} y={(HEIGHT - boxHeight) / 2} width={GATEWAY.width} height={boxHeight}>
+              <div className="map-cast" />
+            </foreignObject>
             <rect x={x.gateway} y={(HEIGHT - boxHeight) / 2} width={GATEWAY.width} height={boxHeight} rx={10} />
             <text className="map-title" x={centre} y={HEIGHT / 2 - 8}>
               Gateway

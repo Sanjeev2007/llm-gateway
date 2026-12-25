@@ -14,7 +14,9 @@
   flex-direction: column;
   height: calc(100vh / var(--z));
   overflow-y: auto;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--side-edge);
+  background: var(--side-face);
+  box-shadow: var(--side-shadow);
   zoom: var(--z);
 }
 
@@ -24,6 +26,7 @@
   align-items: center;
   padding: 16px 16px 12px;
   border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--seam);
 }
 
 .brand b {
@@ -63,7 +66,9 @@ aside nav a:hover,
 }
 
 aside nav a.active {
-  background: var(--hover);
+  position: relative;
+  background: var(--open-face);
+  box-shadow: var(--open-shadow);
   color: var(--text);
   font-weight: 500;
 }
@@ -88,6 +93,7 @@ aside nav a:is(.active, :hover) .count {
   margin-top: auto;
   padding: 8px;
   border-top: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--seam);
 }
 
 .who {
@@ -99,7 +105,7 @@ aside nav a:is(.active, :hover) .count {
 }
 
 .who .role {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .avatar {
@@ -111,6 +117,7 @@ aside nav a:is(.active, :hover) .count {
   border: 1px solid var(--border);
   border-radius: 50%;
   background: var(--hover);
+  box-shadow: var(--token);
   font-weight: 500;
 }
 
@@ -141,6 +148,8 @@ aside nav a:is(.active, :hover) .count {
   min-height: 52px;
   padding: 8px min(20px, 3vw);
   border-bottom: 1px solid var(--border);
+  background: var(--top-face);
+  box-shadow: var(--top-shadow);
 
   & nav,
   & #crumb-end {
@@ -243,9 +252,49 @@ aside nav a:is(.active, :hover) .count {
 }
 
 .card {
-  background: var(--panel);
-  border: 1px solid var(--border);
+  position: relative; /* for the shine */
+  border: 1px solid var(--card-edge);
   border-radius: var(--radius-card);
+  background: var(--card-face);
+  box-shadow: var(--card-shadow);
+}
+
+/* The shine under the pointer: a piece of the card's own edge at its lit corner, as long on a large card as on a
+   tile. */
+.card::after {
+  inset: -1px;
+  background: radial-gradient(100px circle at 100% 0, var(--shine), transparent 70%);
+  opacity: 0;
+}
+
+.card:hover::after {
+  opacity: 1;
+}
+
+/* The lit edge of the open page, on black. */
+aside nav a.active::after {
+  inset: 0;
+  background: var(--open-edge);
+}
+
+/* Both are a ring 1px wide: all but the padding is masked away. */
+.card::after,
+aside nav a.active::after {
+  content: "";
+  position: absolute;
+  padding: 1px;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card::after {
+    transition: opacity 0.2s;
+  }
 }
 
 .card-h {
