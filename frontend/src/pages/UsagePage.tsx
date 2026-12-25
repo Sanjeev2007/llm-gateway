@@ -13,7 +13,7 @@ import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import type { Timeframe } from "../shared/TimeframePicker";
 import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
-import { costOf, formatAnswered, formatUsageCost, tokensOf } from "./usage/usageWords";
+import { costOf, formatUsageCost } from "./usage/usageWords";
 import "./UsagePage.css";
 
 // "By app" shows this many, and "Load more" this many more.
@@ -74,9 +74,9 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
           <tr>
             <th>App</th>
             <th className="num">Requests</th>
-            <th className="num">Tokens</th>
+            <th className="num">Tokens in</th>
+            <th className="num">Tokens out</th>
             <th className="num">{costLabel(priceList)}</th>
-            <th className="num">Answered</th>
             <th className="num">Median reply</th>
             <th className="num">Last request</th>
             <th className="go" />
@@ -99,9 +99,9 @@ function Row({ usage, priceList, search }: { usage: AppUsage; priceList: PriceLi
   const numbers = (
     <>
       <td className="num">{formatCount(usage.requests)}</td>
-      <td className="num">{formatCount(tokensOf(usage))}</td>
+      <td className="num">{formatCount(usage.tokens_in)}</td>
+      <td className="num">{formatCount(usage.tokens_out)}</td>
       <td className="num">{formatUsageCost(costOf(usage, priceList))}</td>
-      <td className="num">{formatAnswered(usage)}</td>
       <td className="num">{formatTook(usage.median_ms)}</td>
       <td className="num muted">{formatWhen(usage.last_request)}</td>
     </>

@@ -115,7 +115,7 @@ describe("Usage page: the tiles", () => {
     expect(screen.getByRole("combobox", { name: "Timeframe" })).toHaveTextContent("1 month");
     expect(screen.getByText("Added up from the request log.")).toBeInTheDocument();
     expect(tile("Cost (demo)")).toEqual(["$1.9358", "real $0.0039"]);
-    expect(tile("Tokens")).toEqual(["17,139", "9,947 in · 7,192 out"]);
+    expect(tile("Tokens")).toEqual(["17,139", "In 9,947 Out 7,192"]); // 9,947 + 7,192 = 17,139
     expect(tile("Requests")).toEqual(["648", "$0.0030 each on average"]);
     expect(tile("Answered")).toEqual(["85.0%", "62 refused · 35 failed"]);
     expect(tile("Reply time, p95")).toEqual(["3.9 s", "median 2.1 s"]);
@@ -135,7 +135,6 @@ describe("Usage page: the tiles", () => {
     await openUsage(answer(report({ total: { ...TOTAL, ...almost }, apps: [{ ...PILOT, ...almost }] })));
 
     expect(tile("Answered")[0]).toBe("99.9%");
-    expect(tableOf("By app")[0][4]).toBe("99.9%");
   });
 
   it("shows dashes while nothing has finished", async () => {
@@ -144,7 +143,7 @@ describe("Usage page: the tiles", () => {
 
     expect(tile("Answered")[0]).toBe("—");
     expect(tile("Reply time, p95")).toEqual(["—", ""]);
-    expect(tableOf("By app")[0].slice(4, 6)).toEqual(["—", "—"]);
+    expect(tableOf("By app")[0][5]).toBe("—"); // the median reply
   });
 
   /** The points of the small line in the Tokens tile, each as [x, y]. */
@@ -404,7 +403,7 @@ describe("Usage page: by model and why", () => {
     ];
     await openUsage(answer(report({ reasons })));
 
-    expect(tableOf("By model")).toEqual([["northwind-1 Northwind AI", "551", "17,139", "$1.9358", "2.1 s"]]);
+    expect(tableOf("By model")).toEqual([["northwind-1 Northwind AI", "551", "9,947", "7,192", "$1.9358", "2.1 s"]]);
     const why = card("Why refused or failed");
     expect(why.getByText("97 requests")).toBeInTheDocument();
     expect(why.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -434,10 +433,10 @@ describe("Usage page: by app", () => {
     await openUsage();
 
     expect(card("By app").getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(
-      ["App", "Requests", "Tokens", "Cost (demo)", "Answered", "Median reply", "Last request", ""]
+      ["App", "Requests", "Tokens in", "Tokens out", "Cost (demo)", "Median reply", "Last request", ""]
     );
     expect(tableOf("By app")[0].slice(0, -1)).toEqual(
-      ["PPilot", "648", "17,139", "$1.9358", "85.0%", "2.1 s", "22 Dec 23:15"]
+      ["PPilot", "648", "9,947", "7,192", "$1.9358", "2.1 s", "22 Dec 23:15"]
     );
   });
 

@@ -70,9 +70,23 @@
       overflow-wrap: anywhere;
     }
 
-    /* A line keeps its place when there's nothing to say. */
+    /* A line keeps its place when there's nothing to say, and the small lines of all tiles stand level: as high as
+       the tokens in and out, which are bigger than the other notes. */
     & .note {
-      min-height: 1.5em;
+      min-height: 22px;
+    }
+
+    & .in-out {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 14px;
+      font-size: 14px;
+
+      & b {
+        color: var(--text);
+        font-size: 15px;
+        font-weight: 600;
+      }
     }
 
     & .small-line {
