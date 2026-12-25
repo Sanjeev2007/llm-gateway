@@ -48,6 +48,7 @@
   --sheen: linear-gradient(200deg, #ffffff14, #ffffff00 40%, #00000024 75%, #ffffff05);
   --glint: linear-gradient(200deg, #ffffff38, #ffffff00 60%);
   --shine: #475569e6; /* a card's corner under the pointer */
+  --loop: #1e293b; /* the light that circles a selected box (LoopLight.tsx) */
   /* A card: satin at the top, flat where the text and tables are, a lit edge and a fine layered shadow. A tile
      under the pointer gets the deeper one. */
   --card-face: linear-gradient(200deg, #ffffffb3, #ffffff00 100px), var(--panel);
@@ -138,6 +139,7 @@ html.dark {
   --sheen: linear-gradient(200deg, #ffffff1f, #ffffff00 55%, #0000001f);
   --glint: linear-gradient(200deg, #ffffff1a, #ffffff00 60%);
   --shine: #ffffffe6;
+  --loop: #ffffff;
   /* On black no wash and no shadow: a sheen at the corner, and an edge that is lit there and fades out. */
   --card-face:
     radial-gradient(110px circle at 100% 0, #ffffff0a, transparent 70%) padding-box,
