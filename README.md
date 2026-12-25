@@ -4,7 +4,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/live-map-light.webp">
-  <img src="docs/images/live-map-dark.webp" width="100%" alt="The Live map: bands from twelve apps run through the gateway to OpenAI, Anthropic and the fake provider, with four number tiles above">
+  <img src="docs/images/live-map-dark.webp" width="100%" alt="The Live map: bands from twelve apps, thicker for a bigger budget, run through the gateway to OpenAI, Anthropic and the fake provider, with four number tiles above">
 </picture>
 
 <sub>The Live map with sample data and demo prices.</sub>
@@ -20,18 +20,20 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 - **Outage switch:** an admin marks a provider as down, and its requests go to the backup model.
 - **Fake provider** that can be slow, stay silent, stop halfway or return errors on command.
 - **Dashboard:** Live map, Usage, Requests, Apps, Providers, People and Audit, in dark and light.
-- **Search:** in the Apps and People searches, fields like `status:unused` or `role:admin` can be typed.
+- **Live map:** bands show each app's monthly budget, money spent or requests. It opens on budgets, and can show one provider.
+- **Usage:** cost, tokens in and out, requests and reply times, for all providers or one.
+- **Search:** Apps and People take fields like `status:unused` or `role:admin`. Requests takes `App:` and `Developer:`, and can be grouped by app or provider.
 - **People:** the first account is the admin. Others wait for approval. Admins change things, viewers only look.
 - **Audit:** who changed what and when. The database refuses to change or delete an entry.
 
-<p><img src="docs/images/usage.webp" width="100%" alt="Usage page: cost, tokens, requests, answered and reply time, with graphs per day"></p>
+<p><img src="docs/images/usage.webp" width="100%" alt="Usage page: cost, tokens, requests and reply time, with graphs per day"></p>
 
 <p>
   <img src="docs/images/apps.webp" width="49%" alt="Apps page: each app with its key's first letters, requests and spending">
   <img src="docs/images/app-settings.webp" width="49%" alt="One app's settings: its key, developers and a budget for each provider">
 </p>
 <p>
-  <img src="docs/images/requests.webp" width="49%" alt="Requests page: every request with status, tokens, cost and time">
+  <img src="docs/images/requests.webp" width="49%" alt="Requests page: a search box, a grouping pick, and every request with status, tokens, cost and time">
   <img src="docs/images/audit.webp" width="49%" alt="Audit page: who did what and when">
 </p>
 
@@ -293,7 +295,7 @@ Open http://127.0.0.1:8101. It uses the fake provider, so its "questions" repeat
 - Limits on requests, tokens and requests at once. Each app's limits are saved but not enforced.
 - Protection against floods and password guessing
 - Streaming replies
-- A step-by-step trace of each request, and request filters by app and status
+- A step-by-step trace of each request, and request filters by status
 - Budget warnings and emails. An alert level can be set, but nothing is sent.
 - A Live map that updates by itself. Today it shows the moment it was loaded.
 - More on the Usage page, such as CSV download
