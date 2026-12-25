@@ -161,8 +161,9 @@ type Columns = ReturnType<typeof columns>;
 function columns(width: number) {
   const within = (least: number, ofMockup: number) =>
     Math.min(ofMockup, Math.max(least, (width * ofMockup) / MOCKUP_WIDTH));
-  // The names keep most of their room in a narrower card, and the bands give theirs up.
-  const start = within(280, 330);
+  // The names keep most of their room in a narrower card, and the bands give theirs up. They have a little more
+  // than in the mockup, as a busy app's is written bigger.
+  const start = within(300, 340);
   const end = width - within(244, 281);
   // The mockup's bands are 260 long on the left, of 424 on both sides together.
   const gateway = start + ((end - start - BOX_WIDTH) * 260) / 424;
@@ -231,7 +232,7 @@ export function LiveMapBands(traffic: Traffic) {
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
-  const busiest = Math.max(1, ...left.map((row) => row.requests));
+  const busiest = Math.max(1, ...apps.map((app) => app.requests)); // of the apps with a band of their own
   const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, gateway.requests);
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
@@ -294,7 +295,7 @@ export function LiveMapBands(traffic: Traffic) {
                 place={leftPlaces[i]}
                 x={x}
                 band={leftDrawn[i]}
-                size={Math.sqrt(row.requests / busiest)}
+                size={Math.min(1, Math.sqrt(row.requests / busiest))}
                 events={flow(row.key)}
                 drawn={drawn}
               />
@@ -345,10 +346,13 @@ function Sweeping({ band }: { band: DrawnBand }) {
   );
 }
 
-// `size`: the square root of the row's requests beside the busiest row's, from 0 to 1. With the square root, a
-// quiet app's name stays easy to read beside a busy one's.
+// `size`: the square root of the row's requests beside the busiest app's, from 0 to 1. With the square root, a
+// quiet app's name stays easy to read beside a busy one's. The other busy apps together and the unknown keys don't
+// set the scale, or they'd make every app's name small, and they stop at 1.
+// A name is also never bigger than its row has room for: 15/19 of its height, so 15px in the lowest row.
 function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow> & { size: number }) {
   const { room, middle } = place;
+  const fits = Math.min(size, ((room * 15) / 19 - 13) / 4); // the size at which the name still fits its row
   const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
   const shared = { ...events, "aria-label": label, style: toned(band.colour) };
   const drawing = (
@@ -361,12 +365,12 @@ function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow
           <span
             className="map-name"
             title={row.name}
-            style={{ fontSize: 13 + 4 * size, fontWeight: Math.round(450 + 170 * size) }}
+            style={{ fontSize: 13 + 4 * fits, fontWeight: Math.round(450 + 170 * fits) }}
           >
             {row.name}
           </span>
           {row.added && <span className="pill">Added</span>}
-          <span className="map-count" style={{ fontSize: 12.5 + 2.5 * size }}>
+          <span className="map-count" style={{ fontSize: 12.5 + 2.5 * fits }}>
             {formatCount(row.requests)}
           </span>
         </div>
