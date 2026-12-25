@@ -186,6 +186,25 @@ describe("the People page", () => {
     expect(screen.getByLabelText("Search people")).toHaveValue("zz");
   });
 
+  it("doesn't say No one matches while a newer search is awaited", async () => {
+    const later = held();
+    const none = { waiting: part([]), people: part([]), blocked: part([]) };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer(LISTS)],
+      "/api/people?search=zz": [answer(none)],
+      "/api/people?search=zzz": [later.reply],
+    });
+    await open("/people");
+    await search("zz");
+
+    await search("zzz");
+    expect(screen.queryByText("No one matches")).not.toBeInTheDocument();
+
+    await later.release(answer(none));
+    expect(screen.getByText("No one matches")).toBeInTheDocument();
+  });
+
   const toggle = (title: string) => screen.getByRole("button", { name: title });
   const TITLES = ["Waiting for approval", "People", "Blocked"];
 
