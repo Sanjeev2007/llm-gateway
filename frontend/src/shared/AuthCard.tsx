@@ -1,5 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
-import { useState, type ReactNode } from "react";
+import { createContext, useState, type ReactNode } from "react";
 import { GatewayError } from "../api";
 import "./auth.css";
 import { ErrorMessage } from "./ErrorMessage";
@@ -44,6 +44,9 @@ export function useGatewayAction() {
   return { busy, error, run };
 }
 
+// Whether the form is being sent, for the boxes in it.
+export const Sending = createContext(false);
+
 interface AuthFormProps {
   title: string;
   message?: string;
@@ -74,7 +77,7 @@ export function AuthForm({ title, message, send, onDone, children }: AuthFormPro
       {error && (
         <ErrorMessage>{error}</ErrorMessage>
       )}
-      {children}
+      <Sending value={busy}>{children}</Sending>
       <Button type="submit" data-variant="solid" disabled={busy}>
         {title}
       </Button>

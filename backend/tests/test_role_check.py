@@ -14,7 +14,12 @@ FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json
 NOT_THE_DASHBOARD = {("GET", "/health"), ("POST", "/v1/chat/completions")} | {
     (method, path) for method in ("GET", "HEAD") for path in FASTAPIS_OWN_PAGES
 }
-OPEN_WITHOUT_A_LOGIN = {("POST", "/api/sign-up"), ("POST", "/api/login"), ("POST", "/api/logout")}
+OPEN_WITHOUT_A_LOGIN = {
+    ("POST", "/api/sign-up"),
+    ("POST", "/api/sign-up/check"),  # says only whether what's typed is taken, as signing up would
+    ("POST", "/api/login"),
+    ("POST", "/api/logout"),
+}
 OPEN_WHILE_WAITING = {("GET", "/api/me")}
 FAKE_MODE = ("PUT", "/api/providers/northwind/mode")
 # Changes nothing: a POST only to keep what's typed out of the address.

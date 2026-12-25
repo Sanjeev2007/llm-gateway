@@ -7,14 +7,14 @@ import { useEffect, useMemo, useState } from "react";
  */
 export function useGatewayProblem(
   typed: string | undefined,
-  ask: (typed: string) => Promise<{ problem: string | null }>
+  ask?: (typed: string) => Promise<{ problem: string | null }>
 ) {
   // A new one for every change, so that an answer about an earlier text doesn't show, also after typing it back.
   const change = useMemo(() => ({}), [typed]);
   const [answer, setAnswer] = useState<{ change: object; problem: string | null }>();
 
   useEffect(() => {
-    if (typed === undefined) return;
+    if (typed === undefined || !ask) return;
     let late = false;
     const timer = setTimeout(async () => {
       try {

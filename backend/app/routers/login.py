@@ -9,7 +9,7 @@ from pydantic import TypeAdapter, ValidationError
 from app.core.dashboard_errors import wrong_details
 from app.core.login_cookie import clear_login_cookie, read_login_cookie, set_login_cookie
 from app.models import DashboardUser
-from app.schemas.login import LogIn, SignUp, Username
+from app.schemas.login import LogIn, SignUp, SignUpCheck, Username
 from app.services import logins, people
 from app.services.role_check import LoggedIn
 
@@ -28,6 +28,13 @@ async def sign_up(details: SignUp, request: Request, response: Response) -> dict
     )
     set_login_cookie(request, response, cookie_secret)
     return _describe(person)
+
+
+# Open to anyone, like sign-up itself. A POST, so that what's typed is in no address and no log.
+@router.post("/sign-up/check")
+async def check_sign_up(typed: SignUpCheck, request: Request) -> dict:
+    async with request.app.state.session_factory() as session:
+        return {"problem": await people.sign_up_problem(session, typed.username, typed.email)}
 
 
 @router.post("/login")

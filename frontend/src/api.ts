@@ -386,6 +386,11 @@ export function signUp(username: string, password: string, email: string) {
   return callGateway<Person>("POST", "/api/sign-up", { username, password, email });
 }
 
+// What signing up would say about one of its boxes, while it's typed. Needs no login.
+export function checkSignUp(box: { username: string } | { email: string }) {
+  return callGateway<Checked>("POST", "/api/sign-up/check", box);
+}
+
 export function logIn(username: string, password: string) {
   return callGateway<Person>("POST", "/api/login", { username, password });
 }

@@ -199,17 +199,30 @@ async def sign_up(
     return person, cookie_secret
 
 
-async def _is_blocked(session: AsyncSession, username: str, email: str) -> bool:
-    """Is the username or the email a rejected person's? Capitals don't count."""
-    query = select(DashboardUser.id).where(
-        DashboardUser.status == "rejected",
-        or_(
-            func.lower(DashboardUser.username) == func.lower(username),
-            func.lower(DashboardUser.email) == func.lower(email),
-        ),
+def _has_one_of(username: str | None, email: str | None) -> ColumnElement[bool]:
+    """Is this the person's username or email? Capitals don't count, as in the unique indexes. None matches nobody."""
+    return or_(
+        func.lower(DashboardUser.username) == func.lower(username),
+        func.lower(DashboardUser.email) == func.lower(email),
     )
+
+
+async def _is_blocked(session: AsyncSession, username: str | None, email: str | None) -> bool:
+    """Is the username or the email a rejected person's?"""
+    query = select(DashboardUser.id).where(DashboardUser.status == "rejected", _has_one_of(username, email))
     # Two rows can match: one by the username, another by the email.
     return await session.scalar(query.limit(1)) is not None
+
+
+async def sign_up_problem(session: AsyncSession, username: str | None, email: str | None) -> str | None:
+    """What signing up would say about this username or email, or nothing.
+
+    It only reads and locks nothing, and tells nothing about whose it is: signing up still decides.
+    """
+    if await _is_blocked(session, username, email):
+        return blocked().message
+    taken = select(DashboardUser.id).where(_has_one_of(username, email)).limit(1)
+    return None if await session.scalar(taken) is None else already_taken().message
 
 
 async def _lock_person(session: AsyncSession, username: str) -> DashboardUser:

@@ -3,7 +3,7 @@ import re
 from typing import Annotated
 import unicodedata
 
-from pydantic import AfterValidator, BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, StringConstraints, model_validator
 from pydantic_core import PydanticCustomError
 
 
@@ -39,6 +39,19 @@ class SignUp(BaseModel):
     username: Username
     password: Password
     email: Email
+
+
+class SignUpCheck(BaseModel):
+    """One box of the sign-up form, asked about while it's typed. One at a time: never the two together."""
+
+    username: Username | None = None
+    email: Email | None = None
+
+    @model_validator(mode="after")
+    def _check_one(self):
+        if (self.username is None) == (self.email is None):
+            raise PydanticCustomError("not_one_box", "send a username or an email, one of the two")
+        return self
 
 
 class LogIn(BaseModel):

@@ -1,8 +1,10 @@
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
-import { useState } from "react";
+import { useContext, useRef, useState } from "react";
+import { Sending } from "./AuthCard";
 import { newPasswordProblem } from "./boxChecks";
 import { CheckedBox } from "./CheckedBox";
+import { useGatewayProblem } from "./useGatewayProblem";
 import { useLateProblem } from "./useLateProblem";
 
 interface TextFieldProps {
@@ -10,11 +12,25 @@ interface TextFieldProps {
   label: string;
   type?: "email";
   check: (typed: string) => string | undefined;
+  // What the gateway would say about it, like a username that's taken.
+  ask?: (typed: string) => Promise<{ problem: string | null }>;
 }
 
-export function TextField({ name, label, type, check }: TextFieldProps) {
+export function TextField({ name, label, type, check, ask }: TextFieldProps) {
   // Nothing until it's typed in, so that a box nobody reached stays quiet.
   const [typed, setTyped] = useState<string>();
+  const problem = typed === undefined ? undefined : check(typed);
+  const sending = useRef(false);
+  sending.current = useContext(Sending);
+  const taken = useGatewayProblem(
+    ask && !problem ? typed : undefined,
+    ask &&
+      (async (text) => {
+        const answer = await ask(text);
+        // An answer while the form is being sent is dropped: it could call what was just saved taken.
+        return sending.current ? { problem: null } : answer;
+      })
+  );
 
   return (
     <CheckedBox
@@ -24,7 +40,8 @@ export function TextField({ name, label, type, check }: TextFieldProps) {
       autoComplete={name}
       value={typed ?? ""}
       onChange={(event) => setTyped(event.currentTarget.value)}
-      problem={typed === undefined ? undefined : check(typed)}
+      problem={problem}
+      refused={taken}
     />
   );
 }
