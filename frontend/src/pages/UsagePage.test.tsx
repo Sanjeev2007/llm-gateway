@@ -30,6 +30,8 @@ const TOTAL: UsageTotals = {
   tokens_out: 310,
   real_cost: "0.00002",
   demo_cost: "0.1562",
+  median_ms: 1250,
+  p95_ms: 3810,
 };
 
 function row(app: AppUsage["app"], more: Partial<AppUsage> = {}): AppUsage {
@@ -41,7 +43,7 @@ const usage = (apps: AppUsage[], total: Partial<UsageTotals> = {}, price_list: P
   answer({ price_list, total: { ...TOTAL, ...total }, apps });
 
 async function openUsage(reply: Reply, me: object = ADMIN) {
-  gateway({ "/api/me": [answer(me)], "/api/usage": [reply] });
+  gateway({ "/api/me": [answer(me)], "/api/usage?timeframe=week": [reply] });
   await open("/usage");
 }
 
@@ -120,7 +122,7 @@ describe("Usage page", () => {
 
   it("shows it's loading, then that the gateway can't be reached, and tries again", async () => {
     const first = held();
-    gateway({ "/api/me": [answer(ADMIN)], "/api/usage": [first.reply, unreachable, usage([PILOT])] });
+    gateway({ "/api/me": [answer(ADMIN)], "/api/usage?timeframe=week": [first.reply, unreachable, usage([PILOT])] });
     await open("/usage");
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
 

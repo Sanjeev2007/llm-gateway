@@ -11,6 +11,7 @@ import {
   deleteApp,
   getApp,
   getApps,
+  getAppUsage,
   getAudit,
   getAuditFilters,
   getPeople,
@@ -18,6 +19,7 @@ import {
   getProviders,
   getRequest,
   getRequests,
+  getUsage,
   logIn,
   logOut,
   markProviderDown,
@@ -82,7 +84,7 @@ describe("Calls to the gateway", () => {
   });
 });
 
-describe("Addresses of the People and Audit pages", () => {
+describe("Addresses of the People, Audit and Usage pages", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -99,6 +101,12 @@ describe("Addresses of the People and Audit pages", () => {
       "/api/audit?who=raj&kind=Person&timeframe=custom&from=2026-12-14&to=2026-12-23&before=51",
     ],
     ["the filters' choices", () => getAuditFilters(), "/api/audit/filters"],
+    ["the usage", () => getUsage({ timeframe: "month" }), "/api/usage?timeframe=month"],
+    [
+      "an app's usage",
+      () => getAppUsage(7, { timeframe: "custom", from: "2026-12-14", to: "2026-12-23" }),
+      "/api/apps/7/usage?timeframe=custom&from=2026-12-14&to=2026-12-23",
+    ],
   ])("reads %s", async (_, call, address) => {
     const fetchSpy = answerWith(Response.json({}));
 

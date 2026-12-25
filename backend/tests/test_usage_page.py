@@ -1,4 +1,4 @@
-"""The Usage page (a small part of tasks 83 and 85): the last 7 days of the request log, added up."""
+"""Task 152 (and before it a small part of 83 and 85): the request log of a timeframe added up, for all apps or one."""
 from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -7,6 +7,7 @@ import pytest
 
 from app.core.db import create_session_factory
 from app.models import App, Request, RequestAttempt
+from app.services import usage as usage_service
 from tests.helpers import (
     add_unusable_key,
     another_browser,
@@ -21,7 +22,8 @@ from tests.helpers import (
 )
 
 NOW = datetime(2026, 12, 23, 12, 0).astimezone()
-WEEK = timedelta(days=7)
+MONTH = timedelta(days=30)
+MINUTE = timedelta(minutes=1)
 NOTHING = {
     "requests": 0,
     "done": 0,
@@ -31,7 +33,10 @@ NOTHING = {
     "tokens_out": 0,
     "real_cost": "0.00",
     "demo_cost": "0.00",
+    "median_ms": None,
+    "p95_ms": None,
 }
+ADD_UP = [name for name in NOTHING if not name.endswith("_ms")]  # a reply time of many isn't a sum
 
 
 @pytest.fixture
@@ -57,27 +62,39 @@ async def _add_app(engine, name, *, deleted=False):
     return app_id, await add_unusable_key(engine, app_id, cancelled=deleted)
 
 
-def _attempt(tokens_in, tokens_out, real, demo=None):
+def _attempt(tokens_in, tokens_out, real, demo=None, *, model=None, provider="openai", failed=False):
+    """A try, and the provider it was at."""
     costs = {"real_cost": Decimal(real), "demo_cost": demo and Decimal(demo)}
-    return RequestAttempt(created_at=NOW, input_tokens=tokens_in, output_tokens=tokens_out, **costs)
+    tokens = {"input_tokens": tokens_in, "output_tokens": tokens_out}
+    return provider, RequestAttempt(created_at=NOW, model_name=model, is_failed=failed, **tokens, **costs)
 
 
-async def _add_request(engine, key_id, status="done", *attempts, sent_at=NOW):
-    """A request with these attempts, all at OpenAI."""
+def _unknown_try(**fields):
+    """A try at OpenAI of which no model, tokens or cost is known."""
+    return "openai", RequestAttempt(created_at=NOW, **fields)
+
+
+async def _add_request(engine, key_id, status="done", *tries, sent_at=NOW, took=None, reason=None):
+    """A request with these tries. `took` is after how many milliseconds its reply came."""
     async with create_session_factory(engine)() as session, session.begin():
-        provider_id = await save_provider(session, "openai")
         request = Request(
-            request_code=str(uuid4()), gateway_key_id=key_id, status=status, prompt="Hi", created_at=sent_at
+            request_code=str(uuid4()),
+            gateway_key_id=key_id,
+            status=status,
+            status_reason=reason,
+            prompt="Hi",
+            created_at=sent_at,
+            replied_at=None if took is None else sent_at + timedelta(milliseconds=took),
         )
         session.add(request)
         await session.flush()
-        for attempt in attempts:
-            attempt.request_id, attempt.ai_provider_id = request.id, provider_id
+        for provider, attempt in tries:
+            attempt.request_id, attempt.ai_provider_id = request.id, await save_provider(session, provider)
             session.add(attempt)
 
 
-async def _usage(browser):
-    answer = await browser.get("/api/usage")
+async def _usage(browser, app_id=None, **asked):
+    answer = await browser.get(f"/api/apps/{app_id}/usage" if app_id else "/api/usage", params=asked)
     assert answer.status_code == 200, answer.text
     return answer.json()
 
@@ -87,21 +104,27 @@ def _names(usage):
 
 
 async def test_no_requests_give_zeros_and_no_rows(admin, engine):
-    await _add_app(engine, "Pilot")
+    app_id, _ = await _add_app(engine, "Pilot")
 
-    assert await _usage(admin) == {"price_list": "real", "total": NOTHING, "apps": []}
+    of_all, of_app = await _usage(admin), await _usage(admin, app_id)
+
+    assert of_all.pop("apps") == []
+    for usage in (of_all, of_app):
+        assert [{**step, "starts_at": None} for step in usage.pop("series")] == [{"starts_at": None, **NOTHING}] * 31
+        assert usage == {"price_list": "real", "step": "day", "total": NOTHING, "models": [], "reasons": []}
 
 
 async def test_an_apps_row_is_its_requests_added_up(admin, engine):
     app_id, key = await _add_app(engine, "Pilot")
-    failed_try = RequestAttempt(created_at=NOW, is_failed=True)  # nothing known about its tokens or cost
+    failed_try = _unknown_try(is_failed=True)
     # Two attempts with the same numbers, which mustn't be taken for one.
-    await _add_request(engine, key, "done", _attempt(100, 20, "0.25", "10"), _attempt(100, 20, "0.25", "10"))
-    await _add_request(engine, key, "done", failed_try, _attempt(7, 3, "0.10", "4"), sent_at=NOW - timedelta(days=2))
-    await _add_request(engine, key, "failed", _attempt(50, 0, "0.05", "2"))
+    await _add_request(engine, key, "done", _attempt(100, 20, "0.25", "10"), _attempt(100, 20, "0.25", "10"), took=100)
+    two_days_ago = NOW - timedelta(days=2)
+    await _add_request(engine, key, "done", failed_try, _attempt(7, 3, "0.10", "4"), sent_at=two_days_ago, took=300)
+    await _add_request(engine, key, "failed", _attempt(50, 0, "0.05", "2"), took=9000)
     await _add_request(engine, key, "refused")
     await _add_request(engine, key, "refused")
-    await _add_request(engine, key, "started", RequestAttempt(created_at=NOW))
+    await _add_request(engine, key, "started", _unknown_try())
 
     usage = await _usage(admin)
 
@@ -117,14 +140,17 @@ async def test_an_apps_row_is_its_requests_added_up(admin, engine):
         "tokens_out": 43,
         "real_cost": "0.65",
         "demo_cost": "26.00",
+        # Of the two that were answered. Halfway between them, and 95% of the way.
+        "median_ms": 200,
+        "p95_ms": 290,
     }
 
 
-async def test_a_request_from_exactly_7_days_ago_counts_and_an_older_one_does_not(admin, engine):
+async def test_without_a_timeframe_a_request_from_exactly_30_days_ago_counts_and_an_older_one_does_not(admin, engine):
     _, key = await _add_app(engine, "Pilot")
     _, old_key = await _add_app(engine, "Only older ones")
-    just_outside = NOW - WEEK - timedelta(microseconds=1)
-    await _add_request(engine, key, "done", _attempt(1, 1, "1"), sent_at=NOW - WEEK)
+    just_outside = NOW - MONTH - timedelta(microseconds=1)
+    await _add_request(engine, key, "done", _attempt(1, 1, "1"), sent_at=NOW - MONTH)
     await _add_request(engine, key, "done", _attempt(10, 10, "10"), sent_at=just_outside)
     await _add_request(engine, old_key, "done", _attempt(10, 10, "10"), sent_at=just_outside)
 
@@ -132,7 +158,7 @@ async def test_a_request_from_exactly_7_days_ago_counts_and_an_older_one_does_no
 
     assert _names(usage) == ["Pilot"]
     assert (usage["total"]["requests"], usage["total"]["tokens_in"], usage["total"]["real_cost"]) == (1, 1, "1.00")
-    assert datetime.fromisoformat(usage["apps"][0]["last_request"]) == NOW - WEEK
+    assert datetime.fromisoformat(usage["apps"][0]["last_request"]) == NOW - MONTH
 
 
 async def test_a_cancelled_key_counts_for_its_app(admin, engine):
@@ -159,8 +185,8 @@ async def test_a_deleted_app_and_made_up_keys_count_and_the_total_is_the_sum_of_
     assert usage["apps"][0]["app"] == {"id": deleted_id, "name": "Old pilot", "deleted": True}
     assert _names(usage) == ["Old pilot", "Pilot", None]
     assert [row["requests"] for row in usage["apps"]] == [1, 1, 2]
-    for name, total in usage["total"].items():
-        assert Decimal(total) == sum(Decimal(row[name]) for row in usage["apps"]), name
+    for name in ADD_UP:
+        assert Decimal(usage["total"][name]) == sum(Decimal(row[name]) for row in usage["apps"]), name
 
 
 @pytest.mark.parametrize(
@@ -215,21 +241,267 @@ async def test_requests_sent_through_the_gateway_show_up(engine, app_key):
 
 
 async def test_a_viewer_sees_the_same_and_others_are_refused(admin, engine):
-    _, key = await _add_app(engine, "Pilot")
+    app_id, key = await _add_app(engine, "Pilot")
     await _add_request(engine, key, "done", _attempt(1, 1, "1"))
 
     async with viewer_of(admin, engine) as viewer:
         assert await _usage(viewer) == await _usage(admin)
+        assert await _usage(viewer, app_id) == await _usage(admin, app_id)
     async with another_browser(admin) as stranger:
         assert refusal_of(await stranger.get("/api/usage"))[:2] == (401, "not_logged_in")
         await sign_up(stranger, "Lea", "lea@example.com")
         assert refusal_of(await stranger.get("/api/usage"))[:2] == (403, "waiting")
 
 
-async def test_more_apps_take_no_more_queries(admin, engine):
+async def test_more_apps_days_and_models_take_no_more_queries(admin, engine):
     for_none = len(await queries_of(admin, _usage))
-    for name in ("One", "Two", "Three"):
+    for days, name in enumerate(("One", "Two", "Three")):
         _, key = await _add_app(engine, name)
-        await _add_request(engine, key, "done", _attempt(1, 1, "1"))
+        await _add_request(engine, key, "done", _attempt(1, 1, "1", model=name), sent_at=NOW - timedelta(days=days))
 
     assert len(await queries_of(admin, _usage)) == for_none
+
+
+def _local(*moment):
+    """A moment on the gateway's own clock."""
+    return datetime(*moment).astimezone()
+
+
+def _starts(usage):
+    return [datetime.fromisoformat(step["starts_at"]) for step in usage["series"]]
+
+
+def _by_start(usage, name):
+    """This number of every step that has one, by when the step starts."""
+    return {start: step[name] for start, step in zip(_starts(usage), usage["series"], strict=True) if step[name]}
+
+
+@pytest.mark.parametrize(
+    ("asked", "step", "first", "second", "steps"),
+    [
+        ({"timeframe": "hour"}, "5-minutes", _local(2026, 12, 23, 11), _local(2026, 12, 23, 11, 5), 12),
+        ({"timeframe": "day"}, "hour", _local(2026, 12, 22, 12), _local(2026, 12, 22, 13), 24),
+        ({"timeframe": "3-days"}, "hour", _local(2026, 12, 20, 12), _local(2026, 12, 20, 13), 72),
+        ({"timeframe": "week"}, "day", _local(2026, 12, 16), _local(2026, 12, 17), 8),
+        ({"timeframe": "month"}, "day", _local(2026, 11, 23), _local(2026, 11, 24), 31),
+        ({"from": "2026-12-01", "to": "2026-12-03"}, "hour", _local(2026, 12, 1), _local(2026, 12, 1, 1), 72),
+        ({"from": "2026-12-01", "to": "2026-12-04"}, "day", _local(2026, 12, 1), _local(2026, 12, 2), 4),
+        # 120 days, and one more.
+        ({"from": "2026-01-01", "to": "2026-04-30"}, "day", _local(2026, 1, 1), _local(2026, 1, 2), 120),
+        ({"from": "2026-01-01", "to": "2026-05-01"}, "month", _local(2026, 1, 1), _local(2026, 2, 1), 5),
+        ({"from": "2006-12-31", "to": "2026-12-23"}, "month", _local(2006, 12, 1), _local(2007, 1, 1), 241),
+    ],
+)
+async def test_the_steps_follow_the_length_of_the_timeframe(admin, asked, step, first, second, steps):
+    usage = await _usage(admin, **{"timeframe": "custom"} | asked)
+
+    assert (usage["step"], _starts(usage)[:2], len(usage["series"])) == (step, [first, second], steps)
+
+
+async def test_steps_start_on_the_clock_and_the_first_and_last_are_cut_off(admin, engine):
+    now = _local(2026, 12, 23, 12, 2, 30)
+    admin.app.state.clock.now = lambda: now
+    await _add_request(engine, None, "refused", sent_at=now - timedelta(minutes=61))
+    await _add_request(engine, None, "refused", sent_at=now - timedelta(minutes=60))
+
+    usage = await _usage(admin, timeframe="hour")
+
+    assert (_starts(usage)[0], _starts(usage)[-1]) == (_local(2026, 12, 23, 11), _local(2026, 12, 23, 12))
+    assert _by_start(usage, "requests") == {_local(2026, 12, 23, 11): 1}
+
+
+async def test_each_step_has_the_numbers_of_its_own_requests_and_they_add_up_to_the_total(admin, engine):
+    _, key = await _add_app(engine, "Pilot")
+    midnight = _local(2026, 12, 20)
+    await _add_request(engine, key, "done", _attempt(1, 2, "0.1", "1"), sent_at=NOW - MONTH, took=100)
+    await _add_request(engine, key, "failed", _attempt(10, 0, "0.2", "2"), sent_at=midnight - timedelta(microseconds=1))
+    await _add_request(engine, key, "done", _attempt(100, 5, "0.3", "3"), sent_at=midnight, took=200)
+    await _add_request(engine, key, "done", _attempt(200, 5, "0.4", "4"), sent_at=midnight + MINUTE, took=400)
+    await _add_request(engine, None, "refused", sent_at=NOW)
+
+    usage = await _usage(admin)
+
+    days = [_local(2026, 11, 23), _local(2026, 12, 19), midnight, _local(2026, 12, 23)]
+    assert _by_start(usage, "requests") == dict(zip(days, (1, 1, 2, 1), strict=True))
+    assert usage["series"][27] == {
+        "starts_at": midnight.isoformat(),
+        "requests": 2,
+        "done": 2,
+        "refused": 0,
+        "failed": 0,
+        "tokens_in": 300,
+        "tokens_out": 10,
+        "real_cost": "0.70",
+        "demo_cost": "7.00",
+        "median_ms": 300,
+        "p95_ms": 390,
+    }
+    for name in ADD_UP:
+        assert Decimal(usage["total"][name]) == sum(Decimal(step[name]) for step in usage["series"]), name
+
+
+@pytest.mark.parametrize("timeframe", ["hour", "day", "3-days", "week", "month"])
+async def test_a_request_at_the_very_last_moment_is_in_the_last_step(admin, engine, timeframe):
+    await _add_request(engine, None, "refused")
+
+    usage = await _usage(admin, timeframe=timeframe)
+
+    assert usage["total"]["requests"] == usage["series"][-1]["requests"] == 1
+
+
+async def test_a_day_when_the_clocks_change_is_one_step(admin, engine, berlin):
+    # The clocks go forward in the night of 29 March, so that day has 23 hours.
+    for sent_at in (_local(2026, 3, 29), _local(2026, 3, 29, 23, 59), _local(2026, 3, 30), _local(2026, 3, 30, 0, 30)):
+        await _add_request(engine, None, "refused", sent_at=sent_at)
+
+    usage = await _usage(admin, **{"timeframe": "custom", "from": "2026-03-27", "to": "2026-03-31"})
+
+    assert _starts(usage) == [_local(2026, 3, day) for day in range(27, 32)]
+    assert _by_start(usage, "requests") == {_local(2026, 3, 29): 2, _local(2026, 3, 30): 2}
+
+
+async def test_three_days_with_the_extra_hour_still_go_per_hour(admin, berlin):
+    usage = await _usage(admin, **{"timeframe": "custom", "from": "2026-10-24", "to": "2026-10-26"})
+
+    assert (usage["step"], len(usage["series"])) == ("hour", 73)
+
+
+async def test_a_request_tried_on_two_models_counts_at_both_and_once_in_the_total(admin, engine):
+    app_id, key = await _add_app(engine, "Pilot")
+    luna = {"model": "gpt-6-luna"}
+    haiku = {"model": "claude-haiku-5-5", "provider": "anthropic"}
+    failed_try = _attempt(10, 1, "0.5", "5", failed=True, **luna)
+    await _add_request(engine, key, "done", failed_try, _attempt(20, 2, "2", "3", **haiku), took=900)
+    # Two tries at one model are one request there.
+    failed_try = _attempt(30, 3, "0.1", "1", failed=True, **luna)
+    await _add_request(engine, key, "done", failed_try, _attempt(40, 4, "0.1", "1", **luna), took=100)
+    # Not answered, so its time isn't a reply time.
+    await _add_request(engine, key, "failed", _attempt(50, 0, "0.1", "1", failed=True, **luna), took=5000)
+    # It failed before any model answered.
+    await _add_request(engine, key, "failed", _unknown_try(is_failed=True))
+
+    usage = await _usage(admin, app_id)
+
+    assert usage["models"] == [
+        {
+            "provider": "anthropic",
+            "model": "claude-haiku-5-5",
+            "requests": 1,
+            "tokens_in": 20,
+            "tokens_out": 2,
+            "real_cost": "2.00",
+            "demo_cost": "3.00",
+            "median_ms": 900,
+        },
+        {
+            "provider": "openai",
+            "model": "gpt-6-luna",
+            "requests": 3,
+            "tokens_in": 130,
+            "tokens_out": 8,
+            "real_cost": "0.80",
+            "demo_cost": "8.00",
+            "median_ms": 500,
+        },
+    ]
+    assert {name: usage["total"][name] for name in ("requests", "tokens_in", "real_cost")} == {
+        "requests": 4,
+        "tokens_in": 150,
+        "real_cost": "2.80",
+    }
+
+
+async def test_a_model_without_an_answered_request_has_no_reply_time(admin, engine):
+    await _add_request(engine, None, "failed", _attempt(1, 0, "0.1", model="gpt-6-luna", failed=True), took=100)
+
+    [model] = (await _usage(admin))["models"]
+
+    assert (model["requests"], model["median_ms"]) == (1, None)
+
+
+async def test_with_demo_prices_the_models_go_by_their_demo_cost(engine, key_secret):
+    async with running_gateway(make_settings(price_list="demo")) as running:
+        await sign_up(running)
+        now = running.app.state.clock.now()
+        await _add_request(engine, None, "done", _attempt(1, 1, "2", "1", model="a"), sent_at=now)
+        await _add_request(engine, None, "done", _attempt(1, 1, "1", "2", model="b"), sent_at=now)
+
+        usage = await _usage(running)
+
+    assert [model["model"] for model in usage["models"]] == ["b", "a"]
+
+
+async def test_reasons_are_the_most_frequent_first_and_only_of_refused_and_failed(admin, engine):
+    await _add_request(engine, None, "done", reason="not a reason")
+    await _add_request(engine, None, "refused", reason="invalid key")
+    for _ in range(2):
+        await _add_request(engine, None, "failed", reason="provider failed")
+
+    assert (await _usage(admin))["reasons"] == [
+        {"status": "failed", "reason": "provider failed", "requests": 2},
+        {"status": "refused", "reason": "invalid key", "requests": 1},
+    ]
+
+
+async def test_after_ten_reasons_the_rest_is_one_row(admin, engine):
+    for reason in "abcdefghij":
+        for _ in range(2):
+            await _add_request(engine, None, "refused", reason=reason)
+    assert len((await _usage(admin))["reasons"]) == 10  # nothing is left for a row of the rest
+
+    for reason in "klm":
+        await _add_request(engine, None, "failed", reason=reason)
+    reasons = (await _usage(admin))["reasons"]
+
+    assert [row["reason"] for row in reasons] == [*"abcdefghij", None]
+    assert reasons[-1] == {"status": None, "reason": None, "requests": 3}
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+async def test_an_apps_own_address_agrees_with_its_row_and_leaves_the_others_out(admin, engine, deleted):
+    app_id, key = await _add_app(engine, "Pilot", deleted=deleted)
+    old_key = await add_unusable_key(engine, app_id, cancelled=True)
+    _, other_key = await _add_app(engine, "Other")
+    await _add_request(engine, key, "done", _attempt(1, 2, "0.1", "3", model="mine"), took=100)
+    await _add_request(engine, old_key, "refused", reason="key cancelled")
+    await _add_request(engine, other_key, "done", _attempt(10, 20, "9", "9", model="other"), took=900)
+    await _add_request(engine, None, "refused", reason="invalid key")
+
+    usage = await _usage(admin, app_id)
+
+    [row] = [row for row in (await _usage(admin))["apps"] if row["app"] and row["app"]["id"] == app_id]
+    assert usage["total"] == {name: row[name] for name in NOTHING}
+    assert (usage["total"]["requests"], usage["series"][-1]["requests"]) == (2, 2)
+    assert [model["model"] for model in usage["models"]] == ["mine"]
+    assert usage["reasons"] == [{"status": "refused", "reason": "key cancelled", "requests": 1}]
+    assert "apps" not in usage
+
+
+async def test_an_app_that_does_not_exist_is_not_found(admin):
+    assert refusal_of(await admin.get("/api/apps/99/usage")) == (404, "not_found", "There is no such app")
+
+
+async def test_both_addresses_take_a_timeframe_and_refuse_a_wrong_one(admin, engine):
+    app_id, key = await _add_app(engine, "Pilot")
+    await _add_request(engine, key, "refused", sent_at=_local(2026, 12, 10, 23, 59))
+    await _add_request(engine, key, "refused", sent_at=_local(2026, 12, 11))
+    the_10th = {"timeframe": "custom", "from": "2026-12-10", "to": "2026-12-10"}
+
+    for address in ("/api/usage", f"/api/apps/{app_id}/usage"):
+        assert (await admin.get(address, params=the_10th)).json()["total"]["requests"] == 1
+        assert refusal_of(await admin.get(address, params={"timeframe": "year"}))[:2] == (400, "bad_request")
+
+
+async def test_a_request_that_arrives_while_adding_up_is_in_no_part_of_the_answer(admin, engine, monkeypatch):
+    _, key = await _add_app(engine, "Pilot")
+    add_up_models = usage_service._models
+
+    async def one_arrives_first(*asked):
+        await _add_request(engine, key, "refused", _attempt(1, 1, "1", model="late"), reason="late")
+        return await add_up_models(*asked)
+
+    monkeypatch.setattr(usage_service, "_models", one_arrives_first)
+
+    usage = await _usage(admin)
+
+    assert (usage["total"], usage["models"], usage["reasons"]) == (NOTHING, [], [])

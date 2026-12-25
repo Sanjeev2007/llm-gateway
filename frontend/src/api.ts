@@ -227,7 +227,7 @@ export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "
   parts: RequestPart[];
 }
 
-// Requests still running count in `requests` only.
+// Requests still running count in `requests` only. The reply times are of the answered ones, null without any.
 export interface UsageTotals {
   requests: number;
   done: number;
@@ -237,6 +237,23 @@ export interface UsageTotals {
   tokens_out: number;
   real_cost: string;
   demo_cost: string;
+  median_ms: number | null;
+  p95_ms: number | null;
+}
+
+// When it starts can be before the timeframe does, which cuts off the first step.
+export type UsageStep = UsageTotals & { starts_at: string };
+
+// `requests` counts each request that tried this model once.
+export type ModelUsage = Pick<
+  UsageTotals,
+  "requests" | "tokens_in" | "tokens_out" | "real_cost" | "demo_cost" | "median_ms"
+> & { provider: Provider; model: string };
+
+export interface UsageReason {
+  status: "refused" | "failed" | null; // null: all reasons after the ten most frequent, together
+  reason: string | null; // null with a status: no reason was saved
+  requests: number;
 }
 
 export type AppUsage = UsageTotals & {
@@ -244,9 +261,17 @@ export type AppUsage = UsageTotals & {
   last_request: string;
 };
 
-export interface Usage {
+// What the Usage page and an app's page both show.
+export interface UsageReport {
   price_list: PriceList;
+  step: "5-minutes" | "hour" | "day" | "month"; // how long a step of `series` is
   total: UsageTotals;
+  series: UsageStep[]; // every step of the timeframe, oldest first
+  models: ModelUsage[]; // highest cost first
+  reasons: UsageReason[]; // most frequent first
+}
+
+export interface Usage extends UsageReport {
   apps: AppUsage[]; // highest cost first, made-up keys last
 }
 
@@ -499,6 +524,10 @@ export function getRequest(requestId: string) {
   return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
 }
 
-export function getUsage() {
-  return callGateway<Usage>("GET", "/api/usage");
+export function getUsage(timeframe: Timeframe) {
+  return callGateway<Usage>("GET", `/api/usage?${new URLSearchParams({ ...timeframe })}`);
+}
+
+export function getAppUsage(appId: AppId, timeframe: Timeframe) {
+  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${new URLSearchParams({ ...timeframe })}`);
 }

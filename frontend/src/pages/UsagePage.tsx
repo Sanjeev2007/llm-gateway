@@ -13,8 +13,10 @@ import { useLoad } from "../shared/useLoad";
 import "../shared/tiles.css";
 import "./UsagePage.css";
 
+const lastWeek = () => getUsage({ timeframe: "week" });
+
 export default function UsagePage() {
-  const [page, reload] = useLoad(getUsage);
+  const [page, reload] = useLoad(lastWeek);
 
   return (
     <>

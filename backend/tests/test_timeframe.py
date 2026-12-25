@@ -1,6 +1,5 @@
 """Task 132: the start and end of each timeframe, and the parameters an address takes it from."""
 from datetime import date, datetime, timedelta
-import time
 
 from fastapi import FastAPI
 import httpx
@@ -17,16 +16,6 @@ def local(*moment):
 
 
 NOW = local(2026, 12, 24, 15, 30)
-
-
-@pytest.fixture
-def berlin(monkeypatch):
-    """The gateway's time zone for one test: its clocks go forward on 29 March 2026 and back on 25 October."""
-    monkeypatch.setenv("TZ", "Europe/Berlin")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
 
 
 @pytest.mark.parametrize(
