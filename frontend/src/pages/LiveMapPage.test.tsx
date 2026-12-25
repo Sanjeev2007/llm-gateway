@@ -333,6 +333,20 @@ describe("the Live map", () => {
     expect(dimming()).toBe(false);
   });
 
+  it("shows the row pointed at first, and the focused one's numbers again after", async () => {
+    await openBands([app(1, "Pilot"), app(2, "Bot")]);
+    act(() => flow("Pilot:").focus());
+
+    fireEvent.pointerEnter(flow("Bot:"));
+    expect(said()).toMatch(/^Bot:/);
+    expect(flow("Pilot:")).not.toHaveClass("hit");
+
+    fireEvent.pointerLeave(flow("Bot:"));
+    expect(said()).toMatch(/^Pilot:/);
+    expect(flow("Pilot:")).toHaveClass("hit");
+    expect(dimming()).toBe(true);
+  });
+
   it("says a provider's numbers when its band is pointed at", async () => {
     await openBands([app(1, "Pilot")]);
 

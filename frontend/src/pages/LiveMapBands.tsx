@@ -196,8 +196,11 @@ function useWidth() {
 export function LiveMapBands(traffic: Traffic) {
   const { apps, gateway } = traffic;
   const [box, width] = useWidth();
-  // The row that's pointed at or has the keyboard's focus.
-  const [pointed, setPointed] = useState<string | null>(null);
+  // The row under the mouse, and the one with the keyboard's focus. They're kept apart, so that the mouse passing
+  // over another row doesn't lose the focused one.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const pointed = hovered ?? focused;
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
@@ -228,10 +231,10 @@ export function LiveMapBands(traffic: Traffic) {
   }
 
   const point = (key: string) => ({
-    onPointerEnter: () => setPointed(key),
-    onPointerLeave: () => setPointed(null),
-    onFocus: () => setPointed(key),
-    onBlur: () => setPointed(null),
+    onPointerEnter: () => setHovered(key),
+    onPointerLeave: () => setHovered(null),
+    onFocus: () => setFocused(key),
+    onBlur: () => setFocused(null),
   });
   const flow = (key: string) => ({ className: `flow ${pointed === key ? "hit" : ""}`, ...point(key) });
   // As high as the thicker side: deleted apps' requests have a band on the right only.
