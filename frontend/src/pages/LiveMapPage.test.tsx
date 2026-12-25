@@ -1111,3 +1111,18 @@ describe("the Live map's tiles", () => {
     expect(screen.queryByText("Demo prices")).toBeNull();
   });
 });
+
+describe("the Live map: where the timeframe list is", () => {
+  it.each([
+    ["while it loads", () => held().reply],
+    ["when it can't be loaded", () => unreachable],
+    ["with the map", () => traffic([app(1, "Pilot")])],
+  ])("is the first row of the page %s", async (_, reply) => {
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [reply()] });
+
+    await open();
+
+    const list = screen.getByRole("combobox", { name: "Timeframe" });
+    expect(document.querySelector(".live-map")!.firstElementChild!.contains(list)).toBe(true);
+  });
+});

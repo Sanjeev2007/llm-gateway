@@ -10,7 +10,7 @@ import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
-import { TimeframePicker, type Timeframe } from "../shared/TimeframePicker";
+import type { Timeframe } from "../shared/TimeframePicker";
 import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
 import { costOf, formatAnswered, formatUsageCost, tokensOf } from "./usage/usageWords";
 import "./UsagePage.css";
@@ -24,11 +24,9 @@ export default function UsagePage() {
 
   return (
     <>
-      <PageHead title="Usage" description="Added up from the request log.">
-        <TimeframePicker value={timeframe} onPick={setTimeframe} />
-      </PageHead>
+      <PageHead title="Usage" description="Added up from the request log." />
       <div className="usage">
-        <UsageOfTimeframe page="usage" timeframe={timeframe} ask={getUsage}>
+        <UsageOfTimeframe page="usage" timeframe={timeframe} onPick={setTimeframe} ask={getUsage}>
           {(usage) => (
             <>
               {usage.price_list === "demo" && <DemoTag />}

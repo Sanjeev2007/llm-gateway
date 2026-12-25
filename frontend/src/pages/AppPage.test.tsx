@@ -1264,6 +1264,13 @@ describe("an app's page: the two tabs", () => {
     expect(screen.queryByLabelText("App name")).not.toBeInTheDocument();
   });
 
+  it("has the timeframe list as the Usage tab's first row", async () => {
+    await openUsageTab();
+
+    const list = screen.getByRole("combobox", { name: "Timeframe" });
+    expect(list.closest(".usage")!.firstElementChild!.contains(list)).toBe(true);
+  });
+
   it("opens on Usage from the Apps list", async () => {
     const row = {
       id: 1, name: "Survey chat", status: "active", key_start: null, key_state: "none", developers: 0,

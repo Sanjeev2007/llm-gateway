@@ -10,6 +10,11 @@
   --a5: #d1508f;
   --node: #c4c4c4;
 
+  /* The page's first row, as far from the tiles as the cards are from each other. */
+  & > .timeframe {
+    margin-bottom: 16px;
+  }
+
   /* Four tiles side by side, or two by two where there's less room. */
   .tiles-box {
     container-type: inline-size;

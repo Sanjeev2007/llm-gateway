@@ -7,7 +7,7 @@ import { LoadingCards } from "../shared/LoadingCards";
 import { NotFound } from "../shared/NotFound";
 import PageHead from "../shared/PageHead";
 import { TimeAgo } from "../shared/TimeAgo";
-import { TimeframePicker, type Timeframe } from "../shared/TimeframePicker";
+import type { Timeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useAct, type Act } from "../shared/useAct";
 import { useAddress } from "../shared/useAddress";
@@ -95,9 +95,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             "Never used"
           )
         }
-      >
-        {tab === "usage" && <TimeframePicker value={timeframe} onPick={setTimeframe} />}
-      </PageHead>
+      />
 
       <Tabs
         value={tab}
@@ -110,7 +108,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
         </TabsList>
         <TabsPanel value="usage">
           <div className="usage">
-            <UsageOfTimeframe page="app usage" timeframe={timeframe} ask={askUsage} />
+            <UsageOfTimeframe page="app usage" timeframe={timeframe} onPick={setTimeframe} ask={askUsage} />
             <BudgetThisMonth app={app} />
           </div>
         </TabsPanel>

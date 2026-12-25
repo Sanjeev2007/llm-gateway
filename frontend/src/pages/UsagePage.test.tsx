@@ -502,3 +502,20 @@ describe("Usage page: who and when", () => {
     expect(tile("Requests")[0]).toBe("648");
   });
 });
+
+describe("Usage page: where the timeframe list is", () => {
+  const list = () => screen.getByRole("combobox", { name: "Timeframe" });
+  // The first thing under the page's head, so before the keyboard or a screen reader gets to any number.
+  const firstOfPage = () => list().closest(".usage")!.firstElementChild!.contains(list());
+
+  it.each([
+    ["while it loads", () => held().reply],
+    ["when it can't be loaded", () => unreachable],
+    ["without usage", () => answer(report({ total: { ...TOTAL, requests: 0 }, series: [], apps: [] }))],
+    ["with numbers", () => answer(report())],
+  ])("is the first row of the page %s", async (_, reply) => {
+    await openUsage(reply());
+
+    expect(firstOfPage()).toBe(true);
+  });
+});

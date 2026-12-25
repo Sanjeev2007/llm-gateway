@@ -68,9 +68,8 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
       <PageHead
         title="Live map"
         description="Which apps are calling, and which provider is answering, as of when it was loaded."
-      >
-        <TimeframePicker value={timeframe} onPick={setTimeframe} />
-      </PageHead>
+      />
+      <TimeframePicker value={timeframe} onPick={setTimeframe} />
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
