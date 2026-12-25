@@ -20,8 +20,13 @@
   font-size: 13px;
   font-weight: 400;
   letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A count or a mark in a wider title is as wide as other text. */
+.count,
+.pill {
+  font-stretch: var(--text-width);
 }
 
 /* In a title. */
@@ -66,7 +71,6 @@ h1 .count {
   & td {
     padding: 7px 16px;
     border-bottom: 1px solid var(--border);
-    font-variant-numeric: tabular-nums;
     vertical-align: middle;
     white-space: nowrap;
   }

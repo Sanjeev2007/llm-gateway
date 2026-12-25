@@ -23,7 +23,6 @@
     & :is(.l, .s) {
       color: var(--faint);
       font-size: 13px;
-      font-variant-numeric: tabular-nums;
     }
 
     & .v {
@@ -33,7 +32,6 @@
       gap: 6px;
       min-height: 26px;
       font-weight: 500;
-      font-variant-numeric: tabular-nums;
     }
 
     /* The ID wraps beside its button, not above it. */

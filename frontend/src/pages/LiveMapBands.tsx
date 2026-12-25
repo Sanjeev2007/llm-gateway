@@ -231,6 +231,7 @@ export function LiveMapBands(traffic: Traffic) {
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
+  const busiest = Math.max(1, ...left.map((row) => row.requests));
   const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, gateway.requests);
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
@@ -293,6 +294,7 @@ export function LiveMapBands(traffic: Traffic) {
                 place={leftPlaces[i]}
                 x={x}
                 band={leftDrawn[i]}
+                size={Math.sqrt(row.requests / busiest)}
                 events={flow(row.key)}
                 drawn={drawn}
               />
@@ -343,7 +345,9 @@ function Sweeping({ band }: { band: DrawnBand }) {
   );
 }
 
-function LeftBand({ row, place, x, band, events, drawn }: RowProps<LeftRow>) {
+// `size`: the square root of the row's requests beside the busiest row's, from 0 to 1. With the square root, a
+// quiet app's name stays easy to read beside a busy one's.
+function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow> & { size: number }) {
   const { room, middle } = place;
   const label = [leftNumbers(row), row.added && "Added"].filter(Boolean).join(". ");
   const shared = { ...events, "aria-label": label, style: toned(band.colour) };
@@ -354,11 +358,17 @@ function LeftBand({ row, place, x, band, events, drawn }: RowProps<LeftRow>) {
       <Sweeping key={drawn} band={band} />
       <foreignObject x={16} y={middle - 9.5} width={x.start - 28} height={19}>
         <div className="map-label">
-          <span className="map-name" title={row.name}>
+          <span
+            className="map-name"
+            title={row.name}
+            style={{ fontSize: 13 + 4 * size, fontWeight: Math.round(450 + 170 * size) }}
+          >
             {row.name}
           </span>
           {row.added && <span className="pill">Added</span>}
-          <span className="map-count">{formatCount(row.requests)}</span>
+          <span className="map-count" style={{ fontSize: 12.5 + 2.5 * size }}>
+            {formatCount(row.requests)}
+          </span>
         </div>
       </foreignObject>
     </>

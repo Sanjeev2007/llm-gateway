@@ -72,6 +72,11 @@ const flow = (start: string) => flows().find((flow) => flow.getAttribute("aria-l
 const words = (start: string) =>
   [...flow(start).querySelector(".map-label, .map-end")!.children].map((part) => part.textContent);
 const colour = (start: string) => flow(start).style.getPropertyValue("--c");
+// How big a left row's words are: the name's size and weight, and the count's size.
+const sizes = (start: string) => {
+  const [name, count] = flow(start).querySelectorAll<HTMLElement>(".map-name, .map-count");
+  return [name.style.fontSize, name.style.fontWeight, count.style.fontSize];
+};
 // Where each band of a row starts and ends, and how thick it is.
 const bands = (start: string) =>
   [...flow(start).querySelectorAll("path.band")].map((path) => {
@@ -155,6 +160,35 @@ describe("the Live map", () => {
     await openBands([app(1, "Pilot")], { otherApps: others(1) });
 
     expect(words("1 other busy app:")).toEqual(["1 other busy app", "1"]);
+  });
+
+  it("writes a name and its count bigger the more requests it has, by the square root beside the busiest", async () => {
+    await openBands([
+      app(4, "Busiest", { requests: 400 }),
+      app(7, "Quarter", { requests: 100 }),
+      app(9, "Quiet", { requests: 0 }),
+    ]);
+
+    expect(sizes("Busiest:")).toEqual(["17px", "620", "15px"]);
+    expect(sizes("Quarter:")).toEqual(["15px", "535", "13.75px"]);
+    expect(sizes("Quiet:")).toEqual(["13px", "450", "12.5px"]);
+  });
+
+  it("sizes the other busy apps and the unknown keys by the same rule as an app", async () => {
+    await openBands([app(1, "Pilot", { requests: 100 })], {
+      otherApps: [{ id: 30, requests: 400, refused: 0, failed: 0 }],
+      unknown_key: 25,
+    });
+
+    expect(sizes("1 other busy app:")).toEqual(["17px", "620", "15px"]);
+    expect(sizes("Pilot:")).toEqual(["15px", "535", "13.75px"]);
+    expect(sizes("Unknown key:")).toEqual(["14px", "493", "13.125px"]);
+  });
+
+  it("writes every name at its smallest when nothing has sent a request", async () => {
+    await openBands([app(1, "Pilot", { requests: 0 })], { requests: 0 });
+
+    expect(sizes("Pilot:")).toEqual(["13px", "450", "12.5px"]);
   });
 
   it("has no row for other busy apps or unknown keys when there are none", async () => {

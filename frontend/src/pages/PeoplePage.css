@@ -20,7 +20,8 @@
 
 /* A list's heading is the button that collapses it, in the look of a heading. */
 .people [data-slot="collapsible-trigger"] {
-  font-size: inherit;
+  font: inherit;
+  letter-spacing: inherit;
 }
 
 /* Collapsed, the heading is the whole card. */

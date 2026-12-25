@@ -64,8 +64,6 @@
   /* An h2 under a page's title, else the page's h1. */
   & :is(h1, h2) {
     margin: 0;
-    font-size: 14px;
-    font-weight: 500;
   }
 
   & p {
