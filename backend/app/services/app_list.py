@@ -2,15 +2,17 @@
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 
-from sqlalchemy import ColumnElement, Select, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, and_, false, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from app.core.clock import day_start
 from app.core.db import read_dict
 from app.core.paging import ROWS_TO_READ, first_page
-from app.core.search import contains
+from app.core.search import contains, field_conditions
 from app.core.text import money_text
 from app.models import App, AppDeveloper, Budget, BudgetMonth, Developer, GatewayKey, Request
 from app.services.keys import key_start
@@ -20,11 +22,20 @@ from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months, bring_du
 ORDER = (App.is_deleted, func.lower(App.name))
 
 
+def _in_use_since(today: date) -> datetime:
+    """An app last used, or added, before this moment is unused: 3 months have gone since that day."""
+    day = add_months(today, -UNUSED_MONTHS_BEFORE_STOP)
+    # On from there while the day's 3 months are over too. At a month's end several days end on the same one:
+    # 3 months after 28, 29 and 30 November is 28 February.
+    while add_months(day, UNUSED_MONTHS_BEFORE_STOP) <= today:
+        day += timedelta(days=1)
+    return day_start(day)
+
+
 def _status(app: App, used_or_added_at: datetime, today: date) -> str:
     if app.is_deleted:
         return "deleted"
-    stops_on = add_months(used_or_added_at.astimezone().date(), UNUSED_MONTHS_BEFORE_STOP)
-    return "unused" if stops_on <= today else "active"
+    return "unused" if used_or_added_at < _in_use_since(today) else "active"
 
 
 def _describe_key(key: GatewayKey | None) -> dict:
@@ -45,14 +56,58 @@ REQUEST_COUNTS = (
 )
 
 
-def _found_by(words: str) -> ColumnElement[bool]:
-    """Any part of the app's name, or of the name or email of a developer who is on it now."""
+# Each key's newest use: only as far back as that one is read, not all it ever sent.
+NEWEST_USE = (
+    select(Request.created_at)
+    .where(Request.gateway_key_id == GatewayKey.id, Request.budget_month_id.is_not(None))
+    .order_by(Request.created_at.desc())
+    .limit(1)
+    .scalar_subquery()
+)
+# When each app was last used, through all of its keys, cancelled ones too. An app without a key isn't in it.
+LAST_USES = select(GatewayKey.app_id, func.max(NEWEST_USE).label("used_at")).group_by(GatewayKey.app_id)
+
+
+def _has_developer(words: str) -> ColumnElement[bool]:
+    """A developer who is on the app now has these words in their name or email."""
     by_developer = (
         select(AppDeveloper.app_id)
         .join(Developer, Developer.id == AppDeveloper.developer_id)
         .where(or_(contains(Developer.name, words), contains(Developer.email, words)))
     )
-    return or_(contains(App.name, words), App.id.in_(by_developer))
+    return App.id.in_(by_developer)
+
+
+def _has_status(word: str, today: date) -> ColumnElement[bool]:
+    """The app's status starts with this word: active, unused or deleted. By the rule of _status, over all apps."""
+    uses = LAST_USES.subquery()
+    added = aliased(App)
+    unused = App.id.in_(
+        select(added.id)
+        .outerjoin(uses, uses.c.app_id == added.id)
+        .where(func.coalesce(uses.c.used_at, added.created_at) < _in_use_since(today))
+    )
+    statuses = {
+        "active": and_(~App.is_deleted, ~unused),
+        "unused": and_(~App.is_deleted, unused),
+        "deleted": App.is_deleted,
+    }
+    return or_(false(), *(fits for status, fits in statuses.items() if status.startswith(word.lower())))
+
+
+def _found_by(words: str) -> ColumnElement[bool]:
+    """Any part of the app's name, or of the name or email of a developer who is on it now."""
+    return or_(contains(App.name, words), _has_developer(words))
+
+
+def _matches(search: str, today: date) -> list[ColumnElement[bool]]:
+    """What the search box takes: name:, developer: and status:, and words for a name or a developer."""
+    fields = {
+        "name": partial(contains, App.name),
+        "developer": _has_developer,
+        "status": partial(_has_status, today=today),
+    }
+    return field_conditions(search, fields, _found_by)
 
 
 async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, datetime | None]:
@@ -60,16 +115,7 @@ async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, date
 
     Through all of an app's keys, cancelled ones too. An app that never had a key isn't in it.
     """
-    # Each key's newest use: only as far back as that one is read, not all it ever sent.
-    newest_use = (
-        select(Request.created_at)
-        .where(Request.gateway_key_id == GatewayKey.id, Request.budget_month_id.is_not(None))
-        .order_by(Request.created_at.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
-    query = select(GatewayKey.app_id, func.max(newest_use)).where(GatewayKey.app_id.in_(app_ids))
-    return await read_dict(session, query.group_by(GatewayKey.app_id))
+    return await read_dict(session, LAST_USES.where(GatewayKey.app_id.in_(app_ids)))
 
 
 def newest_months() -> Select:
@@ -86,9 +132,7 @@ async def list_apps(
     session_factory: async_sessionmaker[AsyncSession], now: datetime, today: date, search: str, after: int | None
 ) -> dict:
     """50 apps, and whether there are more behind these. `after` is the id of the last app shown."""
-    query = select(App).order_by(*ORDER).limit(ROWS_TO_READ)
-    if search:
-        query = query.where(_found_by(search))
+    query = select(App).where(*_matches(search, today)).order_by(*ORDER).limit(ROWS_TO_READ)
     if after is not None:
         # Behind where that app is now, also if it was renamed or deleted and no longer matches.
         last = aliased(App)

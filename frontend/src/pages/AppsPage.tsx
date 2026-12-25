@@ -67,7 +67,7 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
           <div className="filters">
             <SearchBox
               label="Search apps"
-              placeholder={isAdmin ? "App name, developer, or any part of a key" : "App name or developer"}
+              placeholder={isAdmin ? "Name, developer, key, or status:unused" : "Name, developer, or status:unused"}
               start={search}
               onSearch={setSearch}
               onType={dropFound}
