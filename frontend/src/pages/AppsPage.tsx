@@ -15,6 +15,7 @@ import PageHead from "../shared/PageHead";
 import { periodWords } from "../shared/periodWords";
 import { popUpRefusal } from "../shared/PopUp";
 import { SearchBox } from "../shared/SearchBox";
+import { APP_AND_KEY_FIELDS, APP_FIELDS } from "../shared/searchFields";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { timeframeOf, type Timeframe } from "../shared/TimeframePicker";
@@ -115,7 +116,8 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
           <div className="filters">
             <SearchBox
               label="Search apps"
-              placeholder={searchesKeys ? "Name, developer, key, or status:unused" : "Name, developer, or status:unused"}
+              placeholder={searchesKeys ? "Name, developer, key, or Status:unused" : "Name, developer, or Status:unused"}
+              fields={searchesKeys ? APP_AND_KEY_FIELDS : APP_FIELDS}
               start={search}
               onSearch={setSearch}
               onType={dropFound}

@@ -910,6 +910,19 @@ describe("the Live map's search for an app", () => {
     expect(status()).toBe("2 apps");
   });
 
+  it("writes a field's word right, boxes it and asks for that, but not key:, which finds nothing here", async () => {
+    const fetch = server();
+    await open();
+
+    fireEvent.focus(box());
+    fireEvent.input(box(), { target: { value: "name:invoice key:abc" } });
+    await pass(500);
+
+    expect(box()).toHaveValue("Name:invoice key:abc");
+    expect([...document.querySelectorAll(".field-words mark")].map((mark) => mark.textContent)).toEqual(["Name:"]);
+    expect(sent(fetch)).toEqual(["Name:invoice key:abc"]);
+  });
+
   it("asks at once on Enter", async () => {
     const fetch = server();
     await open();

@@ -1,6 +1,8 @@
 import { Input } from "@ui-sdk/react/input";
 import { useEffect, useRef, useState } from "react";
 import Icon from "../Icon";
+import { FieldWords } from "./FieldWords";
+import { withFieldWords, type SearchFields } from "./searchFields";
 import { useTypingPause } from "./useTypingPause";
 import "./SearchBox.css";
 
@@ -15,6 +17,7 @@ interface SearchBoxProps {
   onSearch: (words: string) => void;
   onType?: (typed: string) => void; // every change, at once
   onEnter?: (typed: string) => void; // Enter, also for a text that was searched already
+  fields?: SearchFields; // what can be typed as name:value, if the list knows fields
 }
 
 /**
@@ -23,10 +26,13 @@ interface SearchBoxProps {
  * changes. The text may be part of a key: the browser doesn't keep or spell-check it, and it stays out of the
  * page's address.
  */
-export function SearchBox({ label, placeholder, start = "", onSearch, onType, onEnter }: SearchBoxProps) {
-  const [typed, setTyped] = useState(start);
+export function SearchBox({ label, placeholder, start = "", onSearch, onType, onEnter, fields }: SearchBoxProps) {
+  // A kept search is shown with its field words written right too.
+  const [first] = useState(() => (fields ? withFieldWords(start, fields) : start));
+  const [typed, setTyped] = useState(first);
+  const input = useRef<HTMLInputElement>(null);
   const paused = useTypingPause(typed, SEARCH_PAUSE_MS);
-  const searched = useRef(start);
+  const searched = useRef(first);
 
   function search(text: string) {
     const words = text.trim();
@@ -56,6 +62,7 @@ export function SearchBox({ label, placeholder, start = "", onSearch, onType, on
         <path d="m21 21-4.3-4.3" />
       </Icon>
       <Input
+        ref={input}
         aria-label={label}
         placeholder={placeholder}
         value={typed}
@@ -71,6 +78,7 @@ export function SearchBox({ label, placeholder, start = "", onSearch, onType, on
           }
         }}
       />
+      {fields && <FieldWords input={input} fields={fields} />}
     </form>
   );
 }
