@@ -11,6 +11,7 @@ import {
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { getApps, getLiveMap, type AppName, type LiveMap, type Me } from "../api";
 import Icon from "../Icon";
+import { counted } from "../shared/formatCount";
 import { formatDay } from "../shared/formatWhen";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
@@ -20,7 +21,7 @@ import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/Timefra
 import { Unreachable } from "../shared/Unreachable";
 import { useAddress } from "../shared/useAddress";
 import { useList } from "../shared/useList";
-import { counted, LiveMapBands } from "./LiveMapBands";
+import { LiveMapBands } from "./LiveMapBands";
 import { Tiles } from "./LiveMapTiles";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";

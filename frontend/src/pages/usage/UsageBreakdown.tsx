@@ -1,6 +1,6 @@
 // The usage by model, and why requests were refused or failed.
 import type { UsageReason, UsageReport } from "../../api";
-import { formatCount } from "../../shared/formatCount";
+import { counted, formatCount } from "../../shared/formatCount";
 import { costLabel } from "../../shared/formatMoney";
 import { PROVIDER_LABELS } from "../../shared/providers";
 import { formatTook } from "../../shared/requestLooks";
@@ -66,7 +66,7 @@ function Why({ reasons, unanswered }: { reasons: UsageReason[]; unanswered: numb
     <section className="card">
       <div className="card-h">
         <h2>Why refused or failed</h2>
-        <span className="total">{formatCount(unanswered)} requests</span>
+        <span className="total">{counted(unanswered, "request")}</span>
       </div>
       {reasons.length ? (
         <ul className="reasons">
