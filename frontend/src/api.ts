@@ -171,23 +171,32 @@ export interface LiveMapTiles {
   spent: { amount: string; budget: string }; // this month's, whatever the timeframe
 }
 
-// An app's requests in the timeframe, on the Live map.
+// What the thickness of the Live map's bands stands for: monthly budgets, money spent, or requests.
+export type Measure = "budget" | "spent" | "requests";
+
+// An app's requests in the timeframe, on the Live map. Only on a map of money, each `amount` is there: here the app's
+// budgets or what it spent, at the gateway that of all apps, and at a provider its part.
 export interface AppTraffic {
   id: number;
   requests: number;
   refused: number;
   failed: number;
+  amount?: string;
 }
 
 // Counted over the timeframe asked for, as of when it was asked. `running` is what runs at that moment.
 export interface LiveMap {
   price_list: PriceList;
   tiles: LiveMapTiles;
-  // The 20 busiest apps, equal ones by name, and before them the one asked for with `also`. Never a deleted one.
+  // The 20 biggest by the measure, equal ones by name, and before them the one asked for with `also`. Never a
+  // deleted one.
   apps: (AppName & AppTraffic)[];
-  other_apps: AppTraffic[]; // every other app that sent something, busiest first. Never a deleted one
-  gateway: { running: number; requests: number; refused: number; unknown_key: number }; // made-up keys count too
-  providers: (ProviderState & { answered: number; failed: number })[]; // tries: one that's running is in neither
+  other_apps: AppTraffic[]; // every other app that has some of what's measured, biggest first. Never a deleted one
+  other_apps_amount?: string; // theirs together
+  // Made-up keys count too.
+  gateway: { running: number; requests: number; refused: number; unknown_key: number; amount?: string };
+  // Tries: one that's running is in neither.
+  providers: (ProviderState & { answered: number; failed: number; amount?: string })[];
 }
 
 export type RequestStatus = "started" | "done" | "failed" | "refused";
@@ -457,10 +466,24 @@ type AppId = number | string; // a string when it comes from the page's address
 
 const appPath = (appId: AppId) => `/api/apps/${encodeURIComponent(appId)}`;
 
-// The query that keeps the Apps list to the Live map's "other busy apps", and says of which map: its timeframe and
-// the app added to it. The Apps page has it in its own address too.
-export function otherAppsQuery(timeframe: Timeframe, also?: number) {
-  return `${new URLSearchParams({ others: "true", ...timeframe, ...(also && { also: String(also) }) })}`;
+// Which Live map it is. `also` is the app the search added to it. Without a provider: all of them.
+export interface MapView {
+  timeframe: Timeframe;
+  measure: Measure;
+  also?: number;
+  provider?: Provider;
+}
+
+const mapParameters = ({ timeframe, measure, also, provider }: MapView) => ({
+  measure,
+  ...timeframe,
+  ...(also && { also: String(also) }),
+  ...(provider && { provider }),
+});
+
+// The query that keeps the Apps list to the "other apps" of this Live map. The Apps page has it in its own address too.
+export function otherAppsQuery(view: MapView) {
+  return `${new URLSearchParams({ others: "true", ...mapParameters(view) })}`;
 }
 
 // `search` finds apps by their name or a developer's name or email, and `after` is the last row's app id, for
@@ -555,10 +578,8 @@ export function setFakeMode(mode: FakeMode) {
   return callGateway<{ mode: FakeMode }>("PUT", "/api/providers/northwind/mode", { mode });
 }
 
-// `also` is the app the search added to the map.
-export function getLiveMap(timeframe: Timeframe, also?: number) {
-  const query = new URLSearchParams({ ...timeframe, ...(also && { also: String(also) }) });
-  return callGateway<LiveMap>("GET", `/api/live-map?${query}`);
+export function getLiveMap(view: MapView) {
+  return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams(mapParameters(view))}`);
 }
 
 // `before` is the last row's request ID, for "Load more". `group` keeps the list to one group of the grouped page.

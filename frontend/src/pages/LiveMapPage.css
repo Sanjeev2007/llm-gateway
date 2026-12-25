@@ -1,8 +1,12 @@
 /* Everything is nested under .live-map, so these short names can't clash with another screen's. */
 .live-map {
   /* The page's first row, as far from the tiles as the cards are from each other. */
-  & > .timeframe {
+  & > .page-picks {
     margin-bottom: 16px;
+  }
+
+  & > p.faint {
+    margin: 0 0 16px;
   }
 
   /* Four tiles side by side, or two by two where there's less room. */
@@ -61,13 +65,29 @@
     margin-bottom: 4px;
   }
 
+  .traffic {
+    container-type: inline-size;
+  }
+
   .traffic .card-h {
     padding: 10px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--head-face);
+
+    /* The search and the pick never move, however long the heading and the words at the end are: in one row their
+       columns are as wide for each, and where that has no room, also for two dates, the heading has its own row. */
+    @container (min-width: 1020px) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 280px max-content 160px;
+    }
+
+    & h2 {
+      flex-basis: 100%;
+    }
   }
 
   .thicker {
+    margin-left: auto;
     color: var(--muted);
     font-size: 13px;
   }
@@ -77,7 +97,6 @@
     display: flex;
     align-items: center;
     width: 280px;
-    margin: 0 auto;
 
     & input {
       flex: 1;
@@ -141,6 +160,7 @@
     & .map-count {
       flex: none;
       min-width: 62px;
+      padding-left: 8px;
       color: var(--muted);
       text-align: right;
     }

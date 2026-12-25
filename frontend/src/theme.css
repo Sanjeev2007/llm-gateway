@@ -298,6 +298,17 @@ b {
   background-color: var(--track);
 }
 
+/* Of a few choices side by side, the picked one is inverted. */
+[data-slot="segmented-control-indicator"] {
+  border-color: var(--text);
+  background: var(--sheen), var(--text);
+  box-shadow: var(--raise);
+}
+
+[data-slot="segmented-control-item"][data-checked] {
+  color: var(--bg);
+}
+
 /* A form's box is often empty, or holds only a faint example: then little but its edge says it's there. */
 :is([data-slot="field"] [data-slot="input"], [data-slot="password-input"]) {
   --ui-input: var(--field);

@@ -4,7 +4,6 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import ARRAY, ColumnElement, DateTime, and_, cast, desc, func, literal_column, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import aliased
 
 from app.core.clock import day_start
 from app.core.settings import DEMO_PRICE_LIST
@@ -12,7 +11,7 @@ from app.core.text import money_text
 from app.models import AiProvider, App, GatewayKey, Request, RequestAttempt
 from app.models.providers import provider_id
 from app.services.app_lookup import find_app
-from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms
+from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms, tried_at
 
 TOP_REASONS = 10
 
@@ -197,13 +196,7 @@ async def describe_usage(
         counted_tries = []
         if provider is not None:
             counted_tries.append(RequestAttempt.ai_provider_id == provider_id(provider))
-            # Its own name for the table: two of the queries below read the tries themselves.
-            there = aliased(RequestAttempt)
-            sent.append(
-                select(there.id)
-                .where(there.request_id == Request.id, there.ai_provider_id == provider_id(provider))
-                .exists()
-            )
+            sent.append(tried_at(provider))
         step = _step_for(end - start)
         cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
         starts = _step_starts(step, start, end)

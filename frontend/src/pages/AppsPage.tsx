@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { appChangeCount, getApps, otherAppsQuery, searchKeys, type AppRow, type KeyMatches, type Me } from "../api";
+import { appChangeCount, getApps, otherAppsQuery, searchKeys, type AppRow, type KeyMatches, type MapView, type Me } from "../api";
 import { appIdOf } from "../shared/appIdOf";
 import { DemoTag } from "../shared/DemoTag";
 import { foundBy } from "../shared/foundBy";
@@ -10,15 +10,18 @@ import { formatMoney } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
+import { MEASURES, measureOf } from "../shared/measures";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { periodWords } from "../shared/periodWords";
 import { popUpRefusal } from "../shared/PopUp";
+import { providerOf } from "../shared/ProviderPicker";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { SearchBox } from "../shared/SearchBox";
 import { APP_AND_KEY_FIELDS, APP_FIELDS } from "../shared/searchFields";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
-import { timeframeOf, type Timeframe } from "../shared/TimeframePicker";
+import { timeframeOf } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
@@ -33,10 +36,8 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
   deleted: { word: "Deleted", tone: "" },
 };
 
-// The Apps list kept to the Live map's "other busy apps", as a click on that line opens it.
-interface OtherApps {
-  timeframe: Timeframe; // the map's
-  also?: number; // the app that was added to it
+// The Apps list kept to the "other apps" of this Live map, as a click on that line opens it.
+interface OtherApps extends MapView {
   visit: string; // this visit from the map, by its place in the browser's history
 }
 
@@ -49,16 +50,18 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
   }
   const timeframe = timeframeOf(address.get("timeframe"), address.get("from"), address.get("to"), "3-days");
   const also = appIdOf(address.get("also"));
-  return <AppList key={key} role={role} others={{ timeframe, also, visit: key }} />;
+  const measure = measureOf(address.get("measure"));
+  const provider = providerOf(address.get("provider"));
+  return <AppList key={key} role={role} others={{ timeframe, measure, also, provider, visit: key }} />;
 }
 
 function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   const isAdmin = role === "admin";
-  const searchesKeys = isAdmin && !others; // a key's app may be none of the other busy ones
+  const searchesKeys = isAdmin && !others; // a key's app may be none of the others
   const navigate = useNavigate();
   // What's searched is kept for the whole list, and apart from it for each visit from the map, so Back finds it.
   const visit = others ? ` ${others.visit}` : "";
-  const query = others ? otherAppsQuery(others.timeframe, others.also) : "";
+  const query = others ? otherAppsQuery(others) : "";
   const [search, setSearch] = useKept(`apps search${visit}`, "");
   const load = useCallback(() => getApps(search, undefined, query), [search, query]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
@@ -90,7 +93,10 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
 
   // What an empty list says. An admin is told about Enter, which nothing else on the page says.
   function nothing() {
-    if (loaded?.of === 0) return "No other busy apps in this period any more";
+    if (others && loaded?.of === 0) {
+      const { others: name, followsTimeframe } = MEASURES[others.measure];
+      return `No ${name}s${whichOthers(others)}${followsTimeframe ? " in this period" : ""} any more`;
+    }
     return searchesKeys && !asked ? "No apps match. Press Enter to search the keys." : "No apps match";
   }
 
@@ -107,9 +113,7 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
           {loaded?.price_list === "demo" && <DemoTag />}
           {others && loaded && (
             <div className="from-map">
-              <p>
-                {counted(loaded.of!, "other busy app")} from the Live map, {periodWords(others.timeframe).heading}
-              </p>
+              <p>{fromMap(others, loaded.of!)}</p>
               <Button onClick={() => navigate("/apps")}>Show all apps</Button>
             </div>
           )}
@@ -133,6 +137,16 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
     </>
   );
+}
+
+const whichOthers = ({ measure, provider }: MapView) =>
+  `${MEASURES[measure].which}${provider ? ` at ${PROVIDER_LABELS[provider]}` : ""}`;
+
+// "980 other apps with a budget at OpenAI from the Live map"
+function fromMap(map: MapView, count: number) {
+  const { others, followsTimeframe } = MEASURES[map.measure];
+  const period = followsTimeframe ? `, ${periodWords(map.timeframe).heading}` : "";
+  return `${counted(count, others)}${whichOthers(map)} from the Live map${period}`;
 }
 
 const NO_KEYS: KeyMatches = { matches: [], apps: [] };

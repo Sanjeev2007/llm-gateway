@@ -404,7 +404,8 @@ async def test_usage_puts_no_app_among_the_20_busiest_of_the_live_map(engine, ow
     async with running_gateway() as client:
         await log_in_as(client, "Raj", PASSWORD)
         for timeframe in ("month", "3-days"):
-            busiest = (await client.get("/api/live-map", params={"timeframe": timeframe})).json()["apps"]
+            asked = {"measure": "requests", "timeframe": timeframe}
+            busiest = (await client.get("/api/live-map", params=asked)).json()["apps"]
             # Only the first 100 dummies are the ones `add` gave requests.
             assert len(busiest) == 20
             assert all(int(app["name"][-5:-1]) <= BUSY_APPS for app in busiest), timeframe

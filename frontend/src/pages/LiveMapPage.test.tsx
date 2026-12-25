@@ -11,7 +11,7 @@ import {
   gateway,
   heading,
   held,
-  open,
+  open as openPage,
   pass,
   pickFrom,
   press,
@@ -19,8 +19,8 @@ import {
   widthIs,
 } from "../test-gateway";
 
-const MAP = "/api/live-map?timeframe=3-days";
-const DAY = "/api/live-map?timeframe=day";
+const MAP = "/api/live-map?measure=requests&timeframe=3-days";
+const DAY = "/api/live-map?measure=requests&timeframe=day";
 
 const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
 const openai = (changes = {}) => ({
@@ -61,7 +61,7 @@ const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   return open();
 };
 
-const MAP_NAME = "Requests from apps through the gateway to providers";
+const MAP_NAME = /^(Budgets|Spending|Requests) from apps through the gateway to providers$/;
 const theMap = () => screen.queryByRole("group", { name: MAP_NAME }) as unknown as SVGSVGElement;
 // Everything that can be pointed at, in the order of the map: the left rows, the gateway, the right rows.
 const flows = () => [...theMap().querySelectorAll<SVGElement>(".flow, .map-gateway")];
@@ -97,6 +97,9 @@ const openBands = (
   }: Partial<typeof GATEWAY> & { providers?: ReturnType<typeof openai>[]; otherApps?: object[] } = {}
 ) => openMap(traffic(apps, providers, otherApps, TILES, { ...GATEWAY, ...changes }));
 
+// These tests are about a map of requests, unless they say otherwise. The page itself opens with budgets.
+const open = (path = "/") => openPage(`${path}${path.includes("?") ? "&" : "?"}bands=requests`);
+
 fakeTimersForEachTest();
 
 describe("the Live map", () => {
@@ -108,11 +111,11 @@ describe("the Live map", () => {
     expect(words("Survey chat:")).toEqual(["Survey chat", "3"]);
     expect(words("Pilot:")).toEqual(["Pilot", "1,284"]);
     expect(words("Quiet:")).toEqual(["Quiet", "0"]);
-    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7");
+    expect(screen.getByRole("link", { name: /^Pilot:/ })).toHaveAttribute("href", "/apps/7?provider=all");
     expect([...theMap().querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
-      "/apps/4",
-      "/apps/7",
-      "/apps/9",
+      "/apps/4?provider=all",
+      "/apps/7?provider=all",
+      "/apps/9?provider=all",
     ]);
   });
 
@@ -140,7 +143,7 @@ describe("the Live map", () => {
 
     expect(words("2 other busy apps:")).toEqual(["2 other busy apps", "80"]);
     expect(flow("2 other busy apps:")).toHaveAttribute("aria-label", "2 other busy apps: 80 requests, 4 refused, 6 failed");
-    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps?others=true&timeframe=3-days");
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", "/apps?others=true&measure=requests&timeframe=3-days");
     const [first, second] = bands("2 other busy apps:");
     expect(first.height / second.height).toBeCloseTo(50 / 30);
   });
@@ -149,11 +152,11 @@ describe("the Live map", () => {
     ["timeframe=week&also=7", "timeframe=week&also=7"],
     ["timeframe=custom&from=2026-12-14&to=2026-12-20", "timeframe=custom&from=2026-12-14&to=2026-12-20"],
   ])("says of which map the other apps are: %s", async (shown, linked) => {
-    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?${shown}`]: [traffic([app(7, "Pilot")], undefined, others(2))] });
+    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?measure=requests&${shown}`]: [traffic([app(7, "Pilot")], undefined, others(2))] });
 
     await open(`/?${shown}`);
 
-    expect(flow("2 other busy apps:")).toHaveAttribute("href", `/apps?others=true&${linked}`);
+    expect(flow("2 other busy apps:")).toHaveAttribute("href", `/apps?others=true&measure=requests&${linked}`);
   });
 
   it("says 1 other busy app for one", async () => {
@@ -653,7 +656,7 @@ describe("the Live map", () => {
     ["week", "last 7 days"],
     ["month", "last 30 days"],
   ])("asks for %s from the page's address, and says the %s", async (timeframe, period) => {
-    const address = `/api/live-map?timeframe=${timeframe}`;
+    const address = `/api/live-map?measure=requests&timeframe=${timeframe}`;
     gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
     await open(`/?timeframe=${timeframe}`);
 
@@ -666,7 +669,7 @@ describe("the Live map", () => {
     ["2026-12-14", "2026-12-20", "14 Dec 2026 to 20 Dec 2026"],
     ["2026-12-20", "2026-12-20", "20 Dec 2026"],
   ])("asks for the custom days %s to %s and names them", async (from, to, dates) => {
-    const address = `/api/live-map?timeframe=custom&from=${from}&to=${to}`;
+    const address = `/api/live-map?measure=requests&timeframe=custom&from=${from}&to=${to}`;
     gateway({ "/api/me": [answer(ADMIN)], [address]: [traffic([app(1, "Pilot")])] });
     await open(`/?timeframe=custom&from=${from}&to=${to}`);
 
@@ -680,7 +683,7 @@ describe("the Live map", () => {
     const row = flow("Pilot:");
 
     await pickFrom("Timeframe", "1 day");
-    expect(window.location.search).toBe("?timeframe=day");
+    expect(window.location.search).toBe("?bands=requests&timeframe=day");
     expect(flow("Pilot:")).toBe(row); // not drawn anew
     expect(heading("Traffic, last 3 days")).toBeInTheDocument();
     expect(words("Pilot:")).toEqual(["Pilot", "3"]);
@@ -832,9 +835,213 @@ describe("the Live map", () => {
   });
 });
 
+describe("the Live map's bands of money", () => {
+  const BUDGETS = "/api/live-map?measure=budget&timeframe=3-days";
+  const SPENDING = "/api/live-map?measure=spent&timeframe=3-days";
+  // A map with these amounts: of each app, of the others, of all of them, and of OpenAI and Anthropic.
+  const amounts = (apps: string[], others: string[], othersAmount: string, all: string, [first, second]: string[]) =>
+    answer({
+      price_list: "real",
+      tiles: TILES,
+      apps: apps.map((amount, i) => app(i + 1, `App ${i + 1}`, { amount })),
+      other_apps: others.map((amount, i) => ({ id: 100 + i, requests: 1, refused: 0, failed: 0, amount })),
+      other_apps_amount: othersAmount,
+      gateway: { ...GATEWAY, unknown_key: 5, amount: all },
+      providers: [
+        openai({ failed: 2, amount: first }),
+        anthropic({ amount: second }),
+        northwind({ amount: "0.00" }),
+      ],
+    });
+  const BUDGET_MAP = amounts(["150.00", "50.00", "0.00"], ["30.00", "20.10"], "50.10", "250.10", ["200.00", "50.10"]);
+  const SPENT_MAP = amounts(["0.003", "0.001"], [], "0.00", "0.004", ["0.004", "0.00"]);
+  const NONE = amounts(["0.00"], [], "0.00", "0.00", ["0.00", "0.00"]);
+  const server = (replies: Parameters<typeof gateway>[0] = {}) =>
+    gateway({ "/api/me": [answer(ADMIN)], [BUDGETS]: [BUDGET_MAP], [SPENDING]: [SPENT_MAP], [MAP]: [traffic([app(1, "Pilot")])], ...replies });
+  const pick = async (name: string) => {
+    fireEvent.click(screen.getByRole("radio", { name }));
+    await pass();
+  };
+  const inBox = () => [...flow("Gateway:").querySelectorAll("text")].map((text) => text.textContent);
+
+  it("opens with the monthly budgets, and says so", async () => {
+    server();
+    await openPage();
+
+    expect(screen.getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Budget", "Spent", "Requests"]);
+    expect(screen.getByRole("radio", { name: "Budget" })).toBeChecked();
+    expect(heading("Monthly budgets")).toBeInTheDocument();
+    expect(screen.getByText("Thicker = bigger budget")).toBeInTheDocument();
+    expect(inBox()).toEqual(["Gateway", "$250.10", "a month"]);
+    expect(said()).toBe("2 apps have their own band: 79% of all budgets. Point at a band for its numbers.");
+  });
+
+  it("has a row for each app, the others together and each provider, and none for what has no money", async () => {
+    server();
+    await openPage();
+
+    expect(numbers()).toEqual([
+      "App 1: $150.00 a month",
+      "App 2: $50.00 a month",
+      "App 3: $0.00 a month",
+      "2 other apps: $50.10 a month",
+      "Gateway: $250.10 a month",
+      "OpenAI, gpt-6-luna: $200.00 a month. Up",
+      "Anthropic, claude-haiku-5-5: $50.10 a month. Up",
+      "Northwind AI, northwind-1: $0.00 a month. Fake · Normal",
+    ]);
+    expect(words("App 1:")).toEqual(["App 1", "$150.00"]);
+    expect(words("OpenAI, ")).toEqual(["OpenAIUp", "$200.00 · gpt-6-luna"]);
+    expect(flow("2 other apps:")).toHaveAttribute("href", "/apps?others=true&measure=budget&timeframe=3-days");
+  });
+
+  it("draws the bands as thick as their money is much, and none for $0", async () => {
+    server();
+    await openPage();
+
+    expect(thickness("App 1:") / thickness("App 2:")).toBeCloseTo(3);
+    expect(thickness("OpenAI, ") / thickness("App 2:")).toBeCloseTo(4);
+    const [first, second] = bands("2 other apps:");
+    expect(first.height / second.height).toBeCloseTo(30 / 20.1);
+    expect(bands("App 3:")).toEqual([]);
+    expect(bands("Northwind AI, ")).toEqual([]);
+  });
+
+  it("draws a small total as thick as a big one, and sizes its names alike", async () => {
+    server();
+    await openPage("/?bands=spent");
+
+    expect(thickness("App 1:")).toBeGreaterThan(300);
+    expect(thickness("App 1:") / thickness("App 2:")).toBeCloseTo(3);
+    expect(sizes("App 1:")).toEqual(["17px", "620", "15px"]);
+  });
+
+  it("shows another measure with a click, marks it as the one that's on, and keeps it in the address", async () => {
+    server();
+    await openPage();
+
+    await pick("Spent");
+    expect(screen.getByRole("radio", { name: "Spent" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Budget" })).not.toBeChecked();
+    expect(window.location.search).toBe("?bands=spent");
+    expect(heading("Spent, last 3 days")).toBeInTheDocument();
+    expect(screen.getByText("Thicker = more spent")).toBeInTheDocument();
+    expect(inBox()).toEqual(["Gateway", "$0.0040", "spent"]);
+    expect(numbers()[0]).toBe("App 1: $0.0030 spent");
+    expect(said()).toMatch(/: 100% of all spending\./);
+
+    await pick("Requests");
+    expect(window.location.search).toBe("?bands=requests");
+    expect(heading("Traffic, last 3 days")).toBeInTheDocument();
+    expect(numbers()[0]).toBe("Pilot: 3 requests, 0 refused, 0 failed");
+  });
+
+  it("keeps the old map and its words until the new measure's answer comes", async () => {
+    const slow = held();
+    server({ [SPENDING]: [slow.reply] });
+    await openPage();
+
+    await pick("Spent");
+    expect(screen.getByRole("radio", { name: "Spent" })).toBeChecked();
+    expect(heading("Monthly budgets")).toBeInTheDocument();
+    expect(numbers()[0]).toBe("App 1: $150.00 a month");
+
+    await slow.release(SPENT_MAP);
+    expect(heading("Spent, last 3 days")).toBeInTheDocument();
+    expect(numbers()[0]).toBe("App 1: $0.0030 spent");
+  });
+
+  it("opens with budgets when the address names no measure there is", async () => {
+    server();
+    await openPage("/?bands=height");
+
+    expect(heading("Monthly budgets")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["budget", BUDGETS, "No budgets yet."],
+    ["spent", SPENDING, "Nothing spent in this timeframe."],
+  ])("says when there's no %s, and still has the pick", async (bands, address, none) => {
+    server({ [address]: [NONE] });
+    await openPage(`/?bands=${bands}`);
+
+    expect(said()).toBe(none);
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(theMap().querySelector("path.band")).toBeNull();
+    expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
+  });
+});
+
+describe("the Live map of one provider", () => {
+  const OPENAI = `${MAP}&provider=openai`;
+  const NOTE = "Requests refused before any provider was called aren't in these numbers.";
+  const all = traffic([app(1, "Pilot"), app(2, "Bot")], undefined, others(3));
+  const atOpenai = traffic([app(1, "Pilot")], [openai()], others(2), TILES, { ...GATEWAY, refused: 0 });
+  const server = (replies: Parameters<typeof gateway>[0] = {}) =>
+    gateway({ "/api/me": [answer(ADMIN)], [MAP]: [all], [OPENAI]: [atOpenai], ...replies });
+
+  it("opens with all of them, and shows one with a pick, which stays in the address", async () => {
+    server();
+    await open();
+    expect(screen.getByRole("combobox", { name: "Provider" })).toHaveTextContent("All providers");
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+
+    await pickFrom("Provider", "OpenAI");
+
+    expect(window.location.search).toBe("?bands=requests&provider=openai");
+    expect(numbers().map((each) => each.split(":")[0])).toEqual([
+      "Pilot",
+      "2 other busy apps",
+      "Gateway",
+      "OpenAI, gpt-6-luna",
+    ]);
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+  });
+
+  it("goes back to all of them", async () => {
+    server();
+    await open("/?provider=openai");
+
+    await pickFrom("Provider", "All providers");
+
+    expect(window.location.search).toBe("?bands=requests");
+    expect(flow("Bot:")).toBeInTheDocument();
+  });
+
+  it("takes the provider along to an app's page and to the other apps", async () => {
+    server();
+    await open("/?provider=openai");
+
+    expect(flow("Pilot:")).toHaveAttribute("href", "/apps/1?provider=openai");
+    expect(flow("2 other busy apps:")).toHaveAttribute(
+      "href",
+      "/apps?others=true&measure=requests&timeframe=3-days&provider=openai"
+    );
+  });
+
+  it("shows all of them for a name that's no provider", async () => {
+    server();
+    await open("/?provider=mistral");
+
+    expect(flow("Bot:")).toBeInTheDocument();
+  });
+
+  it("is an empty map when nobody called it, and doesn't say there are no apps", async () => {
+    const none = { running: 0, requests: 0, refused: 0, unknown_key: 0 };
+    server({ [OPENAI]: [traffic([], [openai({ answered: 0 })], [], NO_REQUESTS, none)] });
+    await open("/?provider=openai");
+
+    expect(heading("No apps yet")).not.toBeInTheDocument();
+    expect(numbers()).toEqual(["Gateway: 0 requests, 0 refused, 0 running now", "OpenAI, gpt-6-luna: 0 requests. Up"]);
+    expect(theMap().querySelector("path.band")).toBeNull();
+    expect(document.querySelector(".map-drawing")!.innerHTML).not.toMatch(/NaN|Infinity/);
+    expect(said()).toBe("No requests in this timeframe.");
+  });
+});
+
 describe("the Live map's search for an app", () => {
   const SEARCH = "POST /api/apps/search";
-  const also = (id: number, timeframe = "3-days") => `/api/live-map?timeframe=${timeframe}&also=${id}`;
+  const also = (id: number, timeframe = "3-days") => `/api/live-map?measure=requests&timeframe=${timeframe}&also=${id}`;
   const row = ([id, name, status = "active"]: [id: number, name: string, status?: string], developers: string[] = []) => ({
     id,
     name,
@@ -952,7 +1159,7 @@ describe("the Live map's search for an app", () => {
     await typeSearch("invoice");
     await pick("Invoice bot");
 
-    expect(asked()).toBe("?also=7");
+    expect(asked()).toBe("?bands=requests&also=7");
     expect(names()).toEqual(["Invoice bot", "Pilot"]);
     expect(count("Invoice bot")).toBe("0");
     expect(marked("Invoice bot")).toBeInTheDocument();
@@ -979,7 +1186,7 @@ describe("the Live map's search for an app", () => {
     await hit("ArrowDown");
     await hit("Enter");
 
-    expect(asked()).toBe("?also=8");
+    expect(asked()).toBe("?bands=requests&also=8");
     expect(names()).toEqual(["Invoice helper", "Pilot"]);
   });
 
@@ -1007,7 +1214,7 @@ describe("the Live map's search for an app", () => {
     await typeSearch("helper");
     await pick("Invoice helper");
 
-    expect(asked()).toBe("?also=8");
+    expect(asked()).toBe("?bands=requests&also=8");
     expect(names()).toEqual(["Invoice helper", "Pilot"]);
     expect(box().value).toBe("Invoice helper");
   });
@@ -1101,7 +1308,7 @@ describe("the Live map's search for an app", () => {
     await takeOff();
     await pass(50);
 
-    expect(asked()).toBe("");
+    expect(asked()).toBe("?bands=requests");
     expect(names()).toEqual(["Pilot"]);
     expect(box().value).toBe("");
   });
@@ -1342,7 +1549,7 @@ describe("the Live map's tiles", () => {
   it("don't call a little spending 0% of the budget", async () => {
     await openTiles({ ...TILES, spent: { amount: "13.74", budget: "63915.00" } });
 
-    expect(says("Spent this month")[1]).toBe("<1% of $63915.00 budget");
+    expect(says("Spent this month")[1]).toBe("<1% of $63,915.00 budget");
   });
 
   it.each([
@@ -1352,7 +1559,7 @@ describe("the Live map's tiles", () => {
     ["month", "vs the 30 days before"],
     ["custom&from=2026-12-01&to=2026-12-02", "vs the period before"],
   ])("name the period before of %s", async (timeframe, words) => {
-    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?timeframe=${timeframe}`]: [traffic([app(1, "Pilot")])] });
+    gateway({ "/api/me": [answer(ADMIN)], [`/api/live-map?measure=requests&timeframe=${timeframe}`]: [traffic([app(1, "Pilot")])] });
     await open(`/?timeframe=${timeframe}`);
 
     expect(says("Requests per minute")[1]).toBe(`▲ 14% ${words}`);

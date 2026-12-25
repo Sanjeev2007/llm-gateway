@@ -6,6 +6,7 @@ import json
 from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.search import contains, field_conditions
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
@@ -32,6 +33,16 @@ TOOK = Request.replied_at - Request.created_at
 def took_ms(took: timedelta | None) -> int | None:
     """A reply time as the dashboard gets it."""
     return None if took is None else round(took / timedelta(milliseconds=1))
+
+
+def tried_at(provider: str) -> ColumnElement[bool]:
+    """The requests that went to this provider: with a try there, whether or not it answered. The Usage page and the
+    Live map both go by it."""
+    # Its own name for the table, because a query with this may read the tries itself.
+    there = aliased(RequestAttempt)
+    return (
+        select(there.id).where(there.request_id == Request.id, there.ai_provider_id == provider_id(provider)).exists()
+    )
 
 
 def _sent_with_a_key_of(apps: ColumnElement[bool]) -> ColumnElement[bool]:

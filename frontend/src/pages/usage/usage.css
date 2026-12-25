@@ -9,14 +9,6 @@
     min-width: 0;
   }
 
-  /* The provider stands right of the timeframe, also when that one has its two dates. */
-  & .usage-picks {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
   /* The line under the picks, without a paragraph's own space around it. */
   & > p {
     margin: 0;
@@ -40,17 +32,6 @@
   & .tbl th:first-child {
     color: var(--faint);
     font-weight: 400;
-  }
-
-  /* The picked one is inverted. */
-  & [data-slot="segmented-control-indicator"] {
-    border-color: var(--text);
-    background: var(--sheen), var(--text);
-    box-shadow: var(--raise);
-  }
-
-  & [data-slot="segmented-control-item"][data-checked] {
-    color: var(--bg);
   }
 
   & .usage-tiles {

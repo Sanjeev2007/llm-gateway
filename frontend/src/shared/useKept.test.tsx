@@ -424,23 +424,25 @@ const report = answer({
 const map = answer({
   price_list: "real",
   tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "0.00", budget: "0.00" } },
-  apps: [{ id: 1, name: "Survey chat", requests: 1, refused: 0, failed: 0 }],
+  apps: [{ id: 1, name: "Survey chat", requests: 1, refused: 0, failed: 0, amount: "0.00" }],
   other_apps: [],
-  gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0 },
+  gateway: { running: 0, requests: 1, refused: 0, unknown_key: 0, amount: "0.00" },
   providers: [],
 });
 const records = answer({ records: [record], total: 1, more: false });
 
+const MAP = "/api/live-map?measure=budget&";
+
 // Whatever timeframe is asked: the addresses are built from the same words the page sends.
 function timeframesWith(replies: Record<string, Reply[]> = {}) {
   const each = (path: string, reply: Reply, queries = ["month", "week", "day", "3-days", "hour"]) =>
-    Object.fromEntries(queries.map((timeframe) => [`${path}?timeframe=${timeframe}`, [reply]]));
+    Object.fromEntries(queries.map((timeframe) => [`${path}timeframe=${timeframe}`, [reply]]));
   return dashboardWith({
-    ...each("/api/live-map", map),
-    ...each("/api/usage", report),
-    ...each("/api/audit", records),
-    ...each("/api/apps/1/usage", report),
-    ...each("/api/apps/2/usage", report),
+    ...each(MAP, map),
+    ...each("/api/usage?", report),
+    ...each("/api/audit?", records),
+    ...each("/api/apps/1/usage?", report),
+    ...each("/api/apps/2/usage?", report),
     "/api/apps/1": [appPage(1)],
     "/api/apps/2": [appPage(2)],
     "/api/apps": [apps("App 1", "App 2")],
@@ -459,9 +461,9 @@ async function openApp(name: string) {
 
 describe("a timeframe that stays", () => {
   it.each([
-    ["Live map", "/", "/api/live-map", "3-days"],
-    ["Usage", "/usage", "/api/usage", "month"],
-    ["Audit", "/audit", "/api/audit", "week"],
+    ["Live map", "/", MAP, "3-days"],
+    ["Usage", "/usage", "/api/usage?", "month"],
+    ["Audit", "/audit", "/api/audit?", "week"],
   ])("is kept on %s, in the address again, with nothing loaded twice", async (name, path, api, fallback) => {
     const fetch = timeframesWith();
     await open(path);
@@ -474,8 +476,8 @@ describe("a timeframe that stays", () => {
     expect(picker()).toHaveTextContent("1 day");
     expect(address()).toBe("?timeframe=day");
     expect(window.history.length).toBe(entries + 1); // the menu's click, and no step of its own
-    expect(callsTo(fetch, `${api}?timeframe=day`)).toHaveLength(2);
-    expect(callsTo(fetch, `${api}?timeframe=${fallback}`)).toHaveLength(1); // the first opening only
+    expect(callsTo(fetch, `${api}timeframe=day`)).toHaveLength(2);
+    expect(callsTo(fetch, `${api}timeframe=${fallback}`)).toHaveLength(1); // the first opening only
   });
 
   it("is kept also when the menu is clicked on the page itself", async () => {
@@ -536,7 +538,7 @@ describe("a timeframe that stays", () => {
     ["Audit", "/audit?timeframe=custom&from=2026-12-01&to=2026-12-05"],
     ["Live map", "/?timeframe=week&also=1"],
   ])("is kept on %s after a reload, whose address has it", async (name, loaded) => {
-    timeframesWith({ [`/api/audit${loaded.slice(6)}`]: [records], [`/api/live-map${loaded.slice(1)}`]: [map] });
+    timeframesWith({ [`/api/audit${loaded.slice(6)}`]: [records], [`${MAP}${loaded.slice(2)}`]: [map] });
     await open(loaded);
 
     await followInMenu("Apps");
@@ -558,13 +560,50 @@ describe("a timeframe that stays", () => {
     expect(screen.getByRole("radio", { name: "Cost" })).toBeChecked();
   });
 
+  it("keeps what the Live map's bands show, in the address again", async () => {
+    timeframesWith({ "/api/live-map?measure=spent&timeframe=3-days": [map] });
+    await open("/");
+    fireEvent.click(screen.getByRole("radio", { name: "Spent" }));
+    await pass();
+
+    await followInMenu("Apps");
+    await followInMenu("Live map");
+
+    expect(screen.getByRole("radio", { name: "Spent" })).toBeChecked();
+    expect(address()).toBe("?bands=spent");
+  });
+
+  it("keeps the Live map's provider, and an app opened from there leaves that app page's own pick alone", async () => {
+    timeframesWith({
+      [`${MAP}timeframe=3-days&provider=openai`]: [map],
+      "/api/apps/1/usage?timeframe=month&provider=anthropic": [report],
+      "/api/apps/1/usage?timeframe=month&provider=openai": [report],
+    });
+    const provider = () => screen.getByRole("combobox", { name: "Provider" });
+    await open("/apps/1");
+    await pickFrom("Provider", "Anthropic");
+    await followInMenu("Live map");
+    await follow("Survey chat: $0.00 a month");
+    expect(provider()).toHaveTextContent("All providers");
+
+    await followInMenu("Live map");
+    await pickFrom("Provider", "OpenAI");
+    await follow("Survey chat: $0.00 a month");
+    expect(provider()).toHaveTextContent("OpenAI");
+
+    await openApp("App 1");
+    expect(provider()).toHaveTextContent("Anthropic");
+    await followInMenu("Live map");
+    expect(provider()).toHaveTextContent("OpenAI");
+  });
+
   // The Live map on 1 week, with an app added by the search.
   async function addToMap() {
     const fetch = timeframesWith({
-      "/api/live-map?timeframe=week&also=1": [map],
-      "/api/live-map?timeframe=3-days&also=1": [map],
+      [`${MAP}timeframe=week&also=1`]: [map],
+      [`${MAP}timeframe=3-days&also=1`]: [map],
       "/api/apps/search": [apps("Survey chat")],
-      "/api/live-map?timeframe=day&also=1": [loggedOut], // only asked by the test of an ended login
+      [`${MAP}timeframe=day&also=1`]: [loggedOut], // only asked by the test of an ended login
     });
     await open("/");
     await pickFrom("Timeframe", "1 week");
@@ -587,8 +626,8 @@ describe("a timeframe that stays", () => {
     expect(added()).toHaveValue("Survey chat");
     expect(picker()).toHaveTextContent("1 week");
     expect(address()).toBe("?timeframe=week&also=1");
-    expect(callsTo(fetch, "/api/live-map?timeframe=week&also=1")).toHaveLength(2);
-    expect(callsTo(fetch, "/api/live-map?timeframe=week")).toHaveLength(1);
+    expect(callsTo(fetch, `${MAP}timeframe=week&also=1`)).toHaveLength(2);
+    expect(callsTo(fetch, `${MAP}timeframe=week`)).toHaveLength(1);
   });
 
   it.each([

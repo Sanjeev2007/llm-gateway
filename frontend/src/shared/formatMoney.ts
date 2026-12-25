@@ -7,7 +7,6 @@ function rounded(amount: string, decimals: number) {
   const format = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
-    useGrouping: false,
   });
   return `$${format.format(amount as Intl.StringNumericLiteral)}`;
 }
