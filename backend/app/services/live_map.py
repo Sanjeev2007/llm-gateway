@@ -162,11 +162,11 @@ async def _spent(session: AsyncSession) -> dict:
 async def _tries(session: AsyncSession, start: datetime, end: datetime) -> dict[str, dict]:
     """How many tries at each provider answered, and how many failed. A try that's still running is in neither,
     and a provider that wasn't called isn't in it."""
-    answered = and_(models.RequestAttempt.ended_at.is_not(None), ~models.RequestAttempt.is_failed)
+    is_answered = and_(models.RequestAttempt.ended_at.is_not(None), ~models.RequestAttempt.is_failed)
     tries = await session.execute(
         select(
             models.AiProvider.name,
-            func.count().filter(answered),
+            func.count().filter(is_answered),
             func.count().filter(models.RequestAttempt.is_failed),
         )
         .join(models.RequestAttempt, models.RequestAttempt.ai_provider_id == models.AiProvider.id)
