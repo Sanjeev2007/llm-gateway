@@ -1,0 +1,123 @@
+/* The Live map's drawing: the bands of chrome and the gateway's box. Where the words
+   at the sides go is in LiveMapPage.css. */
+.live-map {
+  /* The five colours the apps' bands repeat, checked for colour blindness, and the green and red of the other bands. */
+  --a1: #1666ff;
+  --a2: #bd7500;
+  --a3: #0098b1;
+  --a4: #9132e5;
+  --a5: #e5278c;
+  --band-ok: #00a145;
+  --band-red: #db0017;
+
+  /* The gateway's box: its face, the pools of light on it, its rim and its words. */
+  --box-0: #ffffff;
+  --box-1: #f3f4f6;
+  --box-2: #dcdfe5;
+  --box-pool: #ffffff;
+  --rim: #a2a7b1;
+  --rim-dim: #b4b8c0;
+  --rim-lit: #6b727e;
+  --box-text: #171717;
+  --box-soft: #4d4d4d;
+
+  /* A colour's tones, from nearly black to nearly white. --c and --k come from toned() in tones.tsx. */
+  .toned {
+    --t0: oklch(from var(--c) 0.16 calc(c * var(--k) * 0.55) h);
+    --t1: oklch(from var(--c) 0.36 calc(c * var(--k)) h);
+    --t2: oklch(from var(--c) 0.54 calc(c * (0.5 + var(--k) * 0.55)) h);
+    --t3: oklch(from var(--c) 0.7 c h);
+    --t4: oklch(from var(--c) 0.92 calc(c * 0.42) h);
+    --edge: var(--t1); /* a band's outline */
+  }
+
+  .edge {
+    fill: var(--edge);
+  }
+
+  .thread {
+    fill: var(--c);
+  }
+
+  .line {
+    fill: none;
+  }
+
+  /* The dark line where two parts of a band meet. */
+  .cut-line {
+    stroke: oklch(from var(--c) 0.09 calc(c * 0.3) h);
+  }
+
+  .metal,
+  .shine {
+    transition: opacity 0.2s;
+  }
+
+  .shine {
+    opacity: 0;
+  }
+
+  /* One row is pointed at or has the focus: its band shines and the others are dimmed. */
+  .hit .shine {
+    opacity: 1;
+  }
+
+  .one :is(.flow:not(.hit) .metal, .map-gateway .metal:not(.hit)) {
+    opacity: 0.22;
+  }
+
+  .map-gateway {
+    fill: var(--box-soft);
+    font-size: 12px;
+    text-anchor: middle;
+
+    & .map-title {
+      fill: var(--box-text);
+      font-size: 13px;
+    }
+
+    & .map-number {
+      fill: var(--box-text);
+      font-weight: 500;
+    }
+
+    & .fan-edge {
+      stroke: #ffffff;
+      stroke-opacity: 0.7;
+      stroke-width: 0.7;
+    }
+
+    & .rim {
+      fill: none;
+      stroke-width: 1.4;
+    }
+
+    &:focus-visible .rim {
+      stroke: var(--text);
+      stroke-width: 2;
+    }
+  }
+}
+
+html.dark .live-map {
+  --a1: #4987ff;
+  --a2: #d58d00;
+  --a3: #00aec6;
+  --a4: #9f5fff;
+  --a5: #f93c96;
+  --band-ok: #26cb5f;
+  --band-red: #ff5258;
+  --box-0: #050506;
+  --box-1: #0d0e11;
+  --box-2: #22252b;
+  --box-pool: #6b727e;
+  --rim: #6d727c;
+  --rim-dim: #26282d;
+  --rim-lit: #ffffff;
+  --box-text: #f4f5f7;
+  --box-soft: #c3c6cc;
+
+  .toned {
+    --edge: oklch(from var(--c) 0.2 calc(c * 0.5) h);
+  }
+}

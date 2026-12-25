@@ -301,18 +301,59 @@ describe("the Live map", () => {
     expect(right).toBeCloseTo(thickness("Pilot:"));
   });
 
-  it("puts a sheen on the thick bands only, and none on the other apps' threads", async () => {
+  it("builds a thick band from more parts than a thin one, and keeps the other apps' threads flat", async () => {
     // One request is then a 2 pixel band, and 100 of them a thick one.
     await openBands([app(1, "Pilot", { requests: 100 }), app(2, "Bot", { requests: 1 })], {
       otherApps: others(2),
       requests: 103,
     });
-    const sheen = (start: string) => flow(start).querySelector(".sheen");
+    const parts = (start: string) => flow(start).querySelectorAll(".metal path").length;
 
-    expect(thickness("Pilot:")).toBeGreaterThanOrEqual(3);
-    expect(sheen("Pilot:")).not.toBeNull();
-    expect(sheen("Bot:")).toBeNull();
-    expect(sheen("2 other busy apps:")).toBeNull();
+    expect(parts("Pilot:")).toBeGreaterThan(parts("Bot:"));
+    expect(flow("Bot:").querySelector(".edge")).not.toBeNull();
+    expect(flow("2 other busy apps:").querySelector(".edge")).toBeNull();
+  });
+
+  it("mirrors a horizon on every wide band", async () => {
+    await openBands([app(1, "Big", { requests: 6000 }), app(2, "Half", { requests: 5000 })], {
+      requests: 11_000,
+      refused: 0,
+      providers: [openai({ answered: 6000 }), anthropic({ answered: 5000 }), northwind()],
+    });
+
+    expect(flows().filter((flow) => flow.querySelector(".horizon"))).toHaveLength(4);
+  });
+
+  it("draws no horizon on a steep wide band, which would cut it up", async () => {
+    // The 19 others take the lower half of the side, and the big one's band has to come down to the gateway.
+    await openBands(
+      [
+        app(1, "Big", { requests: 100_000 }),
+        ...Array.from({ length: 19 }, (_, i) => app(i + 2, `App ${i + 2}`, { requests: 1 })),
+      ],
+      { requests: 100_019, refused: 0, providers: [openai({ answered: 100_019 }), anthropic(), northwind()] }
+    );
+
+    expect(thickness("Big:")).toBeGreaterThan(100);
+    expect(flow("Big:").querySelector(".horizon")).toBeNull();
+  });
+
+  it("takes every colour and every band that has requests into the gateway's box", async () => {
+    await openBands([app(1, "Pilot"), app(2, "Quiet", { requests: 0 })], { otherApps: others(6), unknown_key: 1 });
+
+    // Pilot, the others, the unknown keys, OpenAI and what was refused.
+    const inBox = [...flow("Gateway:").querySelectorAll(".metal")];
+    expect(inBox.map((band) => band.children.length)).toEqual([1, 5, 1, 1, 1]); // the others in all five colours
+
+    fireEvent.pointerEnter(flow("Pilot:"));
+    expect(inBox.map((band) => band.classList.contains("hit"))).toEqual([true, false, false, false, false]);
+  });
+
+  it("writes a long number smaller, so that it stays between the bands in the box", async () => {
+    await openBands([app(1, "Pilot", { requests: 1_284_990 })], { requests: 1_284_990 });
+
+    const number = screen.getByText("1,284,990", { selector: ".map-number" });
+    expect(Number(number.getAttribute("font-size"))).toBeLessThan(12);
   });
 
   it("gives an app or a provider without requests its name and a 0, and no band", async () => {
@@ -604,6 +645,27 @@ describe("the Live map", () => {
     await pickFrom("Timeframe", "1 day");
     expect(flow("Pilot:")).toBe(row);
     drawn().forEach((band, i) => expect(band === before[i]).toBe(kept));
+  });
+
+  const SEVERAL = {
+    otherApps: others(3),
+    unknown_key: 400,
+    requests: 9403,
+    refused: 400,
+    providers: [openai({ answered: 5000, failed: 3 }), anthropic({ answered: 4000 }), northwind()],
+  };
+  const openSeveral = () => openBands([app(1, "Big", { requests: 5000 }), app(2, "Half", { requests: 4000 })], SEVERAL);
+
+  it("uses no id twice, and every id it points to is there", async () => {
+    await openSeveral();
+    fireEvent.pointerEnter(flow("Big:"));
+
+    const drawing = document.querySelector(".bands")!;
+    const ids = [...drawing.querySelectorAll("[id]")].map((each) => each.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const used = [...drawing.innerHTML.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map(([, url, href]) => url ?? href);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((id) => !ids.includes(id))).toEqual([]);
   });
 
   it("drops an older timeframe's answer that comes late", async () => {
