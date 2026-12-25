@@ -156,7 +156,7 @@ describe("the Live map", () => {
 
     expect(words("Unknown key:")).toEqual(["Unknown key", "438"]);
     expect(flow("Unknown key:")).toHaveAttribute("aria-label", "Unknown key: 438 requests, 438 refused, 0 failed");
-    expect(colour("Unknown key:")).toBe("var(--red)");
+    expect(colour("Unknown key:")).toBe("var(--band-red)");
     expect(flow("Unknown key:").tagName).toBe("g");
   });
 
@@ -189,7 +189,7 @@ describe("the Live map", () => {
     expect(words("Anthropic, ")).toEqual(["AnthropicUp", "0 · a, b"]);
     expect(within(flow("Anthropic, ") as unknown as HTMLElement).getByText("Up")).toHaveClass("up");
     expect(words("Northwind AI, ")).toEqual(["Northwind AIFake · Never starts", "0 · northwind-1"]);
-    expect(colour("OpenAI, ")).toBe("var(--ok)");
+    expect(colour("OpenAI, ")).toBe("var(--band-ok)");
   });
 
   it("gives what failed at a provider a red row of its own", async () => {
@@ -205,7 +205,7 @@ describe("the Live map", () => {
       "Northwind AI, failed: 491 requests",
     ]);
     expect(words("Northwind AI, failed")).toEqual(["Northwind AI", "491 · failed"]);
-    expect(colour("Northwind AI, failed")).toBe("var(--red)");
+    expect(colour("Northwind AI, failed")).toBe("var(--band-red)");
     expect(flow("Northwind AI, failed").querySelector(".map-name")).toHaveClass("bad");
   });
 
@@ -214,7 +214,7 @@ describe("the Live map", () => {
 
     expect(numbers().at(-1)).toBe("Refused, by the gateway: 1,012 requests");
     expect(words("Refused")).toEqual(["Refused", "1,012 · by the gateway"]);
-    expect(colour("Refused")).toBe("var(--red)");
+    expect(colour("Refused")).toBe("var(--band-red)");
   });
 
   it("has no refused row when nothing was refused", async () => {
@@ -288,6 +288,20 @@ describe("the Live map", () => {
 
     const right = thickness("OpenAI, answered") + thickness("OpenAI, failed") + thickness("Refused");
     expect(right).toBeCloseTo(thickness("Pilot:"));
+  });
+
+  it("puts a sheen on the thick bands only, and none on the other apps' threads", async () => {
+    // One request is then a 2 pixel band, and 100 of them a thick one.
+    await openBands([app(1, "Pilot", { requests: 100 }), app(2, "Bot", { requests: 1 })], {
+      otherApps: others(2),
+      requests: 103,
+    });
+    const sheen = (start: string) => flow(start).querySelector(".sheen");
+
+    expect(thickness("Pilot:")).toBeGreaterThanOrEqual(3);
+    expect(sheen("Pilot:")).not.toBeNull();
+    expect(sheen("Bot:")).toBeNull();
+    expect(sheen("2 other busy apps:")).toBeNull();
   });
 
   it("gives an app or a provider without requests its name and a 0, and no band", async () => {
