@@ -61,6 +61,10 @@
     margin-bottom: 4px;
   }
 
+  .traffic {
+    container-type: inline-size;
+  }
+
   .traffic .card-h {
     padding: 10px 16px;
     border-bottom: 1px solid var(--border);
@@ -92,6 +96,21 @@
       border: 0;
       background: transparent;
       color: var(--faint);
+    }
+  }
+
+  /* Where one row has no room for all of the head, also with two dates in the heading, the rest goes under that. */
+  @container (max-width: 1020px) {
+    .traffic .card-h h2 {
+      flex-basis: 100%;
+    }
+
+    .app-search {
+      margin: 0;
+    }
+
+    .thicker {
+      margin-left: auto;
     }
   }
 
@@ -141,6 +160,7 @@
     & .map-count {
       flex: none;
       min-width: 62px;
+      padding-left: 8px;
       color: var(--muted);
       text-align: right;
     }

@@ -1,12 +1,13 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
-// "refused". The thicker a band, the more requests, on one scale for the whole map.
+// "refused". The thicker a band, the more it has of what's measured, requests or money, on one scale for the whole map.
 import { useId, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
-import { otherAppsQuery, type AppTraffic, type LiveMap } from "../api";
+import { otherAppsQuery, type AppTraffic, type LiveMap, type MapView, type Measure } from "../api";
 import { counted, formatCount } from "../shared/formatCount";
+import { formatMoney } from "../shared/formatMoney";
 import { formatWholePercent } from "../shared/formatPercent";
+import { MEASURES } from "../shared/measures";
 import { MODE_WORDS } from "../shared/providers";
-import type { Timeframe } from "../shared/TimeframePicker";
 import { toned } from "../shared/metal/tones";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
@@ -20,65 +21,92 @@ import "./live-map/bands.css";
 const MOCKUP_WIDTH = 1131;
 const NARROWEST = 760; // below this the map scrolls sideways
 const TOP = 14; // kept free above and below the apps
-const THINNEST = 2; // so that the band of one request is still there
+const THINNEST = 2; // so that the band of one request, or of a cent, is still there
 const APP_ROW = { gap: 6, least: 19 }; // a row holds a band and a line of text
 const END_ROW = { gap: 16, least: 54 }; // a row on the right holds two lines
 const COLOURS = 5; // they repeat, so that neighbours always differ
 const bandColour = (place: number) => `a${(place % COLOURS) + 1}`;
 
+// How much there is of what's measured: to draw a band from, and as it's written.
+interface Amount {
+  value: number;
+  shown: string; // like "$150.00"
+  unit: string; // what follows it, like "a month"
+}
+
 // A row on the left: an app, all the other apps together, or the unknown keys.
-interface LeftRow {
+interface LeftRow extends Amount {
   key: string;
   name: string;
-  requests: number;
-  refused: number;
-  failed: number;
+  more: string; // what's said after its amount
   to?: string; // the page a click opens
   added?: boolean;
-  threads?: AppTraffic[]; // the other apps, each drawn as a thin band of its own
+  threads?: { id: number; value: number }[]; // the other apps, each drawn as a thin band of its own
 }
 
 // A row on the right: what a provider answered, what failed there, or what the gateway refused.
-interface RightRow {
+interface RightRow extends Amount {
   key: string;
   name: string;
-  requests: number;
   under: string; // what follows the number
   state?: { words: string; tone: "up" | "down" | "" }; // a provider's, beside its name
   bad?: boolean; // red
 }
 
-type Traffic = Pick<LiveMap, "apps" | "other_apps" | "gateway" | "providers"> & {
-  timeframe: Timeframe; // of these numbers
-  also?: number;
-};
+type Traffic = Pick<LiveMap, "apps" | "other_apps" | "other_apps_amount" | "gateway" | "providers"> & MapView;
 
 function sum(numbers: number[]) {
   return numbers.reduce((total, number) => total + number, 0);
 }
 
-function leftRows({ apps, other_apps, gateway, timeframe, also }: Traffic): LeftRow[] {
+// Money comes as a text that's only written, and as a number only for how thick to draw it.
+const money = (measure: Measure, amount: string): Amount => ({
+  value: Number(amount),
+  shown: formatMoney(amount),
+  unit: measure === "budget" ? "a month" : "spent",
+});
+
+const requested = (requests: number): Amount => ({
+  value: requests,
+  shown: formatCount(requests),
+  unit: requests === 1 ? "request" : "requests",
+});
+
+function amountOf(measure: Measure, { requests, amount }: { requests: number; amount?: string }) {
+  return amount === undefined ? requested(requests) : money(measure, amount);
+}
+
+function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Traffic): LeftRow[] {
+  const { measure } = view;
+  const numbers = (row: Omit<AppTraffic, "id">) => ({
+    ...amountOf(measure, row),
+    more: measure === "requests" ? `, ${formatCount(row.refused)} refused, ${formatCount(row.failed)} failed` : "",
+  });
   const rows: LeftRow[] = apps.map((app) => ({
-    ...app,
     key: `app ${app.id}`,
+    name: app.name,
+    ...numbers(app),
     to: `/apps/${app.id}`,
-    added: app.id === also,
+    added: app.id === view.also,
   }));
   if (other_apps.length) {
     rows.push({
       key: "others",
-      name: counted(other_apps.length, "other busy app"),
-      requests: sum(other_apps.map((app) => app.requests)),
-      refused: sum(other_apps.map((app) => app.refused)),
-      failed: sum(other_apps.map((app) => app.failed)),
-      to: `/apps?${otherAppsQuery(timeframe, also)}`, // the Apps page with only these
-      threads: other_apps,
+      name: counted(other_apps.length, MEASURES[measure].others),
+      ...numbers({
+        requests: sum(other_apps.map((app) => app.requests)),
+        refused: sum(other_apps.map((app) => app.refused)),
+        failed: sum(other_apps.map((app) => app.failed)),
+        amount: other_apps_amount,
+      }),
+      to: `/apps?${otherAppsQuery(view)}`, // the Apps page with only these
+      threads: other_apps.map((app) => ({ id: app.id, value: Number(app.amount ?? app.requests) })),
     });
   }
-  // A request with an unknown key is always refused.
+  // A request with an unknown key is always refused. It has no budget and costs nothing.
   const unknown = gateway.unknown_key;
-  if (unknown) {
-    rows.push({ key: "unknown", name: "Unknown key", requests: unknown, refused: unknown, failed: 0 });
+  if (unknown && measure === "requests") {
+    rows.push({ key: "unknown", name: "Unknown key", ...numbers({ requests: unknown, refused: unknown, failed: 0 }) });
   }
   return rows;
 }
@@ -88,46 +116,49 @@ function stateOf({ mode, is_down }: LiveMap["providers"][number]): RightRow["sta
   return is_down ? { words: "Down", tone: "down" } : { words: "Up", tone: "up" };
 }
 
-function rightRows({ gateway, providers }: Traffic): RightRow[] {
+function rightRows({ gateway, providers, measure }: Traffic): RightRow[] {
+  const splitsFailed = measure === "requests"; // money is each provider's in one band
   const rows: RightRow[] = providers.map((provider) => ({
     key: provider.name,
     name: provider.label,
-    requests: provider.answered,
+    ...amountOf(measure, { requests: provider.answered, amount: provider.amount }),
     // "answered" tells it from the same provider's row of failed ones.
-    under: [provider.failed > 0 && "answered", provider.models.join(", ")].filter(Boolean).join(" · "),
+    under: [splitsFailed && provider.failed > 0 && "answered", provider.models.join(", ")].filter(Boolean).join(" · "),
     state: stateOf(provider),
   }));
+  if (!splitsFailed) return rows;
   for (const { name, label, failed } of providers) {
     if (failed) {
-      rows.push({ key: `${name} failed`, name: label, requests: failed, under: "failed", bad: true });
+      rows.push({ key: `${name} failed`, name: label, ...requested(failed), under: "failed", bad: true });
     }
   }
   if (gateway.refused) {
-    rows.push({ key: "refused", name: "Refused", requests: gateway.refused, under: "by the gateway", bad: true });
+    rows.push({ key: "refused", name: "Refused", ...requested(gateway.refused), under: "by the gateway", bad: true });
   }
   return rows;
 }
 
-// How thick each band is and how much room each row takes, at `scale` pixels a request, on both sides alike.
+// How thick each band is and how much room each row takes, at `scale` pixels a request or a dollar, on both sides
+// alike.
 function sizes(left: LeftRow[], right: RightRow[], gateway: number, scale: number) {
   // One request can be two tries (a backup, a retry). The right side is then drawn no higher than the gateway's
   // number is.
-  const onRight = sum(right.map((row) => row.requests));
+  const onRight = sum(right.map((row) => row.value));
   const rightScale = onRight > gateway ? (scale * gateway) / onRight : scale;
-  // The thinnest band is seen to last, so that no band with a request ends up thinner.
-  const thickness = (pixels: number) => (row: { requests: number }) =>
-    row.requests && Math.max(THINNEST, row.requests * pixels);
+  // The thinnest band is seen to last, so that no band ends up thinner.
+  const thickness = (pixels: number) => (row: Amount) => row.value && Math.max(THINNEST, row.value * pixels);
   const room = (row: typeof APP_ROW) => (band: number) => Math.max(band + row.gap, row.least);
   const leftBands = left.map(thickness(scale));
   const rightBands = right.map(thickness(rightScale));
   return { leftBands, leftRooms: leftBands.map(room(APP_ROW)), rightBands, rightRooms: rightBands.map(room(END_ROW)) };
 }
 
-// The largest scale at which every row still fits. Never more than the thinnest band's pixels for one request, or a
-// few requests would be drawn as thick as thousands.
-function fittingSizes(left: LeftRow[], right: RightRow[], gateway: number) {
+// The largest scale at which every row still fits. For requests it's never more than the thinnest band's pixels for
+// one, or a few would be drawn as thick as thousands. A dollar has no such size: a total of $3 fills the map as one of
+// $3,000 does.
+function fittingSizes(left: LeftRow[], right: RightRow[], gateway: number, measure: Measure) {
   let fits = 0;
-  let tooBig = THINNEST;
+  let tooBig = measure === "requests" ? THINNEST : HEIGHT / (gateway || 1);
   for (let step = 0; step < 40; step++) {
     const scale = (fits + tooBig) / 2;
     const { leftRooms, rightRooms } = sizes(left, right, gateway, scale);
@@ -171,11 +202,11 @@ function columns(width: number) {
 }
 
 // The other apps' parts of their band, one under the other. `after`: how many rows with a colour come before them.
-function threadsOf(apps: AppTraffic[], height: number, after: number): Thread[] {
-  const total = sum(apps.map((app) => app.requests));
+function threadsOf(apps: Required<LeftRow>["threads"], height: number, after: number): Thread[] {
+  const total = sum(apps.map((app) => app.value));
   let top = 0;
-  return apps.map(({ id, requests }, i) => {
-    const thread = { id, colour: bandColour(after + i), top, height: (height * requests) / total };
+  return apps.map(({ id, value }, i) => {
+    const thread = { id, colour: bandColour(after + i), top, height: (height * value) / total };
     top += thread.height;
     return thread;
   });
@@ -210,16 +241,11 @@ function bandsOnRight(rows: RightRow[], places: Place[], x: Columns, id: string)
   });
 }
 
-function leftNumbers({ name, requests, refused, failed }: LeftRow) {
-  return `${name}: ${counted(requests, "request")}, ${formatCount(refused)} refused, ${formatCount(failed)} failed`;
-}
-
-function rightNumbers({ name, under, requests }: RightRow) {
-  return `${name}, ${under}: ${counted(requests, "request")}`;
-}
+const leftNumbers = ({ name, shown, unit, more }: LeftRow) => `${name}: ${shown} ${unit}${more}`;
+const rightNumbers = ({ name, under, shown, unit }: RightRow) => `${name}, ${under}: ${shown} ${unit}`;
 
 export function LiveMapBands(traffic: Traffic) {
-  const { apps, gateway } = traffic;
+  const { gateway, measure } = traffic;
   // The letters keep their size, and the bands stretch.
   const [box, measured] = useWidth();
   const width = Math.max(measured, NARROWEST);
@@ -232,8 +258,10 @@ export function LiveMapBands(traffic: Traffic) {
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
-  const busiest = Math.max(1, ...apps.map((app) => app.requests)); // of the apps with a band of their own
-  const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, gateway.requests);
+  const total = amountOf(measure, gateway);
+  const own = left.slice(0, traffic.apps.length).filter((app) => app.value); // the apps with a band of their own
+  const biggest = Math.max(0, ...own.map((app) => app.value));
+  const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, total.value, measure);
   const leftPlaces = places(leftBands, leftRooms);
   const rightPlaces = places(rightBands, rightRooms);
   const x = columns(width);
@@ -246,9 +274,8 @@ export function LiveMapBands(traffic: Traffic) {
   // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus.
   const drawn = JSON.stringify([left, right]);
 
-  const gatewayNumbers =
-    `Gateway: ${counted(gateway.requests, "request")}, ${formatCount(gateway.refused)} refused, ` +
-    `${formatCount(gateway.running)} running now`;
+  const now = `, ${formatCount(gateway.refused)} refused, ${formatCount(gateway.running)} running now`;
+  const gatewayNumbers = `Gateway: ${total.shown} ${total.unit}${measure === "requests" ? now : ""}`;
   const said = new Map([
     ...left.map((row) => [row.key, leftNumbers(row)] as const),
     ...right.map((row) => [row.key, rightNumbers(row)] as const),
@@ -256,13 +283,12 @@ export function LiveMapBands(traffic: Traffic) {
   ]).get(pointed ?? "");
 
   function atRest() {
-    if (!gateway.requests) return "No requests in this timeframe.";
-    const own = apps.filter((app) => app.requests);
+    if (!total.value) return MEASURES[measure].none;
     if (!own.length) return "Point at a band for its numbers.";
-    const share = (sum(own.map((app) => app.requests)) / gateway.requests) * 100;
+    const share = (sum(own.map((app) => app.value)) / total.value) * 100;
     return (
       `${counted(own.length, "app")} ${own.length === 1 ? "has its" : "have their"} own band: ` +
-      `${formatWholePercent(share)}% of all requests. Point at a band for its numbers.`
+      `${formatWholePercent(share)}% of ${MEASURES[measure].all}. Point at a band for its numbers.`
     );
   }
 
@@ -286,7 +312,7 @@ export function LiveMapBands(traffic: Traffic) {
             width={width}
             height={HEIGHT}
             role="group"
-            aria-label="Requests from apps through the gateway to providers"
+            aria-label={`${MEASURES[measure].bands} from apps through the gateway to providers`}
           >
             {left.map((row, i) => (
               <LeftBand
@@ -295,13 +321,13 @@ export function LiveMapBands(traffic: Traffic) {
                 place={leftPlaces[i]}
                 x={x}
                 band={leftDrawn[i]}
-                size={Math.min(1, Math.sqrt(row.requests / busiest))}
+                size={row.value && Math.min(1, Math.sqrt(row.value / biggest))}
                 events={flow(row.key)}
                 drawn={drawn}
               />
             ))}
             <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
-              <GatewayBox id={`${id}box`} waist={waist} {...atBox} requests={gateway.requests} />
+              <GatewayBox id={`${id}box`} waist={waist} {...atBox} total={total.shown} unit={total.unit} />
             </g>
             {right.map((row, i) => (
               <RightBand
@@ -346,8 +372,8 @@ function Sweeping({ band }: { band: DrawnBand }) {
   );
 }
 
-// `size`: the square root of the row's requests beside the busiest app's, from 0 to 1. With the square root, a
-// quiet app's name stays easy to read beside a busy one's. The other busy apps together and the unknown keys don't
+// `size`: the square root of the row's amount beside the biggest app's, from 0 to 1. With the square root, a
+// small app's name stays easy to read beside a big one's. The other apps together and the unknown keys don't
 // set the scale, or they'd make every app's name small, and they stop at 1.
 // A name is also never bigger than its row has room for: 15/19 of its height, so 15px in the lowest row.
 function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow> & { size: number }) {
@@ -371,7 +397,7 @@ function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow
           </span>
           {row.added && <span className="pill">Added</span>}
           <span className="map-count" style={{ fontSize: 12.5 + 2.5 * fits }}>
-            {formatCount(row.requests)}
+            {row.shown}
           </span>
         </div>
       </foreignObject>
@@ -391,7 +417,7 @@ function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow
 
 function RightBand({ row, place, x, band, width, events, drawn }: RowProps<RightRow> & { width: number }) {
   const { middle } = place;
-  const second = `${formatCount(row.requests)} · ${row.under}`;
+  const second = `${row.shown} · ${row.under}`;
 
   return (
     <g

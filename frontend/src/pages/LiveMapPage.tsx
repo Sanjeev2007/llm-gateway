@@ -8,20 +8,35 @@ import {
   ComboboxList,
   ComboboxStatus,
 } from "@ui-sdk/react/combobox";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { getApps, getLiveMap, type AppName, type AppRow, type LiveMap, type Me } from "../api";
+import {
+  getApps,
+  getLiveMap,
+  type AppName,
+  type AppRow,
+  type LiveMap,
+  type MapView,
+  type Me,
+  type Measure,
+} from "../api";
 import Icon from "../Icon";
 import { appIdOf } from "../shared/appIdOf";
 import { FieldWords } from "../shared/FieldWords";
 import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
 import { LoadingCards } from "../shared/LoadingCards";
+import { MEASURES, measureOf } from "../shared/measures";
 import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
 import { DemoTag } from "../shared/DemoTag";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
 import { APP_FIELDS } from "../shared/searchFields";
-import { TimeframePicker, useTimeframe, type Timeframe } from "../shared/TimeframePicker";
+import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useKeptAddress } from "../shared/useKept";
 import { useList } from "../shared/useList";
@@ -41,16 +56,23 @@ function useAddedApp(): [number | undefined, (app: number | undefined) => void] 
   return [also, setAlso];
 }
 
+// What the bands' thickness stands for, in the page's address too (?bands=…).
+function useMeasure(): [Measure, (measure: Measure) => void] {
+  const [read, pick] = useKeptAddress("live map bands", "bands");
+  return [measureOf(read("bands")), (bands) => pick({ bands })];
+}
+
 export default function LiveMapPage({ role }: { role: Me["role"] }) {
   const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
+  const [measure, setMeasure] = useMeasure();
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
-  // Both come back with their numbers, so the words and marks on the page are always those of the map shown.
-  const load = useCallback(
-    () => getLiveMap(timeframe, also).then((map) => ({ ...map, timeframe, also })),
-    [timeframe, also]
-  );
-  // As for a searched list: another timeframe or app keeps the map until its answer comes, and a late one is dropped.
+  // They come back with their numbers, so the words and marks on the page are always those of the map shown.
+  const load = useCallback(() => {
+    const view = { timeframe, measure, also };
+    return getLiveMap(view).then((map) => ({ ...map, ...view }));
+  }, [timeframe, measure, also]);
+  // As for a searched list: another timeframe, measure or app keeps the map until its answer comes, and a late one is dropped.
   const { list: page, reload } = useList(load);
   const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
   // The search box names the added app: from the map, or as it was picked while that map is on its way. A map that
@@ -78,7 +100,10 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
           <>
             {page.data.price_list === "demo" && <DemoTag />}
             <Tiles tiles={page.data.tiles} before={words.before} />
-            <Traffic {...page.data} words={words} search={<AppSearch added={added} onPick={add} />} />
+            <Traffic {...page.data} words={words}>
+              <AppSearch added={added} onPick={add} />
+              <MeasurePick value={measure} onPick={setMeasure} />
+            </Traffic>
           </>
         ) : (
           <NoApps isAdmin={role === "admin"} />
@@ -88,7 +113,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
 }
 
 type Words = ReturnType<typeof periodWords>;
-type Shown = LiveMap & { words: Words; timeframe: Timeframe; also?: number };
+type Shown = LiveMap & MapView & { words: Words };
 
 // The apps with this text in their name, or in a developer's name or email, as many as the gateway gives at once.
 // A deleted one is never on the map. They come last, so with one among them there's no other app left to ask for.
@@ -184,13 +209,32 @@ function AppSearch({ added, onPick }: { added: AppName | null; onPick: (app: App
   );
 }
 
-function Traffic({ search, words, ...traffic }: Shown & { search: ReactNode }) {
+function MeasurePick({ value, onPick }: { value: Measure; onPick: (measure: Measure) => void }) {
+  return (
+    <SegmentedControl
+      aria-label="What the bands show"
+      value={value}
+      onValueChange={(next) => onPick(next as Measure)}
+    >
+      <SegmentedControlIndicator />
+      {Object.entries(MEASURES).map(([measure, { label }]) => (
+        <SegmentedControlItem key={measure} value={measure}>
+          {label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  );
+}
+
+// `children`: what's picked in the card's head.
+function Traffic({ children, words, ...traffic }: Shown & { children: ReactNode }) {
+  const { heading, followsTimeframe, thicker } = MEASURES[traffic.measure];
   return (
     <section className="card traffic">
       <div className="card-h">
-        <h2>Traffic, {words.heading}</h2>
-        {search}
-        <span className="thicker">Thicker = more requests</span>
+        <h2>{followsTimeframe ? `${heading}, ${words.heading}` : heading}</h2>
+        {children}
+        <span className="thicker">Thicker = {thicker}</span>
       </div>
       <LiveMapBands {...traffic} />
     </section>

@@ -308,9 +308,9 @@ describe("Load more on the Apps page", () => {
 });
 
 describe("the Live map's other busy apps", () => {
-  const MONTH = "/api/apps?others=true&timeframe=month";
-  const WITHIN = "/api/apps/search?others=true&timeframe=month";
-  const OTHERS = "/apps?others=true&timeframe=month";
+  const MONTH = "/api/apps?others=true&measure=requests&timeframe=month";
+  const WITHIN = "/api/apps/search?others=true&measure=requests&timeframe=month";
+  const OTHERS = "/apps?others=true&measure=requests&timeframe=month";
   const some = (apps: object[], of = apps.length, changes = {}) => answer(list(apps, { of, ...changes }));
   const said = () => document.querySelector(".from-map p")?.textContent;
   const openLink = async (name: RegExp) => {
@@ -331,8 +331,9 @@ describe("the Live map's other busy apps", () => {
       "/api/me": [answer(ADMIN)],
       "/api/apps": [answer(LIST)],
       "/api/apps/2": [unreachable],
-      "/api/live-map?timeframe=3-days": [map],
-      "/api/apps?others=true&timeframe=3-days": [some([APPS[1]])],
+      "/api/live-map?measure=budget&timeframe=3-days": [map], // where the map opens
+      "/api/live-map?measure=requests&timeframe=3-days": [map],
+      "/api/apps?others=true&measure=requests&timeframe=3-days": [some([APPS[1]])],
       ...replies,
     });
 
@@ -351,8 +352,35 @@ describe("the Live map's other busy apps", () => {
     expect(said()).toBeUndefined();
   });
 
+  it.each([
+    ["measure=budget", "2 other apps with a budget from the Live map"],
+    ["", "2 other apps with a budget from the Live map"],
+    ["measure=height", "2 other apps with a budget from the Live map"],
+    ["measure=spent", "2 other apps with spending from the Live map, last 30 days"],
+  ])("say what the map's bands showed: %s", async (query, line) => {
+    const measure = query === "measure=spent" ? "spent" : "budget";
+    server({ [`/api/apps?others=true&measure=${measure}&timeframe=month`]: [some([APPS[1], APPS[2]])] });
+
+    await open(`/apps?others=true&timeframe=month&${query}`);
+
+    expect(said()).toBe(line);
+    expect(names()).toEqual(["Report writer", "Summariser"]);
+  });
+
+  it.each([
+    ["budget", "No other apps with a budget any more"],
+    ["spent", "No other apps with spending in this period any more"],
+  ])("say when none are left on a map of %s", async (measure, none) => {
+    const query = `others=true&measure=${measure}&timeframe=month`;
+    server({ [`/api/apps?${query}`]: [some([])] });
+
+    await open(`/apps?${query}`);
+
+    expect(screen.getByRole("cell", { name: none })).toBeInTheDocument();
+  });
+
   it("are named by a custom timeframe's dates", async () => {
-    const query = "others=true&timeframe=custom&from=2026-12-14&to=2026-12-20&also=7";
+    const query = "others=true&measure=requests&timeframe=custom&from=2026-12-14&to=2026-12-20&also=7";
     server({ [`/api/apps?${query}`]: [some([APPS[1]])] });
 
     await open(`/apps?${query}`);
@@ -375,19 +403,21 @@ describe("the Live map's other busy apps", () => {
   it("are searched with a box of their own, and the plain page keeps what was searched on it", async () => {
     const fetch = server({
       [NAMES]: [answer(list([APPS[0]]))],
-      "/api/apps/search?others=true&timeframe=3-days": [some([APPS[2]], 1)],
+      "/api/apps/search?others=true&measure=requests&timeframe=3-days": [some([APPS[2]], 1)],
     });
     await open("/apps");
     type("Search apps", "surv");
     await pass(500);
     await followInMenu("Live map");
+    fireEvent.click(screen.getByRole("radio", { name: "Requests" }));
+    await pass();
     await openLink(/^1 other busy app/);
     expect(box()).toHaveValue("");
 
     type("Search apps", "summ");
     await pass(500);
     expect(names()).toEqual(["Summariser"]);
-    expect(bodies(fetch, "/api/apps/search?others=true&timeframe=3-days")).toEqual(['{"search":"summ"}']);
+    expect(bodies(fetch, "/api/apps/search?others=true&measure=requests&timeframe=3-days")).toEqual(['{"search":"summ"}']);
     expect(window.location.href).not.toContain("summ");
 
     await followInMenu("Apps");

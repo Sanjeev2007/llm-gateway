@@ -853,7 +853,8 @@ async def _send(engine, name, requests, *, at=None, deleted=False):
 
 
 async def _others(browser, query, search=""):
-    """The Apps list behind the map's line, and the names on the map's side of it."""
+    """The Apps list behind the line of a map of requests."""
+    query = f"measure=requests&{query}"
     if search:
         answer = await browser.post(f"/api/apps/search?others=true&{query}", json={"search": search})
     else:
@@ -863,7 +864,7 @@ async def _others(browser, query, search=""):
 
 
 async def _map(browser, query):
-    return (await browser.get(f"/api/live-map?{query}")).json()
+    return (await browser.get(f"/api/live-map?measure=requests&{query}")).json()
 
 
 async def _busy_and_others(engine):

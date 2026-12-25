@@ -11,7 +11,7 @@ describe("Money", () => {
     ["0.0000001", "<$0.0001"],
     ["1.005", "$1.01"], // half a cent goes up
     ["0.00999", "$0.0100"],
-    ["1234567.5", "$1234567.50"],
+    ["1234567.5", "$1,234,567.50"],
   ])("shows a budget's %s as %s", (amount, shown) => {
     expect(formatMoney(amount)).toBe(shown);
   });

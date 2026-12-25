@@ -29,17 +29,6 @@
     font-weight: 400;
   }
 
-  /* The picked one is inverted. */
-  & [data-slot="segmented-control-indicator"] {
-    border-color: var(--text);
-    background: var(--sheen), var(--text);
-    box-shadow: var(--raise);
-  }
-
-  & [data-slot="segmented-control-item"][data-checked] {
-    color: var(--bg);
-  }
-
   & .usage-tiles {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -1,71 +1,148 @@
 """What the Live map shows: the four tiles, the apps, the gateway and the providers over a timeframe."""
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Literal
 
 from sqlalchemy import ColumnElement, Row, Select, Subquery, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
-from app.core.settings import Settings
+from app.core.db import read_dict
+from app.core.settings import DEMO_PRICE_LIST, Settings
 from app.core.text import money_text
 from app.services.ai_providers import describe_providers
 from app.services.app_list import REQUEST_COUNTS, newest_months
 from app.services.providers.base import Provider
 from app.services.request_queries import TOOK, counted, took_ms
 
-BUSIEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
+BIGGEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
 PARTS = 12  # the equal parts of a timeframe, for the small line on a tile
 
 
-def _ranked(start: datetime, end: datetime, also: int | None) -> tuple[Subquery, ColumnElement[bool]]:
-    """Every app that isn't deleted, with what it sent from `start` to `end` and its place: busiest first, then by
-    name. And which of them the map draws: the 20 busiest, and the app `also`."""
+# What the thickness of a band stands for.
+Measure = Literal["budget", "spent", "requests"]
+
+
+@dataclass(frozen=True)
+class MapView:
+    """Which Live map it is. The Apps page needs it too, for the apps that this map doesn't draw."""
+
+    start: datetime
+    end: datetime
+    measure: Measure
+    price_list: str
+    also: int | None  # an app to draw beside the 20 biggest
+
+
+def _money(view: MapView) -> Subquery | None:
+    """The money that this map's bands stand for, in parts that each belong to an app and a provider. The monthly
+    budgets of apps that aren't deleted, whatever the timeframe, or what the tries of the timeframe's requests cost.
+    None for a map of requests."""
+    if view.measure == "budget":
+        return (
+            select(models.Budget.app_id, models.Budget.ai_provider_id, models.Budget.monthly_amount.label("amount"))
+            .join(models.App, models.App.id == models.Budget.app_id)
+            .where(~models.App.is_deleted)
+            .subquery()
+        )
+    if view.measure == "spent":
+        tries = models.RequestAttempt
+        cost = tries.demo_cost if view.price_list == DEMO_PRICE_LIST else tries.real_cost
+        return (
+            select(models.GatewayKey.app_id, tries.ai_provider_id, cost.label("amount"))
+            .join(models.Request, models.Request.id == tries.request_id)
+            .outerjoin(models.GatewayKey, models.GatewayKey.id == models.Request.gateway_key_id)
+            .where(models.Request.created_at.between(view.start, view.end), cost.is_not(None))
+            .subquery()
+        )
+    return None
+
+
+def _ranked(view: MapView) -> tuple[Subquery, ColumnElement[bool]]:
+    """Every app that isn't deleted, with what it sent, its money and its place: by what the map measures, the biggest
+    first, then by name. And which of them the map draws: the 20 biggest, and the added one."""
     sent = (
         REQUEST_COUNTS.add_columns(counted("refused"), counted("failed"))
-        .where(models.Request.created_at.between(start, end))
+        .where(models.Request.created_at.between(view.start, view.end))
         .subquery()
     )
     requests = func.coalesce(sent.c.requests, 0)
+    apps = select(
+        models.App.id,
+        models.App.name,
+        requests.label("requests"),
+        func.coalesce(sent.c.refused, 0).label("refused"),
+        func.coalesce(sent.c.failed, 0).label("failed"),
+    ).outerjoin(sent, sent.c.app_id == models.App.id)
+    size = requests
+    if (money := _money(view)) is not None:
+        by_app = select(money.c.app_id, func.sum(money.c.amount).label("amount")).group_by(money.c.app_id).subquery()
+        size = func.coalesce(by_app.c.amount, 0)
+        apps = apps.outerjoin(by_app, by_app.c.app_id == models.App.id)
     # Every app with its place, which is worked out before any is left out.
     ranked = (
-        select(
-            models.App.id,
-            models.App.name,
-            requests.label("requests"),
-            func.coalesce(sent.c.refused, 0).label("refused"),
-            func.coalesce(sent.c.failed, 0).label("failed"),
-            func.row_number().over(order_by=(requests.desc(), func.lower(models.App.name))).label("place"),
+        apps.add_columns(
+            size.label("size"), func.row_number().over(order_by=(size.desc(), func.lower(models.App.name))).label("place")
         )
-        .outerjoin(sent, sent.c.app_id == models.App.id)
         .where(~models.App.is_deleted)
         .subquery()
     )
-    drawn = ranked.c.place <= BUSIEST
-    return ranked, drawn if also is None else or_(drawn, ranked.c.id == also)
+    drawn = ranked.c.place <= BIGGEST
+    return ranked, drawn if view.also is None else or_(drawn, ranked.c.id == view.also)
 
 
-def is_other_busy_app(start: datetime, end: datetime, also: int | None) -> ColumnElement[bool]:
-    """An app that the map's line "other busy apps" stands for: it sent something, and the map doesn't draw it.
+def is_other_app(view: MapView) -> ColumnElement[bool]:
+    """An app that the map's line "other apps" stands for: it has some of what's measured, and the map doesn't draw it.
     The Apps page lists them by this too, so that the two can't disagree."""
-    ranked, drawn = _ranked(start, end, also)
-    return models.App.id.in_(select(ranked.c.id).where(~drawn, ranked.c.requests > 0))
+    ranked, drawn = _ranked(view)
+    return models.App.id.in_(select(ranked.c.id).where(~drawn, ranked.c.size > 0))
 
 
-async def _apps(session: AsyncSession, start: datetime, end: datetime, also: int | None) -> dict:
-    """"apps": the 20 that sent the most, busiest first and then by name, and before them the app `also`, whether or
-    not it's one of the 20. "other_apps": every other one that sent something, busiest first, without its name.
-    Deleted apps are in neither. It's one query however many apps there are."""
-    ranked, drawn = _ranked(start, end, also)
+async def _apps(session: AsyncSession, view: MapView) -> dict:
+    """"apps": the 20 biggest by what's measured, and then by name, and before them the added one, whether or not it's
+    one of the 20. "other_apps": every other one that has some of it, biggest first, without its name. Deleted apps are
+    in neither. It's one query however many apps there are.
+
+    On a map of money each has its "amount", and "other_apps_amount" is that of the others together."""
+    ranked, drawn = _ranked(view)
     order = [ranked.c.place]
-    if also is not None:
+    if view.also is not None:
         # The added one comes first, so that it's seen beside the gateway without scrolling.
-        order.insert(0, ranked.c.id != also)
-    listed = select(ranked, drawn.label("drawn")).where(or_(drawn, ranked.c.requests > 0)).order_by(*order)
+        order.insert(0, ranked.c.id != view.also)
+    listed = select(ranked, drawn.label("drawn")).where(or_(drawn, ranked.c.size > 0)).order_by(*order)
     rows = (await session.execute(listed)).mappings().all()
-    numbers = ("id", "requests", "refused", "failed")
-    return {
-        "apps": [{field: row[field] for field in (*numbers, "name")} for row in rows if row["drawn"]],
-        "other_apps": [{field: row[field] for field in numbers} for row in rows if not row["drawn"]],
+    is_money = view.measure != "requests"
+
+    def described(row: Mapping) -> dict:
+        numbers = {field: row[field] for field in ("id", "requests", "refused", "failed")}
+        return numbers | ({"amount": money_text(row["size"])} if is_money else {})
+
+    others = [row for row in rows if not row["drawn"]]
+    found = {
+        "apps": [described(row) | {"name": row["name"]} for row in rows if row["drawn"]],
+        "other_apps": [described(row) for row in others],
     }
+    if is_money:
+        found["other_apps_amount"] = money_text(sum((row["size"] for row in others), Decimal(0)))
+    return found
+
+
+async def _amounts(session: AsyncSession, view: MapView) -> tuple[dict, dict[str, dict]]:
+    """The "amount" of the gateway, which is all the money of this map, and of each provider that has a part of it.
+    Empty for a map of requests."""
+    money = _money(view)
+    if money is None:
+        return {}, {}
+    by_provider = await read_dict(
+        session,
+        select(models.AiProvider.name, func.sum(money.c.amount))
+        .join(money, money.c.ai_provider_id == models.AiProvider.id)
+        .group_by(models.AiProvider.name),
+    )
+    total = sum(by_provider.values(), Decimal(0))
+    return {"amount": money_text(total)}, {name: {"amount": money_text(part)} for name, part in by_provider.items()}
 
 
 def _measured(group: ColumnElement, since: datetime, until: datetime) -> Select:
@@ -190,23 +267,21 @@ async def _tries(session: AsyncSession, start: datetime, end: datetime) -> dict[
 
 
 async def describe_live_map(
-    session: AsyncSession,
-    settings: Settings,
-    providers: dict[str, Provider],
-    start: datetime,
-    end: datetime,
-    also: int | None,
+    session: AsyncSession, settings: Settings, providers: dict[str, Provider], view: MapView
 ) -> dict:
-    """Counts what happened from `start` to `end`, both moments included. "Spent this month" doesn't follow them."""
-    tries = await _tries(session, start, end)
-    gateway, tiles = await _traffic(session, start, end)
+    """Counts what happened from the view's start to its end, both moments included. "Spent this month" and the
+    monthly budgets don't follow them."""
+    tries = await _tries(session, view.start, view.end)
+    gateway, tiles = await _traffic(session, view.start, view.end)
+    all_money, by_provider = await _amounts(session, view)
+    nothing = {"answered": 0, "failed": 0} | ({"amount": "0.00"} if all_money else {})
     return {
         "price_list": settings.price_list,
         "tiles": tiles | {"spent": await _spent(session)},
-        **await _apps(session, start, end, also),
-        "gateway": gateway,
+        **await _apps(session, view),
+        "gateway": gateway | all_money,
         "providers": [
-            provider | tries.get(provider["name"], {"answered": 0, "failed": 0})
+            provider | nothing | tries.get(provider["name"], {}) | by_provider.get(provider["name"], {})
             for provider in await describe_providers(session, settings, providers)
         ],
     }

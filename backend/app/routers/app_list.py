@@ -10,23 +10,25 @@ from app.core.timeframe import timeframe_or
 from app.schemas.apps import AppSearch
 from app.schemas.keys import KeySearch
 from app.services import app_list, keys
-from app.services.live_map import is_other_busy_app
+from app.services.live_map import MapView, Measure, is_other_app
 from app.services.role_check import Admin
 
 router = APIRouter()
 
 
-def _other_busy_apps(
+def _other_apps(
+    request: Request,
     others: bool = False,
+    measure: Measure = "budget",
     also: PositiveInteger | None = None,
     span: tuple[datetime, datetime] = timeframe_or("3-days"),
 ) -> ColumnElement[bool] | None:
-    """With `others`, the list is only the Live map's "other busy apps". The rest says which map: its timeframe and
-    the app added to it."""
-    return is_other_busy_app(*span, also) if others else None
+    """With `others`, the list is only the Live map's "other apps". The rest says which map: what its bands stand for,
+    its timeframe and the app added to it."""
+    return is_other_app(MapView(*span, measure, request.app.state.settings.price_list, also)) if others else None
 
 
-Only = Annotated[ColumnElement[bool] | None, Depends(_other_busy_apps)]
+Only = Annotated[ColumnElement[bool] | None, Depends(_other_apps)]
 
 
 async def _page(request: Request, only: ColumnElement[bool] | None, search: str = "", after: int | None = None) -> dict:

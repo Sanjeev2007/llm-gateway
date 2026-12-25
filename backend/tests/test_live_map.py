@@ -1,5 +1,6 @@
-"""Tasks 91 (the small part), 139, 140, 141 and 149: what the Live map counts over its timeframe, which apps it
-draws, the numbers of the others, and its four tiles."""
+"""Tasks 91 (the small part), 139, 140, 141, 149 and 165: what the Live map counts over its timeframe, which apps it
+draws, the numbers of the others, its four tiles, and the money its bands can stand for."""
+from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -54,7 +55,9 @@ async def _add_try(engine, request_id, provider, *, failed=False, running=False,
     await run_sql(engine, query, r=request_id, p=provider, s=NOW - ago, e=ended, f=failed)
 
 
-async def _map(browser, **asked):
+async def _map(browser, measure="requests", **asked):
+    """A map of requests, unless another measure is asked for."""
+    asked["measure"] = measure
     answer = await browser.get("/api/live-map", params=asked)
     assert answer.status_code == 200, answer.text
     return answer.json()
@@ -402,9 +405,10 @@ async def test_what_cannot_be_an_app_id_is_refused(admin, also):
     assert (status, kind) == (400, "bad_request")
 
 
-async def test_more_apps_take_no_more_queries(admin, engine):
+@pytest.mark.parametrize("measure", ["budget", "spent", "requests"])
+async def test_more_apps_take_no_more_queries(admin, engine, measure):
     async def queries_to_open(**asked):
-        return len(await queries_of(admin, lambda browser: _map(browser, **asked)))
+        return len(await queries_of(admin, lambda browser: _map(browser, measure, **asked)))
 
     async def add_used_app(name):
         key = await add_unusable_key(engine, await _add_app(engine, name))
@@ -585,7 +589,7 @@ async def test_custom_tiles_count_whole_days_and_today_only_up_to_now(admin, eng
 
 
 async def _budget(engine, app_id, provider, monthly, *months):
-    """A budget with these months, each (days ago it began, spent)."""
+    """A budget with these months, each (days ago it began, spent). A real one always has a month."""
     async with engine.begin() as conn:
         provider_id = await save_provider(conn, provider)
     budget_id = await run_sql(
@@ -632,3 +636,196 @@ async def test_spent_this_month_starts_over_on_a_budgets_top_up_day(admin, engin
 
 async def test_the_price_list_is_named(admin):
     assert (await _map(admin))["price_list"] == "real"
+
+
+# What a band's thickness means (task 165): monthly budgets, money spent, or requests.
+
+
+async def _add_costly_try(engine, request_id, provider, real, demo=None, *, failed=False, ago=MINUTE):
+    await _add_try(engine, request_id, provider, failed=failed, ago=ago)
+    await run_sql(
+        engine,
+        "UPDATE request_attempts SET real_cost = :real, demo_cost = :demo"
+        " WHERE id = (SELECT max(id) FROM request_attempts) RETURNING id",
+        real=Decimal(real),
+        demo=demo and Decimal(demo),
+    )
+
+
+async def _spending_app(engine, name, cost, *, provider="openai", ago=MINUTE, deleted=False):
+    app_id = await _add_app(engine, name, deleted=deleted)
+    request_id = await _add_request(engine, await add_unusable_key(engine, app_id), ago=ago)
+    await _add_costly_try(engine, request_id, provider, cost, ago=ago)
+    return app_id
+
+
+def _amounts(shown):
+    """The money at each place, by its name: the apps in their order, the others together, all of it, the providers."""
+    amounts = [(app["name"], app["amount"]) for app in shown["apps"]]
+    amounts += [("others", shown["other_apps_amount"]), ("gateway", shown["gateway"]["amount"])]
+    return amounts + [(provider["name"], provider["amount"]) for provider in shown["providers"]]
+
+
+async def test_budgets_are_added_up_for_each_app_and_each_provider(admin, engine):
+    survey = await _add_app(engine, "Survey chat")
+    await _budget(engine, survey, "openai", 100, (40, "70"), (10, "12.5"))
+    await _budget(engine, survey, "anthropic", "50.5", (10, "0"))
+    await _budget(engine, await _add_app(engine, "Help desk"), "openai", 200, (5, "1"))
+    await _budget(engine, await _add_app(engine, "Zero"), "openai", 0, (5, "0"))
+    await _add_app(engine, "None at all")
+    await _budget(engine, await _add_app(engine, "Old bot", deleted=True), "openai", 500, (5, "300"))
+
+    shown = await _map(admin, "budget")
+
+    assert _amounts(shown) == [
+        ("Help desk", "200.00"),
+        ("Survey chat", "150.50"),
+        ("None at all", "0.00"),
+        ("Zero", "0.00"),
+        ("others", "0.00"),
+        ("gateway", "350.50"),
+        ("openai", "300.00"),
+        ("anthropic", "50.50"),
+        ("northwind", "0.00"),
+    ]
+    assert shown["gateway"]["amount"] == shown["tiles"]["spent"]["budget"]
+
+
+async def test_budgets_come_first_when_no_measure_is_asked_for_and_follow_no_timeframe(admin, engine):
+    await _budget(engine, await _add_app(engine, "Pilot"), "openai", 10, (5, "0"))
+    by_budget = await _map(admin, "budget")
+
+    assert (await admin.get("/api/live-map")).json() == by_budget
+    assert _amounts(await _map(admin, "budget", timeframe="month")) == _amounts(by_budget)
+
+
+async def test_spent_is_what_the_requests_of_the_timeframe_cost(admin, engine):
+    survey = await _add_app(engine, "Survey chat")
+    key = await add_unusable_key(engine, survey)
+    # Two tries at two providers, the first of which failed and still cost something. No float adds these up right.
+    request_id = await _add_request(engine, key)
+    await _add_costly_try(engine, request_id, "openai", "0.1", failed=True)
+    await _add_costly_try(engine, request_id, "anthropic", "0.2")
+    await _add_costly_try(engine, await _add_request(engine, key, ago=90 * MINUTE), "openai", "5", ago=90 * MINUTE)
+    await _add_try(engine, await _add_request(engine, key, "started"), "openai", running=True)  # no cost yet
+    await _spending_app(engine, "Help desk", "0.000000125")
+    await _spending_app(engine, "Old bot", "7", deleted=True)
+    await _add_request(engine, None, "refused")
+
+    shown = await _map(admin, "spent")
+
+    # A deleted app has no place of its own, but what it spent went through the gateway.
+    assert _amounts(shown) == [
+        ("Survey chat", "0.30"),
+        ("Help desk", "0.000000125"),
+        ("others", "0.00"),
+        ("gateway", "7.300000125"),
+        ("openai", "7.100000125"),
+        ("anthropic", "0.20"),
+        ("northwind", "0.00"),
+    ]
+    assert (await _map(admin, "spent", timeframe="day"))["apps"][0]["amount"] == "5.30"
+
+
+async def test_spent_is_the_usage_pages_cost(admin, engine):
+    for number, provider in enumerate(("openai", "anthropic", "openai")):
+        await _spending_app(engine, f"App {number}", f"0.{number + 1}7", provider=provider)
+
+    shown = await _map(admin, "spent", timeframe="day")
+    usage = (await admin.get("/api/usage", params={"timeframe": "day"})).json()
+
+    assert shown["gateway"]["amount"] == usage["total"]["real_cost"]
+    assert [(app["name"], app["amount"]) for app in shown["apps"]] == [
+        (row["app"]["name"], row["real_cost"]) for row in usage["apps"]
+    ]
+
+
+async def test_spent_goes_by_the_price_list_in_use(admin, engine):
+    key = await add_unusable_key(engine, await _add_app(engine, "Survey chat"))
+    await _add_costly_try(engine, await _add_request(engine, key), "openai", "0.01", "10")
+    await _add_costly_try(engine, await _add_request(engine, key), "openai", "0.02")  # sent at real prices
+    admin.app.state.settings = replace(admin.app.state.settings, price_list="demo")
+
+    assert (await _map(admin, "spent"))["gateway"]["amount"] == "10.00"
+
+
+async def _24_apps_of_three_sizes(engine):
+    """By budget "app 01" is the biggest and by requests "app 24" is. By spending it's "app 22", then 21 to 1, and
+    the last two spent nothing."""
+    ids = {}
+    for number in range(1, 25):
+        name = f"app {number:02}"
+        ids[name] = await _busy_app(engine, name, number)
+        await _budget(engine, ids[name], "openai", 25 - number, (5, "0"))
+        if number <= 22:
+            key = await add_unusable_key(engine, ids[name], cancelled=True)
+            await _add_costly_try(engine, await _add_request(engine, key), "openai", number)
+    return ids
+
+
+@pytest.mark.parametrize(
+    ("measure", "drawn", "others", "amount"),
+    [
+        ("budget", range(1, 21), [21, 22, 23, 24], "10.00"),
+        ("spent", range(22, 2, -1), [2, 1], "3.00"),
+        # Apps 1 to 22 sent one more each, so 22 sent as many as 23.
+        ("requests", [24, 22, 23, *range(21, 4, -1)], [4, 3, 2, 1], None),
+    ],
+)
+async def test_each_measure_has_its_own_20_biggest_and_the_apps_page_lists_its_others(
+    admin, engine, measure, drawn, others, amount
+):
+    ids = await _24_apps_of_three_sizes(engine)
+
+    shown = await _map(admin, measure)
+    listed = (await admin.get(f"/api/apps?others=true&timeframe=hour&measure={measure}")).json()
+
+    assert [app["name"] for app in shown["apps"]] == [f"app {number:02}" for number in drawn]
+    assert [app["id"] for app in shown["other_apps"]] == [ids[f"app {number:02}"] for number in others]
+    assert shown.get("other_apps_amount") == amount
+    assert sorted(app["id"] for app in listed["apps"]) == sorted(app["id"] for app in shown["other_apps"])
+    assert listed["of"] == len(others)
+
+
+async def test_an_added_app_stays_on_a_map_of_money(admin, engine):
+    ids = await _24_apps_of_three_sizes(engine)
+
+    shown = await _map(admin, "budget", also=ids["app 24"])
+    listed = (await admin.get(f"/api/apps?others=true&also={ids['app 24']}")).json()
+
+    assert (shown["apps"][0]["name"], shown["apps"][0]["amount"]) == ("app 24", "1.00")
+    assert (len(shown["other_apps"]), shown["other_apps_amount"]) == (3, "9.00")
+    assert {app["name"] for app in listed["apps"]} == {"app 21", "app 22", "app 23"}
+
+
+async def test_the_budgets_drawn_and_the_others_add_up_to_all_of_them(admin, engine):
+    await _24_apps_of_three_sizes(engine)
+
+    shown = await _map(admin, "budget")
+
+    drawn = sum(Decimal(app["amount"]) for app in shown["apps"])
+    assert drawn + Decimal(shown["other_apps_amount"]) == Decimal(shown["gateway"]["amount"]) == 300
+
+
+async def test_a_map_of_requests_has_no_money(admin, engine):
+    await _spending_app(engine, "Pilot", "1")
+
+    shown = await _map(admin)
+
+    places = [shown, shown["gateway"], *shown["apps"], *shown["providers"]]
+    assert not any({"amount", "other_apps_amount"} & place.keys() for place in places)
+
+
+@pytest.mark.parametrize("measure", ["budget", "spent"])
+async def test_a_map_of_money_without_any(admin, engine, measure):
+    await _add_app(engine, "Pilot")
+
+    assert {amount for _, amount in _amounts(await _map(admin, measure))} == {"0.00"}
+
+
+@pytest.mark.parametrize("address", ["/api/live-map?", "/api/apps?others=true&"])
+@pytest.mark.parametrize("measure", ["", "tokens", "Budget"])
+async def test_an_unknown_measure_is_refused(admin, address, measure):
+    status, kind, _ = refusal_of(await admin.get(f"{address}measure={measure}"))
+
+    assert (status, kind) == (400, "bad_request")

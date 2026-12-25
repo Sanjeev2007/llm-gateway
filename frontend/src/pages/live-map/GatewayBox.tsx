@@ -1,5 +1,4 @@
 // The gateway: all bands narrow into one steel bar inside its box, and open again as answered, failed and refused.
-import { formatCount } from "../../shared/formatCount";
 import { HEIGHT, type DrawnBand } from "./shapes";
 import { DEEP, HOT, LIT, Pool, RICH, Stops, toned, type Stop } from "../../shared/metal/tones";
 
@@ -120,17 +119,17 @@ interface BoxProps {
   waist: Waist;
   left: DrawnBand[];
   right: DrawnBand[];
-  requests: number;
+  total: string; // all that went through it, as a number and the words under it
+  unit: string;
 }
 
-export function GatewayBox({ id, waist, left, right, requests }: BoxProps) {
+export function GatewayBox({ id, waist, left, right, total, unit }: BoxProps) {
   const { x, top, height, textGap, barFrom, barTo, barTop } = waist;
   const end = x + BOX_WIDTH;
   const bottom = top + height;
   const centre = x + BOX_WIDTH / 2;
-  const count = formatCount(requests);
   // A long number gets smaller letters, and more so in a high box, where the bands stay close to it.
-  const numberSize = Math.min(16, (height < 200 ? 118 : 100) / count.length);
+  const numberSize = Math.min(16, (height < 200 ? 118 : 100) / total.length);
   const box = { x, y: top, width: BOX_WIDTH, height, rx: 10 };
   const corners = { gradientUnits: "userSpaceOnUse", x1: x, y1: bottom, x2: end, y2: top } as const;
   return (
@@ -175,10 +174,10 @@ export function GatewayBox({ id, waist, left, right, requests }: BoxProps) {
         Gateway
       </text>
       <text className="map-number" fontSize={numberSize} x={centre} y={barTop + 23.5 + textGap}>
-        {count}
+        {total}
       </text>
       <text x={centre} y={barTop + 38.5 + textGap}>
-        {requests === 1 ? "request" : "requests"}
+        {unit}
       </text>
     </>
   );
