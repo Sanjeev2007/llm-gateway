@@ -158,8 +158,8 @@ describe("the Apps page", () => {
   });
 
   it.each([
-    [ADMIN, "Name, developer, key, or status:unused", 1],
-    [VIEWER, "Name, developer, or status:unused", 0],
+    [ADMIN, "Name, developer, key, or Status:unused", 1],
+    [VIEWER, "Name, developer, or Status:unused", 0],
   ])("lists the same apps for $role, with the search box and buttons that fit", async (me, placeholder, buttons) => {
     gateway({ "/api/me": [answer(me)], "/api/apps": [answer(LIST)] });
 
@@ -168,6 +168,20 @@ describe("the Apps page", () => {
     expect(names()).toEqual(APPS.map((listed) => listed.name));
     expect(screen.getByRole("textbox", { name: "Search apps" })).toHaveAttribute("placeholder", placeholder);
     expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
+  });
+
+  it.each([
+    [ADMIN, "Key:8f3k Status:unused", ["Key:", "Status:"]],
+    [VIEWER, "key:8f3k Status:unused", ["Status:"]],
+  ])("shows a $role the field words that the search knows", async (me, shown, boxes) => {
+    gateway({ "/api/me": [answer(me)], "/api/apps": [answer(LIST)], [NAMES]: [answer(list([]))] });
+    await open("/apps");
+
+    fireEvent.input(box(), { target: { value: "key:8f3k status:unused" } });
+    await pass(50);
+
+    expect(box()).toHaveValue(shown);
+    expect([...document.querySelectorAll(".field-words mark")].map((mark) => mark.textContent)).toEqual(boxes);
   });
 
   it("opens the app's page from its row", async () => {
@@ -405,7 +419,7 @@ describe("the Live map's other busy apps", () => {
   it("are searched without the keys, whose apps may be others, and say nothing of Enter", async () => {
     const fetch = server({ [MONTH]: [some([APPS[1]])], [WITHIN]: [some([], 1)] });
     await open(OTHERS);
-    expect(box()).toHaveAttribute("placeholder", "Name, developer, or status:unused");
+    expect(box()).toHaveAttribute("placeholder", "Name, developer, or Status:unused");
     type("Search apps", "8f3k");
 
     fireEvent.submit(box());

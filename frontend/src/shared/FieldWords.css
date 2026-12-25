@@ -1,0 +1,27 @@
+/* The small boxes around a search's field words (FieldWords.tsx). */
+:has(> .field-words) {
+  position: relative;
+}
+
+.field-words {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre;
+  color: transparent;
+  user-select: none;
+
+  & span {
+    display: inline-block;
+  }
+
+  /* Only a tint and shadows, which take no room: the letters stay where the box has them. */
+  & mark {
+    padding: 2px 0;
+    border-radius: 4px;
+    color: transparent;
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent);
+  }
+}
