@@ -400,7 +400,22 @@ describe("Usage page: by app", () => {
     await follow("Pilot");
 
     expect(window.location.pathname).toBe("/apps/7");
+    expect(window.location.search).toBe("");
   });
+
+  it.each(["?timeframe=week", "?timeframe=custom&from=2026-11-26&to=2026-11-28"])(
+    "opens an app's page on the same timeframe: %s",
+    async (query) => {
+      await openOn(query.slice(1));
+      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}`);
+
+      // A click anywhere in the row does the same as the link.
+      fireEvent.click(card("By app").getByText("648"));
+      await pass();
+
+      expect(window.location.pathname + window.location.search).toBe(`/apps/7${query}`);
+    }
+  );
 });
 
 describe("Usage page: the timeframe", () => {

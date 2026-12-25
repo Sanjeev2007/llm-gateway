@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "react-router";
 import { getUsage, type AppUsage, type PriceList, type Usage } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -73,6 +74,8 @@ function ByApp({ apps, priceList }: { apps: Usage["apps"]; priceList: PriceList 
 
 function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
   const { app } = usage;
+  // The timeframe is in this page's address, and the app's page reads it from its own.
+  const { search } = useLocation();
   const numbers = (
     <>
       <td className="num">{formatCount(usage.requests)}</td>
@@ -98,7 +101,7 @@ function Row({ usage, priceList }: { usage: AppUsage; priceList: PriceList }) {
   }
   return (
     <LinkRow
-      to={`/apps/${app.id}`}
+      to={`/apps/${app.id}${search}`}
       first={<NameCell name={app.name} mark={app.deleted && <span className="faint">(deleted)</span>} />}
     >
       {numbers}
