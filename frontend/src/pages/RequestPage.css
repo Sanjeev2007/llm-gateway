@@ -43,11 +43,8 @@
       margin: 0;
     }
 
-    /* The app's name opens its page. */
+    /* The app's name opens its page. The arrow follows the name's last word, also when it wraps. */
     & .to-app {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
       color: inherit;
       text-decoration: none;
 
@@ -57,9 +54,11 @@
       }
 
       & svg {
-        flex: none;
+        display: inline;
         width: 14px;
         height: 14px;
+        margin-left: 4px;
+        vertical-align: -2px;
         color: var(--faint);
       }
 

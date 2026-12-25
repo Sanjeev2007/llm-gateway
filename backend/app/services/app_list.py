@@ -71,7 +71,7 @@ def _holds(words: str, columns: tuple = (Developer.name, Developer.email)) -> Co
     return or_(*(contains(column, words) for column in columns))
 
 
-def _has_developer(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
+def has_developer(words: str, columns: tuple = (Developer.name, Developer.email)) -> ColumnElement[bool]:
     """A developer who is on the app now holds these words."""
     by_developer = (
         select(AppDeveloper.app_id)
@@ -95,21 +95,21 @@ def _has_status(word: str, today: date) -> ColumnElement[bool]:
 
 def _named(words: str) -> ColumnElement[bool]:
     """Any part of the app's name, or of the name of a developer who is on it now."""
-    return or_(contains(App.name, words), _has_developer(words, (Developer.name,)))
+    return or_(contains(App.name, words), has_developer(words, (Developer.name,)))
 
 
 def _found_by(words: str) -> ColumnElement[bool]:
     """Any part of the app's name, or of the name or email of a developer who is on it now."""
-    return or_(contains(App.name, words), _has_developer(words))
+    return or_(contains(App.name, words), has_developer(words))
 
 
 def _matches(search: str, today: date) -> list[ColumnElement[bool]]:
     """What the search box takes: these fields, and words for an app's name or a developer."""
     fields = {
         "name": _named,
-        "email": partial(_has_developer, columns=(Developer.email,)),
-        "developer": _has_developer,
-        "people": _has_developer,
+        "email": partial(has_developer, columns=(Developer.email,)),
+        "developer": has_developer,
+        "people": has_developer,
         "status": partial(_has_status, today=today),
         # Keys are only looked through on Enter, by the address for admins, which saves the look (keys.py).
         "key": lambda _: false(),

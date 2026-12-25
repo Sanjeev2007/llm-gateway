@@ -9,7 +9,16 @@ from sqlalchemy import text
 from app.core.db import create_session_factory
 from app.models import Request, RequestAttempt
 from app.services.request_queries import matches_search, request_rows
-from tests.helpers import make_settings, queries_of, running_gateway, save_provider, send, sign_up
+from tests.helpers import (
+    make_settings,
+    queries_of,
+    run_sql,
+    running_gateway,
+    save_key,
+    save_provider,
+    send,
+    sign_up,
+)
 
 SENT_AT = datetime(2026, 12, 23, 10, 0, tzinfo=UTC)
 
@@ -393,3 +402,168 @@ async def test_a_search_longer_than_254_characters_is_refused(client):
     answer = await client.get("/api/requests", params={"search": "x" * 255})
     assert answer.status_code == 400
     assert answer.json()["error"]["type"] == "bad_request"
+
+
+async def groups(client, by, **query):
+    answer = await client.get("/api/requests/groups", params={"by": by, **query})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def app_counts(body):
+    return [((group["app"] or {}).get("name"), group["requests"]) for group in body["groups"]]
+
+
+def provider_counts(body):
+    return [(group["provider"], group["requests"]) for group in body["groups"]]
+
+
+async def add_app(engine, name, *developers, deleted=False):
+    """An app with a key and these developers, given as (name, email). Gives its id and the key's."""
+    app_id = await run_sql(
+        engine, "INSERT INTO apps (name, is_deleted) VALUES (:name, :deleted) RETURNING id", name=name, deleted=deleted
+    )
+    for developer, email in developers:
+        developer_id = await run_sql(
+            engine, "INSERT INTO developers (name, email) VALUES (:name, :email) RETURNING id", name=developer, email=email
+        )
+        await run_sql(
+            engine,
+            "INSERT INTO app_developers (app_id, developer_id) VALUES (:app, :developer)",
+            app=app_id,
+            developer=developer_id,
+        )
+    return app_id, await save_key(engine, app_id, f"gw_{name}")
+
+
+@pytest.fixture
+async def two_apps(client, engine, key_secret):
+    """Surveys (Raj's, three requests: one at OpenAI then Anthropic, one refused), the deleted Pilot (Mia's, one at
+    OpenAI) and two requests with a made-up key."""
+    surveys, surveys_key = await add_app(engine, "Surveys", ("Raj Iyer", "raj@example.com"))
+    pilot, pilot_key = await add_app(engine, "Pilot", ("Mia Roy", "mia@acme.test"), deleted=True)
+    await add_request(engine, "s1", attempt("openai"), gateway_key_id=surveys_key, reply="zebra")
+    await add_request(
+        engine, "s2", attempt("openai", is_failed=True), attempt("anthropic"), gateway_key_id=surveys_key
+    )
+    await add_request(engine, "s3", status="refused", gateway_key_id=surveys_key, reply="zebra")
+    await add_request(engine, "p1", attempt("openai"), gateway_key_id=pilot_key)
+    await add_request(engine, "u1", status="refused")
+    await add_request(engine, "u2", status="refused", prompt=said("zebra"))
+    return surveys, pilot
+
+
+async def test_the_groups_by_app_add_up_to_all_requests_the_most_first(client, two_apps):
+    surveys, pilot = two_apps
+    body = await groups(client, "app")
+    assert app_counts(body) == [("Surveys", 3), (None, 2), ("Pilot", 1)]
+    assert body["groups"][0]["app"] == {"id": surveys, "name": "Surveys", "deleted": False}
+    assert body["groups"][2]["app"] == {"id": pilot, "name": "Pilot", "deleted": True}
+    assert body["more"] is False and body["price_list"] == "real"
+
+
+async def test_the_groups_by_provider_go_by_the_one_tried_last(client, two_apps):
+    body = await groups(client, "provider")
+    assert provider_counts(body) == [(None, 3), ("openai", 2), ("anthropic", 1)]
+
+
+async def test_a_group_opens_to_its_own_requests(client, two_apps):
+    surveys, _ = two_apps
+
+    async def ids(**group):
+        return [row["request_id"] for row in (await listed(client, **group))["requests"]]
+
+    assert await ids(app=surveys) == ["s3", "s2", "s1"]
+    assert await ids(app="none") == ["u2", "u1"]
+    assert await ids(provider="openai") == ["s1", "p1"]
+    assert await ids(provider="anthropic") == ["s2"]
+    assert await ids(provider="none") == ["u2", "u1", "s3"]
+    assert await ids(app=surveys, search="zebra") == ["s3", "s1"]
+
+
+async def test_a_search_counts_inside_the_groups_and_leaves_out_those_without_a_match(client, two_apps):
+    assert app_counts(await groups(client, "app", search="zebra")) == [("Surveys", 2), (None, 1)]
+    assert provider_counts(await groups(client, "provider", search="zebra")) == [(None, 2), ("openai", 1)]
+    assert app_counts(await groups(client, "app", search="s2")) == [("Surveys", 1)]  # an ID
+    assert (await groups(client, "app", search="giraffe"))["groups"] == []
+
+
+@pytest.mark.parametrize(
+    "search, request_codes",
+    [
+        ("app:surv", ["s3", "s2", "s1"]),
+        ("App: PILOT", ["p1"]),  # a deleted app too
+        ("developer:raj", ["s3", "s2", "s1"]),
+        ("Developer:acme.test", ["p1"]),  # by email
+        ('developer:"mia roy"', ["p1"]),
+        ("developer:raj app:pilot", []),  # both
+        ("developer:raj app:surveys zebra", ["s3", "s1"]),
+        ("developer:nobody", []),
+        ("app:unknown", []),  # a made-up key has no app
+    ],
+)
+async def test_app_and_developer_search_by_the_app_a_request_came_from(client, two_apps, search, request_codes):
+    assert await found(client, search) == request_codes
+    assert sum(count for _, count in app_counts(await groups(client, "app", search=search))) == len(request_codes)
+
+
+async def test_a_developer_taken_off_an_app_no_longer_finds_its_requests(client, engine, two_apps):
+    await run_sql(engine, "DELETE FROM app_developers WHERE app_id = :app", app=two_apps[0])
+    assert await found(client, "developer:raj") == []
+
+
+async def test_load_more_in_a_group_pages_within_it(client, engine, key_secret):
+    _, key = await add_app(engine, "Surveys")
+    for number in range(120):
+        owner = {"gateway_key_id": key} if number % 2 else {}
+        await add_request(engine, f"r{number:03}", created_at=SENT_AT + timedelta(seconds=number), **owner)
+
+    app_id = (await groups(client, "app"))["groups"][0]["app"]["id"]
+    first = await listed(client, app=app_id)
+    second = await listed(client, app=app_id, before=first["requests"][-1]["request_id"])
+
+    assert (len(first["requests"]), first["more"], len(second["requests"]), second["more"]) == (50, True, 10, False)
+    ids = [row["request_id"] for row in first["requests"] + second["requests"]]
+    assert ids == [f"r{number:03}" for number in reversed(range(1, 120, 2))]
+
+
+async def test_the_groups_of_apps_come_50_at_a_time_in_as_many_queries_as_one(client, engine, key_secret):
+    async def asked(browser):
+        return await groups(browser, "app")
+
+    _, key = await add_app(engine, "app 00")
+    await add_request(engine, "r00", gateway_key_id=key)
+    for_one = len(await queries_of(client, asked))
+    for number in range(1, 55):
+        _, key = await add_app(engine, f"app {number:02}")
+        await add_request(engine, f"r{number:02}", gateway_key_id=key)
+
+    first = await groups(client, "app")
+    second = await groups(client, "app", after=50)
+
+    assert (len(first["groups"]), first["more"], len(second["groups"]), second["more"]) == (50, True, 5, False)
+    names = [name for name, _ in app_counts(first) + app_counts(second)]
+    assert names == [f"app {number:02}" for number in range(55)]
+    assert len(await queries_of(client, asked)) == for_one
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "/api/requests?provider=acme",
+        "/api/requests?app=0",
+        "/api/requests?app=surveys",
+        "/api/requests/groups",
+        "/api/requests/groups?by=model",
+        "/api/requests/groups?by=app&after=-1",
+    ],
+)
+async def test_an_unknown_group_is_refused(client, address):
+    answer = await client.get(address)
+    assert answer.status_code == 400
+    assert answer.json()["error"]["type"] == "bad_request"
+
+
+async def test_only_someone_logged_in_sees_the_groups(client):
+    client.cookies.clear()
+    assert (await client.get("/api/requests/groups?by=app")).status_code == 401

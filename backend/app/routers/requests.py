@@ -1,11 +1,13 @@
 """Dashboard addresses for the Requests pages."""
 from decimal import Decimal
 import json
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from sqlalchemy import Row, select, tuple_
 
 from app.core.dashboard_errors import bad_request, not_found
+from app.core.db import LARGEST_INTEGER, PositiveInteger
 from app.core.errors import provider_label
 from app.core.paging import ROWS_TO_READ, first_page
 from app.core.search import Search
@@ -13,9 +15,19 @@ from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
 from app.models import AiProvider, GatewayKey, RequestAttempt
 from app.models import Request as SavedRequest
+from app.schemas.budgets import PROVIDERS
 from app.schemas.chat_format import text_of
 from app.services.keys import key_start
-from app.services.request_queries import matches_search, request_rows, took_ms, was_marked_down
+from app.services.request_queries import (
+    app_groups,
+    matches_search,
+    of_app,
+    of_provider,
+    provider_groups,
+    request_rows,
+    took_ms,
+    was_marked_down,
+)
 
 router = APIRouter(prefix="/requests")
 
@@ -60,10 +72,21 @@ def _summary(row: Row, settings: Settings) -> dict:
 
 
 @router.get("")
-async def list_requests(request: Request, search: Search = "", before: str | None = None) -> dict:
+async def list_requests(
+    request: Request,
+    search: Search = "",
+    before: str | None = None,
+    # One group of the grouped list: an app or a provider, and "none" for the requests that have none.
+    app: PositiveInteger | Literal["none"] | None = None,
+    provider: Literal[PROVIDERS + ("none",)] | None = None,
+) -> dict:
     settings = request.app.state.settings
     newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
     page = request_rows().order_by(*newest_first).limit(ROWS_TO_READ)
+    if app is not None:
+        page = page.where(of_app(None if app == "none" else app))
+    if provider is not None:
+        page = page.where(of_provider(None if provider == "none" else provider))
     async with request.app.state.session_factory() as session:
         if search:
             page = page.where(await matches_search(session, search))
@@ -83,6 +106,31 @@ async def list_requests(request: Request, search: Search = "", before: str | Non
             for row in rows
         ],
     }
+
+
+# Before "/{request_code}", which would take it for a request's ID. No request's ID is a single word.
+@router.get("/groups")
+async def list_groups(
+    request: Request,
+    by: Literal["app", "provider"],
+    search: Search = "",
+    after: Annotated[int, Query(ge=0, le=LARGEST_INTEGER)] = 0,  # for apps: how many are shown already
+) -> dict:
+    async with request.app.state.session_factory() as session:
+        conditions = [await matches_search(session, search)] if search else []
+        if by == "provider":
+            rows, more = await provider_groups(session, conditions), False
+            groups = [{"provider": row.provider, "requests": row.requests} for row in rows]
+        else:
+            rows, more = await app_groups(session, conditions, after)
+            groups = [
+                {
+                    "app": None if row.id is None else {"id": row.id, "name": row.name, "deleted": row.is_deleted},
+                    "requests": row.requests,
+                }
+                for row in rows
+            ]
+    return {"price_list": request.app.state.settings.price_list, "more": more, "groups": groups}
 
 
 def _messages(prompt: str) -> list[dict[str, str]] | None:
