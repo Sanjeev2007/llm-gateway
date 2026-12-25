@@ -260,14 +260,14 @@ aside nav a:is(.active, :hover) .count {
 }
 
 /* The shine under the pointer: a piece of the card's own edge at its lit corner, as long on a large card as on a
-   tile. */
-.card::after {
+   tile. The card of the log-in pages has it too (shared/AuthCard.tsx). */
+:is(.card, .auth-card)::after {
   inset: -1px;
   background: radial-gradient(100px circle at 100% 0, var(--shine), transparent 70%);
   opacity: 0;
 }
 
-.card:hover::after {
+:is(.card, .auth-card):hover::after {
   opacity: 1;
 }
 
@@ -278,7 +278,7 @@ aside nav a.active::after {
 }
 
 /* Both are a ring 1px wide: all but the padding is masked away. */
-.card::after,
+:is(.card, .auth-card)::after,
 aside nav a.active::after {
   content: "";
   position: absolute;
@@ -292,7 +292,7 @@ aside nav a.active::after {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .card::after {
+  :is(.card, .auth-card)::after {
     transition: opacity 0.2s;
   }
 }
