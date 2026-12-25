@@ -5,6 +5,7 @@ import { useWidth } from "../../shared/useWidth";
 const LEFT = 52; // room for the numbers beside the grid
 const NARROWEST = 240; // below this the drawing is scaled down
 const NAME_ROOM = 80; // the longest name under a graph, "23 Dec 14:35", and a gap
+const MARGIN = 16; // free in the card beside a graph, as usage.css has it
 
 export interface Step {
   axis: string; // its name under the graph
@@ -43,10 +44,13 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale, width: numbe
   const y = (value: number) => 8 + (height - 8) * (1 - value / top);
   // Four or five names fit under a graph, however many steps it has, and fewer under a narrow one.
   const every = Math.max(1, Math.ceil(steps.length / Math.min(4.5, (width - LEFT) / NAME_ROOM)));
-  // The last step is named too when it's far enough behind the one before it.
   const isNamed = (step: number) => {
     const after = step % every; // the steps since the last one named
-    return after === 0 || (step === steps.length - 1 && after > every / 2 && after * apart >= NAME_ROOM);
+    // The last step is named too when it's far enough behind the one before it.
+    const atEnd = step === steps.length - 1 && after > every / 2 && after * apart >= NAME_ROOM;
+    // A name is centred under its step, so a long one near the end would stick out of the card. A letter is about
+    // 6px wide.
+    return (after === 0 || atEnd) && x(step) + 3 * steps[step].axis.length <= width + MARGIN;
   };
 
   return (

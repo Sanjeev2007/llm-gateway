@@ -302,6 +302,14 @@ describe("Usage page: the graphs", () => {
     places.slice(1).forEach((place, i) => expect(place - places[i]).toBeGreaterThanOrEqual(75));
   });
 
+  it("leaves out a long name of the last step, which would stick out of the card", async () => {
+    widthIs(394);
+    // 69 hours: the last one is a fifth name's turn.
+    await openUsage(answer(report({ step: "hour", series: hourly(69) })));
+
+    expect(axis("Cost per hour")).toHaveLength(4);
+  });
+
   it("keeps what's pointed at inside the graph, also with few steps", async () => {
     await openUsage(answer(report({ series: [day(26), day(27)] })));
 
