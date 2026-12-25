@@ -248,7 +248,7 @@ describe("Usage page: the graphs", () => {
 
     // Two lines, each with a part before the first gap, a dot between the gaps, and a part after.
     const reply = graph("Reply time per day");
-    expect(reply.querySelectorAll("path.line")).toHaveLength(4);
+    expect(reply.querySelectorAll(".wire")).toHaveLength(4);
     expect(reply.querySelectorAll("circle")).toHaveLength(2);
     expect(pointAt("Reply time per day", 2)).toBe("24 Novp95—Median—");
   });
@@ -331,6 +331,53 @@ describe("Usage page: the graphs", () => {
     const columns = graph("Refused and failed").querySelectorAll("rect.failed");
     expect(columns).toHaveLength(1);
     expect(Number(columns[0].getAttribute("height"))).toBeGreaterThanOrEqual(2);
+  });
+
+  it("lays a column's light only over the column, so that its height stays right", async () => {
+    await openUsage();
+
+    for (const column of graph("Refused and failed").querySelectorAll("rect.refused, rect.failed")) {
+      const [metal, light] = [column, column.nextElementSibling!].map((rect) =>
+        ["x", "y", "width", "height"].map((side) => Number(rect.getAttribute(side)))
+      );
+      expect(light.filter((_, i) => i % 2)).toEqual(metal.filter((_, i) => i % 2)); // y and height
+      expect(light[0]).toBeGreaterThanOrEqual(metal[0]);
+      expect(light[0] + light[2]).toBeLessThanOrEqual(metal[0] + metal[2]);
+    }
+  });
+
+  it("gives a line or a column the colour of its name above the graph", async () => {
+    await openUsage();
+    const colourOf = (element: Element) => element.closest<HTMLElement>(".toned")!.style.getPropertyValue("--c");
+    const named = (title: string) => [...card(title).getAllByText(/^(Refused|Failed|p95|Median)/, { selector: ".key" })];
+
+    const [refused, failed] = named("Refused and failed per day").map(colourOf);
+    expect(colourOf(graph("Refused and failed").querySelector("rect.refused")!)).toBe(refused);
+    expect(colourOf(graph("Refused and failed").querySelector("rect.failed")!)).toBe(failed);
+    const lines = [...graph("Reply time").querySelectorAll(".wire")].map(colourOf);
+    expect(lines).toEqual(named("Reply time per day").map(colourOf));
+    expect(new Set([refused, failed, ...lines]).size).toBe(4);
+  });
+
+  it("uses no id twice, and every paint it names is there", async () => {
+    await openUsage();
+
+    const ids = [...document.querySelectorAll("svg [id]")].map((each) => each.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const used = [...document.querySelectorAll("svg [fill], svg [stroke]")]
+      .flatMap((each) => [each.getAttribute("fill"), each.getAttribute("stroke")])
+      .flatMap((paint) => paint?.match(/^url\("#(.+)"\)$/)?.[1] ?? []);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
+  // A gradient that's measured by the line's own box draws nothing on a flat line, as its box has no height.
+  it("measures a line's light by the drawing, so that a flat line is drawn too", async () => {
+    await openUsage();
+
+    const lights = document.querySelectorAll('linearGradient[id$="-body"], linearGradient[id$="-core"]');
+    expect(lights.length).toBeGreaterThan(0);
+    lights.forEach((light) => expect(light).toHaveAttribute("gradientUnits", "userSpaceOnUse"));
   });
 
   it("numbers the cost's grid right when nothing cost anything", async () => {
@@ -484,7 +531,7 @@ describe("Usage page: the timeframe", () => {
 describe("Usage page: when the graphs are drawn anew", () => {
   // One of each: the big graph's line, a column, a reason's bar and a tile's small line.
   const drawings = () => [
-    graph("Cost|Tokens").querySelector("path.line")!,
+    graph("Cost|Tokens").querySelector(".wire")!,
     graph("Refused and failed").querySelector("rect.refused")!,
     document.querySelector(".reasons i")!,
     document.querySelector(".tile polyline")!,

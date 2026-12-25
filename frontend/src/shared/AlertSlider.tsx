@@ -3,6 +3,7 @@ import type { Provider } from "../api";
 import { amountProblem } from "./boxChecks";
 import { formatMoney } from "./formatMoney";
 import { PROVIDER_LABELS } from "./providers";
+import { toned } from "./metal/tones";
 import "./AlertSlider.css";
 
 // The dollars written in a box, as whole cents, so that no sum is off by a float's error. Null when it's no amount.
@@ -41,7 +42,7 @@ export default function AlertSlider({ provider, monthly, alert, onChange }: Aler
       >
         <SliderControl>
           <SliderTrack>
-            <SliderIndicator />
+            <SliderIndicator className="toned" style={toned("a2")} />
             <SliderThumb aria-label={`${PROVIDER_LABELS[provider]} alert, part of the monthly amount`} />
           </SliderTrack>
         </SliderControl>

@@ -1,17 +1,18 @@
 // The usage graphs, in plain SVG: the axes, and a line or columns over them. Pointing at a step shows its numbers.
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { Stops, toned, type Stop } from "../../shared/metal/tones";
+import { Bead, Wire, WirePaints } from "../../shared/metal/Wire";
 import { useWidth } from "../../shared/useWidth";
+import { ColumnPaints, MetalColumn } from "./MetalColumn";
 
 const LEFT = 52; // room for the numbers beside the grid
 const NARROWEST = 240; // below this the drawing is scaled down
 const NAME_ROOM = 80; // the longest name under a graph, "23 Dec 14:35", and a gap
 const MARGIN = 16; // free in the card beside a graph, as usage.css has it
-// A column's colour across it, as [where, how strong], so that it looks like a tube.
-const SHEEN = [
-  [0, 0.85],
-  [0.3, 1],
-  [0.72, 0.52],
-  [1, 0.85],
+// Under a line alone: a faint sheen of its colour that fades out to the bottom.
+const AREA: Stop[] = [
+  [0, "var(--c)", 0.22],
+  [1, "var(--c)", 0.03],
 ];
 
 export interface Step {
@@ -127,12 +128,13 @@ function Graph(props: GraphProps & { children: (x: Scale, y: Scale, width: numbe
 }
 
 export interface Line {
-  tone: string; // its colour's class
+  colour: string; // the name of its CSS variable, like "a1"
   values: (number | null)[]; // null: nothing to say, which breaks the line
 }
 
 /** One or two lines. One alone has the area under it filled. */
 export function LineGraph({ lines, ...graph }: Omit<GraphProps, "most"> & { lines: Line[]; least: number }) {
+  const id = useId();
   const known = lines.flatMap((line) => line.values).filter((value) => value !== null);
   // `least`: the scale of a graph whose values are all 0 or close to it.
   const most = Math.max(graph.least, ...known);
@@ -142,27 +144,35 @@ export function LineGraph({ lines, ...graph }: Omit<GraphProps, "most"> & { line
       {(x, y) => (
         // One sweep from the first step on, so that every line and gap appears in step with the time axis.
         <g className="sweep" style={{ "--from": `${LEFT}px` } as CSSProperties}>
-          {lines.map((line) =>
-            unbroken(line.values).map((run) => {
-              const points = run.map(([step, value]) => `${x(step).toFixed(1)} ${y(value).toFixed(1)}`).join("L");
-              const [first] = run[0];
-              const [last] = run[run.length - 1];
-              if (run.length === 1) {
+          {lines.map(({ colour, values }) => (
+            <g key={colour} className="toned" style={toned(colour)}>
+              <WirePaints id={`${id}${colour}`} period={170} />
+              {lines.length === 1 && (
+                <linearGradient id={`${id}-area`} x2={0} y2={1}>
+                  <Stops stops={AREA} />
+                </linearGradient>
+              )}
+              {unbroken(values).map((run) => {
+                const points = run.map(([step, value]) => `${x(step).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
+                const [first, value] = run[0];
+                const [last] = run[run.length - 1];
+                if (run.length === 1) {
+                  return <Bead key={first} id={`${id}${colour}`} x={x(first)} y={y(value)} size={4} />;
+                }
                 return (
-                  <circle key={`${line.tone} ${first}`} className={line.tone} cx={x(first)} cy={y(run[0][1])} r="4" />
+                  <Fragment key={first}>
+                    {lines.length === 1 && (
+                      <polygon
+                        fill={`url("#${id}-area")`}
+                        points={`${points} ${x(last)},${graph.height} ${x(first)},${graph.height}`}
+                      />
+                    )}
+                    <Wire id={`${id}${colour}`} points={points} thick={3.6} />
+                  </Fragment>
                 );
-              }
-              return (
-                <g key={`${line.tone} ${first}`} className={line.tone}>
-                  {lines.length === 1 && (
-                    <path className="area" d={`M${points}L${x(last)} ${graph.height}L${x(first)} ${graph.height}Z`} />
-                  )}
-                  <path className="cast" d={`M${points}`} transform="translate(-2 3)" />
-                  <path className="line" d={`M${points}`} />
-                </g>
-              );
-            })
-          )}
+              })}
+            </g>
+          ))}
         </g>
       )}
     </Graph>
@@ -179,13 +189,17 @@ function unbroken(values: (number | null)[]) {
   return runs.filter((run) => run.length);
 }
 
+interface Column {
+  name: string;
+  colour: string;
+  values: number[];
+}
+
 /** Two counts per step, the second on top of the first. */
-export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone: string; values: number[] }[] }) {
+export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: Column[] }) {
   const { columns, ...graph } = props;
   const [below, above] = columns;
-  // One gradient a colour, so that Safari shows the sheen too: it ignores a CSS mask on SVG.
   const id = useId();
-  const fill = (tone: string) => ({ fill: `url("#${id}${tone}")` });
   // At least 4, so that the grid's numbers are whole.
   const most = Math.max(4, ...below.values.map((value, step) => value + above.values[step]));
 
@@ -198,43 +212,37 @@ export function ColumnGraph(props: Omit<GraphProps, "most"> & { columns: { tone:
           const tall = (count: number) => (count ? Math.max(2, y(0) - y(count)) : 0);
           const first = tall(below.values[step]);
           const second = tall(above.values[step]);
-          const bar = { x: x(step) - wide / 2, width: wide, rx: 2 };
+          const bar = { x: x(step) - wide / 2, width: wide };
           const at = { "--at": step / Math.max(1, graph.steps.length - 1) } as CSSProperties;
           return (
             <g key={step} className="rise" style={at}>
               {first > 0 && (
-                <rect
-                  {...bar}
-                  className={below.tone}
-                  style={fill(below.tone)}
-                  y={graph.height - first}
-                  height={first}
-                />
+                <g className="toned" style={toned(below.colour)}>
+                  <MetalColumn {...bar} id={id + below.name} name={below.name} y={graph.height - first} height={first} />
+                </g>
               )}
               {/* A gap of 2 between the two. */}
               {second > 0 && (
-                <rect
-                  {...bar}
-                  className={above.tone}
-                  style={fill(above.tone)}
-                  y={graph.height - first - second - (first > 0 ? 2 : 0)}
-                  height={second}
-                />
+                <g className="toned" style={toned(above.colour)}>
+                  <MetalColumn
+                    {...bar}
+                    id={id + above.name}
+                    name={above.name}
+                    y={graph.height - first - second - (first > 0 ? 2 : 0)}
+                    height={second}
+                  />
+                </g>
               )}
             </g>
           );
         });
         return (
           <>
-            <defs>
-              {columns.map(({ tone }) => (
-                <linearGradient key={tone} id={`${id}${tone}`} className={tone}>
-                  {SHEEN.map(([offset, opacity]) => (
-                    <stop key={offset} offset={offset} stopOpacity={opacity} />
-                  ))}
-                </linearGradient>
-              ))}
-            </defs>
+            {columns.map(({ name, colour }) => (
+              <g key={name} className="toned" style={toned(colour)}>
+                <ColumnPaints id={id + name} wide={wide} />
+              </g>
+            ))}
             {bars}
           </>
         );

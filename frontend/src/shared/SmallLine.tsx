@@ -1,14 +1,22 @@
-// The small line in a tile, on the Live map and the usage pages. Each page's styles colour it.
+// The small line in a tile, on the Live map and the usage pages.
+import { useId } from "react";
+import { toned } from "./metal/tones";
+import { Bead, Wire, WirePaints } from "./metal/Wire";
+
 const LINE = { width: 96, height: 28 };
+// For the better, for the worse, and for no change to speak of.
+const COLOURS = { good: "band-ok", bad: "band-red", "": "muted" };
 
 interface SmallLineProps {
   values: (number | null)[];
-  tone?: "good" | "bad" | "";
+  tone?: keyof typeof COLOURS;
+  colour?: string; // the name of a CSS variable, where a line says neither better nor worse
   stretch?: boolean; // as wide as its box, without the dot at its end, which would be stretched too
 }
 
 // A part with nothing to say has no point, and the line goes on to the next one.
-export function SmallLine({ values, tone = "", stretch }: SmallLineProps) {
+export function SmallLine({ values, tone = "", colour = COLOURS[tone], stretch }: SmallLineProps) {
+  const id = useId();
   const known = values.filter((value) => value !== null);
   const least = Math.min(...known);
   const range = Math.max(...known) - least || 1;
@@ -36,12 +44,13 @@ export function SmallLine({ values, tone = "", stretch }: SmallLineProps) {
       preserveAspectRatio={stretch ? "none" : undefined}
       aria-hidden="true"
     >
-      {/* Keyed by its points, so another line is traced anew. */}
-      <g key={drawn} className="sweep">
-        {/* Its shadow, where a page's styles give it one. */}
-        <polyline className="cast" points={drawn} transform="translate(-1 3)" />
-        <polyline points={drawn} />
-        {last && !stretch && <circle cx={last[0]} cy={last[1]} r="2.5" />}
+      <g className="toned" style={toned(colour)}>
+        <WirePaints id={id} period={50} />
+        {/* Keyed by its points, so another line is traced anew. */}
+        <g key={drawn} className="sweep">
+          <Wire id={id} points={drawn} thick={2.8} />
+          {last && !stretch && <Bead id={id} x={Number(last[0])} y={Number(last[1])} size={2.8} />}
+        </g>
       </g>
     </svg>
   );

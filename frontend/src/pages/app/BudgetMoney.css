@@ -2,7 +2,7 @@
 .app-page .bar {
   display: flex;
   height: 6px;
-  border-radius: 99px;
+  border-radius: 2px;
   background: var(--track);
   box-shadow: var(--sunk);
 
@@ -11,12 +11,7 @@
     flex: 1;
   }
 
-  & i:first-child {
-    background: var(--tube), var(--ok-line);
-  }
-
-  & i:nth-child(2) {
-    background: var(--tube), var(--c1);
-    opacity: 0.6;
+  & i {
+    background: var(--beam);
   }
 }

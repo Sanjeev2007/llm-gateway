@@ -7,10 +7,11 @@ import {
 import type { PriceList, UsageReport, UsageStep, UsageTotals } from "../../api";
 import { formatCount } from "../../shared/formatCount";
 import { formatCost, formatMoney } from "../../shared/formatMoney";
+import { toned } from "../../shared/metal/tones";
 import { formatTook } from "../../shared/requestLooks";
 import { useKept } from "../../shared/useKept";
 import { ColumnGraph, LineGraph, type Step } from "./Graph";
-import { PER_STEP, costOf, formatUsageCost, stepName, tokensOf } from "./usageWords";
+import { LOOKS, PER_STEP, costOf, formatUsageCost, stepName, tokensOf } from "./usageWords";
 
 // What the big graph can show: a step's value, and how a value is said.
 const PICKS = {
@@ -88,7 +89,7 @@ function MainGraph({ page, report, period, steps, per }: GraphsProps & { page: s
         label={`${picked} ${per}, ${sum}`}
         steps={steps}
         tips={report.series.map((step) => [[picked, say(step, report.price_list)]])}
-        lines={[{ tone: "main", values: report.series.map((step) => value(step, report.price_list)) }]}
+        lines={[{ colour: LOOKS.main, values: report.series.map((step) => value(step, report.price_list)) }]}
         height={200}
         least={least}
         sayTick={tick}
@@ -105,8 +106,8 @@ function Unanswered({ report, steps, per }: { report: UsageReport; steps: Step[]
     <section className="card">
       <div className="card-h">
         <h2>Refused and failed {per}</h2>
-        <span className="key refused">Refused {refused}</span>
-        <span className="key failed">Failed {failed}</span>
+        <span className="key toned" style={toned(LOOKS.refused)}>Refused {refused}</span>
+        <span className="key toned" style={toned(LOOKS.failed)}>Failed {failed}</span>
       </div>
       <ColumnGraph
         label={`Refused and failed ${per}: ${refused} refused, ${failed} failed`}
@@ -116,8 +117,8 @@ function Unanswered({ report, steps, per }: { report: UsageReport; steps: Step[]
           ["Failed", formatCount(step.failed)],
         ])}
         columns={[
-          { tone: "refused", values: series.map((step) => step.refused) },
-          { tone: "failed", values: series.map((step) => step.failed) },
+          { name: "refused", colour: LOOKS.refused, values: series.map((step) => step.refused) },
+          { name: "failed", colour: LOOKS.failed, values: series.map((step) => step.failed) },
         ]}
         height={130}
         sayTick={formatCount}
@@ -142,8 +143,8 @@ function ReplyTimes({ series, steps, per }: { series: UsageStep[]; steps: Step[]
     <section className="card">
       <div className="card-h">
         <h2>Reply time {per}</h2>
-        <span className="key p95">p95</span>
-        <span className="key main">Median</span>
+        <span className="key toned" style={toned(LOOKS.p95)}>p95</span>
+        <span className="key toned" style={toned(LOOKS.main)}>Median</span>
       </div>
       <LineGraph
         label={`Reply time ${per}: p95 ${range(p95)}, median ${range(median)}`}
@@ -153,8 +154,8 @@ function ReplyTimes({ series, steps, per }: { series: UsageStep[]; steps: Step[]
           ["Median", formatTook(step.median_ms)],
         ])}
         lines={[
-          { tone: "p95", values: p95 },
-          { tone: "main", values: median },
+          { colour: LOOKS.p95, values: p95 },
+          { colour: LOOKS.main, values: median },
         ]}
         height={130}
         least={400}

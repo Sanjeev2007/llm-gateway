@@ -24,15 +24,10 @@
   --btn-ink: #ffffff;
   --ok: hsl(133, 50%, 29%);
   --ok-2: hsl(131, 41%, 46%, 0.12);
-  --ok-line: hsl(131, 41%, 46%);
   --red: #bd262b;
   --red-2: #fdecec;
   --amber: #a35200;
   --amber-2: #fdf3e6;
-  --c1: #3a72e8;
-  --c2: #2f8f4e;
-  --c3: #8a4fc4;
-  --c4: #b07614;
   --rank-rest: #d4d4d4;
   --chip: #efefef;
   --chip-ink: #666666;
@@ -44,15 +39,13 @@
   --raise: -0.5px 1px 2px #1018281f, -1px 2px 4px #10182814;
   --sunk: inset -0.5px 1px 3px #10182826;
   --pressed: inset -1px 2px 4px #10182833;
-  /* Faces: a button's, the same under the pointer, what darkens a coloured one, what only lights a pale red one, and
-     the tube-like sheen of a bar. */
+  /* Faces: a button's, the same under the pointer, what darkens a coloured one, and what only lights a pale red
+     one. */
   --face: linear-gradient(200deg, #fbfbfc 0%, #f4f5f6 40%, #e9ebee 72%, #eeeff2 100%);
   --tint: #0000000a;
   --face-hover: linear-gradient(var(--tint), var(--tint)), var(--face);
   --sheen: linear-gradient(200deg, #ffffff14, #ffffff00 40%, #00000024 75%, #ffffff05);
   --glint: linear-gradient(200deg, #ffffff38, #ffffff00 60%);
-  --tube: linear-gradient(to bottom, #00000014, #ffffff66 30%, #ffffff00 60%, #00000040);
-  --cast: #10182814; /* the shadow under a drawn line */
   --shine: #475569e6; /* a card's corner under the pointer */
   /* A card: satin at the top, flat where the text and tables are, a lit edge and a fine layered shadow. A tile
      under the pointer gets the deeper one. */
@@ -124,15 +117,10 @@ html.dark {
   --btn-ink: #0a0a0a;
   --ok: hsl(131, 43%, 57%);
   --ok-2: hsl(131, 41%, 46%, 0.16);
-  --ok-line: hsl(131, 41%, 46%);
   --red: #ff6369;
   --red-2: #3b1719;
   --amber: #ffa057;
   --amber-2: #3a2513;
-  --c1: #5b8ffc;
-  --c2: #4cbb6f;
-  --c3: #a97ae0;
-  --c4: #d9a03f;
   --rank-rest: #454545;
   --chip: #1a1a1a;
   --chip-ink: #a1a1a1;
@@ -147,7 +135,6 @@ html.dark {
   --tint: #ffffff0d;
   --sheen: linear-gradient(200deg, #ffffff1f, #ffffff00 55%, #0000001f);
   --glint: linear-gradient(200deg, #ffffff1a, #ffffff00 60%);
-  --cast: #00000073;
   --shine: #ffffffe6;
   /* On black no wash and no shadow: a sheen at the corner, and an edge that is lit there and fades out. */
   --card-face:
@@ -276,7 +263,7 @@ b {
 }
 
 [data-slot="slider-indicator"] {
-  background-image: var(--tube);
+  background-image: var(--beam);
 }
 
 /* Lists to pick from and the calendar are lit as cards are. */

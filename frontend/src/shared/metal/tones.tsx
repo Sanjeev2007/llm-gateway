@@ -1,5 +1,6 @@
-// The tones of polished metal, all made from a band's own colour. bands.css works them out for everything `toned`.
+// The tones of polished metal, all made from one colour. metal.css works them out for everything with the class "toned".
 import type { CSSProperties } from "react";
+import "./metal.css";
 
 // From nearly black to nearly white.
 export const DARKEST = "var(--t0)";
