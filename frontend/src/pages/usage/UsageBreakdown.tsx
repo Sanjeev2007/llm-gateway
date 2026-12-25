@@ -2,10 +2,11 @@
 import type { UsageReason, UsageReport } from "../../api";
 import { counted, formatCount } from "../../shared/formatCount";
 import { costLabel } from "../../shared/formatMoney";
+import { toned } from "../../shared/metal/tones";
 import { PROVIDER_LABELS } from "../../shared/providers";
 import { formatTook } from "../../shared/requestLooks";
 import { NoneRow, TableBox } from "../../shared/TableBox";
-import { costOf, formatUsageCost, tokensOf } from "./usageWords";
+import { LOOKS, costOf, formatUsageCost, tokensOf } from "./usageWords";
 
 export default function UsageBreakdown({ report }: { report: UsageReport }) {
   return (
@@ -72,7 +73,7 @@ function Why({ reasons, unanswered }: { reasons: UsageReason[]; unanswered: numb
         // Keyed by the numbers, so that all the bars grow again with other ones.
         <ul className="reasons" key={JSON.stringify(reasons)}>
           {reasons.map((reason) => (
-            <li key={`${reason.status} ${reason.reason}`} className={reason.status ?? "other"}>
+            <li key={`${reason.status} ${reason.reason}`} className="toned" style={toned(LOOKS[reason.status ?? "other"])}>
               <span>
                 {sayReason(reason)}
                 {/* The bar's colour says which of the two, so it's also there in words. */}

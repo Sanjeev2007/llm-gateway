@@ -5,7 +5,7 @@ import { useSyncExternalStore, type CSSProperties } from "react";
 import { horizonOf } from "./ChromeBand";
 import { BOX_WIDTH, type Waist } from "./GatewayBox";
 import { buildOf, HEIGHT, litParts, slice, type DrawnBand } from "./shapes";
-import { DARKEST, DEEP, HOT, LIT, RICH, toned } from "./tones";
+import { DARKEST, DEEP, HOT, LIT, RICH, toned } from "../../shared/metal/tones";
 
 const SPEED = 7; // pixels a second
 // How many times a second the light moves on. It then goes 0.7 of a pixel, which isn't seen as a step.

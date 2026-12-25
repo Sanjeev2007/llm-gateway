@@ -5,7 +5,7 @@ import { costLabel, formatCost } from "../../shared/formatMoney";
 import { formatTook } from "../../shared/requestLooks";
 import { SmallLine } from "../../shared/SmallLine";
 import "../../shared/tiles.css";
-import { answeredShare, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usageWords";
+import { LOOKS, answeredShare, costOf, formatAnswered, formatUsageCost, tokensOf } from "./usageWords";
 
 // `running`: the timeframe goes on up to now.
 export default function UsageTiles({ total, series, price_list, running }: UsageReport & { running: boolean }) {
@@ -59,7 +59,7 @@ function Tile({ label, value, note, line }: { label: string; value: string; note
       <div className="label">{label}</div>
       <b className="figure">{value}</b>
       <div className="note">{note}</div>
-      <SmallLine values={line} stretch />
+      <SmallLine values={line} colour={LOOKS.main} stretch />
     </div>
   );
 }

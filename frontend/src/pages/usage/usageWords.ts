@@ -4,6 +4,9 @@ import { formatCost, formatMoney } from "../../shared/formatMoney";
 import { formatPercent } from "../../shared/formatPercent";
 import { formatDay, formatFullTime, formatWhen } from "../../shared/formatWhen";
 
+// The colours of the graphs, bars and legends, as names of CSS variables. `main` is any line on its own, and the median.
+export const LOOKS = { main: "a1", p95: "a2", refused: "a4", failed: "band-red", other: "faint" };
+
 export const costOf = (usage: Pick<UsageTotals, "real_cost" | "demo_cost">, priceList: PriceList) =>
   priceList === "demo" ? usage.demo_cost : usage.real_cost;
 

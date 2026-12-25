@@ -1,9 +1,5 @@
 /* Three providers side by side (notes/ui/app-page-usage.html). The card's title is styled by usage.css. */
 .budget-month {
-  & .key.left {
-    --tone: var(--ok-line);
-  }
-
   & .alert-key {
     color: var(--muted);
   }
@@ -49,16 +45,13 @@
     position: relative;
     margin: 8px 0 6px;
 
-    & i {
-      border-radius: 99px;
-    }
-
     & u {
       position: absolute;
       top: 0;
       width: 2px;
       height: 100%;
       background: var(--text);
+      box-shadow: 0 0 0 1px var(--panel); /* else it's lost where the light falls on the bar */
     }
   }
 }

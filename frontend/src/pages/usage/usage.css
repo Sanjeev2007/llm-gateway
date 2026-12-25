@@ -1,8 +1,5 @@
 /* The usage pages (notes/ui/app-page-usage.html): tiles, graphs, by model and why, one under the other. */
 .usage {
-  /* The main line and the median are --c1, and refused is --c3. */
-  --p95: #b07614;
-  --failed: #c62a2f;
   --grid: #f0f0f0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -79,13 +76,6 @@
     & .small-line {
       display: block;
       margin-top: 8px;
-
-      & polyline {
-        fill: none;
-        stroke: var(--c1);
-        stroke-width: 1.6;
-        vector-effect: non-scaling-stroke;
-      }
     }
   }
 
@@ -139,29 +129,8 @@
       width: 9px;
       height: 9px;
       border-radius: 3px;
-      background: var(--tone);
+      background: var(--beam);
     }
-  }
-
-  /* The colour of a line, a column, a key or a bar. */
-  & .main {
-    --tone: var(--c1);
-  }
-
-  & .p95 {
-    --tone: var(--p95);
-  }
-
-  & .refused {
-    --tone: var(--c3);
-  }
-
-  & .failed {
-    --tone: var(--failed);
-  }
-
-  & .other {
-    --tone: var(--faint);
   }
 
   & .usage-graph {
@@ -186,35 +155,6 @@
 
     & .cross {
       stroke: var(--faint);
-    }
-
-    & :is(circle, rect) {
-      fill: var(--tone);
-    }
-
-    & .line {
-      fill: none;
-      stroke: var(--tone);
-      stroke-width: 2;
-      stroke-linejoin: round;
-    }
-
-    /* The line's shadow: the same line again, wider and faint, down and to the left. */
-    & .cast {
-      fill: none;
-      stroke: var(--cast);
-      stroke-width: 5;
-      stroke-linejoin: round;
-    }
-
-    /* A column's sheen is a gradient of its own colour, in Graph.tsx. */
-    & stop {
-      stop-color: var(--tone);
-    }
-
-    & .area {
-      fill: var(--tone);
-      opacity: 0.12;
     }
 
     & rect.step {
@@ -271,15 +211,15 @@
       height: 8px;
       margin-bottom: -2px; /* the row stays as high as with 6px */
       overflow: hidden;
-      border-radius: 99px;
+      border-radius: 2px;
       background: var(--track);
       box-shadow: var(--sunk);
 
       & i {
         display: block;
         height: 100%;
-        border-radius: 99px;
-        background: var(--tube), var(--tone);
+        border-radius: 2px;
+        background: var(--beam);
       }
     }
   }
@@ -292,7 +232,5 @@
 }
 
 html.dark .usage {
-  --p95: #c9902f;
-  --failed: #e5484d;
   --grid: #1f1f1f;
 }

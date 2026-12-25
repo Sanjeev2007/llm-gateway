@@ -1,7 +1,7 @@
 // The gateway: all bands narrow into one steel bar inside its box, and open again as answered, failed and refused.
 import { formatCount } from "../../shared/formatCount";
 import { HEIGHT, type DrawnBand } from "./shapes";
-import { DEEP, HOT, LIT, Pool, RICH, Stops, toned, type Stop } from "./tones";
+import { DEEP, HOT, LIT, Pool, RICH, Stops, toned, type Stop } from "../../shared/metal/tones";
 
 export const BOX_WIDTH = 96;
 const LEAST = 80; // the height that its name, the bar and two lines of text need

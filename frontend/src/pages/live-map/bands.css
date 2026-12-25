@@ -1,15 +1,6 @@
 /* The Live map's drawing: the bands of chrome, the gateway's box and the light that moves over them. Where the words
    at the sides go is in LiveMapPage.css. */
 .live-map {
-  /* The five colours the apps' bands repeat, checked for colour blindness, and the green and red of the other bands. */
-  --a1: #1666ff;
-  --a2: #bd7500;
-  --a3: #0098b1;
-  --a4: #9132e5;
-  --a5: #e5278c;
-  --band-ok: #00a145;
-  --band-red: #db0017;
-
   /* The gateway's box: its face, the pools of light on it, its rim and its words. */
   --box-0: #ffffff;
   --box-1: #f3f4f6;
@@ -21,16 +12,6 @@
   --box-text: #171717;
   --box-soft: #4d4d4d;
   --bar-light: 0.6; /* with full white, the bar would look broken in the pale box */
-
-  /* A colour's tones, from nearly black to nearly white. --c and --k come from toned() in tones.tsx. */
-  .toned {
-    --t0: oklch(from var(--c) 0.16 calc(c * var(--k) * 0.55) h);
-    --t1: oklch(from var(--c) 0.36 calc(c * var(--k)) h);
-    --t2: oklch(from var(--c) 0.54 calc(c * (0.5 + var(--k) * 0.55)) h);
-    --t3: oklch(from var(--c) 0.7 c h);
-    --t4: oklch(from var(--c) 0.92 calc(c * 0.42) h);
-    --edge: var(--t1); /* a band's outline */
-  }
 
   .edge {
     fill: var(--edge);
@@ -153,13 +134,6 @@
 }
 
 html.dark .live-map {
-  --a1: #4987ff;
-  --a2: #d58d00;
-  --a3: #00aec6;
-  --a4: #9f5fff;
-  --a5: #f93c96;
-  --band-ok: #26cb5f;
-  --band-red: #ff5258;
   --box-0: #050506;
   --box-1: #0d0e11;
   --box-2: #22252b;
@@ -170,10 +144,6 @@ html.dark .live-map {
   --box-text: #f4f5f7;
   --box-soft: #c3c6cc;
   --bar-light: 1;
-
-  .toned {
-    --edge: oklch(from var(--c) 0.2 calc(c * 0.5) h);
-  }
 }
 
 @keyframes appear {

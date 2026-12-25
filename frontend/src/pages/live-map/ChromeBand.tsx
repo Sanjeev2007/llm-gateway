@@ -1,7 +1,7 @@
 // A band of polished chrome, standing still. What shines on it more while it's pointed at has the class "shine".
 import type { ReactNode } from "react";
 import { bevelled, buildOf, lineAt, slice, type DrawnBand, type Shape } from "./shapes";
-import { DARKEST, DEEP, HOT, LIT, Pool, RICH, Stops, toned, type Stop } from "./tones";
+import { DARKEST, DEEP, HOT, LIT, Pool, RICH, Stops, toned, type Stop } from "../../shared/metal/tones";
 
 const WHITE = "#fff";
 

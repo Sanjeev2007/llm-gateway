@@ -1,0 +1,18 @@
+.wire {
+  fill: none;
+  stroke-linejoin: round;
+
+  /* A stretched drawing doesn't stretch its line's thickness. */
+  & polyline {
+    vector-effect: non-scaling-stroke;
+  }
+
+  & .under {
+    stroke: var(--t1);
+  }
+}
+
+.bead {
+  stroke: var(--edge);
+  stroke-width: 0.6;
+}

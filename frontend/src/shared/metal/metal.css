@@ -1,0 +1,69 @@
+:root {
+  /* The five colours the apps' bands on the Live map repeat, checked for colour blindness, and a green and a red. The
+     graphs take theirs from these too. */
+  --a1: #1666ff;
+  --a2: #bd7500;
+  --a3: #0098b1;
+  --a4: #9132e5;
+  --a5: #e5278c;
+  --band-ok: #00a145;
+  --band-red: #db0017;
+}
+
+html.dark {
+  --a1: #4987ff;
+  --a2: #d58d00;
+  --a3: #00aec6;
+  --a4: #9f5fff;
+  --a5: #f93c96;
+  --band-ok: #26cb5f;
+  --band-red: #ff5258;
+}
+
+/* A colour's tones, from nearly black to nearly white. --c and --k come from toned() in tones.tsx. */
+.toned {
+  --t0: oklch(from var(--c) 0.16 calc(c * var(--k) * 0.55) h);
+  --t1: oklch(from var(--c) 0.36 calc(c * var(--k)) h);
+  --t2: oklch(from var(--c) 0.54 calc(c * (0.5 + var(--k) * 0.55)) h);
+  --t3: oklch(from var(--c) 0.7 c h);
+  --t4: oklch(from var(--c) 0.92 calc(c * 0.42) h);
+  --edge: var(--t1); /* the outline */
+  --glint: var(--t4); /* a bar's crisp line: white would look like a gap on a white card */
+
+  /* A bar that lies down, made as the Live map's thin bands are. On top is the outline with a crisp
+     line, so that the bar's end and edges are always sharp. Under that is light that changes along the bar, and then
+     its body, from above: a dark cut, the face with a hard turn, a cut and a bevel. */
+  --beam:
+    linear-gradient(to left, var(--edge) 0.6px, #0000 0.6px),
+    linear-gradient(
+      var(--edge) 0.6px,
+      var(--glint) 0.6px 1.5px,
+      #0000 1.5px calc(100% - 0.6px),
+      var(--edge) calc(100% - 0.6px)
+    ),
+    repeating-linear-gradient(
+      105deg,
+      oklch(from var(--t0) l c h / 0.3) 0,
+      oklch(from var(--t0) l c h / 0) 30px,
+      oklch(from var(--t4) l c h / 0) 30px,
+      oklch(from var(--t4) l c h / 0.85) 66px,
+      oklch(from var(--t4) l c h / 0) 80px,
+      oklch(from var(--t0) l c h / 0) 80px,
+      oklch(from var(--t0) l c h / 0.6) 112px,
+      oklch(from var(--t0) l c h / 0.3) 190px
+    ),
+    linear-gradient(
+      var(--t0) 2px,
+      var(--t3) 2px,
+      var(--t3) 45%,
+      var(--t1) 52%,
+      var(--t2) calc(100% - 2.2px),
+      var(--t0) calc(100% - 2.2px) calc(100% - 1.6px),
+      var(--t3) calc(100% - 1.6px)
+    );
+}
+
+html.dark .toned {
+  --edge: oklch(from var(--c) 0.2 calc(c * 0.5) h);
+  --glint: #ffffff;
+}

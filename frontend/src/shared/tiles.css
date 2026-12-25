@@ -42,13 +42,6 @@
   }
 }
 
-/* A small line's shadow: the same line again, wider and faint, down and to the left. CSS shadows don't show on SVG in
-   Safari. */
 .card.tile .small-line {
   overflow: visible;
-
-  & .cast {
-    stroke: var(--cast);
-    stroke-width: 4;
-  }
 }

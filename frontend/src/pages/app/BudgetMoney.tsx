@@ -1,5 +1,6 @@
 import type { AppBudget } from "../../api";
 import { formatMoney } from "../../shared/formatMoney";
+import { toned } from "../../shared/metal/tones";
 import { formatDay } from "../../shared/formatWhen";
 import "./BudgetMoney.css";
 
@@ -27,8 +28,8 @@ export function BudgetBar({ budget, deleted, alert }: BudgetBarProps) {
     <div className="bar" aria-hidden="true">
       {/* One box around the two, so that they grow from the bar's left end as one. */}
       <span className="widen">
-        <i style={{ width: along(Number(left) - Number(reserved)) }} />
-        <i style={{ width: along(Number(reserved)) }} />
+        <i className="toned" style={{ ...toned("band-ok"), width: along(Number(left) - Number(reserved)) }} />
+        <i className="toned" style={{ ...toned("a1"), width: along(Number(reserved)) }} />
       </span>
       {alert && budget.alert_amount !== null && <u style={{ left: along(Number(budget.alert_amount)) }} />}
     </div>

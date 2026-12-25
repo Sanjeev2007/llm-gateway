@@ -7,12 +7,12 @@ import { counted, formatCount } from "../shared/formatCount";
 import { formatWholePercent } from "../shared/formatPercent";
 import { MODE_WORDS } from "../shared/providers";
 import type { Timeframe } from "../shared/TimeframePicker";
+import { toned } from "../shared/metal/tones";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
 import { BOX_WIDTH, GatewayBox, waistOf } from "./live-map/GatewayBox";
 import { Glint, MovingLight } from "./live-map/MovingLight";
 import { HEIGHT, type DrawnBand, type Thread } from "./live-map/shapes";
-import { toned } from "./live-map/tones";
 import "./live-map/bands.css";
 
 // Sizes in pixels, as in the mockup (notes/ui/live-map-flow-bands.html), which is 1131 wide.

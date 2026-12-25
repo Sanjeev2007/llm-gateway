@@ -1,6 +1,7 @@
 // The app's Usage tab: what's left of each provider's budget, and where its alert is.
 import type { AppBudget, AppDetails } from "../../api";
 import { formatCost, formatMoney } from "../../shared/formatMoney";
+import { toned } from "../../shared/metal/tones";
 import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
 import { BudgetBar, spentThisMonth } from "./BudgetMoney";
 import "./BudgetThisMonth.css";
@@ -10,7 +11,7 @@ export default function BudgetThisMonth({ app }: { app: AppDetails }) {
     <section className="card budget-month">
       <div className="card-h">
         <h2>Budget this month</h2>
-        <span className="key left">Left</span>
+        <span className="key toned" style={toned("band-ok")}>Left</span>
         <span className="alert-key">▏Alert</span>
       </div>
       <div className="providers">

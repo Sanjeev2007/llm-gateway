@@ -64,29 +64,6 @@
     flex: none;
     min-width: 0;
     margin-bottom: 4px;
-    fill: var(--text);
-    stroke: var(--muted);
-
-    & polyline {
-      fill: none;
-      stroke-width: 1.5;
-      stroke-linejoin: round;
-      stroke-linecap: round;
-    }
-
-    & circle {
-      stroke: none;
-    }
-
-    &.good {
-      fill: var(--ok);
-      stroke: var(--ok);
-    }
-
-    &.bad {
-      fill: var(--red);
-      stroke: var(--red);
-    }
   }
 
   .traffic .card-h {
