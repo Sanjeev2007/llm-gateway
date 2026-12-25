@@ -158,8 +158,8 @@ function useKeySearch(allowed: boolean, name: string) {
 
   // Once per text.
   async function findKeys(typed: string) {
-    // "key:8f3k" asks for 8f3k, as the part alone does.
-    const part = typed.trim().replace(/^key:\s*/i, "");
+    // key:8f3k asks for 8f3k, as the part alone does, and so does key:"8f3k", also without its closing quote.
+    const part = typed.trim().replace(/^key:\s*(?:"([^"]*)"?$)?/i, "$1");
     if (!allowed || !part || asked === part) {
       return;
     }

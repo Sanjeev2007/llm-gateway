@@ -625,7 +625,7 @@ describe("the key search", () => {
     expect(sent(fetch)).toEqual([]);
   });
 
-  it.each(["key:8f3k", " KEY: 8f3k "])("takes '%s' for the key part 8f3k", async (typed) => {
+  it.each(["key:8f3k", " KEY: 8f3k ", 'key:"8f3k"', 'key: "8f3k'])("takes '%s' for the key part 8f3k", async (typed) => {
     const fetch = keysOnly(matches([1, false]));
     await open("/apps");
     type("Search apps", typed);
