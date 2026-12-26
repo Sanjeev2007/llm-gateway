@@ -27,7 +27,8 @@ def _other_apps(
 ) -> ColumnElement[bool] | None:
     """With `others`, the list is only the Live map's "other apps". The rest says which map: what its bands stand for,
     its timeframe, the app added to it and its provider."""
-    view = MapView(*span, measure, request.app.state.settings.price_list, also, provider)
+    state = request.app.state
+    view = MapView(*span, measure, state.settings.price_list, also, provider, state.clock.now())
     return is_other_app(view) if others else None
 
 

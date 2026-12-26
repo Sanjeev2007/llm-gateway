@@ -4,7 +4,7 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
 import { horizonOf } from "./ChromeBand";
 import { BOX_WIDTH, type Waist } from "./GatewayBox";
-import { buildOf, HEIGHT, litParts, slice, type DrawnBand } from "./shapes";
+import { buildOf, litParts, slice, type DrawnBand } from "./shapes";
 import { DARKEST, DEEP, HOT, LIT, RICH, toned } from "../../shared/metal/tones";
 
 const SPEED = 7; // pixels a second
@@ -91,10 +91,11 @@ const STEEL: Tone[] = [
 const AHEAD: Record<string, number> = { a2: 90, a3: 35, a4: 150, a5: 65, "band-red": 120, "band-ok": 20 };
 
 // How far a leaning strip sticks out at the top and at the bottom.
-const reachOf = (lean: number) => (HEIGHT / 2) * Math.tan((Math.abs(lean) * Math.PI) / 180);
+const reachOf = (lean: number, height: number) => (height / 2) * Math.tan((Math.abs(lean) * Math.PI) / 180);
 
 interface FlowProps {
   cut: string;
+  height: number; // the map's
   from: number; // the cut's left end
   to: number; // and its right one
   pattern: Tone[];
@@ -105,10 +106,10 @@ interface FlowProps {
 }
 
 // A strip that moves by one period of its pattern, and then stands as it stood before.
-function Flow({ cut, from, to, pattern, period, lean, colour = "a1", ahead = AHEAD[colour] ?? 0 }: FlowProps) {
+function Flow({ cut, height, from, to, pattern, period, lean, colour = "a1", ahead = AHEAD[colour] ?? 0 }: FlowProps) {
   if (!cut) return null;
   const tones = pattern.map(([at, tone]) => `${tone} ${at * period}px`).join(", ");
-  const reach = reachOf(lean);
+  const reach = reachOf(lean, height);
   // All strips move on at the same moments, 10 times a second. Else there'd be another one to move in nearly every
   // frame, and the browser would put the whole map together again 60 times a second. The 8 milliseconds are half a
   // frame: right on a frame, some strips would move in that one and the others in the next.
@@ -137,7 +138,7 @@ function Flow({ cut, from, to, pattern, period, lean, colour = "a1", ahead = AHE
 }
 
 // The bands that share their strips: those of one colour, with the plates apart, as their light leans more.
-function groupsOf(bands: DrawnBand[]) {
+function groupsOf(bands: DrawnBand[], height: number) {
   const groups = new Map<string, DrawnBand[]>();
   for (const band of bands) {
     const key = `${band.colour} ${buildOf(band.shape) === "plate"}`;
@@ -153,6 +154,7 @@ function groupsOf(bands: DrawnBand[]) {
       bevels: parts.map(({ bevels }) => bevels).join(""),
       line: parts.map(({ line }) => line).join(""),
       shared: {
+        height,
         colour: group[0].colour,
         from: Math.min(...group.map(({ shape }) => shape.x1)),
         to: Math.max(...group.map(({ shape }) => shape.x2)),
@@ -183,13 +185,14 @@ const watchPage = (onChange: () => void) => {
 interface LightProps {
   bands: DrawnBand[];
   waist: Waist;
+  height: number; // the map's
 }
 
-export function MovingLight({ bands, waist }: LightProps) {
+export function MovingLight({ bands, waist, height }: LightProps) {
   const hidden = useSyncExternalStore(watchPage, () => document.hidden);
-  const groups = groupsOf(bands.filter((band) => !band.threads));
+  const groups = groupsOf(bands.filter((band) => !band.threads), height);
   const others = bands.find((band) => band.threads);
-  const box = { from: waist.x, to: waist.x + BOX_WIDTH, period: 130, lean: LEAN, ahead: 40 };
+  const box = { height, from: waist.x, to: waist.x + BOX_WIDTH, period: 130, lean: LEAN, ahead: 40 };
   return (
     <div className={`lights ${hidden ? "paused" : ""}`} aria-hidden>
       {groups.map(({ key, face, plate, shared }) => (
@@ -204,6 +207,7 @@ export function MovingLight({ bands, waist }: LightProps) {
       ))}
       {others && (
         <Flow
+          height={height}
           cut={slice(others.shape, 0, others.shape.height)}
           from={others.shape.x1}
           to={others.shape.x2}

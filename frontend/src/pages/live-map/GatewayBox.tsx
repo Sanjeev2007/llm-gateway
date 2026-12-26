@@ -1,5 +1,5 @@
 // The gateway: all bands narrow into one steel bar inside its box, and open again as answered, failed and refused.
-import { HEIGHT, type DrawnBand } from "./shapes";
+import type { DrawnBand } from "./shapes";
 import { DEEP, HOT, LIT, Pool, RICH, Stops, toned, type Stop } from "../../shared/metal/tones";
 
 export const BOX_WIDTH = 96;
@@ -9,10 +9,10 @@ const BAR = 7; // how thick the steel bar is
 const totalOf = (bands: DrawnBand[]) => bands.reduce((total, { shape }) => total + shape.height, 0);
 
 /** Where everything in the box is. `x` is its left edge, `left` and `right` are the bands that meet it. */
-export function waistOf(x: number, left: DrawnBand[], right: DrawnBand[]) {
+export function waistOf(x: number, mapHeight: number, left: DrawnBand[], right: DrawnBand[]) {
   // As high as the thicker side: deleted apps' requests have a band on the right only.
   const height = Math.max(totalOf(left) + 16, totalOf(right) + 16, LEAST);
-  const barTop = HEIGHT / 2 - 7 - BAR / 2; // a little above the middle, as there's more text under it
+  const barTop = mapHeight / 2 - 7 - BAR / 2; // a little above the middle, as there's more text under it
   // From -1 for a low box to 1 for a high one. In a low one the bands narrow sooner, so that a long number has room.
   const size = Math.max(-1, Math.min(1, (height - 297) / 220));
   const reach = 25 + (size < 0 ? 8 : 1) * size;
@@ -41,7 +41,7 @@ export function waistOf(x: number, left: DrawnBand[], right: DrawnBand[]) {
 
   return {
     x,
-    top: (HEIGHT - height) / 2,
+    top: (mapHeight - height) / 2,
     height,
     textGap: Math.min(7, height / 60) + Math.max(0, size) * 20, // between the bar and the words
     barFrom,
