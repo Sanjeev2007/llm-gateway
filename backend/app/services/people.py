@@ -350,6 +350,16 @@ async def change_role(
     return person
 
 
+async def change_password(
+    session: AsyncSession, person: DashboardUser, password_hash: str, action: str, done_by_id: int, now: datetime
+) -> None:
+    """Give a locked person another password, with the audit record of it."""
+    person.password_hash = password_hash
+    await end_all_logins(session, person.id)
+    # Only that it was changed: neither the password nor its hash goes in the audit.
+    add_audit_record(session, done_by_id=done_by_id, action=action, when=now, done_to_id=person.id)
+
+
 async def set_password(
     session_factory: async_sessionmaker[AsyncSession], username: str, password: str, admin_id: int, now: datetime
 ) -> None:
@@ -358,10 +368,7 @@ async def set_password(
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
         _check_approved(person)
-        person.password_hash = password_hash
-        await end_all_logins(session, person.id)
-        # Only that it was changed: neither the password nor its hash goes in the audit.
-        add_audit_record(session, done_by_id=admin_id, action="password_changed", when=now, done_to_id=person.id)
+        await change_password(session, person, password_hash, "password_changed", admin_id, now)
 
 
 async def remove(
