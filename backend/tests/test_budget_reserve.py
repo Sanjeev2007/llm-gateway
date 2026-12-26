@@ -7,7 +7,7 @@ from sqlalchemy import text
 from app.services.budgets import max_request_cost
 from app.services.providers.base import Provider, ProviderChunk
 from scripts.seed import seed
-from tests.helpers import FakeProvider, make_settings, running_gateway, send
+from tests.helpers import FakeProvider, make_settings, run_sql, running_gateway, send
 
 
 class HoldingProvider(Provider):
@@ -100,6 +100,7 @@ async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
     one_cost = max_request_cost(settings.models["northwind-1"], [{"role": "user", "content": "Hi"}], 500)
     allow_count = 5
     await _set_northwind_budget(engine, one_cost * allow_count)
+    await run_sql(engine, "UPDATE apps SET max_running_requests = 20")  # only the budget is in the way
 
     provider = HoldingProvider(expected_waiting=allow_count)
     async with running_gateway(providers={"northwind": provider}) as client:

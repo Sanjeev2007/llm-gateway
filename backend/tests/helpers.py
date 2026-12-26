@@ -1,11 +1,15 @@
 """Shared by the tests: settings, a running gateway and one way to send a request."""
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
+import os
 from pathlib import Path
 import smtplib
+import socket
+import subprocess
+import sys
 
 import httpx
 from sqlalchemy import event, make_url, select, text
@@ -20,7 +24,7 @@ from app.models import AiProvider, DashboardUser
 from app.services.audit import add_audit_record
 from app.services.outages import set_provider_down
 from app.services.providers.base import Provider, ProviderChunk
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import BACKEND_DIR, TEST_DATABASE_URL
 
 NORTHWIND_PRICE = ModelPrice(input_per_1m=Decimal("0.10"), output_per_1m=Decimal("0.40"))
 DEMO_PRICE = ModelPrice(input_per_1m=Decimal(50), output_per_1m=Decimal(200))
@@ -68,6 +72,28 @@ async def running_gateway(settings: Settings | None = None, providers=None):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             client.app = app
             yield client
+
+
+@contextmanager
+def started_gateway(folder: Path):
+    """Start a real gateway on the test database, as the README says. Gives its port and its process, for the output."""
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    settings = write_settings_file(folder, port=port, database_url=TEST_DATABASE_URL)
+    with subprocess.Popen(
+        [sys.executable, "-m", "app.main"],
+        cwd=BACKEND_DIR,
+        env=os.environ | {"SETTINGS_FILE": str(settings)},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    ) as gateway:
+        try:
+            assert any("Uvicorn running on" in line for line in gateway.stdout)
+            yield port, gateway
+        finally:
+            gateway.terminate()
 
 
 def another_browser(client) -> httpx.AsyncClient:

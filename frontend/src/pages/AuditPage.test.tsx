@@ -408,6 +408,7 @@ describe("Audit page", () => {
     const fetch = audit({ "/api/me": [answer({ ...ADMIN, role: "viewer" })] });
     await open("/audit");
     expect(heading("Only admins can see the audit")).toBeInTheDocument();
-    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+    // The bell's alerts are asked on every page.
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me", "/api/alerts"]);
   });
 });

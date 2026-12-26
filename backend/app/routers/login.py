@@ -6,7 +6,7 @@ They aren't under the role check, because people who aren't approved, or not log
 from fastapi import APIRouter, Request, Response
 from pydantic import TypeAdapter, ValidationError
 
-from app.core.dashboard_errors import wrong_details
+from app.core.dashboard_errors import too_many_tries
 from app.core.login_cookie import clear_login_cookie, read_login_cookie, set_login_cookie
 from app.models import DashboardUser
 from app.schemas.login import LogIn, SignUp, SignUpCheck, Username
@@ -35,6 +35,8 @@ async def sign_up(details: SignUp, request: Request, response: Response) -> dict
 # Open to anyone, like sign-up itself. A POST, so that what's typed is in no address and no log.
 @router.post("/sign-up/check")
 async def check_sign_up(typed: SignUpCheck, request: Request) -> dict:
+    if seconds := request.app.state.sign_up_checks.count_or_wait(request.client.host):
+        raise too_many_tries(seconds)
     async with request.app.state.session_factory() as session:
         return {"problem": await people.sign_up_problem(session, typed.username, typed.email)}
 
@@ -43,10 +45,17 @@ async def check_sign_up(typed: SignUpCheck, request: Request) -> dict:
 async def log_in(details: LogIn, request: Request, response: Response) -> dict[str, str]:
     try:
         username = TypeAdapter(Username).validate_python(details.username)
-    except ValidationError:  # nobody can have signed up with this username
-        raise wrong_details() from None
+    except ValidationError:
+        username = ""  # nobody can have signed up with this one, or with none
     state = request.app.state
-    person, cookie_secret = await logins.log_in(state.session_factory, username, details.password, state.clock.now())
+    person, cookie_secret = await logins.log_in(
+        state.session_factory,
+        state.wrong_passwords,
+        username,
+        details.password,
+        request.client.host,
+        state.clock.now(),
+    )
     set_login_cookie(request, response, cookie_secret)
     return _describe(person)
 

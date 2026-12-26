@@ -80,6 +80,7 @@ describe("Login", () => {
 
   it.each([
     ["wrong_details", "wrong username or password"],
+    ["too_many_tries", "Too many tries. Try again in 15 minutes."],
     ["waiting", "Your account is still waiting for approval"],
   ])("shows the %s refusal and keeps what was typed", async (errorType, message) => {
     gateway({ "/api/me": [loggedOut], "/api/login": [refused(403, errorType, message)] });
@@ -226,6 +227,20 @@ describe("Sign up asks whether a username or an email is taken", () => {
 
     expect(callsTo(fetch, CHECK)).toHaveLength(1);
     expect(messageAt(label)).toBeUndefined();
+  });
+
+  it("can still be sent after asking too often", async () => {
+    const fetch = await openSignUp({
+      [CHECK]: [refused(429, "too_many_tries", "Too many tries. Try again in 1 minute.")],
+      "/api/sign-up": [answer(APPROVED)],
+    });
+
+    type("Username", "raj");
+    await pass(1000);
+    expect(messageAt("Username")).toBeUndefined();
+    await press("Sign up");
+
+    expect(callsTo(fetch, "/api/sign-up")).toHaveLength(1);
   });
 
   it("asks nothing about an empty or misshapen value", async () => {

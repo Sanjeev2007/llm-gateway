@@ -8,7 +8,7 @@ from app.core.search import Search
 from app.models import DashboardUser
 from app.schemas.login import Username
 from app.schemas.people import NewPassword, NewRole, WhichPerson
-from app.services import people
+from app.services import logins, people
 from app.services.audit import describe_record
 from app.services.role_check import Admin, admin_only, admin_only_without_using
 
@@ -84,6 +84,7 @@ async def set_password(change: NewPassword, admin: Admin, request: Request) -> N
     await people.set_password(
         state.session_factory, change.username, change.password, admin.id, state.clock.now()
     )
+    logins.forget_wrong_passwords(state.wrong_passwords, change.username)
 
 
 @router.post("/remove")

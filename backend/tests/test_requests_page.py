@@ -507,6 +507,32 @@ async def test_app_and_developer_search_by_the_app_a_request_came_from(client, t
     assert sum(count for _, count in app_counts(await groups(client, "app", search=search))) == len(request_codes)
 
 
+@pytest.mark.parametrize(
+    "search, request_codes",
+    [
+        # Any try counts: s2 failed at OpenAI and was answered by the backup.
+        ("Provider:openai", ["s2", "s1", "p1"]),
+        ("provider: OpenAI", ["s2", "s1", "p1"]),
+        ("Provider:anthropic", ["s2"]),
+        ("provider:openai app:pilot", ["p1"]),
+        ("provider:openai zebra", ["s1"]),
+        ("provider:nobody", []),
+    ],
+)
+async def test_provider_search_finds_the_requests_with_a_try_there(client, two_apps, search, request_codes):
+    assert await found(client, search) == request_codes
+    assert sum(count for _, count in provider_counts(await groups(client, "provider", search=search))) == len(
+        request_codes
+    )
+
+
+@pytest.mark.parametrize("search", ["Provider:northwind", 'Provider:"Northwind AI"'])
+async def test_a_provider_is_found_by_its_shown_name_or_its_short_one(client, engine, search):
+    await add_request(engine, "n1", attempt("northwind", is_failed=True), status="failed")
+    await add_request(engine, "o1", attempt("openai"))
+    assert await found(client, search) == ["n1"]
+
+
 async def test_a_developer_taken_off_an_app_no_longer_finds_its_requests(client, engine, two_apps):
     await run_sql(engine, "DELETE FROM app_developers WHERE app_id = :app", app=two_apps[0])
     assert await found(client, "developer:raj") == []

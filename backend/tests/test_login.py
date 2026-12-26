@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app.core.tries_count import TriesCount
 from tests.helpers import (
     PASSWORD,
     another_browser,
@@ -113,6 +114,7 @@ async def test_unknown_username_takes_as_long_as_a_wrong_password(client):
             times.append(time.perf_counter() - start)
         return min(times)
 
+    client.app.state.wrong_passwords = TriesCount(1000, 60)  # or most tries would be refused, without a check
     # Without the password check an unknown username is answered many times faster.
     assert await fastest("Nobody") > 0.5 * await fastest("Raj")
 

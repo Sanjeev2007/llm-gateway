@@ -17,6 +17,7 @@ import { UpDownPill } from "../shared/StatusPill";
 import { useAct, type Act } from "../shared/useAct";
 import { useDraft } from "../shared/useDraft";
 import { useLoad } from "../shared/useLoad";
+import { useReloadOnVisit } from "../shared/useReloadOnVisit";
 import "../shared/tables.css";
 import "./ProvidersPage.css";
 
@@ -24,6 +25,7 @@ const MODES = Object.entries(MODE_WORDS).map(([value, label]) => ({ value: value
 
 export default function ProvidersPage({ role }: { role: Me["role"] }) {
   const [page, reload] = useLoad(getProviders);
+  useReloadOnVisit(reload);
   const isAdmin = role === "admin";
 
   const act = useAct(reload);

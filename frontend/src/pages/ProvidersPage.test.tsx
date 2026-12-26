@@ -66,6 +66,23 @@ describe("the Providers page", () => {
     );
   });
 
+  it("asks again when an alert's link is followed on the page", async () => {
+    const down = { key: "provider_down:openai", kind: "provider_down", provider: "openai" };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [LIST]: [providers(), providers(true)],
+      "/api/alerts": [answer({ alerts: [down], more: 0 })],
+    });
+    await open("/providers");
+
+    await press("Notifications, 1 alert");
+    await pass(50);
+    fireEvent.click(screen.getByRole("link", { name: /^OpenAI is marked down/ }));
+    await pass(500);
+
+    expect(states()[0]).toContain("OpenAI Down");
+  });
+
   it("asks before marking a provider down, and only Confirm does it", async () => {
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
