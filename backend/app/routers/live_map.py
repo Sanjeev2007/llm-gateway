@@ -21,7 +21,7 @@ async def live_map(
     span: tuple[datetime, datetime] = timeframe_or("hour"),
 ) -> dict:
     state = request.app.state
-    view = MapView(*span, measure, state.settings.price_list, also, provider)
+    view = MapView(*span, measure, state.settings.price_list, also, provider, state.clock.now())
     # "Spent this month" is over every app, so every budget whose top-up day has come gets its new month first.
     await bring_due_budgets_up_to_date(state.session_factory, state.clock.today())
     async with state.session_factory() as session:

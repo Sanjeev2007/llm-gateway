@@ -5,19 +5,24 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Row, Select, Subquery, and_, func, or_, select
+from sqlalchemy import CTE, ColumnElement, Row, Select, Subquery, and_, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
 from app.core.db import read_dict
+from app.core.errors import LIMIT_REASONS, PROVIDER_LABELS, budget_reasons
 from app.core.settings import DEMO_PRICE_LIST, Settings
 from app.core.text import money_text
 from app.services.ai_providers import describe_providers
 from app.services.app_list import REQUEST_COUNTS, newest_months
+from app.services.provider_health import provider_states
 from app.services.providers.base import Provider
 from app.services.request_queries import TOOK, counted, took_ms, tried_at
 
 BIGGEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
+BLOCKED_WITHIN = timedelta(minutes=5)
+MOST_JOINING = 10  # how many blocked apps join the biggest ones
 PARTS = 12  # the equal parts of a timeframe, for the small line on a tile
 
 
@@ -35,6 +40,7 @@ class MapView:
     price_list: str
     also: int | None  # an app to draw beside the 20 biggest
     provider: str | None  # none: all of them
+    now: datetime  # the timeframe may have ended long ago, and "blocked" is about now
 
 
 def _went_there(view: MapView) -> list[ColumnElement[bool]]:
@@ -70,23 +76,61 @@ def _money(view: MapView) -> Subquery | None:
     return money.subquery()
 
 
-def _ranked(view: MapView) -> tuple[Subquery, ColumnElement[bool]]:
-    """Every app that isn't deleted, with what it sent, its money and its place: by what the map measures, the biggest
-    first, then by name. And which of them the map draws: the 20 biggest, and the added one. With a provider none of the
-    20 is there without a part of it."""
+def blocked_apps(now: datetime, provider: str | None = None) -> Select:
+    """The apps that are blocked now, each with the "reason" and when it was "refused_at": in the last 5 minutes a
+    request was refused for its budget or a limit, and none got through since. One that's still running got through. A
+    refusal for another reason says nothing about it, so it's left out.
+
+    With a provider only those that can't get to it: a budget is for one provider, and a limit is for them all."""
+    reasons = [*LIMIT_REASONS]
+    for name in [provider] if provider else PROVIDER_LABELS:
+        reasons += budget_reasons(name)
+    newest = (
+        select(
+            models.GatewayKey.app_id,
+            models.Request.status,
+            models.Request.status_reason.label("reason"),
+            models.Request.created_at.label("refused_at"),
+        )
+        .ext(distinct_on(models.GatewayKey.app_id))
+        .join(models.GatewayKey, models.GatewayKey.id == models.Request.gateway_key_id)
+        .join(models.App, models.App.id == models.GatewayKey.app_id)
+        .where(
+            models.Request.created_at >= now - BLOCKED_WITHIN,
+            ~models.App.is_deleted,
+            or_(models.Request.status != "refused", models.Request.status_reason.in_(reasons)),
+        )
+        .order_by(models.GatewayKey.app_id, models.Request.created_at.desc(), models.Request.id.desc())
+        .subquery()
+    )
+    # By the status: a request that failed because its backup had no budget has the same reason.
+    return select(newest.c.app_id, newest.c.reason, newest.c.refused_at).where(newest.c.status == "refused")
+
+
+def _ranked(view: MapView) -> tuple[CTE, ColumnElement[bool]]:
+    """Every app that isn't deleted, with what it sent, its money, why it's blocked and its place: by what the map
+    measures, the biggest first, then by name. And which of them the map draws: the 20 biggest, the added one, and the
+    newest blocked ones of the others. With a provider none of the 20 is there without a part of it."""
     sent = (
         REQUEST_COUNTS.add_columns(counted("refused"), counted("failed"))
         .where(models.Request.created_at.between(view.start, view.end), *_went_there(view))
         .subquery()
     )
+    blocked = blocked_apps(view.now, view.provider).subquery()
     requests = func.coalesce(sent.c.requests, 0)
-    apps = select(
-        models.App.id,
-        models.App.name,
-        requests.label("requests"),
-        func.coalesce(sent.c.refused, 0).label("refused"),
-        func.coalesce(sent.c.failed, 0).label("failed"),
-    ).outerjoin(sent, sent.c.app_id == models.App.id)
+    apps = (
+        select(
+            models.App.id,
+            models.App.name,
+            requests.label("requests"),
+            func.coalesce(sent.c.refused, 0).label("refused"),
+            func.coalesce(sent.c.failed, 0).label("failed"),
+            blocked.c.reason.label("blocked"),
+            blocked.c.refused_at,
+        )
+        .outerjoin(sent, sent.c.app_id == models.App.id)
+        .outerjoin(blocked, blocked.c.app_id == models.App.id)
+    )
     size = requests
     if (money := _money(view)) is not None:
         by_app = select(money.c.app_id, func.sum(money.c.amount).label("amount")).group_by(money.c.app_id).subquery()
@@ -98,12 +142,20 @@ def _ranked(view: MapView) -> tuple[Subquery, ColumnElement[bool]]:
             size.label("size"), func.row_number().over(order_by=(size.desc(), func.lower(models.App.name))).label("place")
         )
         .where(~models.App.is_deleted)
-        .subquery()
+        .cte("ranked")  # read twice, and worked out once
     )
     drawn = ranked.c.place <= BIGGEST
     if view.provider:
         drawn = and_(drawn, ranked.c.size > 0)
-    return ranked, drawn if view.also is None else or_(drawn, ranked.c.id == view.also)
+    if view.also is not None:
+        drawn = or_(drawn, ranked.c.id == view.also)
+    joining = (
+        select(ranked.c.id)
+        .where(ranked.c.blocked.is_not(None), ~drawn)
+        .order_by(ranked.c.refused_at.desc(), ranked.c.place)
+        .limit(MOST_JOINING)
+    )
+    return ranked, or_(drawn, ranked.c.id.in_(joining))
 
 
 def is_other_app(view: MapView) -> ColumnElement[bool]:
@@ -114,9 +166,10 @@ def is_other_app(view: MapView) -> ColumnElement[bool]:
 
 
 async def _apps(session: AsyncSession, view: MapView) -> dict:
-    """"apps": the 20 biggest by what's measured, and then by name, and before them the added one, whether or not it's
-    one of the 20. "other_apps": every other one that has some of it, biggest first, without its name. Deleted apps are
-    in neither. It's one query however many apps there are.
+    """"apps": the 20 biggest by what's measured, and then by name, before them the added one, whether or not it's
+    one of the 20, and behind them the blocked ones that join. "blocked" is why, or None. "more_blocked": how many more
+    are blocked than the map draws. "other_apps": every other one that has some of what's measured, biggest first,
+    without its name. Deleted apps are in none of them. It's one query however many apps there are.
 
     On a map of money each has its "amount", and "other_apps_amount" is that of the others together."""
     ranked, drawn = _ranked(view)
@@ -124,7 +177,8 @@ async def _apps(session: AsyncSession, view: MapView) -> dict:
     if view.also is not None:
         # The added one comes first, so that it's seen beside the gateway without scrolling.
         order.insert(0, ranked.c.id != view.also)
-    listed = select(ranked, drawn.label("drawn")).where(or_(drawn, ranked.c.size > 0)).order_by(*order)
+    is_listed = or_(drawn, ranked.c.size > 0, ranked.c.blocked.is_not(None))
+    listed = select(ranked, drawn.label("drawn")).where(is_listed).order_by(*order)
     rows = (await session.execute(listed)).mappings().all()
     is_money = view.measure != "requests"
 
@@ -132,9 +186,12 @@ async def _apps(session: AsyncSession, view: MapView) -> dict:
         numbers = {field: row[field] for field in ("id", "requests", "refused", "failed")}
         return numbers | ({"amount": money_text(row["size"])} if is_money else {})
 
-    others = [row for row in rows if not row["drawn"]]
+    others = [row for row in rows if not row["drawn"] and row["size"]]
     found = {
-        "apps": [described(row) | {"name": row["name"]} for row in rows if row["drawn"]],
+        "apps": [
+            described(row) | {"name": row["name"], "blocked": row["blocked"]} for row in rows if row["drawn"]
+        ],
+        "more_blocked": sum(1 for row in rows if row["blocked"] and not row["drawn"]),
         "other_apps": [described(row) for row in others],
     }
     if is_money:
@@ -290,10 +347,11 @@ async def describe_live_map(
     session: AsyncSession, settings: Settings, providers: dict[str, Provider], view: MapView
 ) -> dict:
     """Counts what happened from the view's start to its end, both moments included. "Spent this month" and the
-    monthly budgets don't follow them."""
+    monthly budgets don't follow them, and neither do blocked apps and the providers' states: those are of now."""
     tries = await _tries(session, view)
     gateway, tiles = await _traffic(session, view)
     all_money, by_provider = await _amounts(session, view)
+    states = await provider_states(session, view.now)
     nothing = {"answered": 0, "failed": 0} | ({"amount": "0.00"} if all_money else {})
     return {
         "price_list": settings.price_list,
@@ -301,7 +359,11 @@ async def describe_live_map(
         **await _apps(session, view),
         "gateway": gateway | all_money,
         "providers": [
-            provider | nothing | tries.get(provider["name"], {}) | by_provider.get(provider["name"], {})
+            provider
+            | {"state": states[provider["name"]]}
+            | nothing
+            | tries.get(provider["name"], {})
+            | by_provider.get(provider["name"], {})
             for provider in await describe_providers(session, settings, providers)
             if view.provider in (None, provider["name"])
         ],

@@ -14,7 +14,7 @@ from sqlalchemy import and_, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import day_start
-from app.models import App, Budget, BudgetMonth, Request
+from app.models import App, Budget, BudgetMonth, Request, RequestAttempt
 
 UNUSED_MONTHS_BEFORE_STOP = 3
 # The budgets that get top-ups. A query with this has to join App.
@@ -78,12 +78,11 @@ def _stops_on(cycle_start: date, last_sent: datetime | None) -> date:
 
 
 async def _last_used_before(session: AsyncSession, month_ids: list[int], before: date) -> datetime | None:
-    """When a request last passed the budget check for this budget, before the day `before`."""
+    """When the last request arrived that this budget held money for, before the day `before`."""
     return await session.scalar(
-        select(func.max(Request.created_at)).where(
-            Request.budget_month_id.in_(month_ids),
-            Request.created_at < day_start(before),
-        )
+        select(func.max(Request.created_at))
+        .join(RequestAttempt, RequestAttempt.request_id == Request.id)
+        .where(RequestAttempt.budget_month_id.in_(month_ids), Request.created_at < day_start(before))
     )
 
 
@@ -260,7 +259,8 @@ async def _find_due_budgets(
     ]
     rows = await session.execute(
         select(BudgetMonth.budget_id, func.max(Request.created_at))
-        .join(Request, Request.budget_month_id == BudgetMonth.id)
+        .join(RequestAttempt, RequestAttempt.budget_month_id == BudgetMonth.id)
+        .join(Request, Request.id == RequestAttempt.request_id)
         .where(or_(*before_its_date))
         .group_by(BudgetMonth.budget_id)
     )

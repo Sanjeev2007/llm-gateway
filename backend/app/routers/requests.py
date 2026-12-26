@@ -197,6 +197,7 @@ def _attempt(attempt: RequestAttempt, provider: str, settings: Settings) -> dict
         "provider": provider,
         "model": attempt.model_name,
         "failed": attempt.is_failed,
+        "failure_kind": attempt.failure_kind,
         "error": attempt.error_message,
         "running": attempt.ended_at is None,
         "input": _amounts(attempt.input_tokens, real_in, demo_in),
@@ -228,8 +229,10 @@ async def open_request(request_code: str, request: Request) -> dict:
         backup_reason = None
         if summary["backup"]:
             asked = _asked_provider(row, settings)
+            if attempts[0].name == asked:
+                backup_reason = f"{provider_label(asked)} failed"
             # As it was when the first try began: the gateway looks at the switch after the request has arrived.
-            if await was_marked_down(session, asked, attempts[0].RequestAttempt.created_at):
+            elif await was_marked_down(session, asked, attempts[0].RequestAttempt.created_at):
                 backup_reason = f"{provider_label(asked)} was marked down"
 
     key = row.GatewayKey  # None for a made-up key

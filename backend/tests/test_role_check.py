@@ -19,6 +19,8 @@ OPEN_WITHOUT_A_LOGIN = {
     ("POST", "/api/sign-up/check"),  # says only whether what's typed is taken, as signing up would
     ("POST", "/api/login"),
     ("POST", "/api/logout"),
+    ("POST", "/api/forgot-password"),  # always the same answer
+    ("POST", "/api/new-password"),  # the link in the email is what lets someone in
 }
 OPEN_WHILE_WAITING = {("GET", "/api/me")}
 FAKE_MODE = ("PUT", "/api/providers/northwind/mode")

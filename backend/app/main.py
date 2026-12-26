@@ -80,6 +80,8 @@ def _start_counting_tries(app: FastAPI) -> None:
     app.state.key_lookup = KeyLookup(app.state.session_factory)
     app.state.wrong_passwords = TriesCount(5, 15 * 60, wait_from_last=True)  # for a username, and from an address
     app.state.sign_up_checks = TriesCount(30, 60)  # from an address
+    app.state.password_emails = TriesCount(3, 15 * 60)  # for an email, and from an address
+    app.state.new_passwords = TriesCount(30, 60)  # by link, from an address
 
 
 def _start_emails(app: FastAPI) -> None:

@@ -195,15 +195,21 @@ export interface AppTraffic {
 export interface LiveMap {
   price_list: PriceList;
   tiles: LiveMapTiles;
-  // The 20 biggest by the measure, equal ones by name, and before them the one asked for with `also`. Never a
-  // deleted one.
-  apps: (AppName & AppTraffic)[];
+  // The 20 biggest by the measure, equal ones by name. Before them the one asked for with `also`, and behind them up
+  // to 10 that are blocked. Never a deleted one. `blocked` is why its newest request was refused, as the app got it.
+  apps: (AppName & AppTraffic & { blocked: string | null })[];
+  more_blocked: number; // how many blocked apps have no place in `apps`
   other_apps: AppTraffic[]; // every other app that has some of what's measured, biggest first. Never a deleted one
   other_apps_amount?: string; // theirs together
   // Made-up keys count too.
   gateway: { running: number; requests: number; refused: number; unknown_key: number; amount?: string };
-  // Tries: one that's running is in neither.
-  providers: (ProviderState & { answered: number; failed: number; amount?: string })[];
+  // Tries: one that's running is in neither. "down" is marked down by an admin, "failing" keeps failing by itself.
+  providers: (ProviderState & {
+    state: "up" | "down" | "failing";
+    answered: number;
+    failed: number;
+    amount?: string;
+  })[];
 }
 
 export type RequestStatus = "started" | "done" | "failed" | "refused";
@@ -258,10 +264,14 @@ export interface Amounts {
   demo: string | null;
 }
 
+// What kind of failure ended a try. Null on a try that didn't fail, and on older ones.
+export type FailureKind = "hiccup" | "too_fast" | "out_of_money" | "written_wrong" | "silent" | "key_refused";
+
 export interface RequestPart {
   provider: Provider;
   model: string | null; // null: it failed before any model answered
   failed: boolean;
+  failure_kind: FailureKind | null;
   error: string | null;
   running: boolean;
   input: Amounts;
@@ -274,7 +284,7 @@ export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "
   app: (AppName & { deleted: boolean }) | null;
   key_start: string | null;
   key_cancelled: boolean;
-  backup_reason: string | null; // like "OpenAI was marked down"
+  backup_reason: string | null; // like "OpenAI was marked down" or "OpenAI failed"
   messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
   prompt: string | null; // the saved text, only when `messages` is null
   reply: string | null;
@@ -467,6 +477,17 @@ export function checkSignUp(box: { username: string } | { email: string }) {
 
 export function logIn(username: string, password: string) {
   return callGateway<Person>("POST", "/api/login", { username, password });
+}
+
+// Always answered the same way, so it doesn't tell whether the email has an account.
+export function forgotPassword(email: string) {
+  return callGateway<void>("POST", "/api/forgot-password", { email });
+}
+
+// `token` is the secret part of the link in the email. `wait_minutes`: how long nobody can log in from here,
+// after too many wrong passwords. 0: they can.
+export function setNewPassword(token: string, password: string) {
+  return callGateway<{ wait_minutes: number }>("POST", "/api/new-password", { token, password });
 }
 
 export function logOut() {

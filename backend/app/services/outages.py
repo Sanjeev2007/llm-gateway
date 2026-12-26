@@ -55,21 +55,26 @@ async def _record_found_down(session_factory: async_sessionmaker[AsyncSession], 
             )
 
 
+async def is_up(session_factory: async_sessionmaker[AsyncSession], provider: str, clock: Clock) -> bool:
+    """Whether a request may go to this provider now. That it's marked down goes in the audit."""
+    async with session_factory() as session:
+        down = await providers_down(session)
+    if not down.get(provider):
+        return True
+    await _record_found_down(session_factory, provider, clock)
+    return False
+
+
 async def choose_model(
     session_factory: async_sessionmaker[AsyncSession], asked: ModelConfig, settings: Settings, clock: Clock
 ) -> ModelConfig:
-    """The model that will answer: the one the app asked for, or its backup while that provider is marked down."""
-    async with session_factory() as session:
-        down = await providers_down(session)
-    if not down.get(asked.provider):
+    """The model that's tried first: the one the app asked for, or its backup while that provider is marked down."""
+    if await is_up(session_factory, asked.provider, clock):
         return asked
-
-    await _record_found_down(session_factory, asked.provider, clock)
     backup = settings.models[asked.backup_model]
-    if down.get(backup.provider):
-        await _record_found_down(session_factory, backup.provider, clock)
-        raise both_providers_down()
-    return backup
+    if await is_up(session_factory, backup.provider, clock):
+        return backup
+    raise both_providers_down()
 
 
 async def set_provider_down(

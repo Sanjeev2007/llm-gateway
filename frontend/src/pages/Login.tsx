@@ -16,6 +16,9 @@ export default function Login({ message, onSignedIn }: { message?: string; onSig
         <PasswordField />
       </AuthForm>
       <p className="auth-alt">
+        <Link to="/forgot-password">Forgot password?</Link>
+      </p>
+      <p className="auth-alt">
         <Link to="/signup">Sign up</Link>
       </p>
     </AuthCard>

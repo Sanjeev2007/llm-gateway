@@ -1,7 +1,8 @@
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+import math
 import os
 from pathlib import Path
 
@@ -54,6 +55,15 @@ class ModelConfig:
 
 
 @dataclass(frozen=True)
+class ReplyTimeouts:
+    """How many seconds a provider gets, before the gateway gives up on a try."""
+
+    first_words: float = 10  # until its first words
+    silence: float = 10  # without a new piece, after the first one
+    total: float = 60  # for the whole reply
+
+
+@dataclass(frozen=True)
 class Settings:
     company_name: str
     port: int
@@ -61,6 +71,7 @@ class Settings:
     price_list: str = REAL_PRICE_LIST
     short_reply_limit: int = 500
     long_reply_limit: int = 4000
+    reply_timeouts: ReplyTimeouts = ReplyTimeouts()
     # Where emails link to. Never taken from a request, or someone could have a link to their own site sent.
     dashboard_url: str = DEFAULT_DASHBOARD_URL
     models: dict[str, ModelConfig] = field(default_factory=dict)
@@ -168,6 +179,21 @@ def _parse_reply_limits(raw: dict, settings_path: Path) -> tuple[int, int]:
     return short_limit, long_limit
 
 
+def _parse_reply_timeouts(raw_value: object, settings_path: Path) -> ReplyTimeouts:
+    if raw_value is None:
+        return ReplyTimeouts()
+    names = [one.name for one in fields(ReplyTimeouts)]
+    if not isinstance(raw_value, dict) or not raw_value.keys() <= set(names):
+        raise SettingsError(f"Settings file {settings_path}: reply_timeouts can only have {', '.join(names)}.")
+    for name, seconds in raw_value.items():
+        if isinstance(seconds, bool) or not isinstance(seconds, int | float) or not 0 < seconds < math.inf:
+            raise SettingsError(
+                f"Settings file {settings_path}: reply_timeouts.{name} must be a number of seconds above 0, "
+                f"got {seconds!r}."
+            )
+    return ReplyTimeouts(**raw_value)
+
+
 def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
     if raw_value is None:
         return None
@@ -243,6 +269,7 @@ def load_settings(path: Path | None = None) -> Settings:
         price_list=price_list,
         short_reply_limit=short_reply_limit,
         long_reply_limit=long_reply_limit,
+        reply_timeouts=_parse_reply_timeouts(raw.get("reply_timeouts"), settings_path),
         models=models,
         test_today=test_today,
         dashboard_url=dashboard_url,

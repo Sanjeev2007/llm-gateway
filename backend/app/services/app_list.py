@@ -56,10 +56,10 @@ REQUEST_COUNTS = (
 )
 
 
-# Each key's newest use: only as far back as that one is read, not all it ever sent.
+# Each key's newest use, by a request that wasn't refused: only as far back as that one is read, not all it ever sent.
 NEWEST_USE = (
     select(Request.created_at)
-    .where(Request.gateway_key_id == GatewayKey.id, Request.budget_month_id.is_not(None))
+    .where(Request.gateway_key_id == GatewayKey.id, Request.status != "refused")
     .order_by(Request.created_at.desc())
     .limit(1)
     .scalar_subquery()

@@ -103,3 +103,16 @@ def over_budget(provider: str, other_providers: list[str]) -> GatewayError:
 
 def no_budget(provider: str) -> GatewayError:
     return GatewayError("no_budget", f"no budget for {provider_label(provider)}", 402)
+
+
+# The reasons that say an app is blocked, as they're saved on its request. Built from the errors themselves, so that
+# they can't differ from what an app gets.
+LIMIT_REASONS = tuple(
+    error.reason
+    for error in (too_many_requests("requests", 1), too_many_requests("tokens", 1), too_many_at_once())
+)
+
+
+def budget_reasons(provider: str) -> tuple[str, ...]:
+    """Why an app's budget at this provider refuses a request."""
+    return over_budget(provider, []).reason, no_budget(provider).reason

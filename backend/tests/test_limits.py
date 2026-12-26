@@ -62,9 +62,9 @@ async def test_a_request_over_a_limit_is_refused_and_nothing_is_reserved(engine,
         answer = await send(client, app_key)
 
     assert (answer.status_code, answer.headers["Retry-After"]) == (429, "12")
-    saved = "SELECT request_code, status::text, status_reason, reserved_amount FROM requests"
+    saved = "SELECT request_code, status::text, status_reason FROM requests"
     code = answer.json()["error"]["request_id"]
-    assert await query_rows(engine, saved) == [(code, "refused", "too many requests: requests per minute", None)]
+    assert await query_rows(engine, saved) == [(code, "refused", "too many requests: requests per minute")]
     assert await query_rows(engine, "SELECT id FROM request_attempts") == []
     assert await budget_money(engine, "northwind") == (0, 0)
 
