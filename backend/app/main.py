@@ -12,6 +12,7 @@ from app.core.clock import Clock
 from app.core.db import check_database, create_engine_for_url, create_session_factory
 from app.core.key_lock import KeySecretError, check_secret
 from app.core.settings import Settings, SettingsError, load_settings
+from app.core.tries_count import TriesCount
 from app.routers import (
     alerts,
     app_list,
@@ -28,7 +29,9 @@ from app.routers import (
 )
 from app.routers import providers as providers_router
 from app.services import ai_providers, crash_recovery
+from app.services.emails import Emails
 from app.services.gateway import handle_chat
+from app.services.key_check import KeyLookup
 from app.services.providers import build_providers
 from app.services.providers.base import Provider
 from app.services.role_check import check_role
@@ -71,6 +74,20 @@ async def _retry_startup_steps(
         remaining = still_pending
 
 
+def _start_counting_tries(app: FastAPI) -> None:
+    """Against floods and guessing. Counted in memory, which only works with one gateway process."""
+    app.state.key_lookup = KeyLookup(app.state.session_factory)
+    app.state.wrong_passwords = TriesCount(5, 15 * 60, wait_from_last=True)  # for a username, and from an address
+    app.state.sign_up_checks = TriesCount(30, 60)  # from an address
+
+
+async def _close(app: FastAPI) -> None:
+    await app.state.emails.finish()  # first: one may still need the database
+    for provider in app.state.providers.values():
+        await provider.close()
+    await app.state.engine.dispose()
+
+
 def create_app(
     settings: Settings | None = None,
     providers: dict[str, Provider] | None = None,
@@ -83,6 +100,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         print(format_loaded_models(loaded_settings), flush=True)
+        app.state.emails.say_if_to_log_only()
         startup_time = app.state.clock.now()
         startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
             (
@@ -121,9 +139,7 @@ def create_app(
         if retry_task is not None:
             retry_task.cancel()
             await asyncio.gather(retry_task, return_exceptions=True)
-        for provider in app.state.providers.values():
-            await provider.close()
-        await engine.dispose()
+        await _close(app)
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)
     app.state.settings = loaded_settings
@@ -131,6 +147,8 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.providers = provider_registry
+    app.state.emails = Emails()
+    _start_counting_tries(app)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -143,7 +161,9 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
-        return await handle_chat(app, await request.body(), request.headers.get("authorization"))
+        return await handle_chat(
+            app, await request.body(), request.headers.get("authorization"), request.client.host
+        )
 
     dashboard_errors.add_error_answers(app)
     app.include_router(login.router)
@@ -152,17 +172,10 @@ def create_app(
     app.include_router(alerts.router)
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
-    dashboard.include_router(providers_router.router)
-    dashboard.include_router(people.router)
-    dashboard.include_router(audit.router)
-    dashboard.include_router(apps.router)
-    dashboard.include_router(keys.router)
-    dashboard.include_router(budgets.router)
-    dashboard.include_router(app_list.router)
-    dashboard.include_router(app_page.router)
-    dashboard.include_router(requests.router)
-    dashboard.include_router(live_map.router)
-    dashboard.include_router(usage.router)
+    for pages in (
+        providers_router, people, audit, apps, keys, budgets, app_list, app_page, requests, live_map, usage,
+    ):
+        dashboard.include_router(pages.router)
     app.include_router(dashboard)
     return app
 
@@ -176,8 +189,15 @@ def main() -> None:
         sys.exit(1)
 
     app = create_app(settings)
-    # A request waiting on a silent provider would otherwise hold up Ctrl+C for ever.
-    uvicorn.run(app, host="127.0.0.1", port=settings.port, timeout_graceful_shutdown=5)
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=settings.port,
+        # A request waiting on a silent provider would otherwise hold up Ctrl+C for ever.
+        timeout_graceful_shutdown=5,
+        # Or a client could choose its own address with X-Forwarded-For, a new one for each guess.
+        proxy_headers=False,
+    )
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ from argparse import Namespace
 import asyncio
 import os
 from pathlib import Path
+import smtplib
 import time
 
 from alembic import command
@@ -73,6 +74,21 @@ def no_real_providers(monkeypatch):
         raise AssertionError(f"a test tried to reach {request.url.host}")
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_emails(monkeypatch):
+    """No test sends a real email, even with a real app password in .env: every mail server is refused.
+    A test about emails puts a stand-in in smtplib (tests/helpers.py)."""
+    # Blank and not removed: a gateway that a test starts as its own process inherits these, and .env doesn't
+    # overrule a value that is set.
+    monkeypatch.setenv("GMAIL_ADDRESS", "")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "")
+
+    def refuse(smtp, host="", port=0, *args):
+        raise AssertionError(f"a test tried to reach {host}")
+
+    monkeypatch.setattr(smtplib.SMTP, "connect", refuse)
 
 
 @pytest.fixture

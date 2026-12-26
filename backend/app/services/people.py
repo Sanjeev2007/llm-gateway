@@ -14,6 +14,7 @@ from app.core.passwords import hash_password
 from app.core.search import contains, field_conditions, starts_with
 from app.models import IS_APPROVED_ADMIN, AuditRecord, DashboardUser
 from app.services.audit import add_audit_record, audit_rows
+from app.services.emails import Emails
 from app.services.logins import add_login, end_all_logins
 
 RECENT_CHANGES = 50
@@ -197,6 +198,20 @@ async def sign_up(
             raise blocked() if await _is_blocked(session, username, email) else already_taken()
         cookie_secret = add_login(session, person.id, now)
     return person, cookie_secret
+
+
+def tell_admins_who_waits(
+    emails: Emails, session_factory: async_sessionmaker[AsyncSession], person: DashboardUser, dashboard_url: str
+) -> None:
+    """Email every admin about a new sign-up. In the background: the sign-up is saved and waits for no email."""
+    emails.in_background(
+        emails.send_to_admins(
+            session_factory,
+            f"{person.username} is waiting for approval",
+            f"{person.username} ({person.email}) signed up and is waiting for approval.\n\n"
+            f"Approve or block them on the People page: {dashboard_url}/people\n",
+        )
+    )
 
 
 def _has_one_of(username: str | None, email: str | None) -> ColumnElement[bool]:

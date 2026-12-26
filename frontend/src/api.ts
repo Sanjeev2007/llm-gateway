@@ -320,6 +320,7 @@ export interface UsageReport {
   price_list: PriceList;
   step: "5-minutes" | "hour" | "day" | "month"; // how long a step of `series` is
   total: UsageTotals;
+  before: UsageTotals | null; // the period right before, just as long. null: it had no request
   series: UsageStep[]; // every step of the timeframe, oldest first
   models: ModelUsage[]; // highest cost first
   reasons: UsageReason[]; // most frequent first
@@ -343,9 +344,28 @@ export interface AlertList {
   more: number; // how many there are besides these
 }
 
+// One app's budget at one provider, in this budget month.
+export interface BudgetBarOfApp {
+  app: AppName;
+  provider: Provider;
+  monthly_amount: string;
+  spent: string;
+  reserved: string;
+  left: string; // with what's reserved
+  alert_amount: string | null;
+  runs_out_on: string | null; // at this month's rate. null: nothing to say
+  next_top_up_on: string | null;
+}
+
+export interface BudgetBars {
+  budgets: BudgetBarOfApp[]; // those that run out first are first
+  more: boolean;
+}
+
 type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
+  | "too_many_tries"
   | "not_logged_in"
   | "logged_out"
   | "waiting"
@@ -389,7 +409,13 @@ export function onChangeMade(run: typeof changed) {
   changed = run;
 }
 
-async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string, body?: object): Promise<Answer> {
+// `asFile`: a good answer is a file to save, and comes as a GatewayFile.
+async function callGateway<Answer>(
+  method: "GET" | "POST" | "PUT",
+  path: string,
+  body?: object,
+  asFile?: boolean
+): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -405,6 +431,14 @@ async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string,
   }
   if (res.status === 204) {
     return undefined as Answer;
+  }
+  if (res.ok && asFile) {
+    const name = res.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1] ?? "";
+    // The connection can drop before the whole file is there.
+    const content = await res.blob().catch(() => {
+      throw unreachable(0);
+    });
+    return { name, content } as Answer;
   }
   const answer = await res.json().catch(() => undefined);
   if (res.ok && answer) {
@@ -675,6 +709,20 @@ const usageQuery = (timeframe: Timeframe, provider?: Provider) =>
 
 export function getUsage(timeframe: Timeframe, provider?: Provider) {
   return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
+}
+
+export interface GatewayFile {
+  name: string;
+  content: Blob;
+}
+
+/** "By app" as a CSV file, all of its rows. */
+export function getUsageCsv(timeframe: Timeframe, provider?: Provider) {
+  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider)}`, undefined, true);
+}
+
+export function getBudgetBars(show: number) {
+  return callGateway<BudgetBars>("GET", `/api/usage/budgets?show=${show}`);
 }
 
 export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider) {
