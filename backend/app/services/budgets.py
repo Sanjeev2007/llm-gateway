@@ -84,8 +84,11 @@ async def reserve_for_request(
     max_tokens: int,
     settings: Settings,
     today: date,
+    failed: frozenset[str] = frozenset(),
 ) -> Reservation:
-    """Lock the app's budget for this provider, bring it up to date, check free money and reserve in one step."""
+    """Lock the app's budget for this provider, bring it up to date, check free money and reserve in one step.
+
+    `failed` are the providers that this request was already sent to."""
     budget = await session.scalar(
         select(Budget)
         .where(
@@ -108,9 +111,13 @@ async def reserve_for_request(
         if budget_state.stopped and budget.monthly_amount > 0 and free + budget.monthly_amount >= needed:
             month = await restart_stopped_budget(session, budget=budget, current_month=month, today=today)
         else:
-            # A provider that's marked down can't be chosen now, so it isn't suggested.
+            # A provider that's marked down can't be chosen now, and one that just failed is a bad choice.
             down = await providers_down(session)
-            others = [name for name in other_real_providers(settings, model.provider) if not down.get(name)]
+            others = [
+                name
+                for name in other_real_providers(settings, model.provider)
+                if not down.get(name) and name not in failed
+            ]
             raise over_budget(model.provider, others)
 
     month.reserved_amount = month.reserved_amount + needed

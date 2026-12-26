@@ -4,22 +4,26 @@ from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import text
 
 from app.core.clock import Clock
 from app.services.budgets import max_request_cost
-from app.services.providers.base import ProviderError
+from app.services.providers.base import ProviderChunk, ProviderError
 from tests.helpers import (
     ATTEMPTS,
     FakeProvider,
     TakesTurns,
+    add_budget,
     answers_with,
     budget_money,
     make_settings,
+    mark_down,
     query_rows,
     refusal_of,
     running_gateway,
     send,
+    spend_all,
     wait_for_blocked,
 )
 from tests.test_budget_reserve import HoldingProvider
@@ -135,7 +139,7 @@ async def test_many_hiccups_at_once_on_one_budget_do_not_wait_for_each_other_for
     async with months_change_slowly(engine), running_gateway(providers={"northwind": fails()}) as client:
         answers = await asyncio.gather(*[send(client, app_key) for _ in range(8)])
 
-    assert {answer.status_code for answer in answers} == {502}
+    assert {refusal_of(answer)[2] for answer in answers} == {"no budget for OpenAI"}  # the backup's
     assert len(await tries_of(engine)) == 16
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
 
@@ -210,3 +214,163 @@ async def test_a_top_up_between_two_tries_leaves_each_in_its_own_month(engine, a
         (date(2026, 12, 15), 0, 0, 0, True),
         (date(2027, 1, 15), 50, Decimal("0.00018"), 0, False),
     ]
+
+
+# --- Task 69: the backup ---
+
+
+@pytest.fixture
+async def key(engine, app_key):
+    """The seeded app, with a budget at both real providers too."""
+    await add_budget(engine, "openai")
+    await add_budget(engine, "anthropic")
+    return app_key
+
+
+@pytest.mark.parametrize("kind", ["too_fast", "out_of_money", "key_refused", "silent"])
+async def test_the_backup_answers_at_once_and_its_own_budget_pays(engine, key, kind):
+    providers = {"openai": TakesTurns(fails(kind)), "anthropic": answers_with(1000, 200)}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert (response.status_code, response.json()["model"]) == (200, "claude-haiku-5-5")
+    assert await tries_of(engine) == [("openai", kind, 0), ("anthropic", None, Decimal("0.00018"))]
+    assert await budget_money(engine, "openai") == (0, 0)
+    assert await budget_money(engine, "anthropic") == (Decimal("0.00018"), 0)
+
+
+async def test_after_a_hiccup_the_backup_comes_after_the_retry(engine, key):
+    providers = {"openai": TakesTurns(fails(), fails("too_fast")), "anthropic": answers_with(1000, 200)}
+    async with running_gateway(providers=providers) as client:
+        assert (await send(client, key, model="gpt-6-luna")).status_code == 200
+
+    assert [(provider, kind) for provider, kind, _ in await tries_of(engine)] == [
+        ("openai", "hiccup"), ("openai", "too_fast"), ("anthropic", None),
+    ]
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_the_backups_money_is_held_in_its_own_budget_while_it_answers(engine, key):
+    anthropic = HoldingProvider(expected_waiting=1)
+    async with running_gateway(providers={"openai": fails("too_fast"), "anthropic": anthropic}) as client:
+        request = asyncio.create_task(send(client, key, model="gpt-6-luna"))
+        await asyncio.wait_for(anthropic.all_waiting.wait(), timeout=5)
+        assert await budget_money(engine, "openai") == (0, 0)
+        assert await budget_money(engine, "anthropic") == (0, reserve_of("claude-haiku-5-5"))
+        request.cancel()  # stops where it is, as in a crash
+        await asyncio.gather(request, return_exceptions=True)
+
+    async with running_gateway():
+        pass
+    assert await budget_money(engine, "anthropic") == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("asked", "backup", "type_", "message", "hint"),
+    [
+        # OpenAI just failed, so it isn't suggested.
+        ("gpt-6-luna", "anthropic", "over_budget", "over budget for Anthropic", None),
+        (
+            "northwind-1", "openai", "over_budget", "over budget for OpenAI",
+            "You can choose another provider: Anthropic.",
+        ),
+    ],
+)
+async def test_not_enough_money_at_the_backup_sends_nothing_there(engine, key, asked, backup, type_, message, hint):
+    await spend_all(engine, backup)
+    providers = {name: fails("too_fast") for name in ("openai", "anthropic", "northwind")}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key, model=asked)
+
+    assert refusal_of(response) == (402, type_, message)
+    assert response.json()["error"].get("hint") == hint
+    assert providers[backup].called is False
+    assert await only_request(engine) == ("failed", message, None)
+    assert len(await tries_of(engine)) == 1
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_no_budget_at_the_backup_sends_nothing_there(engine, app_key):
+    providers = {"northwind": fails("too_fast"), "openai": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, app_key)
+
+    assert refusal_of(response) == (402, "no_budget", "no budget for OpenAI")
+    assert providers["openai"].called is False
+    assert await only_request(engine) == ("failed", "no budget for OpenAI", None)
+    assert len(await tries_of(engine)) == 1
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_a_backup_that_is_marked_down_is_not_called(engine, key):
+    providers = {"openai": fails(), "anthropic": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "anthropic")
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (502, "provider_failed", "provider failed")
+    assert providers["anthropic"].called is False
+    assert [provider for provider, *_ in await tries_of(engine)] == ["openai", "openai"]
+
+
+async def test_a_provider_marked_down_since_the_last_try_gets_no_retry(engine, key):
+    class IsMarkedDown(FakeProvider):
+        async def stream_chat(self, model, messages, max_tokens=500):
+            await mark_down(client, "openai")
+            raise ProviderError("500")
+            yield
+
+    providers = {"openai": TakesTurns(IsMarkedDown()), "anthropic": answers_with(1, 1)}
+    async with running_gateway(providers=providers) as client:
+        assert (await send(client, key, model="gpt-6-luna")).status_code == 200
+    assert [provider for provider, *_ in await tries_of(engine)] == ["openai", "anthropic"]
+
+
+async def test_the_backup_of_a_provider_that_is_down_gets_the_retry_and_there_is_no_third_provider(engine, key):
+    providers = {"openai": FakeProvider(), "anthropic": TakesTurns(fails(), fails()), "northwind": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "openai")
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert response.status_code == 502
+    assert [provider for provider, *_ in await tries_of(engine)] == ["anthropic", "anthropic"]
+    assert (providers["openai"].called, providers["northwind"].called) == (False, False)
+
+
+async def test_after_the_backup_nothing_is_tried_not_even_the_asked_provider_that_is_up_again(engine, key):
+    class AskedOneIsUpAgain(FakeProvider):
+        async def stream_chat(self, model, messages, max_tokens=500):
+            await mark_down(client, "openai", down=False)
+            raise ProviderError("429", "too_fast")
+            yield
+
+    providers = {"openai": FakeProvider(), "anthropic": AskedOneIsUpAgain()}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "openai")
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (502, "provider_failed", "provider failed")
+    assert providers["openai"].called is False
+    assert len(await tries_of(engine)) == 1
+
+
+async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(engine, key):
+    together = asyncio.Barrier(8)
+
+    class FailsWhenAskedFirst(FakeProvider):
+        """Fails the requests that name it, all at the same moment, and answers the ones it's the backup for."""
+
+        async def stream_chat(self, model, messages, max_tokens=500):
+            if messages[0]["content"] == model:
+                await together.wait()
+                raise ProviderError("429", "too_fast")
+            yield ProviderChunk(text="ok", tokens_in=1000, tokens_out=200)
+
+    providers = {"openai": FailsWhenAskedFirst(), "anthropic": FailsWhenAskedFirst()}
+    models = ["gpt-6-luna", "claude-haiku-5-5"] * 4
+    async with months_change_slowly(engine), running_gateway(providers=providers) as client:
+        answers = await asyncio.gather(*[send(client, key, model, model=model) for model in models])
+
+    assert [answer.json()["model"] for answer in answers] == ["claude-haiku-5-5", "gpt-6-luna"] * 4
+    assert len(await tries_of(engine)) == 16
+    assert await budget_money(engine, "openai") == await budget_money(engine, "anthropic") == (Decimal("0.00072"), 0)

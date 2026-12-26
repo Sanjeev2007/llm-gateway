@@ -17,6 +17,7 @@ from app.core.settings import DEFAULT_SETTINGS_PATH, ModelConfig, ModelPrice, Se
 from app.main import create_app
 from app.models import AiProvider, DashboardUser
 from app.services.audit import add_audit_record
+from app.services.outages import set_provider_down
 from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
 
@@ -375,6 +376,21 @@ async def add_budget(engine, provider: str) -> None:
             text("INSERT INTO budget_months (budget_id, month_starts_on, added_amount) VALUES (:b, CURRENT_DATE, 50)"),
             {"b": budget_id},
         )
+
+
+async def spend_all(engine, provider: str) -> None:
+    """Leave no money in the budgets at this provider."""
+    query = (
+        "UPDATE budget_months SET added_amount = 0 WHERE budget_id IN"
+        " (SELECT b.id FROM budgets b JOIN ai_providers p ON p.id = ai_provider_id WHERE p.name = :provider)"
+    )
+    await run_sql(engine, query, provider=provider)
+
+
+async def mark_down(client, provider: str, down: bool = True) -> None:
+    """Use the outage switch as an admin does. Nobody has signed up here, so there's no id to give."""
+    state = client.app.state
+    await set_provider_down(state.session_factory, provider, down, None, state.clock)
 
 
 # Every try at a provider, with the provider's name.

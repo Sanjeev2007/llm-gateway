@@ -4,7 +4,7 @@ import asyncio
 import pytest
 
 from app.services.providers import northwind
-from tests.helpers import failures, running_gateway, send, sign_up
+from tests.helpers import failures, mark_down, running_gateway, send, sign_up
 
 
 async def _set_mode(client, mode):
@@ -23,6 +23,7 @@ async def _set_mode(client, mode):
 )
 async def test_modes_that_refuse(engine, app_key, mode, kind, error):
     async with running_gateway() as client:
+        await mark_down(client, "openai")  # the backup
         assert (await _set_mode(client, mode)).status_code == 200
         response = await send(client, app_key)
     assert response.status_code == 502
@@ -66,6 +67,6 @@ async def test_unknown_mode_is_refused_and_changes_nothing(app_key):
 async def test_mode_goes_back_to_normal_after_a_restart(app_key):
     async with running_gateway() as client:
         await _set_mode(client, "error")
-        assert (await send(client, app_key)).status_code == 502
+        assert (await send(client, app_key)).status_code == 402  # tried the backup, where it has no budget
     async with running_gateway() as client:
         assert (await send(client, app_key)).status_code == 200

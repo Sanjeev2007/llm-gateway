@@ -14,6 +14,7 @@ from tests.helpers import (
     budget_money,
     event_stream,
     failures,
+    mark_down,
     only_attempt,
     running_gateway,
     send,
@@ -159,6 +160,7 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
 async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app_key, openai, reply, kind, error):
     openai.reply = reply
     async with running_gateway() as client:
+        await mark_down(client, "anthropic")  # the backup
         response = await send(client, openai_app_key, model="gpt-6-luna")
 
     assert response.status_code == 502
@@ -176,6 +178,7 @@ async def test_without_a_key_the_gateway_starts_names_it_and_only_openai_fails(
     async with running_gateway() as client:
         assert "OPENAI_API_KEY is missing" in capsys.readouterr().err
         assert (await send(client, openai_app_key)).status_code == 200  # Northwind
+        await mark_down(client, "anthropic")  # the backup
         response = await send(client, openai_app_key, model="gpt-6-luna")
 
     assert response.status_code == 502

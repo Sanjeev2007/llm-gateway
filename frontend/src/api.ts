@@ -264,7 +264,7 @@ export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "
   app: (AppName & { deleted: boolean }) | null;
   key_start: string | null;
   key_cancelled: boolean;
-  backup_reason: string | null; // like "OpenAI was marked down"
+  backup_reason: string | null; // like "OpenAI was marked down" or "OpenAI failed"
   messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
   prompt: string | null; // the saved text, only when `messages` is null
   reply: string | null;

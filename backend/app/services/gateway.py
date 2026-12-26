@@ -62,9 +62,15 @@ async def _record_refusal(
 
 
 async def _start_try(
-    session: AsyncSession, state: State, request: RunningRequest, model: ModelConfig, today: date
+    session: AsyncSession,
+    state: State,
+    request: RunningRequest,
+    model: ModelConfig,
+    today: date,
+    failed: frozenset[str] = frozenset(),
 ) -> Try:
-    """Reserve the money of a try and save it as started, in the caller's transaction."""
+    """Reserve the money of a try and save it as started, in the caller's transaction. `failed` are the providers
+    tried before it."""
     reservation = await reserve_for_request(
         session,
         app_id=request.app_id,
@@ -73,6 +79,7 @@ async def _start_try(
         max_tokens=request.chat.max_tokens,
         settings=state.settings,
         today=today,
+        failed=failed,
     )
     attempt_id = await start_attempt(session, request.id, model, reservation, started_at=state.clock.now())
     return Try(model, attempt_id, reservation)
@@ -80,9 +87,13 @@ async def _start_try(
 
 async def _next_try(state: State, request: RunningRequest, tries: list[Try], failure: ProviderError) -> Try:
     """End the try that just failed, and start the one after it in the same transaction. Otherwise another request
-    could take its money in between. If none comes after it, the request is saved as failed, and its error raised."""
+    could take a retry's money in between. If none can come after it, the request is saved as failed, and the app's
+    error raised."""
     failed, failed_at = tries[-1], state.clock.now()
-    model = await next_model([one.model for one in tries], failure.kind)
+    tried = [one.model for one in tries]
+    model = await next_model(
+        state.session_factory, request.chat.model, tried, failure.kind, state.settings, state.clock
+    )
     async with state.session_factory() as session, session.begin():
         await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
         await fail_attempt(
@@ -93,7 +104,8 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
             if model is None:
                 raise provider_failed()
             # The limits aren't checked again: they count requests, and this one was let through.
-            return await _start_try(session, state, request, model, today=state.clock.today())
+            providers = frozenset(one.provider for one in tried)
+            return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)
         except GatewayError as error:
             await finish_request(session, request.id, status="failed", reason=error.reason)
             final_error = error

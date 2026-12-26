@@ -13,6 +13,7 @@ from tests.helpers import (
     budget_money,
     event_stream,
     failures,
+    mark_down,
     only_attempt,
     post_chat,
     running_gateway,
@@ -205,6 +206,7 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(
 ):
     anthropic.reply = failing_reply
     async with running_gateway() as client:
+        await mark_down(client, "openai")  # the backup
         response = await send(client, anthropic_app_key, model=MODEL)
 
     assert response.status_code == 502
@@ -223,6 +225,7 @@ async def test_without_a_key_the_gateway_starts_names_it_and_only_anthropic_fail
         warnings = capsys.readouterr().err
         assert "ANTHROPIC_API_KEY is missing" in warnings and "OPENAI_API_KEY" not in warnings
         assert (await send(client, anthropic_app_key)).status_code == 200  # Northwind
+        await mark_down(client, "openai")  # the backup
         response = await send(client, anthropic_app_key, model=MODEL)
 
     assert response.status_code == 502

@@ -201,6 +201,7 @@ describe("A request's page", () => {
     });
     await openRequest({
       backup: true,
+      backup_reason: "OpenAI failed",
       parts: [failed, part({ provider: "anthropic", model: "claude-haiku-5-5" })],
     });
 
@@ -211,7 +212,7 @@ describe("A request's page", () => {
       "Output",
       "Total",
     ]);
-    expect(reasons()).toEqual(["Answered by the backup. The request went to Anthropic."]);
+    expect(reasons()).toEqual(["Answered by the backup. OpenAI failed, so the request went to Anthropic."]);
   });
 
   it("says that a failed try was tried again", async () => {

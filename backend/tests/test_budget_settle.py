@@ -8,7 +8,7 @@ from sqlalchemy import text
 from app.services import gateway
 from app.services.budgets import max_request_cost
 from app.services.providers.base import Provider, ProviderChunk, ProviderError
-from tests.helpers import FakeProvider, make_settings, running_gateway, send
+from tests.helpers import FakeProvider, make_settings, mark_down, running_gateway, send
 
 
 async def test_settle_charges_exact_cost_and_releases_reserved(engine, app_key):
@@ -67,6 +67,7 @@ async def test_forced_error_mid_settle_saves_neither_half(engine, app_key, monke
 async def test_failed_request_releases_all_reserved_money(engine, app_key):
     failing = FakeProvider(error=ProviderError("500 server error"))
     async with running_gateway(providers={"northwind": failing}) as client:
+        await mark_down(client, "openai")  # the backup
         response = await send(client, app_key, "Hi")
 
     assert response.status_code == 502

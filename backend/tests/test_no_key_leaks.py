@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.core.key_cleaning import without_real_keys
 from app.core.key_lock import fingerprint_of
 from app.models import Base
-from tests.helpers import StandInProvider, add_budget, event_stream, only_attempt, running_gateway, send, sign_up
+from tests.helpers import StandInProvider, add_budget, event_stream, failures, running_gateway, send, sign_up
 from tests.test_anthropic import START, STOP, ending, words
 from tests.test_openai import USAGE, piece, stream
 
@@ -132,7 +132,9 @@ async def test_an_empty_key_leaves_the_providers_words_as_they_are(engine, full_
     async with running_gateway() as client:
         await send(client, full_app_key, model="claude-haiku-5-5")
 
-    assert (await only_attempt(engine)).error_message == "429: Too many requests."
+    assert await failures(engine) == [
+        ("too_fast", "429: Too many requests."), ("key_refused", "OPENAI_API_KEY is missing in .env"),
+    ]
 
 
 def test_a_key_typed_with_a_space_around_it_is_found_without_it(monkeypatch):

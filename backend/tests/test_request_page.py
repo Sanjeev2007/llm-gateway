@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
-from tests.helpers import make_settings, post_chat, running_gateway, save_provider, send, sign_up
+from tests.helpers import make_settings, mark_down, post_chat, running_gateway, save_provider, send, sign_up
 from tests.test_requests_page import SENT_AT, add_request, attempt, listed, prompt_for
 
 
@@ -106,6 +106,7 @@ async def test_two_attempts_are_both_shown_and_add_up(client, engine):
     )
     page = await opened(client, "a")
 
+    assert (page["backup"], page["backup_reason"]) == (True, "OpenAI failed")
     assert [entry["provider"] for entry in page["parts"]] == ["openai", "anthropic"]
     assert [entry["total"]["tokens"] for entry in page["parts"]] == [120, 240]
     for name in ("real", "demo"):
@@ -164,6 +165,7 @@ async def test_a_refused_request_shows_its_reason_and_no_attempt(client, app_key
 
 async def test_a_failed_request_shows_its_reason_and_each_try(client, app_key):
     client.app.state.providers["northwind"].mode = "error"
+    await mark_down(client, "openai")  # the backup
     page = await sent_and_opened(client, app_key)
 
     assert (page["status"], page["reason"], page["reply"]) == ("failed", "provider failed", None)
