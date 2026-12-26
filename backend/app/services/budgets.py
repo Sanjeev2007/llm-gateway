@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 import math
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import PROVIDER_LABELS, no_budget, over_budget
@@ -74,16 +74,19 @@ def has_no_budget(budget: Budget, month: BudgetMonth) -> bool:
 async def lock_budgets(session: AsyncSession, app_id: int, providers: set[str]) -> None:
     """Lock the app's budgets at these providers, then all their months, each in the order of their ids.
 
-    For a step that gives money back and reserves it again. Everything that locks several budgets or months does it in
-    this order, so that two of them can't wait for each other for ever.
+    For a step that gives money back and reserves it again.
     """
-    budget_ids = await session.scalars(
-        select(Budget.id)
-        .join(AiProvider, AiProvider.id == Budget.ai_provider_id)
-        .where(Budget.app_id == app_id, AiProvider.name.in_(providers))
-        .order_by(Budget.id)
-        .with_for_update(of=Budget)
-    )
+    at_these = select(AiProvider.id).where(AiProvider.name.in_(providers))
+    await lock_budgets_where(session, Budget.app_id == app_id, Budget.ai_provider_id.in_(at_these))
+
+
+async def lock_budgets_where(session: AsyncSession, *which: ColumnElement[bool]) -> None:
+    """Lock these budgets, then all their months, each in the order of their ids.
+
+    Everything that locks several budgets or months does it in this order, so that two of them can't wait for each
+    other for ever.
+    """
+    budget_ids = await session.scalars(select(Budget.id).where(*which).order_by(Budget.id).with_for_update())
     await session.execute(
         select(BudgetMonth.id)
         .where(BudgetMonth.budget_id.in_(budget_ids.all()))

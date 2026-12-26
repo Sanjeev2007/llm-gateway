@@ -84,11 +84,11 @@ async def _start_try(
     return Try(model, attempt_id, reservation)
 
 
-def _final_error(tries: list[Try], failure: ProviderError) -> GatewayError:
-    """What the app is told when no try is left."""
+def _final_error(request: RunningRequest, failed: Try, failure: ProviderError) -> GatewayError:
+    """What the app is told when no try is left. `failed` is the last one."""
     # Only the provider's own words say what to change. If it's the backup that can't read a request, the asked
-    # provider has failed too, and may answer the same request later.
-    if failure.kind == "written_wrong" and tries[-1].model == tries[0].model:
+    # provider has failed or is marked down, and may answer the same request later.
+    if failure.kind == "written_wrong" and failed.model == request.chat.model:
         return bad_request(failure.words)
     return provider_failed()
 
@@ -116,7 +116,7 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
         await settle_request(session, failed.reservation, cost)
         try:
             if model is None:
-                raise _final_error(tries, failure)
+                raise _final_error(request, failed, failure)
             # The limits aren't checked again: they count requests, and this one was let through.
             providers = frozenset(one.provider for one in tried)
             return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)

@@ -417,6 +417,16 @@ async def test_written_wrong_at_the_retry_stops_too(engine, key):
     assert providers["anthropic"].called is False
 
 
+async def test_written_wrong_at_the_backup_of_a_provider_that_is_down_is_not_the_apps_mistake(engine, key):
+    providers = {"openai": FakeProvider(), "anthropic": fails("written_wrong")}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "openai")
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (502, "provider_failed", "provider failed")
+    assert await tries_of(engine) == [("anthropic", "written_wrong", 0)]
+
+
 async def test_written_wrong_at_the_backup_is_a_failure_of_both(engine, key):
     providers = {"openai": fails("too_fast"), "anthropic": fails("written_wrong")}
     async with running_gateway(providers=providers) as client:
