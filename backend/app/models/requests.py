@@ -77,4 +77,6 @@ class RequestAttempt(HasDates, Base):
     __table_args__ = (
         Index("request_attempts_request", "request_id"),
         Index("request_attempts_created_at", "created_at"),
+        # For when a budget was last used. With the request, so that this is read from the index alone.
+        Index("request_attempts_budget_month", "budget_month_id", "request_id"),
     )

@@ -5,8 +5,8 @@ from decimal import Decimal
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import Request, RequestAttempt
-from app.services.budgets import Reservation, settle_request
+from app.models import Budget, BudgetMonth, Request, RequestAttempt
+from app.services.budgets import Reservation, lock_budgets_where, settle_request
 
 CRASH_REASON = "gateway crashed"
 RETRY_SECONDS = 5.0
@@ -31,9 +31,16 @@ async def recover_crashed_requests(
             req.status = "failed"
             req.status_reason = CRASH_REASON
 
-        # Each unfinished try still holds its money. Added up by month, so that a month with many is updated once, and
-        # in the order of the months' ids, in which everything locks them.
+        # Each unfinished try still holds its money. The budgets are locked first, as requests do: a month that's
+        # changed twice in here (its own money, and what an older month carries over) makes PostgreSQL lock its budget.
         unfinished = RequestAttempt.request_id.in_([req.id for req in crashed]), RequestAttempt.ended_at.is_(None)
+        holding = (
+            select(BudgetMonth.budget_id)
+            .join(RequestAttempt, RequestAttempt.budget_month_id == BudgetMonth.id)
+            .where(*unfinished)
+        )
+        await lock_budgets_where(session, Budget.id.in_(holding))
+        # Added up by month, so that a month with many is updated once.
         held = await session.execute(
             select(RequestAttempt.budget_month_id, func.sum(RequestAttempt.reserved_amount))
             .where(*unfinished, RequestAttempt.budget_month_id.is_not(None))
