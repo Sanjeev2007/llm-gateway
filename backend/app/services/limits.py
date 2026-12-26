@@ -5,7 +5,7 @@ import math
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import too_many_requests
+from app.core.errors import too_many_at_once, too_many_requests
 from app.models import App, GatewayKey, Request, RequestAttempt
 
 MINUTE = timedelta(minutes=1)
@@ -63,6 +63,17 @@ async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
         raise too_many_requests("tokens", _seconds_until_a_minute_after(fills_the_limit, now))
 
 
+async def _check_running(session: AsyncSession, app: App) -> None:
+    running = await session.scalar(
+        select(func.count())
+        .select_from(Request)
+        .join(GatewayKey)
+        .where(GatewayKey.app_id == app.id, Request.status == "started")
+    )
+    if running >= app.max_running_requests:
+        raise too_many_at_once()
+
+
 async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> None:
     """Refuse the request with a GatewayError if its app is at one of its limits.
 
@@ -72,3 +83,4 @@ async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> Non
     app = await session.get_one(App, app_id)
     await _check_requests(session, app, now)
     await _check_tokens(session, app, now)
+    await _check_running(session, app)

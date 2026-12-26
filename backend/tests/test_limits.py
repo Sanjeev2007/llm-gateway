@@ -1,4 +1,5 @@
 """Where an app's limits are checked: after the key, with the app's row locked, before the budget."""
+import asyncio
 from datetime import datetime, timedelta
 
 import pytest
@@ -19,6 +20,7 @@ from tests.helpers import (
     running_gateway,
     save_key,
     send,
+    wait_for_blocked,
 )
 
 
@@ -234,3 +236,63 @@ async def test_tokens_count_from_when_the_try_ended(client, engine, app_key):
     # More than a minute after it was sent, but not after its reply.
     assert _limit_refusal_of(await _send_at(client, app_key, 70)) == _over("tokens", 40)
     assert (await _send_at(client, app_key, 110)).status_code == 200
+
+
+# --- Task 76: requests at once ---
+
+AT_ONCE = (429, "too_many_at_once", "too many at once, try again")
+
+
+class AnswersOneByOne(FakeProvider):
+    """Each reply waits until the test lets it through."""
+
+    def __init__(self) -> None:
+        super().__init__(*answers_with(1, 1).chunks)
+        self._let_through = asyncio.Semaphore(0)
+
+    def let_through(self, count):
+        for _ in range(count):
+            self._let_through.release()
+
+    async def stream_chat(self, model, messages, max_tokens=500):
+        await self._let_through.acquire()
+        async for chunk in super().stream_chat(model, messages, max_tokens):
+            yield chunk
+
+
+async def test_of_6_at_the_same_moment_with_a_cap_of_5_one_is_refused(client, engine, app_key):
+    provider = client.app.state.providers["northwind"] = AnswersOneByOne()
+    async with asyncio.timeout(20):
+        # All six wait for the app's row, so they really go for the five places together.
+        async with engine.connect() as gate, engine.connect() as watcher:
+            await gate.execute(text("SELECT id FROM apps FOR UPDATE"))
+            running = [asyncio.create_task(send(client, app_key)) for _ in range(6)]
+            await wait_for_blocked(watcher, running)
+            await gate.rollback()
+
+        [refused], waiting = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+        assert refusal_of(refused.result()) == AT_ONCE
+        assert refusal_of(await send(client, app_key)) == AT_ONCE  # so the other five all run
+
+        provider.let_through(1)
+        [finished], waiting = await asyncio.wait(waiting, return_when=asyncio.FIRST_COMPLETED)
+        assert finished.result().status_code == 200
+        provider.let_through(5)
+        answers = [await send(client, app_key), *await asyncio.gather(*waiting)]
+        assert [answer.status_code for answer in answers] == [200] * 5
+    assert (await budget_money(engine, "northwind"))[1] == 0
+
+
+async def test_another_apps_running_requests_do_not_count(client, engine, app_key):
+    other_key = await seed(engine, "Other")
+    await _set_limits(engine, max_running_requests=1)
+    provider = client.app.state.providers["northwind"] = AnswersOneByOne()
+    async with asyncio.timeout(20):
+        running = asyncio.create_task(send(client, app_key))
+        while not await query_rows(engine, "SELECT id FROM requests"):
+            await asyncio.sleep(0.01)
+        assert refusal_of(await send(client, app_key)) == AT_ONCE
+
+        provider.let_through(2)
+        assert (await send(client, other_key)).status_code == 200
+        assert (await running).status_code == 200
