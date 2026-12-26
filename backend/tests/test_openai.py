@@ -1,4 +1,5 @@
 """Task 25: OpenAI behind the same shape as the fake provider. A stand-in plays OpenAI."""
+import asyncio
 from decimal import Decimal
 import json
 
@@ -82,7 +83,8 @@ async def test_what_openai_is_sent_has_thinking_off_and_no_extras(openai_app_key
         "stream": True,
         "stream_options": {"include_usage": True},
     }
-    assert set(sent.extensions["timeout"].values()) == {None}  # the gateway has its own, for the words
+    # Only for connecting. After that the gateway has its own, for the words.
+    assert sent.extensions["timeout"] == {"connect": 5, "read": None, "write": None, "pool": None}
     assert sent.headers["authorization"] == f"Bearer {PRETEND_KEY}"
     assert PRETEND_KEY not in response.text
 
@@ -113,6 +115,12 @@ class _BreaksOff(httpx.AsyncByteStream):
 
     async def __aiter__(self):
         raise httpx.ReadError("connection reset")
+        yield
+
+
+class _NeverArrives(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        await asyncio.Event().wait()
         yield
 
 
@@ -147,6 +155,7 @@ class _BreaksOff(httpx.AsyncByteStream):
         (httpx.Response(429, json=["slow down"]), "too_fast", "429: Too Many Requests"),
         (_error(429, "Limit.", code=["a list"]), "too_fast", "429: Limit."),
         (httpx.Response(429, stream=_BreaksOff()), "too_fast", "429: Too Many Requests"),
+        (httpx.Response(429, stream=_NeverArrives()), "too_fast", "429: Too Many Requests"),
         (
             stream({"error": "no reason"}, done=False),
             "hiccup",

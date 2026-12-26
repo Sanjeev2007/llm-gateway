@@ -96,23 +96,19 @@ async def test_the_backup_takes_over_when_no_words_come(engine, key, silent):
     assert 0.3 <= await seconds_of_the_failed_try(engine) < 2
 
 
-class _ToThisComputer(httpx.AsyncHTTPTransport):
-    """A real connection. Only this class still has one: conftest.py refuses all others."""
-
-    handle_async_request = httpx.AsyncHTTPTransport.handle_async_request
+REAL_CALL = httpx.AsyncHTTPTransport.handle_async_request  # conftest.py refuses it during the tests
 
 
 @asynccontextmanager
-async def calling_this_computer(provider_class, answer):
+async def calling_this_computer(provider_class, answer, scheme="http"):
     """A real provider's code that calls a server on this computer, which answers each connection like this."""
-    async with await asyncio.start_server(answer, "127.0.0.1", 0) as server:
+    # At its end the server waits for its connections. The timeout is for when one is never closed, so that the test fails.
+    async with asyncio.timeout(20), await asyncio.start_server(answer, "127.0.0.1", 0, backlog=128) as server:
         provider = provider_class("a pretend key")
-        await provider.close()
-        port = server.sockets[0].getsockname()[1]
-        provider.client = httpx.AsyncClient(
-            transport=_ToThisComputer(), base_url=f"http://127.0.0.1:{port}", timeout=None
-        )
-        yield provider
+        provider.client.base_url = f"{scheme}://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", REAL_CALL)
+            yield provider
         await provider.close()
 
 
@@ -134,6 +130,34 @@ async def test_giving_up_closes_the_connection_so_the_provider_stops_writing(wri
             await provider.chat("gpt-6-luna", HI, timeouts=ReplyTimeouts(first_words=0.5, silence=0.1))
         assert (silent.value.kind, silent.value.words_received) == ("silent", "Hel" if written else "")
         await asyncio.wait_for(hung_up.wait(), timeout=5)
+
+
+async def test_a_connection_that_is_never_made_is_a_hiccup_and_not_silence(monkeypatch):
+    monkeypatch.setattr("app.services.providers.http_provider.CONNECT_SECONDS", 0.2)
+
+    async def never_greets_back(reader, writer):
+        await reader.read()
+        writer.close()
+
+    async with calling_this_computer(OpenAIProvider, never_greets_back, scheme="https") as provider:
+        with pytest.raises(ProviderError, match="ConnectTimeout") as failure:
+            await provider.chat("gpt-6-luna", HI)
+    assert failure.value.kind == "hiccup"
+
+
+async def test_more_than_100_requests_at_once_reach_the_provider():
+    all_here = asyncio.Barrier(101)
+    body = b"".join([block async for block in stream(piece("Hello", "stop"), USAGE).stream])
+
+    async def answer_when_all_are_here(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        await all_here.wait()
+        writer.write(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + body)
+        writer.close()
+
+    async with calling_this_computer(OpenAIProvider, answer_when_all_are_here) as provider:
+        results = await asyncio.gather(*[provider.chat("gpt-6-luna", HI) for _ in range(101)])
+    assert {result.reply for result in results} == {"Hello"}
 
 
 def test_the_timeouts_come_from_the_settings_file(tmp_path):
