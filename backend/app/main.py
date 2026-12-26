@@ -13,6 +13,7 @@ from app.core.db import check_database, create_engine_for_url, create_session_fa
 from app.core.key_lock import KeySecretError, check_secret
 from app.core.settings import Settings, SettingsError, load_settings
 from app.routers import (
+    alerts,
     app_list,
     app_page,
     apps,
@@ -146,7 +147,9 @@ def create_app(
 
     dashboard_errors.add_error_answers(app)
     app.include_router(login.router)
-    app.include_router(people.menu_router)  # it has its own role check, which doesn't count as using the dashboard
+    # These two have their own role check, which doesn't count as using the dashboard.
+    app.include_router(people.menu_router)
+    app.include_router(alerts.router)
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
     dashboard.include_router(providers_router.router)

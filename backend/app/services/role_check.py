@@ -11,7 +11,8 @@ A router that is for admins only, looking included, has `admin_only` on all of i
     router = APIRouter(prefix="/people", dependencies=[Depends(admin_only)])
 
 What the dashboard asks for by itself, again and again, mustn't count as using it, or an open tab would never be
-logged out. Such an address has `admin_only_without_using`, on a router that main.py doesn't put `check_role` on.
+logged out. Such an address has `approved_without_using`, or `admin_only_without_using` if only admins may look, on a
+router that main.py doesn't put `check_role` on.
 """
 from typing import Annotated
 
@@ -50,13 +51,18 @@ async def admin_only(person: Annotated[DashboardUser, Depends(_approved)]) -> Da
 Admin = Annotated[DashboardUser, Depends(admin_only)]
 
 
-async def admin_only_without_using(request: Request) -> None:
-    """The same refusals as `admin_only`, without moving the login's "last used"."""
+async def approved_without_using(request: Request) -> DashboardUser:
+    """Everyone approved can look, without moving the login's "last used"."""
     state = request.app.state
     person = await logins.use_login(
         state.session_factory, read_login_cookie(request), state.clock.now(), mark_used=False
     )
-    await admin_only(await _approved(person))
+    return await _approved(person)
+
+
+async def admin_only_without_using(person: Annotated[DashboardUser, Depends(approved_without_using)]) -> None:
+    """The same refusals as `admin_only`, without moving the login's "last used"."""
+    await admin_only(person)
 
 
 async def check_role(request: Request, person: Annotated[DashboardUser, Depends(_approved)]) -> None:

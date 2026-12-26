@@ -315,6 +315,20 @@ export interface Usage extends UsageReport {
   apps: AppUsage[]; // highest cost first, made-up keys last
 }
 
+// Something that's wrong now. It leaves the list by itself when it's fixed. `key` stays the same while it lasts.
+export type Alert = { key: string } & (
+  | { kind: "low_budget"; app: AppName; provider: Provider; left: string; alert_amount: string }
+  | { kind: "top_ups_stopped"; app: AppName; provider: Provider }
+  | { kind: "provider_down" | "provider_failing"; provider: Provider }
+  | { kind: "app_limited"; app: AppName; limit: keyof AppDetails["limits"] }
+  | { kind: "waiting"; waiting: number } // people waiting for approval, for admins only
+);
+
+export interface AlertList {
+  alerts: Alert[]; // 50 at most
+  more: number; // how many there are besides these
+}
+
 type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
@@ -416,6 +430,11 @@ export function getMorePeople<Name extends keyof PeopleLists>(list: Name, after:
 // For the menu, which asks again and again: the gateway doesn't count it as using the dashboard.
 export function getWaitingCount() {
   return callGateway<{ waiting: number }>("GET", "/api/people/waiting");
+}
+
+// Asked again and again too, and not counted either.
+export function getAlerts() {
+  return callGateway<AlertList>("GET", "/api/alerts");
 }
 
 // A username may contain "/" or "?", so it is never part of an address's path.
