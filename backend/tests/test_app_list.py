@@ -16,6 +16,7 @@ from app.services.app_list import list_apps
 from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
+    StoppedClock,
     add_request,
     local,
     make_settings,
@@ -38,6 +39,8 @@ PROVIDERS = ("openai", "anthropic", "northwind")
 async def admin(engine, key_secret):
     """Raj's browser. He signed up first, so he's the admin."""
     async with running_gateway(make_settings(test_today=TODAY)) as running:
+        # Stands still, or before 11:00 the requests of "an hour before NOW" would still be to come.
+        running.app.state.clock = StoppedClock(NOW)
         await sign_up(running)
         yield running
 
