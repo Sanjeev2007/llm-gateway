@@ -240,6 +240,7 @@ async def test_the_providers_are_described_as_on_the_providers_page(admin):
     for provider in providers:
         assert (provider.pop("answered"), provider.pop("failed")) == (0, 0)
         assert provider.pop("state") == ("down" if provider["is_down"] else "up")
+        assert (provider.pop("since") is None) == (not provider["is_down"])
     assert providers == (await admin.get("/api/providers")).json()["providers"]
 
 

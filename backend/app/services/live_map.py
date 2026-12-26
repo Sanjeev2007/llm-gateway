@@ -16,7 +16,7 @@ from app.core.settings import DEMO_PRICE_LIST, Settings
 from app.core.text import money_text
 from app.services.ai_providers import describe_providers
 from app.services.app_list import REQUEST_COUNTS, newest_months
-from app.services.provider_health import provider_states
+from app.services.provider_health import provider_states, states_since
 from app.services.providers.base import Provider
 from app.services.request_queries import TOOK, counted, took_ms, tried_at
 
@@ -349,6 +349,7 @@ async def describe_live_map(
     gateway, tiles = await _traffic(session, view)
     all_money, by_provider = await _amounts(session, view)
     states = await provider_states(session, view.now)
+    since = await states_since(session, states)
     nothing = {"answered": 0, "failed": 0} | ({"amount": "0.00"} if all_money else {})
     return {
         "price_list": settings.price_list,
@@ -357,7 +358,7 @@ async def describe_live_map(
         "gateway": gateway | all_money,
         "providers": [
             provider
-            | {"state": states[provider["name"]]}
+            | {"state": states[provider["name"]], "since": since.get(provider["name"])}
             | nothing
             | tries.get(provider["name"], {})
             | by_provider.get(provider["name"], {})
