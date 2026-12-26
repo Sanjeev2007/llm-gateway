@@ -1577,3 +1577,94 @@ describe("an app's page: budget this month", () => {
     expect(thisMonth("OpenAI")).toContain("$72.15 left");
   });
 });
+
+describe("an app's page: limits", () => {
+  const LIMITS_PATH = `${APP}/limits`;
+  const saved = { requests_per_minute: 30, tokens_per_minute: 60000, max_running: 5 };
+
+  it("shows the three, says they apply straight away, and has no Save before a change", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+
+    await open(PAGE);
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(box("Tokens per minute")).toHaveValue("60000");
+    expect(box("Most running at once")).toHaveValue("5");
+    expect(screen.getByText("Applies straight away. Requests over a limit are refused.")).toBeInTheDocument();
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("sends only what was changed, says it's saved and shows what the gateway now has", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ limits: { ...saved, max_running: 2 } }))],
+      [LIMITS_PATH]: [answer(saved)],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+
+    expect(bodyOf(fetch, LIMITS_PATH)).toEqual({ requests_per_minute: 30 });
+    expect(popUps()).toHaveTextContent("Limits saved · logged in the audit");
+    expect(box("Requests per minute")).toHaveValue("30");
+    // Another admin's change of a box that wasn't edited shows.
+    expect(box("Most running at once")).toHaveValue("2");
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("has no Save once the saved number is typed back", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    type("Requests per minute", "60");
+
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["0", "must be a whole number, 1 or more"],
+    ["1.5", "must be a whole number, 1 or more"],
+    ["", "must be a whole number, 1 or more"],
+    ["2147483648", "must be at most 2,147,483,647"],
+  ])("says by the box what is wrong with %j, and sends nothing", async (typed, message) => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+    await open(PAGE);
+
+    type("Tokens per minute", typed);
+    await pressSave("Limits");
+
+    expect(box("Tokens per minute")).toHaveAccessibleDescription(message);
+    expect(box("Tokens per minute")).toHaveFocus();
+    expect(callsTo(fetch, LIMITS_PATH)).toHaveLength(0);
+  });
+
+  it("pops up what the gateway refuses, and keeps what was typed", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      [LIMITS_PATH]: [refused(409, "out_of_date", "This app was deleted")],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+
+    expect(popUps()).toHaveTextContent("This app was deleted");
+    expect(box("Requests per minute")).toHaveValue("30");
+  });
+
+  it.each([
+    ["a viewer", VIEWER, false],
+    ["an admin on a deleted app", ADMIN, true],
+  ])("shows %s the values only", async (_who, me, deleted) => {
+    gateway({ "/api/me": [answer(me)], [APP]: [answer(app({ deleted }))] });
+
+    await open(PAGE);
+
+    expect(inSection("Limits").getByText("60,000")).toBeInTheDocument();
+    expect(inSection("Limits").queryByRole("textbox")).not.toBeInTheDocument();
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+});

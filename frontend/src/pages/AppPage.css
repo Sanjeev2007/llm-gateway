@@ -166,10 +166,22 @@
     margin: 0 0 0 8px;
   }
 
+  & .bar {
+    overflow: hidden;
+    margin-top: 10px;
+  }
+
+  & .help b {
+    color: var(--text);
+  }
+}
+
+/* The boxes and the foot of the budgets and of the limits. */
+.app-page :is(.budgets, .limits) {
   & .amounts {
     display: grid;
     /* One under the other when there's no room for both. */
-    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(var(--box, 140px), 100%), 1fr));
     gap: 10px;
     margin: 0;
     align-items: start;
@@ -184,15 +196,6 @@
     }
   }
 
-  & .bar {
-    overflow: hidden;
-    margin-top: 10px;
-  }
-
-  & .help b {
-    color: var(--text);
-  }
-
   /* As tall as with Save in it, so nothing moves when Save appears. */
   & .form-foot {
     min-height: 53px;
@@ -203,5 +206,15 @@
       color: var(--muted);
       font-size: 12px;
     }
+  }
+}
+
+/* Narrower boxes, so that the three fit in one row. */
+.app-page .limits {
+  --box: 120px;
+
+  /* The boxes have their own labels, so they take the whole row. */
+  & .frow {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

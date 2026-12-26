@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Request
 
 from app.core.db import PositiveInteger
-from app.schemas.apps import NameToCheck, NewApp, NewDeveloper, NewEmail, NewName, SeenKey
+from app.schemas.apps import ChangedLimits, NameToCheck, NewApp, NewDeveloper, NewEmail, NewName, SeenKey
 from app.services import app_names, apps, developers
 from app.services.app_lookup import AppId
 from app.services.role_check import Admin
@@ -48,6 +48,14 @@ async def rename_app(app_id: AppId, new: NewName, admin: Admin, request: Request
     state = request.app.state
     app = await apps.rename_app(state.session_factory, app_id, new.name, admin.id, state.clock.now())
     return {"id": app.id, "name": app.name}
+
+
+@router.post("/apps/{app_id}/limits")
+async def set_limits(app_id: AppId, changed: ChangedLimits, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    return await apps.set_limits(
+        state.session_factory, app_id, changed.model_dump(exclude_none=True), admin.id, state.clock.now()
+    )
 
 
 @router.post("/apps/{app_id}/delete", status_code=204)
