@@ -57,16 +57,20 @@ class AnthropicProvider(HttpProvider):
                 if event["type"] == "message_start":
                     # Only the input: the output count here is a first figure, not what was written.
                     counts["input_tokens"] = event["message"]["usage"]["input_tokens"]
+                    yield ProviderChunk(tokens_in=counts["input_tokens"])
                 elif event["type"] == "content_block_delta" and event["delta"]["type"] == "text_delta":
                     yield ProviderChunk(text=event["delta"]["text"])
                 elif event["type"] == "message_delta":
                     counts |= {name: count for name, count in event.get("usage", {}).items() if count is not None}
                     reason = event["delta"].get("stop_reason")
-                    yield ProviderChunk(finish_reason=FINISH_REASONS.get(reason, reason))
+                    yield ProviderChunk(
+                        tokens_in=counts.get("input_tokens"),
+                        tokens_out=counts.get("output_tokens"),
+                        finish_reason=FINISH_REASONS.get(reason, reason),
+                    )
                 elif event["type"] == "message_stop":
                     finished = True  # read on to the very end, so the connection can be used again
         if not finished:
             raise ProviderError("Anthropic's reply was cut off before its end")
         if not {"input_tokens", "output_tokens"} <= counts.keys():
             raise ProviderError("Anthropic's reply ended without token counts")
-        yield ProviderChunk(tokens_in=counts["input_tokens"], tokens_out=counts["output_tokens"])

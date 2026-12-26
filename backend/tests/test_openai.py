@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.services.providers.base import ProviderError
 from app.services.providers.openai import OpenAIProvider
 from tests.helpers import (
+    NORTHWIND_PRICE,
     StandInProvider,
     add_budget,
     budget_money,
@@ -16,6 +17,7 @@ from tests.helpers import (
     failures,
     mark_down,
     only_attempt,
+    query_rows,
     refusal_of,
     running_gateway,
     send,
@@ -136,23 +138,10 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
         (httpx.Response(429, json={"error": "slow down"}), "too_fast", "429: Too Many Requests"),
         (httpx.Response(429, json=["slow down"]), "too_fast", "429: Too Many Requests"),
         (
-            stream(piece("Hel"), {"error": {"message": "The server had an error."}}, done=False),
-            "hiccup",
-            "OpenAI stopped in the middle of the reply: The server had an error.",
-        ),
-        (
-            stream(piece("Hel"), {"error": {"message": "Slow down.", "type": "rate_limit_error"}}, done=False),
-            "too_fast",
-            "OpenAI stopped in the middle of the reply: Slow down.",
-        ),
-        (
             stream({"error": "no reason"}, done=False),
             "hiccup",
             "OpenAI stopped in the middle of the reply: it gave no reason",
         ),
-        (stream(piece("Hel"), done=False), "hiccup", "OpenAI's reply was cut off before its end"),
-        (stream(piece("Hello", "stop"), USAGE, done=False), "hiccup", "OpenAI's reply was cut off before its end"),
-        (stream(piece("Hello", "stop")), "hiccup", "OpenAI's reply ended without token counts"),
     ],
 )
 async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app_key, openai, reply, kind, error):
@@ -167,6 +156,52 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app
     assert await failures(engine) == [(kind, error)] * tries
     assert len(openai.sent) == tries
     assert await budget_money(engine, "openai") == (0, 0)
+
+
+async def assert_half_a_reply_is_paid_for(engine, provider, kind, error, tokens) -> None:
+    """Every try at this provider failed like this, took these tokens in and out, and its budget paid for them."""
+    tries = 2 if kind == "hiccup" else 1
+    assert await failures(engine) == [(kind, error)] * tries
+    saved = await query_rows(engine, "SELECT input_tokens, output_tokens, real_cost FROM request_attempts")
+    cost = NORTHWIND_PRICE.cost(*tokens)  # the test price list has one price for all
+    assert saved == [(*tokens, cost)] * tries
+    assert await budget_money(engine, provider) == (cost * tries, 0)
+
+
+@pytest.mark.parametrize(
+    ("reply", "kind", "error", "tokens"),
+    [
+        (
+            stream(piece("Hel"), {"error": {"message": "The server had an error."}}, done=False),
+            "hiccup",
+            "OpenAI stopped in the middle of the reply: The server had an error.",
+            (1, 1),
+        ),
+        (
+            stream(piece("Hel"), {"error": {"message": "Slow down.", "type": "rate_limit_error"}}, done=False),
+            "too_fast",
+            "OpenAI stopped in the middle of the reply: Slow down.",
+            (1, 1),
+        ),
+        (stream(piece("Hel"), done=False), "hiccup", "OpenAI's reply was cut off before its end", (1, 1)),
+        (stream(piece("Hello", "stop")), "hiccup", "OpenAI's reply ended without token counts", (1, 2)),
+        # The counts it told, not an estimate.
+        (
+            stream(piece("Hello", "stop"), USAGE, done=False),
+            "hiccup",
+            "OpenAI's reply was cut off before its end",
+            (11, 3),
+        ),
+    ],
+)
+async def test_half_a_reply_is_paid_for(engine, openai_app_key, openai, reply, kind, error, tokens):
+    openai.reply = reply
+    async with running_gateway() as client:
+        await mark_down(client, "anthropic")  # the backup
+        response = await send(client, openai_app_key, model="gpt-6-luna")
+
+    assert response.status_code == 502
+    await assert_half_a_reply_is_paid_for(engine, "openai", kind, error, tokens)
 
 
 @pytest.mark.parametrize(

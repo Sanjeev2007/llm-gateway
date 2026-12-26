@@ -2,7 +2,6 @@
 saved, calls a provider and is settled."""
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 import logging
 
 from fastapi import FastAPI
@@ -105,10 +104,16 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
     )
     async with state.session_factory() as session, session.begin():
         await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
-        await fail_attempt(
-            session, failed.attempt_id, failure, ended_at=failed_at, price_list=state.settings.price_list
+        cost = await fail_attempt(
+            session,
+            failed.attempt_id,
+            failed.model,
+            request.chat,
+            failure,
+            ended_at=failed_at,
+            price_list=state.settings.price_list,
         )
-        await settle_request(session, failed.reservation, cost=Decimal(0))
+        await settle_request(session, failed.reservation, cost)
         try:
             if model is None:
                 raise _final_error(tries, failure)

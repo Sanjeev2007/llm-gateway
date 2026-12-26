@@ -20,7 +20,7 @@ from tests.helpers import (
     running_gateway,
     send,
 )
-from tests.test_openai import USAGE, piece, stream
+from tests.test_openai import USAGE, assert_half_a_reply_is_paid_for, piece, stream
 
 PRETEND_KEY = "sk-ant-pretend-key"
 MODEL = "claude-haiku-5-5"
@@ -185,19 +185,8 @@ def _stops_with(**error) -> httpx.Response:
         ),
         (_error(429, "Too many tokens", "rate_limit_error", details=None), "too_fast", "429: Too many tokens"),
         (_error(529, "Overloaded", "overloaded_error"), "hiccup", "529: Overloaded"),
-        (
-            _stops_with(type="overloaded_error", message="Overloaded"),
-            "hiccup",
-            "Anthropic stopped in the middle of the reply: Overloaded",
-        ),
-        (
-            _stops_with(type="rate_limit_error", message="Slow down"),
-            "too_fast",
-            "Anthropic stopped in the middle of the reply: Slow down",
-        ),
-        (event_stream([START, words("Hello"), ending()]), "hiccup", "Anthropic's reply was cut off before its end"),
-        (event_stream([START, words("Hello"), STOP]), "hiccup", "Anthropic's reply ended without token counts"),
-        (event_stream([words("Hello"), ending(), STOP]), "hiccup", "Anthropic's reply ended without token counts"),
+        # It has read the prompt, but written nothing.
+        (event_stream([START]), "hiccup", "Anthropic's reply was cut off before its end"),
     ],
 )
 async def test_a_failure_is_provider_failed_and_costs_nothing(
@@ -214,6 +203,44 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(
     assert await failures(engine) == [(kind, error)] * tries
     assert len(anthropic.sent) == tries
     assert await budget_money(engine, "anthropic") == (0, 0)
+
+
+CUT_OFF = "Anthropic's reply was cut off before its end"
+NO_COUNTS = "Anthropic's reply ended without token counts"
+
+
+@pytest.mark.parametrize(
+    ("failing_reply", "kind", "error", "tokens"),
+    [
+        (
+            _stops_with(type="overloaded_error", message="Overloaded"),
+            "hiccup",
+            "Anthropic stopped in the middle of the reply: Overloaded",
+            (11, 1),
+        ),
+        (
+            _stops_with(type="rate_limit_error", message="Slow down"),
+            "too_fast",
+            "Anthropic stopped in the middle of the reply: Slow down",
+            (11, 1),
+        ),
+        # What it told counts: 11 in at the start, 3 out at the end. The rest is estimated.
+        (event_stream([START, words("Hello")]), "hiccup", CUT_OFF, (11, 2)),
+        (event_stream([START, words("Hello"), ending()]), "hiccup", CUT_OFF, (11, 3)),
+        (event_stream([START, words("Hello"), STOP]), "hiccup", NO_COUNTS, (11, 2)),
+        (event_stream([words("Hello"), ending(), STOP]), "hiccup", NO_COUNTS, (1, 3)),
+    ],
+)
+async def test_half_a_reply_is_paid_for(
+    engine, anthropic_app_key, anthropic, failing_reply, kind, error, tokens
+):
+    anthropic.reply = failing_reply
+    async with running_gateway() as client:
+        await mark_down(client, "openai")  # the backup
+        response = await send(client, anthropic_app_key, model=MODEL)
+
+    assert response.status_code == 502
+    await assert_half_a_reply_is_paid_for(engine, "anthropic", kind, error, tokens)
 
 
 @pytest.mark.parametrize(

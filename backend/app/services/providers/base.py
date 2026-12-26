@@ -14,8 +14,10 @@ class ProviderError(Exception):
     `kind` is one of FAILURE_KINDS in models/requests.py. A failure nobody knows is a hiccup. `words` are the
     provider's own, for the app when it has to change its request."""
 
-    # What had arrived before it failed. Empty means nothing was written.
+    # What had arrived before it failed. No words: nothing was written. No count: the provider hadn't told it yet.
     words_received: str = ""
+    tokens_in: int | None = None
+    tokens_out: int | None = None
 
     def __init__(self, text: str, kind: str = "hiccup", words: str | None = None) -> None:
         super().__init__(text)
@@ -69,7 +71,8 @@ class Provider(ABC):
     def stream_chat(
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> AsyncIterator[ProviderChunk]:
-        """Yield reply pieces and final token counts from the provider."""
+        """Yield the pieces of the reply, and each token count as soon as the provider tells it: a reply that breaks off
+        is paid for by them."""
 
     async def close(self) -> None:
         """Close what the provider holds open, when the gateway stops."""
@@ -85,8 +88,8 @@ class Provider(ABC):
 
         Everything a provider says passes through here, so this is where the real keys are taken out."""
         pieces: list[str] = []
-        tokens_in = 0
-        tokens_out = 0
+        tokens_in = None
+        tokens_out = None
         finish_reason = "stop"
 
         try:
@@ -107,13 +110,14 @@ class Provider(ABC):
                 without_real_keys(str(known)), known.kind, words=without_real_keys(known.words)
             )
             error.words_received = "".join(pieces)
+            error.tokens_in, error.tokens_out = tokens_in, tokens_out
             # Not "from exc": a traceback printed later would show the first error's text, key and all.
             raise error from None
 
         return ProviderResult(
             reply=without_real_keys(clean_text("".join(pieces))),
-            tokens_in=tokens_in,
-            tokens_out=tokens_out,
+            tokens_in=tokens_in or 0,
+            tokens_out=tokens_out or 0,
             model=model,
             finish_reason=finish_reason,
         )
