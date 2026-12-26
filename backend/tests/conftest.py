@@ -7,6 +7,7 @@ import time
 
 from alembic import command
 from alembic.config import Config
+import asyncpg
 from cryptography.fernet import Fernet
 import httpx
 import pytest
@@ -60,7 +61,25 @@ def build_tables(database_url: str, revision: str = "head") -> None:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def test_database_tables():
+def only_run_on_this_database():
+    """Stop a second test run on the same test database: they would empty each other's tables, and fail in odd ways.
+
+    PostgreSQL holds the lock for as long as the connection is open, so it ends with the run, however that ends."""
+    url = make_url(TEST_DATABASE_URL)
+    # Not in the test database itself: there, tests cut all connections.
+    server = url.set(drivername="postgresql", database="postgres").render_as_string(hide_password=False)
+    loop = asyncio.new_event_loop()
+    connection = loop.run_until_complete(asyncpg.connect(server))
+    take_lock = connection.fetchval("SELECT pg_try_advisory_lock(hashtext($1))", url.database)
+    if not loop.run_until_complete(take_lock):
+        pytest.exit(f"Another test run is using '{url.database}'. Wait for it, or set TEST_DATABASE_URL.", returncode=1)
+    yield
+    loop.run_until_complete(connection.close())
+    loop.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database_tables(only_run_on_this_database):
     """Build the test database's tables from scratch, once per test run."""
     build_tables(TEST_DATABASE_URL)
 
