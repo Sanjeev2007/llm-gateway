@@ -206,6 +206,7 @@ export interface LiveMap {
   // Tries: one that's running is in neither. "down" is marked down by an admin, "failing" keeps failing by itself.
   providers: (ProviderState & {
     state: "up" | "down" | "failing";
+    since: string | null; // when that state began. null: nothing saved says
     answered: number;
     failed: number;
     amount?: string;

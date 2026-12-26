@@ -15,6 +15,7 @@ import {
   pass,
   pickFrom,
   press,
+  refused,
   unreachable,
   widthIs,
 } from "../test-gateway";
@@ -36,6 +37,7 @@ const openai = (changes = {}) => ({
   label: "OpenAI",
   is_down: false,
   state: "up",
+  since: null,
   models: ["gpt-6-luna"],
   mode: null,
   answered: 3,
@@ -1734,5 +1736,232 @@ describe("the Live map: where the timeframe list is", () => {
 
     const list = screen.getByRole("combobox", { name: "Timeframe" });
     expect(document.querySelector(".live-map")!.firstElementChild!.contains(list)).toBe(true);
+  });
+});
+
+describe("the Live map's box of a provider", () => {
+  const LIST = "/api/providers";
+  const DOWN = "POST /api/providers/openai/down";
+  const UP = "POST /api/providers/openai/up";
+  const SINCE = "2026-12-20T14:05:00";
+
+  const list = (openaiDown = false, anthropicDown = false) =>
+    answer({
+      providers: [
+        openai({ is_down: openaiDown }),
+        anthropic({ is_down: anthropicDown }),
+        northwind(),
+      ],
+    });
+  const marked = () => openai({ state: "down", is_down: true, since: SINCE });
+  const mapWith = (first: ReturnType<typeof openai>) => traffic([app(1, "Pilot")], [first, anthropic(), northwind()]);
+  const box = (label = "OpenAI") => screen.queryByRole("dialog", { name: label });
+  const row = (label = "OpenAI") => screen.getByRole("button", { name: new RegExp(`^${label},`) });
+  const openBox = async (label = "OpenAI") => {
+    fireEvent.click(row(label));
+    await pass();
+    return box(label)!;
+  };
+  const confirmWith = async (button: "Confirm" | "Cancel") => {
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: button }));
+    await pass();
+  };
+
+  const openWith = async (first = openai(), me = ADMIN, extra: Parameters<typeof gateway>[0] = {}) => {
+    const fetch = gateway({ "/api/me": [answer(me)], [MAP]: [mapWith(first)], [LIST]: [list()], ...extra });
+    await open();
+    return fetch;
+  };
+
+  // The "Are you sure?" box can close it.
+  const openBoxIfClosed = async () => {
+    if (!box()) await openBox();
+  };
+
+  it("makes each provider's row a button, and no other row", async () => {
+    await openWith(openai({ failed: 2 }));
+
+    const buttons = within(theMap() as unknown as HTMLElement).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("aria-label")!.split(",")[0])).toEqual([
+      "OpenAI",
+      "Anthropic",
+      "Northwind AI",
+    ]);
+    expect(row()).toHaveAttribute("aria-haspopup", "dialog");
+    expect(row()).toHaveAttribute("aria-expanded", "false");
+    expect(row()).toHaveAttribute("tabindex", "0");
+  });
+
+  it("shows the state, and no date when nothing saved says since when", async () => {
+    await openWith();
+
+    const shown = await openBox();
+
+    expect(row()).toHaveAttribute("aria-expanded", "true");
+    expect(shown).toHaveTextContent("OpenAIUp");
+    expect(shown).not.toHaveTextContent(/since|Marked/i);
+    expect(within(shown).getByRole("button", { name: "Mark down" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["up", "Up", "Marked up 20 Dec 14:05"],
+    ["down", "Marked down", "Since 20 Dec 14:05"],
+  ])("says since when a provider is %s", async (state, words, since) => {
+    await openWith(openai({ state, is_down: state === "down", since: SINCE }));
+
+    const shown = await openBox();
+
+    expect(shown).toHaveTextContent(words);
+    expect(shown).toHaveTextContent(since);
+    expect(within(shown).getByRole("button", { name: state === "down" ? "Mark up" : "Mark down" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [59, "Since "],
+    [61, "For over an hour"],
+  ])("says since when, or that it's over an hour, for a failing that began %i minutes ago", async (minutes, words) => {
+    await openWith(openai({ state: "failing", since: new Date(Date.now() - minutes * 60_000).toISOString() }));
+
+    expect(await openBox()).toHaveTextContent(words);
+  });
+
+  it("keeps Tab inside", async () => {
+    await openWith();
+    const shown = await openBox();
+
+    const button = within(shown).getByRole("button", { name: "Mark down" });
+    act(() => button.focus());
+    // false: the box took the key over, or the browser would move the focus on to the page.
+    expect(fireEvent.keyDown(button, { key: "Tab" })).toBe(false);
+
+    expect(shown).toContainElement(document.activeElement as HTMLElement);
+    expect(box()).toBeInTheDocument();
+  });
+
+  it("closes when the map comes again without its provider", async () => {
+    const fetch = await openWith(marked(), ADMIN, {
+      [MAP]: [mapWith(marked()), traffic([app(1, "Pilot")], [anthropic()])],
+      [LIST]: [list(true)],
+      [UP]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark up");
+
+    expect(callsTo(fetch, "/api/providers/openai/up")).toHaveLength(1);
+    expect(box()).not.toBeInTheDocument();
+  });
+
+  it("asks before marking down, and the map and the box show it at once", async () => {
+    const fetch = await openWith(openai(), ADMIN, {
+      [MAP]: [mapWith(openai()), mapWith(marked())],
+      [DOWN]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark down");
+    expect(screen.getByRole("alertdialog", { name: "Mark OpenAI down?" })).toHaveAccessibleDescription(
+      "Requests to OpenAI will go to Anthropic, and be charged to that budget, until you mark it up."
+    );
+    await confirmWith("Cancel");
+    expect(callsTo(fetch, "/api/providers/openai/down")).toHaveLength(0);
+
+    await openBoxIfClosed();
+    await press("Mark down");
+    await confirmWith("Confirm");
+
+    expect(callsTo(fetch, "/api/providers/openai/down")).toHaveLength(1);
+    expect(flow("OpenAI,")).toHaveAttribute("aria-label", expect.stringContaining("Marked down"));
+    await openBoxIfClosed();
+    expect(within(box()!).getByRole("button", { name: "Mark up" })).toBeInTheDocument();
+  });
+
+  it("marks up straight away", async () => {
+    const fetch = await openWith(marked(), ADMIN, {
+      [MAP]: [mapWith(marked()), mapWith(openai())],
+      [LIST]: [list(true)],
+      [UP]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark up");
+
+    expect(callsTo(fetch, "/api/providers/openai/up")).toHaveLength(1);
+    expect(flow("OpenAI,")).toHaveAttribute("aria-label", expect.stringContaining("Up"));
+  });
+
+  it("warns that the other one is down too, also on a map of one provider", async () => {
+    await openWith(openai(), ADMIN, { [LIST]: [list(false, true)] });
+    await openBox();
+
+    await press("Mark down");
+
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+      "Anthropic is down too, so requests to both will be refused until you mark one up."
+    );
+    await confirmWith("Cancel");
+  });
+
+  it("says so and loads the map again when another admin was first", async () => {
+    await openWith(openai(), ADMIN, {
+      [MAP]: [mapWith(openai()), mapWith(marked())],
+      [DOWN]: [refused(409, "out_of_date", "OpenAI is already down")],
+    });
+    await openBox();
+    await press("Mark down");
+
+    await confirmWith("Confirm");
+
+    expect(screen.getByRole("region", { name: /notifications/i })).toHaveTextContent("OpenAI is already down");
+    expect(flow("OpenAI,")).toHaveAttribute("aria-label", expect.stringContaining("Marked down"));
+  });
+
+  it("shows a viewer the box without a button, and asks for nothing more", async () => {
+    const fetch = await openWith(marked(), VIEWER);
+
+    const shown = await openBox();
+
+    expect(shown).toHaveTextContent("Marked down");
+    expect(within(shown).queryByRole("button", { name: /Mark/ })).not.toBeInTheDocument();
+    expect(callsTo(fetch, LIST)).toHaveLength(0);
+  });
+
+  it("shows only the mode for Northwind AI", async () => {
+    await openWith();
+
+    const shown = await openBox("Northwind AI");
+
+    expect(shown).toHaveTextContent(/^Northwind AIMode: Normal$/);
+    expect(within(shown).queryByRole("button", { name: /Mark/ })).not.toBeInTheDocument();
+  });
+
+  it.each(["Escape", "a click outside"])("closes on %s", async (by) => {
+    await openWith();
+    await openBox();
+
+    if (by === "Escape") {
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    } else {
+      fireEvent.pointerDown(document.body);
+      fireEvent.click(document.body);
+    }
+    await pass();
+
+    expect(box()).not.toBeInTheDocument();
+    expect(row()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens with Enter, and gives the focus back on Escape", async () => {
+    await openWith();
+    act(() => row().focus());
+
+    fireEvent.keyDown(row(), { key: "Enter" });
+    await pass();
+    expect(box()).toBeInTheDocument();
+    expect(box()).toContainElement(document.activeElement as HTMLElement);
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await pass();
+    expect(document.activeElement).toBe(row());
   });
 });

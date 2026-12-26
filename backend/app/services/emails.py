@@ -1,6 +1,6 @@
 """Sends every email the gateway writes: through Gmail, or to the gateway's log while .env has no app password."""
 import asyncio
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Sequence
 from email.message import EmailMessage
 import os
 import smtplib
@@ -18,6 +18,16 @@ TIMEOUT_SECONDS = 10
 # A Gmail that refuses would otherwise write a line for every email there is to send.
 SECONDS_BETWEEN_FAILURE_LINES = 600
 SECONDS_TO_FINISH = 5
+
+
+def short_reason(exc: BaseException) -> str:
+    """For the log. The first line only: a database error goes on with the values of its query."""
+    return f"{type(exc).__name__}: {str(exc).partition(chr(10))[0]}"
+
+
+async def admin_addresses(session_factory: async_sessionmaker[AsyncSession]) -> Sequence[str]:
+    async with session_factory() as session:
+        return (await session.scalars(select(DashboardUser.email).where(IS_APPROVED_ADMIN))).all()
 
 
 class Emails:
@@ -63,9 +73,11 @@ class Emails:
     async def send_to_admins(
         self, session_factory: async_sessionmaker[AsyncSession], subject: str, text: str
     ) -> bool:
-        """Each approved admin gets their own, so nobody sees the others' addresses. True if any was sent."""
-        async with session_factory() as session:
-            addresses = (await session.scalars(select(DashboardUser.email).where(IS_APPROVED_ADMIN))).all()
+        """An email to every approved admin. True if any was sent."""
+        return await self.send_to_each(await admin_addresses(session_factory), subject, text)
+
+    async def send_to_each(self, addresses: Sequence[str], subject: str, text: str) -> bool:
+        """Each gets their own, so nobody sees the others' addresses. True if any was sent."""
         # All at once, so that each one not sent yet is counted if the gateway stops. They still go out one by one.
         return any(await asyncio.gather(*(self.send(to, subject, text) for to in addresses)))
 
@@ -78,9 +90,7 @@ class Emails:
     def _ended(self, task: asyncio.Task) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and (exc := task.exception()):
-            # The first line only: a database error goes on with the values of its query.
-            reason = f"{type(exc).__name__}: {str(exc).partition(chr(10))[0]}"
-            print(f"Warning: an email couldn't be sent: {reason}", file=sys.stderr, flush=True)
+            print(f"Warning: an email couldn't be sent: {short_reason(exc)}", file=sys.stderr, flush=True)
 
     async def finish(self) -> None:
         """As the gateway stops: give what's being sent a moment, then give up on it."""

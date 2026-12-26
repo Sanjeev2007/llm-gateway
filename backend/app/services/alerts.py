@@ -21,6 +21,12 @@ SHOWN = 50
 AT_LIMIT_FOR = timedelta(minutes=5)
 # Which of the app's limits a refusal was for, by the reason that's saved on the request.
 LIMIT_REFUSED_FOR = dict(zip(LIMIT_REASONS, ("requests_per_minute", "tokens_per_minute", "max_running"), strict=True))
+# The id of each budget's newest month.
+NEWEST_MONTHS = (
+    select(BudgetMonth.id)
+    .ext(distinct_on(BudgetMonth.budget_id))
+    .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
+)
 
 
 @dataclass(frozen=True)
@@ -54,11 +60,6 @@ async def budgets_in_warning(
         .subquery()
     )
     left = month_left(BudgetMonth) + func.coalesce(reserved.c.amount, 0) - BudgetMonth.reserved_amount
-    newest = (
-        select(BudgetMonth.id)
-        .ext(distinct_on(BudgetMonth.budget_id))
-        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
-    )
     is_low = left <= Budget.alert_below_amount  # never without an alert amount
     query = (
         select(App.id, App.name, AiProvider.name, Budget, BudgetMonth, left)
@@ -66,7 +67,7 @@ async def budgets_in_warning(
         .join(AiProvider, AiProvider.id == Budget.ai_provider_id)
         .join(BudgetMonth, BudgetMonth.budget_id == Budget.id)
         .outerjoin(reserved, reserved.c.budget_id == Budget.id)
-        .where(App.is_deleted.is_(False), BudgetMonth.id.in_(newest), or_(is_low, Budget.id.in_(stopped)))
+        .where(App.is_deleted.is_(False), BudgetMonth.id.in_(NEWEST_MONTHS), or_(is_low, Budget.id.in_(stopped)))
         .where(*([] if app_ids is None else [App.id.in_(app_ids)]))
         .order_by(func.lower(App.name), AiProvider.name)
     )

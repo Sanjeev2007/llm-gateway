@@ -1,9 +1,10 @@
-"""Task 91: a provider keeps failing when its 5 newest tries all failed within the last 5 minutes."""
+"""Task 91: a provider keeps failing when its 5 newest tries all failed within the last 5 minutes. Task 93: since when
+a provider has been in its state."""
 from datetime import datetime, timedelta
 
 import pytest
 
-from app.services.provider_health import provider_states
+from app.services.provider_health import provider_states, states_since
 from tests.helpers import (
     StoppedClock,
     add_unusable_key,
@@ -146,3 +147,89 @@ async def test_each_provider_has_its_own_tries_and_marked_down_wins(gateway, tri
 
     await mark_down(gateway, "openai", down=False)
     assert await _openai(gateway) == "failing"
+
+
+async def _since(gateway):
+    async with gateway.app.state.session_factory() as session:
+        return await states_since(session, await provider_states(session, NOW), NOW)
+
+
+async def test_failing_since_its_first_failed_try_after_its_last_good_one(gateway, tried):
+    await tried("hiccup", 30 * MINUTE)  # before the good one: another run
+    await tried(None, 20 * MINUTE)
+    await tried("written_wrong", 15 * MINUTE)  # the app's mistake
+    await tried(None, None, crashed=True)  # no kind: the gateway crashed during it
+    await tried("hiccup", 10 * MINUTE)  # older than 5 minutes, and still the run's first
+    for seconds in range(1, 6):
+        await tried("silent", seconds * SECOND)
+    await tried(None, MINUTE, provider="anthropic")
+
+    assert await _since(gateway) == {"openai": NOW - 10 * MINUTE}
+
+
+async def test_failing_since_its_first_try_when_none_was_ever_good(gateway, tried):
+    for minutes in range(1, 6):
+        await tried("hiccup", minutes * timedelta(seconds=30))
+
+    assert await _since(gateway) == {"openai": NOW - timedelta(seconds=150)}
+
+
+async def test_a_failure_from_days_ago_is_not_when_it_began(gateway, tried):
+    await tried("hiccup", timedelta(days=3))
+    for seconds in range(1, 6):
+        await tried("hiccup", seconds * SECOND)
+
+    assert await _since(gateway) == {"openai": NOW - 5 * SECOND}
+
+
+async def test_failing_for_over_an_hour_gives_a_time_over_an_hour_ago(gateway, tried):
+    for ago in [timedelta(days=1), 90 * MINUTE, 30 * MINUTE]:
+        await tried("hiccup", ago)
+    for seconds in range(1, 6):
+        await tried("hiccup", seconds * SECOND)
+
+    assert await _since(gateway) == {"openai": NOW - 90 * MINUTE}
+
+
+async def test_a_mark_down_and_up_starts_failing_anew(gateway, tried):
+    await sign_up(gateway)
+    await tried("hiccup", 30 * MINUTE)
+    for way, ago in [("down", 20 * MINUTE), ("up", 10 * MINUTE)]:
+        gateway.app.state.clock = StoppedClock(NOW - ago)
+        assert (await gateway.post(f"/api/providers/openai/{way}")).status_code == 200
+    for seconds in range(1, 6):
+        await tried("hiccup", seconds * SECOND)
+
+    assert await _since(gateway) == {"openai": NOW - 5 * SECOND}
+
+
+async def test_marked_down_and_up_since_the_audits_newest_record_of_it(gateway):
+    await sign_up(gateway)
+
+    async def switch(way, when):
+        gateway.app.state.clock = StoppedClock(when)
+        assert (await gateway.post(f"/api/providers/openai/{way}")).status_code == 200
+
+    assert await _since(gateway) == {}
+    await switch("down", NOW - 3 * MINUTE)
+    assert await _since(gateway) == {"openai": NOW - 3 * MINUTE}
+    await switch("up", NOW - 2 * MINUTE)
+    assert await _since(gateway) == {"openai": NOW - 2 * MINUTE}
+    await switch("down", NOW - MINUTE)
+    assert await _since(gateway) == {"openai": NOW - MINUTE}
+
+
+async def test_up_without_ever_being_marked_has_no_since(gateway, tried):
+    await tried(None, MINUTE)
+
+    assert await _since(gateway) == {}
+
+
+async def test_since_takes_the_same_queries_however_many_providers_fail(engine, gateway, tried):
+    for _ in range(5):
+        await tried("hiccup", MINUTE)
+    one = await queries_of(gateway, _since)
+    for _ in range(5):
+        await tried("hiccup", MINUTE, provider="anthropic")
+
+    assert len(await queries_of(gateway, _since)) == len(one)
