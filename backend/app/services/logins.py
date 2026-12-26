@@ -22,7 +22,9 @@ UNUSED_TIME_ALLOWED = timedelta(days=1)
 
 
 def _username_count(username: str) -> tuple[str, str]:
-    return "username", username.lower()  # capitals don't count, as in the database
+    # Capitals don't count, as in the database, which makes one letter of each. Python's lower() makes two of "İ",
+    # and "İrma" would be a second count for irma's password.
+    return "username", "".join(letter.lower()[0] for letter in username)
 
 
 def forget_wrong_passwords(wrong_passwords: TriesCount, username: str) -> None:
@@ -50,8 +52,7 @@ async def log_in(
     After too many wrong passwords for this username, or from this address, it's refused without checking any.
     """
     names = (_username_count(username), ("address", address))
-    # Counted before the check, or a hundred guesses sent at the same moment would all be checked.
-    if seconds := wrong_passwords.count_or_wait(*names):
+    if seconds := await wrong_passwords.start_check(*names):
         raise too_many_tries(seconds)
     is_wrong = False
     try:
@@ -62,9 +63,7 @@ async def log_in(
             forget_wrong_passwords(wrong_passwords, username)
         raise
     finally:
-        if not is_wrong:
-            for name in names:
-                wrong_passwords.take_back(name)
+        wrong_passwords.end_check(*names, is_wrong=is_wrong)
     forget_wrong_passwords(wrong_passwords, username)
     return logged_in
 

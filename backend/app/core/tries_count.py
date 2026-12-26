@@ -1,5 +1,6 @@
 """Counts tries in memory, so that a flood of them costs the database nothing. A restart forgets them all."""
-from collections import OrderedDict, deque
+import asyncio
+from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Hashable
 import math
 import time
@@ -29,6 +30,9 @@ class TriesCount:
         self._clock = clock
         # When each name's newest tries were. The name that tried last is at the end.
         self._tries: OrderedDict[Hashable, deque[float]] = OrderedDict()
+        # How many tries of each name are being checked right now, by start_check.
+        self._checking: Counter[Hashable] = Counter()
+        self._check_ended = asyncio.Event()
 
     def seconds_left(self, name: Hashable) -> int:
         """How long this name still has to wait. 0: it may try."""
@@ -57,13 +61,31 @@ class TriesCount:
                 self.add(name)
         return seconds
 
-    def take_back(self, name: Hashable) -> None:
-        """Its last try doesn't count after all."""
-        tries = self._tries.get(name)
-        if tries:
-            tries.pop()
-        if not tries:
-            self.clear(name)
+    async def start_check(self, *names: Hashable) -> int:
+        """Like count_or_wait, for tries of which only the wrong ones count. Say with end_check how it ended.
+
+        No more are checked at once than may still be wrong. The rest wait here until it's known, or a hundred guesses
+        sent at the same moment would all be checked, and a hundred right ones refused.
+        """
+        while True:
+            if seconds := max(self.seconds_left(name) for name in names):
+                return seconds
+            if all(self._recent(name) + self._checking[name] < self._limit for name in names):
+                self._checking.update(names)
+                return 0
+            await self._check_ended.wait()
+
+    def end_check(self, *names: Hashable, is_wrong: bool) -> None:
+        self._checking -= Counter(names)  # this also drops the names that are at 0
+        if is_wrong:
+            for name in names:
+                self.add(name)
+        self._check_ended.set()  # everyone who waits looks again
+        self._check_ended = asyncio.Event()
+
+    def _recent(self, name: Hashable) -> int:
+        too_old = self._clock() - self._seconds
+        return sum(tried_at > too_old for tried_at in self._tries.get(name, ()))
 
     def clear(self, name: Hashable) -> None:
         self._tries.pop(name, None)

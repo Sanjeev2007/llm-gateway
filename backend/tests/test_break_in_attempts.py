@@ -126,6 +126,21 @@ async def test_of_20_guesses_at_the_same_moment_5_are_checked(client):
     assert sorted(answer.status_code for answer in answers) == [401] * 5 + [429] * 15
 
 
+async def test_ten_people_at_one_address_can_log_in_at_the_same_moment(client):
+    answers = await asyncio.gather(*[log_in(client, "Raj") for _ in range(10)])
+    assert [answer.status_code for answer in answers] == [200] * 10
+
+
+async def test_a_capital_that_python_lowers_differently_is_no_second_count(client, elsewhere):
+    await sign_up(client, "irma", "irma@example.com")
+    await _guess(client, 4, "irma")
+    # The database takes this for irma too.
+    assert refusal_of(await log_in(elsewhere, "\u0130rma"))[1] == "waiting"
+    await _guess(client, 1, "\u0130rma")
+    await _guess(elsewhere, 4, "irma")
+    assert (await log_in(elsewhere, "\u0130rma")).status_code == 429
+
+
 async def test_the_right_password_clears_the_usernames_count_but_not_the_address(client, elsewhere):
     await _guess(client, 4)
     assert (await log_in(client, "Raj")).status_code == 200
@@ -204,7 +219,7 @@ async def test_after_20_made_up_keys_in_a_minute_the_next_costs_the_database_not
     await _send_made_up(client, 1)
     seconds.now += 30
     await _send_made_up(client, 19)
-    assert refusal_of(await send(client, "gw_made_up")) == TOO_MANY_KEYS  # reads the working keys
+    assert refusal_of(await send(client, "gw_made_up")) == TOO_MANY_KEYS  # reads the known keys
 
     async def one_more(browser):
         assert refusal_of(await send(browser, "gw_made_up")) == TOO_MANY_KEYS
@@ -240,6 +255,51 @@ async def test_a_key_that_stopped_working_is_not_made_up(client, engine, app_key
     await _send_made_up(client, 1)
 
 
+async def test_a_cancelled_key_is_told_so_and_logged_during_a_flood_too(client, engine, app_key):
+    await run_sql(engine, "UPDATE gateway_keys SET is_cancelled = true")
+    await _send_made_up(client, 20)
+    assert refusal_of(await send(client, app_key)) == (401, "key_cancelled", "key cancelled")
+    assert await query_rows(engine, "SELECT count(*) FROM requests WHERE gateway_key_id = 1") == [(1,)]
+
+
+async def test_a_new_key_gets_its_first_30_requests_through_at_once(client, engine, app_key, monkeypatch):
+    await run_sql(engine, "UPDATE apps SET max_running_requests = 30")
+    monkeypatch.setattr(client.app.state.key_lookup, "_read_known_keys", None)  # not needed: it's no flood
+    answers = await asyncio.gather(*[send(client, app_key) for _ in range(30)])
+    assert [answer.status_code for answer in answers] == [200] * 30
+
+
+async def test_a_slow_lookup_of_one_key_does_not_hold_up_another(client, app_key, monkeypatch):
+    real_find_key, go_on = key_check.find_key, asyncio.Event()
+
+    async def slow_for_made_up(session, plain_key):
+        if plain_key != app_key:
+            await go_on.wait()
+        return await real_find_key(session, plain_key)
+
+    monkeypatch.setattr(key_check, "find_key", slow_for_made_up)
+    slow = asyncio.create_task(send(client, "gw_made_up"))
+    await asyncio.sleep(0)
+    assert (await asyncio.wait_for(send(client, app_key), timeout=10)).status_code == 200
+    assert not slow.done()
+    go_on.set()
+    assert refusal_of(await slow) == INVALID_KEY
+
+
+async def test_after_a_failed_read_of_the_keys_the_next_request_reads_them_again(client, app_key, monkeypatch):
+    await _send_made_up(client, 20)
+    lookup = client.app.state.key_lookup
+
+    def no_connection():
+        raise RuntimeError("no connection")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(lookup, "_session_factory", no_connection)
+        with pytest.raises(RuntimeError):
+            await send(client, app_key)
+    assert (await send(client, app_key)).status_code == 200
+
+
 async def test_real_keys_get_through_a_flood_and_are_read_every_10_seconds_at_most(client, engine, app_key, seconds):
     await _send_made_up(client, 20)
 
@@ -268,7 +328,7 @@ async def test_a_thousand_made_up_keys_at_once_and_a_real_app_in_between(client,
 
     assert answers.pop(500).status_code == 200
     assert sorted(answer.status_code for answer in answers) == [401] * 20 + [429] * 980
-    # The 20, the working keys once, and the real one.
+    # The 20, the known keys once, and the real one.
     assert len([query for query in queries if "key_fingerprint" in query]) == 22
 
 

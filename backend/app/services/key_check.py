@@ -65,46 +65,50 @@ class KeyLookup:
         self._session_factory = session_factory
         self._clock = clock
         self._wrong_keys = TriesCount(WRONG_KEYS_ALLOWED, 60, clock=clock)
-        # Fingerprints of keys that are in the database. Being in here only means that looking the key up is no waste:
-        # whether it still works is always read from the database.
-        self._real: set[str] = set()
-        self._real_read_at = -math.inf
-        self._one_at_a_time = asyncio.Lock()
+        # Fingerprints of keys that are in the database, also cancelled ones. Being in here only means that looking the
+        # key up is no waste: whether it still works is always read from the database.
+        self._known: set[str] = set()
+        self._known_read_at = -math.inf
+        self._reading_known = asyncio.Lock()
         self._refused = 0
 
     async def find(self, plain_key: str | None, address: str) -> KeyMatch | None:
         """The stored key, or None for a missing or made-up one. Refused after too many of those from this address."""
         fingerprint = fingerprint_of(plain_key) if plain_key else None
-        if fingerprint not in self._real:
-            # One at a time, or a thousand made-up keys at once would all be looked up before the first one counts.
-            async with self._one_at_a_time:
-                if self._wrong_keys.seconds_left(address):
-                    await self._read_working_keys()
-                    if fingerprint not in self._real:
-                        self._count_refusal()
-                        raise too_many_wrong_keys()
-                key = await self._look_up(plain_key)
-                if key is None:
-                    self._wrong_keys.add(address)
-                else:
-                    self._real.add(fingerprint)
-                return key
-        return await self._look_up(plain_key)
+        if fingerprint in self._known:
+            return await self._look_up(plain_key)
+        if await self._wrong_keys.start_check(address):
+            await self._read_known_keys()
+            if fingerprint not in self._known:
+                self._count_refusal()
+                raise too_many_wrong_keys()
+            return await self._look_up(plain_key)
+        is_wrong = False
+        try:
+            key = await self._look_up(plain_key)
+            is_wrong = key is None
+            if key is not None:
+                self._known.add(fingerprint)
+            return key
+        finally:
+            self._wrong_keys.end_check(address, is_wrong=is_wrong)
 
     async def _look_up(self, plain_key: str | None) -> KeyMatch | None:
         async with self._session_factory() as session:
             return await find_key(session, plain_key)
 
-    async def _read_working_keys(self) -> None:
-        """So that a real key the gateway hasn't seen since it started gets through a flood too."""
-        if self._clock() - self._real_read_at < KEYS_READ_EVERY:
-            return
-        self._real_read_at = self._clock()
-        async with self._session_factory() as session:
-            working = select(GatewayKey.key_fingerprint).where(
-                GatewayKey.is_cancelled.is_(False), GatewayKey.key_fingerprint.is_not(None)
-            )
-            self._real = set(await session.scalars(working))
+    async def _read_known_keys(self) -> None:
+        """So that a real key the gateway hasn't seen since it started gets through a flood too.
+
+        Cancelled ones as well: their apps are told so, and it's in the request log.
+        """
+        async with self._reading_known:  # the others of a flood wait for the first one's
+            if self._clock() - self._known_read_at < KEYS_READ_EVERY:
+                return
+            async with self._session_factory() as session:
+                fingerprints = select(GatewayKey.key_fingerprint).where(GatewayKey.key_fingerprint.is_not(None))
+                self._known.update(await session.scalars(fingerprints))
+            self._known_read_at = self._clock()
 
     def _count_refusal(self) -> None:
         """They aren't saved as requests, so the log says how many there were: one line for all of a minute."""
