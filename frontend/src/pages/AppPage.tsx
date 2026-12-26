@@ -19,6 +19,7 @@ import BudgetThisMonth from "./app/BudgetThisMonth";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
+import Limits from "./app/Limits";
 import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
 import "./AppPage.css";
 
@@ -133,6 +134,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             </div>
             <div>
               <Budgets {...part} />
+              <Limits {...part} />
             </div>
           </div>
         </TabsPanel>

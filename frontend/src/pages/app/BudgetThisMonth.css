@@ -40,18 +40,7 @@
     }
   }
 
-  /* The alert's mark reaches over the bar. */
   & .bar {
-    position: relative;
     margin: 8px 0 6px;
-
-    & u {
-      position: absolute;
-      top: 0;
-      width: 2px;
-      height: 100%;
-      background: var(--text);
-      box-shadow: 0 0 0 1px var(--panel); /* else it's lost where the light falls on the bar */
-    }
   }
 }

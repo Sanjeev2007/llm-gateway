@@ -4,7 +4,8 @@ import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from sqlalchemy import Row, select, tuple_
+from sqlalchemy import ColumnElement, Row, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dashboard_errors import bad_request, not_found
 from app.core.db import LARGEST_INTEGER, PositiveInteger
@@ -19,7 +20,9 @@ from app.schemas.budgets import PROVIDERS
 from app.schemas.chat_format import text_of
 from app.services.keys import key_start
 from app.services.request_queries import (
+    COUNT_LIMIT,
     app_groups,
+    how_many,
     matches_search,
     of_app,
     of_provider,
@@ -30,6 +33,8 @@ from app.services.request_queries import (
 )
 
 router = APIRouter(prefix="/requests")
+
+Status = Literal["done", "failed", "refused", "started"]
 
 
 def _sent_body(prompt: str) -> object:
@@ -71,10 +76,19 @@ def _summary(row: Row, settings: Settings) -> dict:
     }
 
 
+async def _narrowed(session: AsyncSession, search: str, status: Status | None) -> list[ColumnElement[bool]]:
+    """What a request has to meet for the search and the status pick. Nothing without either."""
+    conditions = [await matches_search(session, search)] if search else []
+    if status is not None:
+        conditions.append(SavedRequest.status == status)
+    return conditions
+
+
 @router.get("")
 async def list_requests(
     request: Request,
     search: Search = "",
+    status: Status | None = None,
     before: str | None = None,
     # One group of the grouped list: an app or a provider, and "none" for the requests that have none.
     app: PositiveInteger | Literal["none"] | None = None,
@@ -82,23 +96,27 @@ async def list_requests(
 ) -> dict:
     settings = request.app.state.settings
     newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
-    page = request_rows().order_by(*newest_first).limit(ROWS_TO_READ)
-    if app is not None:
-        page = page.where(of_app(None if app == "none" else app))
-    if provider is not None:
-        page = page.where(of_provider(None if provider == "none" else provider))
     async with request.app.state.session_factory() as session:
-        if search:
-            page = page.where(await matches_search(session, search))
+        conditions = await _narrowed(session, search, status)
+        if app is not None:
+            conditions.append(of_app(None if app == "none" else app))
+        if provider is not None:
+            conditions.append(of_provider(None if provider == "none" else provider))
         if before is not None:
             last_shown = select(SavedRequest.created_at).where(SavedRequest.request_code == before)
             sent_at = await session.scalar(last_shown) if _could_exist(before) else None
             if sent_at is None:
                 raise bad_request("before: there is no such request")
             # Older than the last row shown, or sent at the same moment with a smaller code.
-            page = page.where(tuple_(SavedRequest.created_at, SavedRequest.request_code) < (sent_at, before))
+            conditions.append(tuple_(SavedRequest.created_at, SavedRequest.request_code) < (sent_at, before))
+        # The first page also says how many there are, so it reads on that far. One look through the requests finds
+        # both. Only their ids: the rows themselves are read for the page alone.
+        to_read = COUNT_LIMIT if before is None else ROWS_TO_READ
+        query = select(SavedRequest.id).where(*conditions).order_by(*newest_first).limit(to_read)
+        found = (await session.scalars(query)).all()
+        page = request_rows().where(SavedRequest.id.in_(found[:ROWS_TO_READ])).order_by(*newest_first)
         rows, more = first_page((await session.execute(page)).all())
-    return {
+    return (how_many(len(found)) if before is None else {}) | {
         "price_list": settings.price_list,
         "more": more,
         "requests": [
@@ -114,10 +132,11 @@ async def list_groups(
     request: Request,
     by: Literal["app", "provider"],
     search: Search = "",
+    status: Status | None = None,
     show: Annotated[int, Query(ge=1, le=LARGEST_INTEGER)] = PAGE_SIZE,  # how many apps
 ) -> dict:
     async with request.app.state.session_factory() as session:
-        conditions = [await matches_search(session, search)] if search else []
+        conditions = await _narrowed(session, search, status)
         if by == "provider":
             rows, more = await provider_groups(session, conditions), False
             groups = [{"provider": row.provider, "requests": row.requests} for row in rows]
@@ -130,7 +149,8 @@ async def list_groups(
                 }
                 for row in rows
             ]
-    return {"price_list": request.app.state.settings.price_list, "more": more, "groups": groups}
+    counted = how_many(int(rows[0].of_all) if rows else 0)
+    return counted | {"price_list": request.app.state.settings.price_list, "more": more, "groups": groups}
 
 
 def _messages(prompt: str) -> list[dict[str, str]] | None:

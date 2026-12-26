@@ -1,0 +1,28 @@
+/* A budget's bar: left, then reserved. Each place spaces it itself. */
+.budget-bar {
+  display: flex;
+  position: relative; /* for the alert's mark */
+  height: 6px;
+  border-radius: 2px;
+  background: var(--track);
+  box-shadow: var(--sunk);
+
+  & span {
+    display: flex;
+    flex: 1;
+  }
+
+  & i {
+    background: var(--beam);
+  }
+
+  /* The alert's mark reaches over the bar. */
+  & u {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: 100%;
+    background: var(--text);
+    box-shadow: 0 0 0 1px var(--panel); /* else it's lost where the light falls on the bar */
+  }
+}
