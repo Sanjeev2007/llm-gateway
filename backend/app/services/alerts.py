@@ -17,7 +17,7 @@ SHOWN = 50
 
 @dataclass(frozen=True)
 class BudgetWarning:
-    """A budget that's low, or whose top-ups have stopped, or both. `month` is its newest one."""
+    """A budget whose top-ups have stopped, or else one that's low. `month` is its newest one."""
 
     app_id: int
     app_name: str
@@ -25,7 +25,6 @@ class BudgetWarning:
     alert_amount: Decimal | None
     month: BudgetMonth
     left: Decimal
-    is_low: bool
     is_stopped: bool
 
 
@@ -35,33 +34,39 @@ async def budgets_in_warning(
     """Every budget in warning, of these apps (None: every app), by the app's name. Deleted apps have none.
 
     Low is: what's left, as the app's page shows it, is at or below the alert amount. Budgets that are due get their
-    top-up first, so one that only waits for its new month isn't low.
+    top-up first, so one that only waits for its new month isn't low. A stopped one isn't called low either: a higher
+    amount adds nothing to it, and the first request that its money can't cover brings the whole monthly amount.
     """
     stopped = await bring_due_budgets_up_to_date(session_factory, today, app_ids)
     # A request that was waiting at a top-up has its money held in an older month. That isn't spent, so it's left.
-    held = func.sum(BudgetMonth.reserved_amount).over(partition_by=BudgetMonth.budget_id) - BudgetMonth.reserved_amount
-    newest = (
-        select(BudgetMonth.id, (month_left(BudgetMonth) + held).label("left"))
-        .ext(distinct_on(BudgetMonth.budget_id))
-        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
+    reserved = (
+        select(BudgetMonth.budget_id, func.sum(BudgetMonth.reserved_amount).label("amount"))
+        .where(BudgetMonth.reserved_amount != 0)
+        .group_by(BudgetMonth.budget_id)
         .subquery()
     )
-    is_low = func.coalesce(newest.c.left <= Budget.alert_below_amount, False)  # no alert amount: never low
+    left = month_left(BudgetMonth) + func.coalesce(reserved.c.amount, 0) - BudgetMonth.reserved_amount
+    newest = (
+        select(BudgetMonth.id)
+        .ext(distinct_on(BudgetMonth.budget_id))
+        .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
+    )
+    is_low = left <= Budget.alert_below_amount  # never without an alert amount
     query = (
-        select(App.id, App.name, AiProvider.name, Budget, BudgetMonth, newest.c.left, is_low)
-        .join(BudgetMonth, BudgetMonth.id == newest.c.id)
-        .join(Budget, Budget.id == BudgetMonth.budget_id)
-        .join(App, App.id == Budget.app_id)
+        select(App.id, App.name, AiProvider.name, Budget, BudgetMonth, left)
+        .join(Budget, Budget.app_id == App.id)
         .join(AiProvider, AiProvider.id == Budget.ai_provider_id)
-        .where(App.is_deleted.is_(False), or_(is_low, Budget.id.in_(stopped)))
+        .join(BudgetMonth, BudgetMonth.budget_id == Budget.id)
+        .outerjoin(reserved, reserved.c.budget_id == Budget.id)
+        .where(App.is_deleted.is_(False), BudgetMonth.id.in_(newest), or_(is_low, Budget.id.in_(stopped)))
         .where(*([] if app_ids is None else [App.id.in_(app_ids)]))
         .order_by(func.lower(App.name), AiProvider.name)
     )
     async with session_factory() as session:
         rows = (await session.execute(query)).all()
     return [
-        BudgetWarning(app_id, app_name, provider, budget.alert_below_amount, month, left, low, budget.id in stopped)
-        for app_id, app_name, provider, budget, month, left, low in rows
+        BudgetWarning(app_id, app_name, provider, budget.alert_below_amount, month, left, budget.id in stopped)
+        for app_id, app_name, provider, budget, month, left in rows
         if not has_no_budget(budget, month)
     ]
 
@@ -83,7 +88,7 @@ def _budget_alerts(warnings: list[BudgetWarning]) -> list[dict]:
             "low_budget", warning, left=money_text(warning.left), alert_amount=money_text(warning.alert_amount)
         )
         for warning in warnings
-        if warning.is_low
+        if not warning.is_stopped
     ]
     return low + [_budget_alert("top_ups_stopped", warning) for warning in warnings if warning.is_stopped]
 
