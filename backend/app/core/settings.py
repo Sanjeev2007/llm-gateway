@@ -14,6 +14,7 @@ REAL_PRICE_LIST = "real"
 DEMO_PRICE_LIST = "demo"
 VALID_PRICE_LISTS = (REAL_PRICE_LIST, DEMO_PRICE_LIST)
 FAKE_PROVIDER = "northwind"
+DEFAULT_DASHBOARD_URL = "http://localhost:5173"
 
 
 class SettingsError(Exception):
@@ -60,6 +61,8 @@ class Settings:
     price_list: str = REAL_PRICE_LIST
     short_reply_limit: int = 500
     long_reply_limit: int = 4000
+    # Where emails link to. Never taken from a request, or someone could have a link to their own site sent.
+    dashboard_url: str = DEFAULT_DASHBOARD_URL
     models: dict[str, ModelConfig] = field(default_factory=dict)
     test_today: date | None = None
 
@@ -232,4 +235,5 @@ def load_settings(path: Path | None = None) -> Settings:
         long_reply_limit=long_reply_limit,
         models=models,
         test_today=test_today,
+        dashboard_url=str(raw.get("dashboard_url") or DEFAULT_DASHBOARD_URL).strip().rstrip("/"),
     )

@@ -27,6 +27,7 @@ from app.routers import (
 )
 from app.routers import providers as providers_router
 from app.services import ai_providers, crash_recovery
+from app.services.emails import Emails
 from app.services.gateway import handle_chat
 from app.services.providers import build_providers
 from app.services.providers.base import Provider
@@ -70,6 +71,13 @@ async def _retry_startup_steps(
         remaining = still_pending
 
 
+async def _close(app: FastAPI) -> None:
+    await app.state.emails.finish()  # first: one may still need the database
+    for provider in app.state.providers.values():
+        await provider.close()
+    await app.state.engine.dispose()
+
+
 def create_app(
     settings: Settings | None = None,
     providers: dict[str, Provider] | None = None,
@@ -82,6 +90,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         print(format_loaded_models(loaded_settings), flush=True)
+        app.state.emails.say_if_to_log_only()
         startup_time = app.state.clock.now()
         startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
             (
@@ -120,9 +129,7 @@ def create_app(
         if retry_task is not None:
             retry_task.cancel()
             await asyncio.gather(retry_task, return_exceptions=True)
-        for provider in app.state.providers.values():
-            await provider.close()
-        await engine.dispose()
+        await _close(app)
 
     app = FastAPI(title="LLM Gateway", lifespan=lifespan)
     app.state.settings = loaded_settings
@@ -130,6 +137,7 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.providers = provider_registry
+    app.state.emails = Emails()
 
     @app.get("/health")
     async def health() -> dict[str, str]:
