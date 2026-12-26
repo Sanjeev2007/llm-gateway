@@ -8,9 +8,9 @@ import { formatCount } from "../../shared/formatCount";
 const ASK_EVERY_MS = 3_000; // like the map's news
 const NEARLY_FULL = 0.95;
 
-/** Asked every 3 seconds while the tab is shown. A failed ask leaves what's there. */
+/** Asked every 3 seconds while the tab is shown. A failed ask leaves what's there, which is then old. */
 function useHeadroom() {
-  const [apps, setApps] = useState<Answer["apps"]>();
+  const [last, setLast] = useState<{ apps?: Answer["apps"]; old?: boolean }>({});
 
   useEffect(() => {
     let asked = 0;
@@ -21,9 +21,9 @@ function useHeadroom() {
       if (document.hidden) return;
       const mine = ++asked;
       const next = await getHeadroom().catch(() => undefined);
-      if (!next || left || mine < heard) return;
+      if (left || mine < heard) return;
       heard = mine;
-      setApps(next.apps);
+      setLast((last) => (next ? { apps: next.apps } : { ...last, old: true }));
     }
 
     ask();
@@ -36,11 +36,11 @@ function useHeadroom() {
     };
   }, []);
 
-  return apps;
+  return last;
 }
 
 export function Headroom() {
-  const apps = useHeadroom();
+  const { apps, old } = useHeadroom();
   if (!apps) return null;
 
   return (
@@ -48,6 +48,7 @@ export function Headroom() {
       <div className="card-h">
         <h2>Limit headroom</h2>
         <span className="thicker">requests in the last minute</span>
+        {old && <span className="faint">may be out of date</span>}
       </div>
       <div className="card-b">
         {!apps.length && <p className="muted">No app has sent a request in the last minute.</p>}

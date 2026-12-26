@@ -139,11 +139,16 @@ describe("the Live map's limit headroom", () => {
     expect(card().textContent).toContain("No app has sent a request in the last minute.");
   });
 
-  it("is asked every 3 seconds, and a failed ask keeps the bars", async () => {
-    const fetch = await openMap({ [HEADROOM]: [headroom(["Survey chat", 30, 60]), unreachable] });
+  it("is asked every 3 seconds, and a failed ask keeps the bars and says that they're old", async () => {
+    const answered = headroom(["Survey chat", 30, 60]);
+    const fetch = await openMap({ [HEADROOM]: [answered, unreachable, answered] });
+    expect(card().textContent).not.toContain("may be out of date");
     await pass(3_000);
     expect(callsTo(fetch, HEADROOM)).toHaveLength(2);
     expect(bars()).toEqual([["Survey chat30 of 60", "50%"]]);
+    expect(card().textContent).toContain("may be out of date");
+    await pass(3_000);
+    expect(card().textContent).not.toContain("may be out of date");
   });
 
   it("is there with a provider picked, and asked the same way", async () => {
