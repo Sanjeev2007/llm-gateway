@@ -2,7 +2,26 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { RequestRow } from "../api";
-import { ADMIN, answer, callsTo, columns, fakeTimersForEachTest, followInMenu, gateway, heading, held, open, pass, pickFrom, press, refused, search, rows, type Reply, follow } from "../test-gateway";
+import {
+  ADMIN,
+  answer,
+  callsTo,
+  columns,
+  fakeTimersForEachTest,
+  followInMenu,
+  gateway,
+  heading,
+  held,
+  open,
+  pass,
+  pickFrom,
+  press,
+  refused,
+  search,
+  rows,
+  type Reply,
+  follow,
+} from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const EMPTY = "Every request an app sends, including refused ones, will be listed here.";
@@ -513,26 +532,21 @@ describe("Requests by status, and how many", () => {
   });
 });
 
-describe("Requests from a link to a provider's failed ones", () => {
-  const failed = row("f", { status: "failed" });
-  const groups = answer({
-    price_list: "real",
-    more: false,
-    groups: [{ provider: "openai", requests: 1 }],
-    count: 1,
-    count_is_more: false,
-  });
+describe("Requests from a link that searches, as an alert's", () => {
   const failing = { key: "provider_failing:openai", kind: "provider_failing", provider: "openai" };
-  const alerts = answer({ alerts: [failing], more: 0 });
   const LINK = "OpenAI keeps failing Its 5 newest tries failed.";
+  const SEARCHED = "/api/requests?search=Provider%3Aopenai";
 
-  function linked() {
+  function linked(...found: Reply[]) {
     return requests({
-      "/api/requests": [counted(2, [row("a"), failed])],
-      "/api/requests?search=hello": [counted(0, [])],
-      "/api/requests/groups?by=provider&status=failed": [groups],
-      "/api/requests?provider=openai&status=failed": [list([failed])],
-      "/api/alerts": [alerts],
+      "/api/requests": [counted(2, [row("a"), row("f", { status: "failed" })])],
+      "/api/requests?status=refused": [counted(0, [])],
+      "/api/requests?search=hello&status=refused": [counted(0, [])],
+      "/api/requests/groups?by=provider&search=hello&status=refused": [
+        answer({ price_list: "real", more: false, groups: [], count: 0, count_is_more: false }),
+      ],
+      [SEARCHED]: found,
+      "/api/alerts": [answer({ alerts: [failing], more: 0 })],
     });
   }
 
@@ -543,31 +557,39 @@ describe("Requests from a link to a provider's failed ones", () => {
     await pass(500);
   }
 
-  function expectFailedOfOpenai() {
-    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Failed");
-    expect(screen.getByRole("combobox", { name: "Grouping" })).toHaveTextContent("By provider");
-    expect(screen.getByRole("button", { name: /^OpenAI/ })).toHaveAttribute("aria-expanded", "true");
-    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chatf"]);
-    expect(searchBox()).toHaveValue("");
+  const ids = () => rows().map((cells) => cells[0]);
+
+  function expectSearched() {
+    expect(searchBox()).toHaveValue("Provider:openai");
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Any status");
+    expect(screen.getByRole("combobox", { name: "Grouping" })).toHaveTextContent("All");
     expect(window.location.search).toBe("");
   }
 
-  it("shows them, when the link is followed from the Requests page with a search typed", async () => {
-    linked();
+  it("searches the provider, with any status and not grouped, whatever was picked before", async () => {
+    linked(counted(1, [row("b", { backup: true })]));
     await open("/requests");
+    await pickFrom("Status", "Refused");
     await search("Search requests", "hello");
+    await pickFrom("Grouping", "By provider");
 
     await followAlert();
 
-    expectFailedOfOpenai();
+    expectSearched();
+    expect(ids()).toEqual(["SSurvey chatb"]);
   });
 
-  it("shows them when the address is opened", async () => {
-    linked();
-
-    await open("/requests?failed_at=openai");
+  it("asks again each time the link is followed on the page", async () => {
+    const calls = linked(counted(1, [row("b")]), counted(2, [row("c"), row("b")]));
+    await open("/requests?search=Provider:openai");
     await pass(500);
+    expectSearched();
+    expect(ids()).toEqual(["SSurvey chatb"]);
 
-    expectFailedOfOpenai();
+    await followAlert();
+
+    expect(callsTo(calls, SEARCHED)).toHaveLength(2);
+    expect(ids()).toEqual(["SSurvey chatc", "SSurvey chatb"]);
+    expectSearched();
   });
 });

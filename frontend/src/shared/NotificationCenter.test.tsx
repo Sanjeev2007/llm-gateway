@@ -1,12 +1,21 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { getPeople, markProviderDown, type Alert } from "../api";
+import {
+  checkAppName,
+  checkDeveloperEmail,
+  getApps,
+  getPeople,
+  markProviderDown,
+  searchKeys,
+  type Alert,
+} from "../api";
 import {
   ADMIN,
   answer,
   callsTo,
   done,
   fakeTimersForEachTest,
+  followInMenu,
   gateway,
   held,
   heading,
@@ -15,6 +24,7 @@ import {
   pass,
   popUps,
   press,
+  type,
   unreachable,
   type Reply,
 } from "../test-gateway";
@@ -112,7 +122,7 @@ describe("the panel", () => {
     const links = within(panel()!).getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["OpenAI is marked down Its outage switch is on.", "/providers"],
-      ["Northwind AI keeps failing Its 5 newest tries failed.", "/requests?failed_at=northwind"],
+      ["Northwind AI keeps failing Its 5 newest tries failed.", "/requests?search=Provider:northwind"],
       ["Flood is at its limit Refused by its limit: tokens per minute.", "/apps/3?tab=settings#limits"],
       ["Survey chat: OpenAI budget is low $0.0042 left, alert at $1.00", "/apps/1?tab=settings#budgets"],
       ["Old pilot: Anthropic budget Top-ups stopped, unused for 3 months", "/apps/2?tab=settings#budgets"],
@@ -276,6 +286,34 @@ describe("a new alert", () => {
     expect(bell()).toHaveAccessibleName("Notifications, 1 alert");
   });
 
+  it("isn't one that only moved into the 50 listed as another left", async () => {
+    const listed = (first: number) => Array.from({ length: 50 }, (_, at) => lowOf(first + at));
+    await openWith(
+      alerts(listed(1), 2),
+      // Alert 1 is fixed: the 51st moves into the list.
+      alerts(listed(2), 1),
+      // A provider goes down, ahead of the budgets, and another budget is fixed: nothing more than before.
+      alerts([down, ...listed(3).slice(0, 49)], 1),
+      // One more than before, and it's the only one that pops up, though another has moved back into the list.
+      alerts([failing, down, ...listed(4).slice(0, 48)], 2)
+    );
+
+    await askAgain();
+    expect(popped()).toEqual([]);
+    await askAgain();
+    expect(popped()).toEqual([]);
+    await askAgain();
+    expect(popped()).toEqual(["Northwind AI keeps failing Its 5 newest tries failed."]);
+  });
+
+  it("pops up as before when all are listed, also one that replaced another", async () => {
+    await openWith(alerts([low]), alerts([down]));
+
+    await askAgain();
+
+    expect(popped()).toEqual(["OpenAI is marked down Its outage switch is on."]);
+  });
+
   it("leaves beside a 'saved' message, neither replacing the other", async () => {
     await openWith(alerts([]), alerts([low]));
     await askAgain();
@@ -320,6 +358,26 @@ describe("when the alerts are asked", () => {
 
     expect(asked(fetch)).toBe(2);
     expect(popped()).toEqual(["OpenAI is marked down Its outage switch is on."]);
+  });
+
+  it("doesn't ask after what only reads, though it's sent", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer({ price_list: "real", apps: [], more: false })],
+      "/api/apps/search": [answer({})],
+      "/api/keys/search": [answer({})],
+      "/api/apps/check-name": [answer({ problem: null })],
+      "/api/developers/1/check-email": [answer({ problem: null })],
+    });
+    await open("/apps");
+
+    await act(() => getApps("survey"));
+    await act(() => searchKeys("gw_8f3k"));
+    await act(() => checkAppName("Survey chat", null));
+    await act(() => checkDeveloperEmail(1, "sam@example.com"));
+    await pass();
+
+    expect(asked(fetch)).toBe(1);
   });
 
   it("doesn't ask in a hidden tab, and asks as soon as it's shown again", async () => {
@@ -371,6 +429,47 @@ describe("when the alerts are asked", () => {
     await pass(120_000);
 
     expect(asked(fetch)).toBe(2);
+    expect(popped()).toEqual([]);
+  });
+});
+
+describe("another person", () => {
+  const MARIA = { ...ADMIN, username: "maria" };
+
+  it("starts fresh after a login in another tab: nothing of theirs is new", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN), answer(MARIA)],
+      "/api/apps": [answer({ price_list: "real", apps: [], more: false })],
+      "/api/alerts": [alerts([]), alerts([low, down])],
+    });
+    await open("/apps");
+
+    // The next page change finds out who's logged in now.
+    await followInMenu("Providers");
+    await pass(200);
+
+    expect(asked(fetch)).toBe(2);
+    expect(bell()).toHaveAccessibleName("Notifications, 2 alerts");
+    expect(popped()).toEqual([]);
+  });
+
+  it("sees nothing pop up when they log in after a logout", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN), answer(MARIA)],
+      "/api/apps": [answer({ price_list: "real", apps: [], more: false })],
+      "/api/alerts": [alerts([low]), alerts([low, down])],
+      "/api/logout": [done],
+      "/api/login": [answer(MARIA)],
+    });
+    await open("/apps");
+    await press("Log out");
+
+    type("Username", "maria");
+    type("Password", "a-password-for-tests");
+    await press("Log in");
+    await pass(200);
+
+    expect(bell()).toHaveAccessibleName("Notifications, 2 alerts");
     expect(popped()).toEqual([]);
   });
 });

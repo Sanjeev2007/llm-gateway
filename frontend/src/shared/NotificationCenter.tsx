@@ -33,7 +33,7 @@ const KINDS: { [Kind in Alert["kind"]]: (alert: Alert & { kind: Kind }) => Said 
   provider_failing: ({ provider }) => ({
     title: `${PROVIDER_LABELS[provider]} keeps failing`,
     detail: "Its 5 newest tries failed.",
-    to: `/requests?failed_at=${provider}`,
+    to: `/requests?search=Provider:${provider}`,
   }),
   app_limited: ({ app, limit }) => ({
     title: `${app.name} is at its limit`,
@@ -70,6 +70,16 @@ function AlertLink({ alert, onFollow }: { alert: Alert; onFollow: () => void }) 
 // A waiting alert stays the same one while its number grows, so it's also new when more people wait than before.
 const peopleIn = (alert: Alert) => (alert.kind === "waiting" ? alert.waiting : 0);
 
+const totalOf = (list: AlertList) => list.alerts.length + list.more;
+
+// What `next` has that `last` didn't. When some aren't listed, an alert also moves into the list as another leaves,
+// so no more are new than the total grew by.
+function newAlerts(next: AlertList, last: AlertList) {
+  const before = new Map(last.alerts.map((alert) => [alert.key, peopleIn(alert)]));
+  const fresh = next.alerts.filter((alert) => peopleIn(alert) > (before.get(alert.key) ?? -1));
+  return next.more || last.more ? fresh.slice(0, Math.max(0, totalOf(next) - totalOf(last))) : fresh;
+}
+
 type Toaster = ReturnType<typeof createToaster<ReactNode>>;
 
 function popUpNew(toaster: Toaster, fresh: Alert[]) {
@@ -96,8 +106,8 @@ function useAlerts(toaster: Toaster) {
     let asked = 0;
     let heard = 0; // the newest question that has been answered
     let left = false;
-    // The last answer's alerts. None before the first answer, so that nothing pops up after a login or a reload.
-    let known: Map<string, number> | undefined;
+    // None before the first answer, so that nothing pops up after a login or a reload.
+    let last: AlertList | undefined;
 
     async function ask() {
       const mine = ++asked;
@@ -111,13 +121,12 @@ function useAlerts(toaster: Toaster) {
         return;
       }
       setAnswer(next);
-      const before = known;
-      const fresh = before ? next.alerts.filter((alert) => peopleIn(alert) > (before.get(alert.key) ?? -1)) : [];
+      const fresh = last ? newAlerts(next, last) : [];
       if (fresh.length) {
         setPopped(true);
         popUpNew(toaster, fresh);
       }
-      known = new Map(next.alerts.map((alert) => [alert.key, peopleIn(alert)]));
+      last = next;
     }
 
     const askIfShown = () => {
@@ -147,7 +156,7 @@ export function NotificationCenter() {
   const [toaster] = useState(() => createToaster<ReactNode>({ overlays: createOverlays() }));
   const { answer, failed, popped } = useAlerts(toaster);
   const [open, setOpen] = useState(false);
-  const total = answer ? answer.alerts.length + answer.more : 0;
+  const total = answer ? totalOf(answer) : 0;
 
   return (
     <>

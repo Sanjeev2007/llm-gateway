@@ -57,25 +57,25 @@ export default function RequestsPage() {
   const [by, setBy] = useKept<Grouping | "all">("requests grouping", "all");
   const [opened, setOpened] = useKept<string[]>("requests open groups", []);
   const [show, setShow] = useKept("requests groups shown", MORE_GROUPS);
-  // A link to a provider's failed requests, as an alert's (?failed_at=openai), sets the picks, once.
+  // A link that searches, as an alert's (?search=Provider:openai): what it finds, of any status and not grouped.
   const [address, changeAddress] = useAddress();
-  const failedAt = address.get("failed_at");
-  const [links, setLinks] = useState(0); // so that the search box starts again, empty
+  const linked = address.get("search");
+  const [links, setLinks] = useState(0); // with each, the search box starts again and the list is asked again
   useEffect(() => {
-    if (failedAt) {
-      setSearch("");
-      setPicked("failed");
-      setBy("provider");
-      setOpened([`provider ${failedAt}`]);
+    if (linked) {
+      setSearch(linked);
+      setPicked("all");
+      setBy("all");
+      closeGroups();
       setLinks((count) => count + 1);
-      changeAddress({ failed_at: undefined });
+      changeAddress({ search: undefined });
     }
-  }, [failedAt]);
+  }, [linked]);
   // The requests themselves, or their groups. Not asked again when only `show` grows: "Load more" does that.
   const load = useCallback(
     (): Promise<RequestList | RequestGroups> =>
       by === "all" ? getRequests(search, undefined, undefined, status) : getRequestGroups(by, search, show, status),
-    [by, search, status]
+    [by, search, status, links]
   );
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);
   const list = first.state === "loaded" ? first.data : undefined;

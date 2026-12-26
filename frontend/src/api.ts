@@ -381,6 +381,8 @@ export function onLoginEnded(run: typeof loginEnded) {
 }
 
 let changed: (() => void) | undefined;
+// Addresses that are sent to and change nothing an alert is about: what only reads, and logging out.
+const NO_CHANGE = /\/(search|check-name|check-email|logout)\b/;
 
 // Runs after each change the gateway has taken from this tab, so that the alerts can be asked for at once.
 export function onChangeMade(run: typeof changed) {
@@ -398,8 +400,7 @@ async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string,
   } catch {
     throw unreachable(0);
   }
-  // Not after logging out: there's nobody to tell.
-  if (res.ok && method !== "GET" && path !== "/api/logout") {
+  if (res.ok && method !== "GET" && !NO_CHANGE.test(path)) {
     changed?.();
   }
   if (res.status === 204) {

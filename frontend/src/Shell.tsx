@@ -124,7 +124,8 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             <b>LLM Gateway</b>
             <span>{me.company_name}</span>
           </div>
-          <NotificationCenter />
+          {/* By name, like the pages: after a login in another tab, the other person's alerts aren't "new". */}
+          <NotificationCenter key={me.username} />
         </div>
         <nav aria-label="Pages">
           {shown.map((page) => (

@@ -706,30 +706,58 @@ describe("an app's page: budgets", () => {
     expect(document.querySelector(".budgets .pill.warn")?.textContent ?? null).toBe(mark);
   });
 
-  it.each([
-    ["budgets", "Budgets"],
-    ["limits", "Limits"],
-  ])("scrolls to the %s when a link asks for them, from the usage tab and again on settings", async (part, title) => {
-    const scrolled: (string | null)[] = [];
+  const LINKS = {
+    budgets: { kind: "low_budget", provider: "openai", left: "1.00", alert_amount: "2.00" },
+    limits: { kind: "app_limited", limit: "max_running" },
+  };
+
+  // The app's page, with one alert about it, and each heading that was scrolled to.
+  async function openWithAlert(part: keyof typeof LINKS, address: string, ...pages: Reply[]) {
+    const scrolled: string[] = [];
     HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
-      scrolled.push(this.textContent);
+      scrolled.push(this.id);
     };
     onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
-    const link = { key: "a", kind: "app_limited", app: { id: 1, name: "Survey chat" }, limit: "max_running" };
-    gateway({
+    const alert = { key: "a", app: { id: 1, name: "Survey chat" }, ...LINKS[part] };
+    const fetch = gateway({
       "/api/me": [answer(ADMIN)],
-      [APP]: [answer(app({ budgets: [budget()] }))],
-      "/api/alerts": [answer({ alerts: [link], more: 0 })],
+      [APP]: pages,
+      "/api/apps/1/usage?timeframe=1-month": [answer(usage())],
+      "/api/alerts": [answer({ alerts: [alert], more: 0 })],
     });
-    await open(`/apps/1?tab=settings#${part}`);
-    expect(scrolled.filter((text) => text?.startsWith(title))).toHaveLength(1);
+    await open(address);
+    const follow = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+      await pass(50);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Notifications" })).getByRole("link"));
+      await pass(500);
+    };
+    return { fetch, scrolled, follow };
+  }
 
-    // Followed again from the panel, on the page it leads to: the alert's own part.
-    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
-    await pass(50);
-    await follow("Survey chat is at its limit Refused by its limit: most running at once.");
+  it.each(["budgets", "limits"] as const)("scrolls to the %s when opened at an address that asks for them", async (part) => {
+    const { fetch, scrolled } = await openWithAlert(part, `/apps/1?tab=settings#${part}`, answer(app()));
 
-    expect(scrolled.at(-1)).toBe("Limits");
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(1);
+  });
+
+  it.each(["budgets", "limits"] as const)("shows the %s, loaded anew, when an alert's link is followed", async (part) => {
+    const fresh = app({ budgets: [budget({ in_warning: true, left: "1.00", alert_amount: "2.00" })] });
+    const { fetch, scrolled, follow } = await openWithAlert(part, "/apps/1", answer(app()), answer(fresh));
+    expect(screen.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+
+    await follow();
+
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(2);
+    expect(document.querySelector(".budgets .pill.warn")).toHaveTextContent("Low");
+
+    // Again, on the part it leads to.
+    await follow();
+    expect(scrolled).toEqual([part, part]);
+    expect(callsTo(fetch, APP)).toHaveLength(3);
   });
 
   it("says once when a new monthly amount counts", async () => {

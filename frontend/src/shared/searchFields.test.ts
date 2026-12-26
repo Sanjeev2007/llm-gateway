@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_AND_KEY_FIELDS, APP_FIELDS, fieldWords, withFieldWords, type SearchFields } from "./searchFields";
+import { APP_AND_KEY_FIELDS, APP_FIELDS, fieldWords, REQUEST_FIELDS, withFieldWords, type SearchFields } from "./searchFields";
 
 // The search with [ ] around what gets a box: a field's word and its colon.
 function boxed(search: string, fields: SearchFields = { Name: true, Role: true }) {
@@ -37,6 +37,11 @@ describe("the field words of a search", () => {
     ['name:"a"role:x', '[Name:]"a"role:x'],
   ])("reads %j as the gateway does", (search, marked) => {
     expect(boxed(search)).toBe(marked);
+  });
+
+  it("knows provider: on the Requests page", () => {
+    expect(boxed("provider:openai app:x", REQUEST_FIELDS)).toBe("[Provider:]openai [App:]x");
+    expect(boxed('PROVIDER:"northwind ai"', REQUEST_FIELDS)).toBe('[Provider:]"northwind ai"');
   });
 
   it("shows key: only where keys can be searched, and still knows its quoted value", () => {

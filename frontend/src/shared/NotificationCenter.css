@@ -16,7 +16,8 @@
   color: var(--text);
 }
 
-.bell-count {
+/* Two classes, or the side bar's `.brand span` would draw it grey. */
+.bell .bell-count {
   position: absolute;
   top: -4px;
   right: -8px;
@@ -25,8 +26,9 @@
   border-radius: 99px;
   background: var(--red-2);
   color: var(--red);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
+  font-stretch: normal;
   line-height: 16px;
 }
 
