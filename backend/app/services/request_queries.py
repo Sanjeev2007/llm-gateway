@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 import json
 
-from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, func, or_, select, text, true
+from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, exists, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -85,6 +85,16 @@ async def matches_search(session: AsyncSession, search: str) -> ColumnElement[bo
     return and_(true(), *field_conditions(search, SEARCH_FIELDS, _in_messages))
 
 
+# How far the list counts what it found. From there on it's "1,000+": counting all of a big search would take longer
+# than finding it.
+COUNT_LIMIT = 1000
+
+
+def how_many(found: int) -> dict:
+    """The number of requests found, as the list says it."""
+    return {"count": min(found, COUNT_LIMIT), "count_is_more": found >= COUNT_LIMIT}
+
+
 def _tries(*columns) -> Select:
     """These columns of the attempts of the request of the query around it."""
     return (
@@ -99,26 +109,37 @@ def _tries(*columns) -> Select:
 LAST_PROVIDER = array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id.desc()))[1]
 
 
-def _provider_of_request() -> ColumnElement[str]:
-    return _tries(LAST_PROVIDER).correlate(Request).scalar_subquery()
+def _is_last(attempt) -> ColumnElement[bool]:
+    """True of the try made last for its request, told by there being none later: PostgreSQL can join on that. Working
+    out LAST_PROVIDER for every request instead took over 1 s on 100,000 of them."""
+    later = aliased(RequestAttempt)
+    return ~exists().where(later.request_id == attempt.request_id, later.id > attempt.id)
 
 
 def of_provider(name: str | None) -> ColumnElement[bool]:
     """A request whose provider, the one tried last, is this one. None: no provider was tried."""
-    provider = _provider_of_request()
-    return provider.is_(None) if name is None else provider == name
+    last = aliased(RequestAttempt)
+    of_request = exists().where(last.request_id == Request.id)
+    if name is None:
+        return ~of_request
+    return of_request.where(last.ai_provider_id == provider_id(name), _is_last(last))
+
+
+# In a grouped query: the groups' counts added up. It's worked out before the limit, so groups left out count too.
+OF_ALL = func.sum(func.count()).over().label("of_all")
 
 
 async def app_groups(
     session: AsyncSession, conditions: list[ColumnElement[bool]], show: int
 ) -> tuple[Sequence[Row], bool]:
     """The first `show` apps with how many of these requests each sent, the most first. One row without an app is
-    all made-up keys together. Also whether there are more behind these.
+    all made-up keys together. Each row also has `of_all`, the requests of every app, shown or not. And whether there
+    are more apps behind these.
 
     Always from the start: the counts change, so a later page could miss an app that has moved up meanwhile."""
     count = func.count().label("requests")
     query = (
-        select(App.id, App.name, App.is_deleted, count)
+        select(App.id, App.name, App.is_deleted, count, OF_ALL)
         .select_from(Request)
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
         .outerjoin(App, App.id == GatewayKey.app_id)
@@ -132,15 +153,17 @@ async def app_groups(
 
 
 async def provider_groups(session: AsyncSession, conditions: list[ColumnElement[bool]]) -> Sequence[Row]:
-    """How many of these requests each provider has, the most first. No provider: those no provider was tried for."""
-    provider = _provider_of_request().label("provider")
+    """How many of these requests each provider has, the most first. No provider: those no provider was tried for.
+    Each row also has `of_all`, the requests of all of them."""
     count = func.count().label("requests")
     query = (
-        select(provider, count)
+        select(AiProvider.name.label("provider"), count, OF_ALL)
         .select_from(Request)
+        .outerjoin(RequestAttempt, and_(RequestAttempt.request_id == Request.id, _is_last(RequestAttempt)))
+        .outerjoin(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
         .where(*conditions)
-        .group_by(provider)
-        .order_by(count.desc(), provider)
+        .group_by(AiProvider.name)
+        .order_by(count.desc(), AiProvider.name)
     )
     return (await session.execute(query)).all()
 
