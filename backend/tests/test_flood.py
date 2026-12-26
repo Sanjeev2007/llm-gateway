@@ -64,7 +64,7 @@ async def test_fifty_go_out_together_with_report_builders_key_and_the_ends_are_c
 async def test_without_report_builders_key_nothing_is_sent(tmp_path, text):
     env = tmp_path / ".env" if text is None else env_file(tmp_path, text)
 
-    with pytest.raises(FloodError, match="No REPORT_BUILDER_KEY.*scripts.demo_data"):
+    with pytest.raises(FloodError, match="No REPORT_BUILDER_KEY.*scripts.demo_data.*show it in the dashboard"):
         await run(env, httpx.MockTransport(lambda request: pytest.fail("sent")))
 
 

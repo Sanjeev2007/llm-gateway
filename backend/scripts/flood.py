@@ -60,7 +60,10 @@ async def run(env_path: Path, transport: httpx.AsyncBaseTransport | None = None)
     saved = dotenv_values(env_path) if env_path.exists() else {}
     key = saved.get(KEY_NAME)
     if not key:
-        raise FloodError(f"No {KEY_NAME} in {env_path}. Run `uv run python -m scripts.demo_data` first.")
+        raise FloodError(
+            f"No {KEY_NAME} in {env_path}. Run `uv run python -m scripts.demo_data` first. If Report builder already "
+            f"has a key, show it in the dashboard and paste it as {KEY_NAME} in that file."
+        )
     url = saved.get("GATEWAY_URL") or DEFAULT_GATEWAY_URL
     # trust_env=False: a proxy set on this computer must not get the requests and their key.
     async with httpx.AsyncClient(
