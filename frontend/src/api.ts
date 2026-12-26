@@ -133,7 +133,13 @@ export interface AppDetails extends AppName {
   cancelled_keys: { id: number; start: string | null; cancelled_by: string | null; cancelled_at: string | null }[];
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
-  limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
+  limits: AppLimits;
+}
+
+export interface AppLimits {
+  requests_per_minute: number;
+  tokens_per_minute: number;
+  max_running: number;
 }
 
 export interface KeyMatches {
@@ -216,7 +222,14 @@ export interface RequestRow {
   sent_at: string;
 }
 
-export interface RequestList {
+// How many requests match the search and the status. Counting stops at 1,000: then it's "1,000+".
+interface RequestCount {
+  count: number;
+  count_is_more: boolean;
+}
+
+// The count comes with the first page only, not with what "Load more" adds.
+export interface RequestList extends Partial<RequestCount> {
   price_list: PriceList;
   more: boolean;
   requests: RequestRow[]; // 50 at a time, newest first
@@ -232,7 +245,7 @@ export type RequestGroup = { requests: number } & (
   | { provider: Provider | null }
 );
 
-export interface RequestGroups {
+export interface RequestGroups extends RequestCount {
   price_list: PriceList;
   more: boolean;
   groups: RequestGroup[]; // the most requests first, apps 50 at a time
@@ -599,6 +612,11 @@ export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return changeApp<{ budgets: Budget[] }>(`${appPath(appId)}/budgets`, { budgets });
 }
 
+// Only the limits that changed: one that's left out keeps its saved value.
+export function setLimits(appId: AppId, limits: Partial<AppLimits>) {
+  return changeApp<AppLimits>(`${appPath(appId)}/limits`, limits);
+}
+
 export function getProviders() {
   return callGateway<{ providers: ProviderState[] }>("GET", "/api/providers");
 }
@@ -619,15 +637,19 @@ export function getLiveMap(view: MapView) {
   return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams(mapParameters(view))}`);
 }
 
+// What keeps the Requests page to some requests: the words in its search box, and its status pick (none is all).
+const narrowedTo = (search: string, status?: RequestStatus) => ({ ...(search && { search }), ...(status && { status }) });
+
 // `before` is the last row's request ID, for "Load more". `group` keeps the list to one group of the grouped page.
-export function getRequests(search: string, before?: string, group?: RequestFilter) {
-  const query = new URLSearchParams({ ...group, ...(search && { search }), ...(before !== undefined && { before }) });
+export function getRequests(search: string, before?: string, group?: RequestFilter, status?: RequestStatus) {
+  const query = new URLSearchParams({ ...group, ...narrowedTo(search, status), ...(before !== undefined && { before }) });
   return callGateway<RequestList>("GET", query.size ? `/api/requests?${query}` : "/api/requests");
 }
 
 // `show` is how many apps, when more than the first 50: "Load more" asks for them all again.
-export function getRequestGroups(by: Grouping, search: string, show?: number) {
-  const query = new URLSearchParams({ by, ...(search && { search }), ...(show && show > 50 && { show: String(show) }) });
+export function getRequestGroups(by: Grouping, search: string, show?: number, status?: RequestStatus) {
+  const more = show && show > 50 && { show: String(show) };
+  const query = new URLSearchParams({ by, ...narrowedTo(search, status), ...more });
   return callGateway<RequestGroups>("GET", `/api/requests/groups?${query}`);
 }
 
