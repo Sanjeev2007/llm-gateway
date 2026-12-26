@@ -8,6 +8,7 @@ the audit says it was your first admin. Run again, it only adds what's missing. 
 Run from backend/:  uv run python -m scripts.demo_data
 """
 import asyncio
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 import re
@@ -17,7 +18,7 @@ import sys
 from dotenv import dotenv_values, set_key
 from sqlalchemy import exists, make_url, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
 from app.core.dashboard_errors import DashboardError
@@ -36,6 +37,7 @@ from app.models import (
 )
 from app.services import ai_providers, apps, developers, keys
 from app.services.app_budgets import set_budgets
+from app.services.app_lookup import lock_app
 
 SURVEY_ENV = REPO_ROOT / "demo" / "survey_chat" / ".env"
 
@@ -93,8 +95,33 @@ async def _check_keys_to_replace(session: AsyncSession, env_path: Path) -> None:
             )
 
 
-async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path) -> tuple[list[str], list[str]]:
-    """Add whatever of the two apps is missing. Gives a line about each thing added, and about each app left alone."""
+async def _make_key(
+    session_factory: async_sessionmaker[AsyncSession],
+    app_id: int,
+    admin_id: int,
+    now: datetime,
+    env_path: Path,
+    key_name: str,
+    port: int,
+) -> None:
+    """Make the app's key and write it into .env before it's saved, so that a failed write takes the key back."""
+    async with session_factory() as session, session.begin():
+        await lock_app(session, app_id)
+        plain_key = await keys.add_key(session, app_id, admin_id, now)
+        if not env_path.exists():
+            shutil.copy(SURVEY_ENV.with_name(".env.example"), env_path)
+            set_key(env_path, "GATEWAY_URL", f"http://127.0.0.1:{port}", quote_mode="never")
+        set_key(env_path, key_name, plain_key, quote_mode="never")
+
+
+async def add_demo_data(
+    engine: AsyncEngine, settings: Settings, env_path: Path, added: list[str], notes: list[str]
+) -> None:
+    """Add whatever of the two apps is missing.
+
+    `added` gets a line about each thing as soon as it's saved, so that it's known even if a later step fails.
+    `notes` gets what was left alone, and what's left to do by hand.
+    """
     check_secret()  # before anything is saved: without it no key can be made
     session_factory = create_session_factory(engine)
     now = Clock(today=settings.test_today).now()
@@ -111,7 +138,6 @@ async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path)
         await _check_keys_to_replace(session, env_path)
     await ai_providers.fill_providers(engine, settings, now)
 
-    added, left_alone = [], []
     for name, demo in DEMO_APPS.items():
         async with session_factory() as session:
             app = await _app_of(session, name)
@@ -122,69 +148,85 @@ async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path)
                     amounts=demo["budgets"], admin_id=admin_id, now=now,
                 )
             except DashboardError:  # the name was another app's before a rename
-                left_alone.append(f"{name}: left alone, an app with this name was renamed.")
+                notes.append(f"{name}: left alone, an app with this name was renamed.")
                 continue
             added.append(f"{name}: added.")
         elif app.is_deleted:
-            left_alone.append(f"{name}: left alone, it was deleted.")
+            notes.append(f"{name}: left alone, it was deleted.")
             continue
 
-        async with session_factory() as session:
-            has_developers = await developers.list_developers(session, app.id) or await session.scalar(
+        async with session_factory() as session, session.begin():
+            await lock_app(session, app.id)
+            had_developers = await developers.list_developers(session, app.id) or await session.scalar(
                 select(exists().where(AuditRecord.app_id == app.id, AuditRecord.action == "developer_removed"))
             )
+            if not had_developers:
+                await developers.add_developers(session, app.id, demo["developers"], admin_id, now)
+        if not had_developers:
+            added.append(f"{name}: developers added.")
+
+        async with session_factory() as session:
             with_budget = set(
                 await session.scalars(select(AiProvider.name).join(Budget).where(Budget.app_id == app.id))
             )
             has_had_key = await _has_had_key(session, app.id)
-
-        if not has_developers:
-            for developer_name, email in demo["developers"]:
-                await developers.add_developer(
-                    session_factory, app_id=app.id, name=developer_name, email=email, admin_id=admin_id, now=now
-                )
-            added.append(f"{name}: developers added.")
+            has_working_key = await session.scalar(
+                select(exists().where(GatewayKey.app_id == app.id, GatewayKey.is_cancelled.is_(False)))
+            )
         missing = {provider: amounts for provider, amounts in demo["budgets"].items() if provider not in with_budget}
         if missing:
             await set_budgets(session_factory, app.id, missing, admin_id, now)
             added.append(f"{name}: budgets added for {', '.join(missing)}.")
+        key_name = demo["key_name"]
         if not has_had_key:
-            plain_key = await keys.create_key(session_factory, app.id, admin_id, now)
-            if not env_path.exists():
-                shutil.copy(SURVEY_ENV.with_name(".env.example"), env_path)
-            set_key(env_path, demo["key_name"], plain_key, quote_mode="never")
-            added.append(f"{name}: new key saved as {demo['key_name']} in {env_path}.")
-    return added, left_alone
+            await _make_key(session_factory, app.id, admin_id, now, env_path, key_name, settings.port)
+            added.append(f"{name}: new key saved as {key_name} in {env_path}.")
+        elif has_working_key and not (env_path.exists() and dotenv_values(env_path).get(key_name)):
+            notes.append(f"{name}: show the key in the dashboard and paste it as {key_name} in {env_path}.")
 
 
 def use_demo_prices(settings_path: Path) -> bool:
-    """Change the settings file's "price_list: real" to demo, and nothing else in it. False if it has no such line."""
-    changed, count = re.subn(
-        r"(?m)^price_list:[ \t]*[\"']?real[\"']?(?=\s|$)",
-        f"price_list: {DEMO_PRICE_LIST}",
-        settings_path.read_text(encoding="utf-8"),
-    )
-    if count:
-        settings_path.write_text(changed, encoding="utf-8")
+    """Change the settings file's "price_list: real" to demo, and nothing else in it.
+
+    False if it has no such line, or the file can't be written.
+    """
+    try:
+        changed, count = re.subn(
+            r"(?m)^price_list:[ \t]*[\"']?real[\"']?(?=\s|$)",
+            f"price_list: {DEMO_PRICE_LIST}",
+            settings_path.read_text(encoding="utf-8"),
+        )
+        if count:
+            settings_path.write_text(changed, encoding="utf-8")
+    except OSError:
+        return False
     return bool(count)
 
 
 # No default paths, so that a test can't write the real files by leaving one out.
-async def set_up_demo(engine: AsyncEngine, settings: Settings, settings_path: Path, env_path: Path) -> list[str]:
-    """The demo data, and the demo price list if anything was missing.
+async def set_up_demo(
+    engine: AsyncEngine, settings: Settings, settings_path: Path, env_path: Path, report: list[str]
+) -> None:
+    """The demo data, and the demo price list if anything was added, also when a later step failed.
 
-    With nothing to add, the price list is left as it is: someone may have set it back on purpose.
+    With nothing added, the price list is left as it is: someone may have set it back on purpose.
+    `report` gets the lines to print, also when this raises.
     """
-    added, left_alone = await add_demo_data(engine, settings, env_path)
-    done = added + left_alone
+    added, notes = [], []
+    try:
+        await add_demo_data(engine, settings, env_path, added, notes)
+    finally:
+        report += added + notes
+        if added and settings.price_list != DEMO_PRICE_LIST:
+            if use_demo_prices(settings_path):
+                report.append(
+                    f"Demo prices set in {settings_path}. Restart the gateway to use them. "
+                    "settings.yaml is tracked by git, so it now shows as changed."
+                )
+            else:
+                report.append(f"Set 'price_list: {DEMO_PRICE_LIST}' in {settings_path} by hand, then restart the gateway.")
     if not added:
-        done.append(f"Nothing was missing. The price list is still '{settings.price_list}'.")
-    elif settings.price_list != DEMO_PRICE_LIST:
-        if use_demo_prices(settings_path):
-            done.append(f"Demo prices set in {settings_path}. Restart the gateway to use them.")
-        else:
-            done.append(f"Set 'price_list: {DEMO_PRICE_LIST}' in {settings_path} yourself, then restart the gateway.")
-    return done
+        report.append(f"Nothing was added. The price list is still '{settings.price_list}'.")
 
 
 async def main() -> int:
@@ -196,19 +238,22 @@ async def main() -> int:
     print(f"Database: {make_url(settings.database_url).render_as_string(hide_password=True)}", flush=True)
 
     engine = create_engine_for_url(settings.database_url)
+    report, error = [], None
     try:
-        done = await set_up_demo(engine, settings, get_settings_path(), SURVEY_ENV)
+        await set_up_demo(engine, settings, get_settings_path(), SURVEY_ENV, report)
     except (DemoError, DashboardError, KeySecretError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
+        error = str(exc)
     except (OSError, SQLAlchemyError) as exc:
         reason = str(getattr(exc, "orig", exc)).partition("\n")[0]
-        print(f"Error: {reason} Running this again adds what's still missing.", file=sys.stderr)
-        return 1
+        error = f"{reason} Running this again adds what's still missing."
     finally:
         await engine.dispose()
 
-    print("\n".join(done))
+    for line in report:
+        print(line)
+    if error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
     print("To see a key, open the app in the dashboard and show it (the look is saved in the audit).")
     return 0
 

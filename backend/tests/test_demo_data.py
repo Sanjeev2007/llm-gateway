@@ -4,9 +4,10 @@ from pathlib import Path
 from dotenv import dotenv_values
 import pytest
 
+from app.core.dashboard_errors import DashboardError
 from app.core.settings import load_settings
 from app.models import Base
-from scripts.demo_data import DemoError, set_up_demo
+from scripts.demo_data import DEMO_APPS, DemoError, set_up_demo
 from scripts.seed import seed
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import query_rows, run_sql, running_gateway, send, sign_up, write_settings_file
@@ -28,7 +29,9 @@ async def admin(engine, key_secret):
 
 async def run(engine, files) -> list[str]:
     settings_path, env_path = files
-    return await set_up_demo(engine, load_settings(settings_path), settings_path, env_path)
+    report = []
+    await set_up_demo(engine, load_settings(settings_path), settings_path, env_path, report)
+    return report
 
 
 async def everything(engine):
@@ -151,6 +154,66 @@ async def test_a_key_of_this_database_is_replaced(engine, admin, files):
     await run(engine, files)
 
     assert dotenv_values(env_path)["GATEWAY_KEY"] not in (old_key, None, "")
+
+
+async def test_a_key_that_cannot_be_written_is_not_saved_and_a_second_run_repairs_it(engine, admin, files, tmp_path):
+    settings_path, env_path = files
+    report = []
+
+    with pytest.raises(OSError):
+        await set_up_demo(engine, load_settings(settings_path), settings_path, tmp_path / "no-folder" / ".env", report)
+
+    assert await query_rows(engine, "SELECT count(*) FROM gateway_keys") == [(0,)]
+    # Survey chat was added before the failure, so the prices are switched all the same.
+    assert load_settings(settings_path).price_list == "demo"
+    assert "Survey chat: added." in report
+
+    await run(engine, files)
+
+    assert await query_rows(engine, "SELECT count(*) FROM gateway_keys") == [(2,)]
+    env = dotenv_values(env_path)
+    assert env["GATEWAY_KEY"] and env["REPORT_BUILDER_KEY"]
+
+
+async def test_a_settings_file_that_cannot_be_written_is_said(engine, admin, files):
+    settings_path, _ = files
+    settings_path.chmod(0o400)
+
+    report = await run(engine, files)
+
+    assert any("'price_list: demo'" in line and "by hand" in line for line in report)
+
+
+async def test_keys_the_env_lacks_are_asked_for(engine, admin, files):
+    _, env_path = files
+    await run(engine, files)
+    env_path.unlink()
+
+    report = await run(engine, files)
+
+    for name, key_name in (("Survey chat", "GATEWAY_KEY"), ("Report builder", "REPORT_BUILDER_KEY")):
+        assert f"{name}: show the key in the dashboard and paste it as {key_name} in {env_path}." in report
+    assert not env_path.exists()
+
+
+async def test_a_new_env_gets_the_port_of_the_settings(engine, admin, files, tmp_path):
+    _, env_path = files
+    settings_path = write_settings_file(tmp_path, database_url=TEST_DATABASE_URL, port=8123)
+
+    await run(engine, (settings_path, env_path))
+
+    assert dotenv_values(env_path)["GATEWAY_URL"] == "http://127.0.0.1:8123"
+
+
+async def test_developers_are_added_all_or_none(engine, admin, files, monkeypatch):
+    await seed(engine, "Survey chat")
+    twice = [("Priya Nair", "priya@example.com"), ("Tom Hale", "priya@example.com")]
+    monkeypatch.setitem(DEMO_APPS["Survey chat"], "developers", twice)
+
+    with pytest.raises(DashboardError):
+        await run(engine, files)
+
+    assert await query_rows(engine, "SELECT count(*) FROM developers") == [(0,)]
 
 
 async def test_without_an_admin_nothing_is_added(engine, key_secret, files):
