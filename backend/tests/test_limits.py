@@ -9,7 +9,9 @@ from app.core.errors import too_many_requests
 from app.core.key_lock import make_key
 from scripts.seed import seed
 from tests.helpers import (
+    FakeProvider,
     StoppedClock,
+    answers_with,
     budget_money,
     query_rows,
     refusal_of,
@@ -172,3 +174,63 @@ async def test_a_clock_put_back_does_not_block_the_app(client, engine, app_key):
     await _send_at(client, app_key, 3600)
 
     assert (await _send_at(client, app_key, 0)).status_code == 200
+
+
+# --- Task 75: tokens per minute ---
+
+
+@pytest.fixture
+def answers_with_30_tokens(client):
+    client.app.state.providers["northwind"] = answers_with(10, 20)
+
+
+@pytest.mark.usefixtures("answers_with_30_tokens")
+async def test_an_app_at_its_tokens_is_refused_until_enough_are_a_minute_old(client, engine, app_key):
+    await _set_limits(engine, max_tokens_per_minute=60)
+    # The second one starts under the limit, and reaches it: tokens aren't known before the reply.
+    assert (await _send_at(client, app_key, 0, 10)).status_code == 200
+
+    assert _limit_refusal_of(await _send_at(client, app_key, 25)) == _over("tokens", 35)
+    assert (await _send_at(client, app_key, 60)).status_code == 200
+    assert _limit_refusal_of(await _send_at(client, app_key, 61)) == _over("tokens", 9)
+
+
+@pytest.mark.usefixtures("answers_with_30_tokens")
+async def test_under_its_tokens_an_app_gets_an_answer(client, engine, app_key):
+    await _set_limits(engine, max_tokens_per_minute=61)
+    assert (await _send_at(client, app_key, 0, 10, 20)).status_code == 200
+
+
+@pytest.mark.usefixtures("answers_with_30_tokens")
+async def test_one_request_over_the_limit_blocks_the_app_for_a_minute(client, engine, app_key):
+    await _set_limits(engine, max_tokens_per_minute=1)
+    await _send_at(client, app_key, 0)
+
+    assert _limit_refusal_of(await _send_at(client, app_key, 1)) == _over("tokens", 59)
+    assert (await _send_at(client, app_key, 60)).status_code == 200
+
+
+@pytest.mark.usefixtures("answers_with_30_tokens")
+async def test_another_apps_tokens_do_not_count(client, engine, app_key):
+    other_key = await seed(engine, "Other")
+    await _set_limits(engine, max_tokens_per_minute=30)
+    await send(client, app_key)
+
+    assert (await send(client, app_key)).status_code == 429
+    assert (await send(client, other_key)).status_code == 200
+
+
+async def test_tokens_count_from_when_the_try_ended(client, engine, app_key):
+    class AnswersAfter50Seconds(FakeProvider):
+        async def stream_chat(self, model, messages, max_tokens=500):
+            _wait_until(client, 50)
+            async for chunk in super().stream_chat(model, messages, max_tokens):
+                yield chunk
+
+    client.app.state.providers["northwind"] = AnswersAfter50Seconds(*answers_with(10, 20).chunks)
+    await _set_limits(engine, max_tokens_per_minute=30)
+    await _send_at(client, app_key, 0)
+
+    # More than a minute after it was sent, but not after its reply.
+    assert _limit_refusal_of(await _send_at(client, app_key, 70)) == _over("tokens", 40)
+    assert (await _send_at(client, app_key, 110)).status_code == 200

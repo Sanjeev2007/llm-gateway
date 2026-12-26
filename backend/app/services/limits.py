@@ -2,13 +2,15 @@
 from datetime import datetime, timedelta
 import math
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import too_many_requests
-from app.models import App, GatewayKey, Request
+from app.models import App, GatewayKey, Request, RequestAttempt
 
 MINUTE = timedelta(minutes=1)
+# A try is given up on after a minute. This is well over it, and lets the database find the recent ones by its index.
+LONGEST_TRY = timedelta(minutes=2)
 
 
 def _seconds_until_a_minute_after(moment: datetime, now: datetime) -> int:
@@ -37,6 +39,30 @@ async def _check_requests(session: AsyncSession, app: App, now: datetime) -> Non
         raise too_many_requests("requests", _seconds_until_a_minute_after(fills_the_limit, now))
 
 
+async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
+    # Of the tries that ended in the last minute, each with the tokens of all that ended after it and its own.
+    # Tokens nobody knows, of a try cut off halfway, count as none.
+    tokens = func.coalesce(RequestAttempt.input_tokens, 0) + func.coalesce(RequestAttempt.output_tokens, 0)
+    tries = (
+        select(RequestAttempt.ended_at, func.sum(tokens).over(order_by=RequestAttempt.ended_at.desc()).label("tokens"))
+        .join(Request)
+        .join(GatewayKey)
+        .where(
+            GatewayKey.app_id == app.id,
+            RequestAttempt.created_at > now - MINUTE - LONGEST_TRY,
+            RequestAttempt.ended_at > now - MINUTE,
+            RequestAttempt.ended_at <= now,
+        )
+        .subquery()
+    )
+    # The newest try with which the limit is reached: once it's a minute old, what's left is under the limit.
+    fills_the_limit = await session.scalar(
+        select(func.max(tries.c.ended_at)).where(tries.c.tokens >= app.max_tokens_per_minute)
+    )
+    if fills_the_limit is not None:
+        raise too_many_requests("tokens", _seconds_until_a_minute_after(fills_the_limit, now))
+
+
 async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> None:
     """Refuse the request with a GatewayError if its app is at one of its limits.
 
@@ -45,3 +71,4 @@ async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> Non
     """
     app = await session.get_one(App, app_id)
     await _check_requests(session, app, now)
+    await _check_tokens(session, app, now)
