@@ -112,7 +112,14 @@ async def test_no_requests_give_zeros_and_no_rows(admin, engine):
     assert of_all.pop("apps") == []
     for usage in (of_all, of_app):
         assert [{**step, "starts_at": None} for step in usage.pop("series")] == [{"starts_at": None, **NOTHING}] * 31
-        assert usage == {"price_list": "real", "step": "day", "total": NOTHING, "models": [], "reasons": []}
+        assert usage == {
+            "price_list": "real",
+            "step": "day",
+            "total": NOTHING,
+            "before": None,
+            "models": [],
+            "reasons": [],
+        }
 
 
 async def test_an_apps_row_is_its_requests_added_up(admin, engine):
@@ -610,3 +617,42 @@ async def test_a_name_that_is_no_provider_is_refused(admin, engine):
 
     for address in ("/api/usage", f"/api/apps/{app_id}/usage"):
         assert refusal_of(await admin.get(address, params={"provider": "mistral"}))[:2] == (400, "bad_request")
+
+
+async def _answered(engine, key_id, sent_at, tokens, real):
+    await _add_request(engine, key_id, "done", _attempt(tokens, 0, real), sent_at=sent_at, took=tokens)
+
+
+@pytest.mark.parametrize("app_page", [False, True])
+async def test_before_is_the_period_just_as_long_right_before(admin, engine, app_page):
+    app_id, key_id = await _add_app(engine, "Pilot")
+    await _answered(engine, key_id, NOW, 100, "0.01")
+    await _answered(engine, key_id, NOW - MONTH, 500, "0.05")  # the first moment of the timeframe itself
+    await _answered(engine, key_id, NOW - MONTH - MINUTE, 200, "0.02")
+    await _answered(engine, key_id, NOW - 2 * MONTH, 300, "0.03")  # the period's first moment
+    await _answered(engine, key_id, NOW - 2 * MONTH - MINUTE, 400, "0.04")  # older than the period
+
+    usage = await _usage(admin, app_id if app_page else None)
+
+    assert usage["total"]["requests"] == 2
+    before = usage["before"]
+    assert (before["requests"], before["tokens_in"], before["real_cost"], before["p95_ms"]) == (2, 500, "0.05", 295)
+
+
+async def test_before_is_none_without_a_request_in_it(admin, engine):
+    _, key_id = await _add_app(engine, "Pilot")
+    await _answered(engine, key_id, NOW, 100, "0.01")
+
+    assert (await _usage(admin))["before"] is None
+
+
+async def test_before_keeps_to_the_picked_provider(admin, engine):
+    _, key_id = await _add_app(engine, "Pilot")
+    last_month = NOW - MONTH - MINUTE
+    openai, northwind = _attempt(10, 0, "0.01"), _attempt(20, 0, "0.02", provider="northwind", failed=True)
+    await _add_request(engine, key_id, "done", northwind, openai, sent_at=last_month)
+    await _add_request(engine, key_id, "done", _attempt(40, 0, "0.04", provider="northwind"), sent_at=last_month)
+
+    before = (await _usage(admin, provider="openai"))["before"]
+
+    assert (before["requests"], before["tokens_in"], before["real_cost"]) == (1, 10, "0.01")

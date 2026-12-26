@@ -1,7 +1,7 @@
 // The Usage page (task 153), inside the whole app with a stand-in gateway.
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { AppUsage, Usage, UsageStep, UsageTotals } from "../api";
+import type { AppUsage, BudgetBarOfApp, Usage, UsageStep, UsageTotals } from "../api";
 import {
   ADMIN,
   VIEWER,
@@ -45,6 +45,7 @@ const report = (more: Partial<Usage> = {}): Usage => ({
   price_list: "demo",
   step: "day",
   total: TOTAL,
+  before: null,
   series: DAYS,
   models: [
     {
@@ -683,5 +684,113 @@ describe("Usage page: the provider", () => {
     expect(heading("No usage in this timeframe")).toBeInTheDocument();
     expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
     expect(list()).toHaveTextContent("Northwind AI");
+  });
+});
+
+describe("Usage page: the change from the period before", () => {
+  const under = (label: string) => {
+    const [box] = screen.getAllByText(label).flatMap((text) => text.closest<HTMLElement>(".tile") ?? []);
+    return box.querySelector(".tile-under")!.textContent;
+  };
+
+  it("says in each tile how far it is from the period before, in the Live map's words", async () => {
+    // 648 requests after 600, 17,139 tokens after 20,000, $1.9358 after $1.5, 3.9 s after 4.2 s.
+    const before = { ...TOTAL, requests: 600, tokens_in: 12000, tokens_out: 8000, demo_cost: "1.5", p95_ms: 4200 };
+    await openUsage(answer(report({ before })));
+
+    expect(under("Cost (demo)")).toBe("▲ 29% vs the 30 days before");
+    expect(under("Tokens")).toBe("▼ 14% vs the 30 days before");
+    expect(under("Requests")).toBe("▲ 8% vs the 30 days before");
+    expect(under("Reply time, p95")).toBe("▼ 0.3 s vs the 30 days before");
+  });
+
+  it("compares nothing without a period before", async () => {
+    await openUsage();
+
+    for (const label of ["Cost (demo)", "Tokens", "Requests", "Reply time, p95"]) expect(under(label)).toBe("");
+  });
+
+  it("compares nothing with a cost or a reply time that wasn't there", async () => {
+    await openUsage(answer(report({ before: { ...TOTAL, demo_cost: "0", p95_ms: null } })));
+
+    expect(under("Cost (demo)")).toBe("");
+    expect(under("Reply time, p95")).toBe("");
+    expect(under("Requests")).toBe("0% vs the 30 days before");
+  });
+});
+
+describe("Usage page: the budgets of all apps", () => {
+  const bar = (name: string, more: Partial<BudgetBarOfApp> = {}): BudgetBarOfApp => ({
+    app: { id: 7, name },
+    provider: "openai",
+    monthly_amount: "50.00",
+    spent: "20.00",
+    reserved: "1.00",
+    left: "30.00",
+    alert_amount: "5.00",
+    runs_out_on: "2027-01-03",
+    next_top_up_on: "2027-01-14",
+    ...more,
+  });
+  const bars = (budgets: BudgetBarOfApp[], more = false) => answer({ budgets, more });
+  const openWith = async (replies: Record<string, Reply[]>) => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], ...replies });
+    await open("/usage");
+    return fetch;
+  };
+
+  it("has a bar with the money in words and when it runs out, in the gateway's order", async () => {
+    await openWith({
+      "/api/usage/budgets?show=12": [
+        bars([
+          bar("Fast"),
+          bar("Safe", { runs_out_on: "2027-02-01" }),
+          bar("Quiet", { runs_out_on: null, alert_amount: null }),
+          bar("Empty", { left: "0.00" }),
+        ]),
+      ],
+    });
+
+    const money = "$30.00 left · $20.00 spent · $1.00 reserved";
+    expect(tableOf("Budget this month").map((cells) => cells.slice(0, 3))).toEqual([
+      ["FFastOpenAI", `${money} · alert at $5.00`, "Runs out on 3 Jan 2027"],
+      ["SSafeOpenAI", `${money} · alert at $5.00`, "Lasts until the top-up on 14 Jan 2027"],
+      ["QQuietOpenAI", `${money} · no alert`, ""],
+      ["EEmptyOpenAI", "$0.00 left · $20.00 spent · $1.00 reserved · alert at $5.00", "Nothing left"],
+    ]);
+    // $29 of $50 is left and free, $1 is reserved, and the alert is at $5.
+    const first = card("Budget this month").getAllByRole("row")[1];
+    const widths = [...first.querySelectorAll<HTMLElement>(".bar i")].map((part) => Math.round(parseFloat(part.style.width)));
+    expect(widths).toEqual([58, 2]);
+    expect(first.querySelector<HTMLElement>(".bar u")!.style.left).toBe("10%");
+  });
+
+  it("shows 12, and more after Load more", async () => {
+    const fetch = await openWith({
+      "/api/usage/budgets?show=12": [bars([bar("Pilot")], true)],
+      "/api/usage/budgets?show=51": [bars([bar("Pilot"), bar("Other", { app: { id: 8, name: "Other" } })])],
+    });
+
+    await press("Load more");
+
+    expect(callsTo(fetch, "/api/usage/budgets?show=51")).toHaveLength(1);
+    expect(tableOf("Budget this month")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("is there also when the timeframe has no usage, and opens the app", async () => {
+    const empty = report({ total: { ...TOTAL, requests: 0 }, apps: [] });
+    await openWith({ [MONTH]: [answer(empty)], "/api/usage/budgets?show=12": [bars([bar("Pilot")])] });
+
+    expect(card("Budget this month").getByRole("link", { name: /Pilot/ })).toHaveAttribute("href", "/apps/7");
+  });
+
+  it("is left out without a budget, and says when it can't be asked", async () => {
+    await openWith({ "/api/usage/budgets?show=12": [unreachable, bars([])] });
+
+    await press("Try again");
+
+    expect(heading("Budget this month")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 });

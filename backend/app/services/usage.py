@@ -1,17 +1,35 @@
 """The usage numbers: the request log of a timeframe added up, for all apps or for one."""
-from collections.abc import Mapping
-from datetime import datetime, timedelta
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from itertools import groupby
 
-from sqlalchemy import ARRAY, ColumnElement, DateTime, and_, cast, desc, func, literal_column, select, true, tuple_
+from sqlalchemy import (
+    ARRAY,
+    ColumnElement,
+    DateTime,
+    Row,
+    Select,
+    and_,
+    cast,
+    desc,
+    func,
+    literal_column,
+    select,
+    true,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import day_start
+from app.core.errors import PROVIDER_LABELS
 from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
-from app.models import AiProvider, App, GatewayKey, Request, RequestAttempt
+from app.models import AiProvider, App, Budget, BudgetMonth, GatewayKey, Request, RequestAttempt
 from app.models.providers import provider_id
 from app.services.app_lookup import find_app
 from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms, tried_at
+from app.services.top_ups import bring_due_budgets_up_to_date, month_left, next_top_up_date
 
 TOP_REASONS = 10
 
@@ -67,26 +85,14 @@ def _step_starts(step: str, start: datetime, end: datetime) -> list[datetime]:
     return starts
 
 
-async def _total_steps_and_apps(
-    session: AsyncSession,
-    sent: list[ColumnElement[bool]],
-    counted_tries: list[ColumnElement[bool]],
-    starts: list[datetime],
-    cost: str,
-) -> tuple[dict, list[dict], list[dict]]:
-    """All the numbers of these requests: together, for every step (also one without a request), and for every app
-    that sent any, also a deleted one. Highest cost first, and made-up keys as one row, the last."""
+def _added_up(counted_tries: list[ColumnElement[bool]], *columns: ColumnElement) -> Select:
+    """`columns`, and the numbers of requests added up. The caller says which requests, and how they're grouped."""
     # Each request's attempts are added up first: joined as they are, a request with two attempts would count twice.
     attempts = select(*ATTEMPT_SUMS).where(RequestAttempt.request_id == Request.id, *counted_tries).lateral()
     answered = Request.status == "done"
-    found = await session.execute(
+    return (
         select(
-            func.width_bucket(Request.created_at, cast(starts, ARRAY(DateTime(timezone=True)))).label("step"),
-            (func.grouping(App.id) == 0).label("is_app"),
-            App.id,
-            App.name,
-            App.is_deleted,
-            func.max(Request.created_at).label("last_request"),
+            *columns,
             func.count().label("requests"),
             counted("done"),
             counted("refused"),
@@ -96,9 +102,31 @@ async def _total_steps_and_apps(
             func.percentile_cont(0.95).within_group(TOOK).filter(answered).label("p95_ms"),
         )
         .select_from(Request)
+        .join(attempts, true())  # always one row, of empty values when there's no attempt
+    )
+
+
+async def _total_steps_and_apps(
+    session: AsyncSession,
+    sent: list[ColumnElement[bool]],
+    counted_tries: list[ColumnElement[bool]],
+    starts: list[datetime],
+    cost: str,
+) -> tuple[dict, list[dict], list[dict]]:
+    """All the numbers of these requests: together, for every step (also one without a request), and for every app
+    that sent any, also a deleted one. Highest cost first, and made-up keys as one row, the last."""
+    found = await session.execute(
+        _added_up(
+            counted_tries,
+            func.width_bucket(Request.created_at, cast(starts, ARRAY(DateTime(timezone=True)))).label("step"),
+            (func.grouping(App.id) == 0).label("is_app"),
+            App.id,
+            App.name,
+            App.is_deleted,
+            func.max(Request.created_at).label("last_request"),
+        )
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
         .outerjoin(App, App.id == GatewayKey.app_id)
-        .join(attempts, true())  # always one row, of empty values when there's no attempt
         .where(*sent)
         # The three in one go: reading the requests is what takes long. () is all of them together, and that row
         # is there even without a request.
@@ -121,6 +149,20 @@ async def _total_steps_and_apps(
         if row["is_app"]
     ]
     return total, series, apps
+
+
+async def _before(
+    session: AsyncSession,
+    sent: list[ColumnElement[bool]],
+    counted_tries: list[ColumnElement[bool]],
+    start: datetime,
+    end: datetime,
+) -> dict | None:
+    """The numbers of the period just as long that ends where this one starts. None without a request in it."""
+    earlier = and_(Request.created_at >= start - (end - start), Request.created_at < start)
+    found = await session.execute(_added_up(counted_tries).where(*sent, earlier))
+    row = found.mappings().one()
+    return _as_sent(row) if row["requests"] else None
 
 
 async def _models(
@@ -183,12 +225,13 @@ async def describe_usage(
     provider: str | None = None,
 ) -> dict:
     """What arrived from `start` to `end`, both moments included, added up. With an app: only what that app sent,
-    and without "apps". With a provider: only the requests tried there, and of their tries only those."""
+    and without "apps". With a provider: only the requests tried there, and of their tries only those.
+    "before" is the same for the period right before, as long as this one."""
     async with session_factory() as session:
         # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
         # in one part of the answer and not in another.
         await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-        sent = [Request.created_at.between(start, end)]
+        sent = []  # which requests, whenever they arrived
         if app_id is not None:
             await find_app(session, app_id)
             sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
@@ -197,6 +240,8 @@ async def describe_usage(
         if provider is not None:
             counted_tries.append(RequestAttempt.ai_provider_id == provider_id(provider))
             sent.append(tried_at(provider))
+        before = await _before(session, sent, counted_tries, start, end)
+        sent.append(Request.created_at.between(start, end))
         step = _step_for(end - start)
         cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
         starts = _step_starts(step, start, end)
@@ -205,6 +250,7 @@ async def describe_usage(
             "price_list": price_list,
             "step": step,
             "total": total,
+            "before": before,
             "series": series,
             "models": await _models(session, sent, provider, cost),
             "reasons": await _reasons(session, sent, total["refused"] + total["failed"]),
@@ -212,3 +258,79 @@ async def describe_usage(
         if app_id is None:
             usage["apps"] = apps
     return usage
+
+
+def _budget_bar(months: Sequence[Row], today: date) -> tuple[tuple, dict] | None:
+    """One budget's bar, with the numbers of the app's Budgets section, and what gives it its place: the budget
+    whose money is gone first comes first. None if it counts as no budget. `months` is all of them, oldest first.
+    """
+    current = months[-1]
+    held = sum(month.reserved_amount for month in months[:-1])  # by requests still waiting from before a top-up
+    left = month_left(current) + held
+    if current.monthly_amount <= 0 and left <= 0:
+        return None
+
+    top_up_on = next_top_up_date(months)
+    month_is_over = top_up_on <= today  # no new month was added: the budget has stopped, or is $0
+    spent = Decimal(0) if month_is_over else current.spent_amount
+    # Spent per day since this month began, today not counted. A month that began today has no "per day" yet.
+    days = (today - current.month_starts_on).days
+    days_left = None
+    if left <= 0 and not month_is_over:
+        days_left = Decimal(0)
+    elif spent > 0 and days > 0:
+        days_left = left * days / spent
+    # The cap keeps a tiny spend from giving a date past the last one there is.
+    runs_out_on = None if days_left is None else today + timedelta(days=min(int(days_left), 36500))
+    next_top_up_on = None if month_is_over or current.monthly_amount <= 0 else top_up_on
+
+    # Money that lasts until the top-up doesn't run out, so it comes behind all that does.
+    lasts = runs_out_on is None or (next_top_up_on is not None and runs_out_on >= next_top_up_on)
+    place = (
+        lasts,
+        Decimal("Infinity") if days_left is None else days_left,
+        current.name.lower(),
+        list(PROVIDER_LABELS).index(current.provider),
+    )
+    return place, {
+        "app": {"id": current.app_id, "name": current.name},
+        "provider": current.provider,
+        "monthly_amount": money_text(current.monthly_amount),
+        "spent": money_text(spent),
+        "reserved": money_text(current.reserved_amount + held),
+        "left": money_text(left),
+        "alert_amount": money_text(current.alert_below_amount),
+        "runs_out_on": runs_out_on,
+        "next_top_up_on": next_top_up_on,
+    }
+
+
+async def describe_budget_bars(session_factory: async_sessionmaker[AsyncSession], today: date, show: int) -> dict:
+    """The first `show` budgets of the apps that aren't deleted, and whether there are more."""
+    await bring_due_budgets_up_to_date(session_factory, today)
+    # Every budget in one go: which run out first is only known once all are worked out.
+    query = (
+        select(
+            Budget.id.label("budget_id"),
+            App.id.label("app_id"),
+            App.name,
+            AiProvider.name.label("provider"),
+            Budget.monthly_amount,
+            Budget.alert_below_amount,
+            BudgetMonth.month_starts_on,
+            BudgetMonth.carried_over_amount,
+            BudgetMonth.added_amount,
+            BudgetMonth.spent_amount,
+            BudgetMonth.reserved_amount,
+        )
+        .join(App, App.id == Budget.app_id)
+        .join(AiProvider, AiProvider.id == Budget.ai_provider_id)
+        .join(BudgetMonth, BudgetMonth.budget_id == Budget.id)
+        .where(~App.is_deleted)
+        .order_by(Budget.id, BudgetMonth.month_starts_on, BudgetMonth.id)
+    )
+    async with session_factory() as session:
+        rows = (await session.execute(query)).all()
+    bars = [_budget_bar(list(months), today) for _, months in groupby(rows, key=lambda row: row.budget_id)]
+    in_order = sorted((bar for bar in bars if bar), key=lambda bar: bar[0])
+    return {"budgets": [bar for _, bar in in_order[:show]], "more": len(in_order) > show}

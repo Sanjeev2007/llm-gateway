@@ -46,7 +46,26 @@
     & .tile {
       overflow-wrap: anywhere;
       /* The small line at the bottom, so that all stand level also when one tile's note takes two lines. */
-      grid-template-rows: auto auto 1fr auto;
+      grid-template-rows: auto auto auto 1fr auto;
+    }
+
+    /* The change from the period before, as on the Live map. It keeps its place when there's none. */
+    & .tile-under {
+      min-height: 1.5em;
+      line-height: 1.5;
+
+      & > span {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      & > .good {
+        color: var(--ok);
+      }
+
+      & > .bad {
+        color: var(--red);
+      }
     }
 
     /* A line keeps its place when there's nothing to say, and the small lines of all tiles stand level: as high as

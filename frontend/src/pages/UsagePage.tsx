@@ -13,6 +13,7 @@ import { useProvider } from "../shared/ProviderPicker";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import type { Timeframe } from "../shared/TimeframePicker";
+import AllBudgets from "./usage/AllBudgets";
 import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
 import { costOf, formatUsageCost } from "./usage/usageWords";
 import "./UsagePage.css";
@@ -43,6 +44,8 @@ export default function UsagePage() {
               {usage.apps.length > 0 && (
                 <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} provider={provider} />
               )}
+              {/* Of this budget month, whatever is picked above. */}
+              <AllBudgets />
             </>
           )}
         </UsageOfTimeframe>

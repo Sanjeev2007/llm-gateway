@@ -306,6 +306,7 @@ export interface UsageReport {
   price_list: PriceList;
   step: "5-minutes" | "hour" | "day" | "month"; // how long a step of `series` is
   total: UsageTotals;
+  before: UsageTotals | null; // the period right before, just as long. null: it had no request
   series: UsageStep[]; // every step of the timeframe, oldest first
   models: ModelUsage[]; // highest cost first
   reasons: UsageReason[]; // most frequent first
@@ -313,6 +314,24 @@ export interface UsageReport {
 
 export interface Usage extends UsageReport {
   apps: AppUsage[]; // highest cost first, made-up keys last
+}
+
+// One app's budget at one provider, in this budget month.
+export interface BudgetBarOfApp {
+  app: AppName;
+  provider: Provider;
+  monthly_amount: string;
+  spent: string;
+  reserved: string;
+  left: string; // with what's reserved
+  alert_amount: string | null;
+  runs_out_on: string | null; // at this month's rate. null: nothing to say
+  next_top_up_on: string | null;
+}
+
+export interface BudgetBars {
+  budgets: BudgetBarOfApp[]; // those that run out first are first
+  more: boolean;
 }
 
 type GatewayErrorType =
@@ -621,6 +640,10 @@ const usageQuery = (timeframe: Timeframe, provider?: Provider) =>
 
 export function getUsage(timeframe: Timeframe, provider?: Provider) {
   return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
+}
+
+export function getBudgetBars(show: number) {
+  return callGateway<BudgetBars>("GET", `/api/usage/budgets?show=${show}`);
 }
 
 export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider) {

@@ -3,10 +3,11 @@ from datetime import datetime
 
 from fastapi import APIRouter, Request
 
+from app.core.db import PositiveInteger
 from app.core.timeframe import timeframe_or
 from app.schemas.providers import Provider
 from app.services.app_lookup import AppId
-from app.services.usage import describe_usage
+from app.services.usage import describe_budget_bars, describe_usage
 
 router = APIRouter()
 
@@ -17,6 +18,12 @@ async def show_usage(
 ) -> dict:
     state = request.app.state
     return await describe_usage(state.session_factory, state.settings.price_list, *span, provider=provider)
+
+
+@router.get("/usage/budgets")
+async def show_budgets(request: Request, show: PositiveInteger = 12) -> dict:
+    state = request.app.state
+    return await describe_budget_bars(state.session_factory, state.clock.today(), show)
 
 
 @router.get("/apps/{app_id}/usage")

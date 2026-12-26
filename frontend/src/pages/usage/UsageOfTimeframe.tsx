@@ -2,6 +2,7 @@
 import { useCallback, type ReactNode } from "react";
 import type { Provider, UsageReport } from "../../api";
 import { LoadingCards } from "../../shared/LoadingCards";
+import { periodWords } from "../../shared/periodWords";
 import { NotCounted, ProviderPicker } from "../../shared/ProviderPicker";
 import { TimeframePicker, isLongerThanADay, isRunning, useTimeframe, type Timeframe } from "../../shared/TimeframePicker";
 import { Unreachable } from "../../shared/Unreachable";
@@ -52,7 +53,11 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
         {page.data.provider && <NotCounted />}
         {report.total.requests ? (
           <>
-            <UsageTiles {...report} running={isRunning(page.data.timeframe)} />
+            <UsageTiles
+              {...report}
+              running={isRunning(page.data.timeframe)}
+              beforeWords={periodWords(page.data.timeframe).before}
+            />
             <UsageGraphs
               page={name}
               report={report}

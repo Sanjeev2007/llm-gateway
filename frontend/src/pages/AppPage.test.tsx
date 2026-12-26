@@ -1323,6 +1323,7 @@ const usage = (changes: Partial<UsageTotals> = {}): UsageReport => ({
   price_list: "real",
   step: "day",
   total: { ...TOTAL, ...changes },
+  before: null,
   series: [{ ...TOTAL, ...changes, starts_at: "2026-12-23T00:00:00+05:30" }],
   models: [],
   reasons: [],
