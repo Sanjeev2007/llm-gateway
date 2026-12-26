@@ -80,7 +80,7 @@ async def test_what_openai_is_sent_has_thinking_off_and_no_extras(openai_app_key
         "stream": True,
         "stream_options": {"include_usage": True},
     }
-    assert set(sent.extensions["timeout"].values()) == {None}  # a silent provider is waited for
+    assert set(sent.extensions["timeout"].values()) == {None}  # the gateway has its own, for the words
     assert sent.headers["authorization"] == f"Bearer {PRETEND_KEY}"
     assert PRETEND_KEY not in response.text
 

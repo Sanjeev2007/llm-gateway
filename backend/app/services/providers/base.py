@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
+import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from app.core.key_cleaning import without_real_keys
+from app.core.settings import ReplyTimeouts
 from app.core.text import clean_text
 
 
@@ -38,6 +40,25 @@ class ProviderResult:
     finish_reason: str = "stop"
 
 
+async def _in_time(pieces: AsyncIterator[ProviderChunk], timeouts: ReplyTimeouts) -> AsyncIterator[ProviderChunk]:
+    """The pieces of a reply as they come, until the provider is silent for too long.
+
+    Only words count, not the signs of life that a provider sends without any. Giving up stops the provider's code where
+    it waits. That closes the connection, so the provider stops writing and charging."""
+    words_by = asyncio.get_running_loop().time() + timeouts.first_words
+    while True:
+        try:
+            async with asyncio.timeout_at(words_by):
+                piece = await anext(pieces)
+        except StopAsyncIteration:
+            return
+        except TimeoutError:
+            raise ProviderError(f"no words within {timeouts.first_words:g} seconds (timeout)", "silent") from None
+        if piece.text:
+            words_by = None
+        yield piece
+
+
 class Provider(ABC):
     @abstractmethod
     def stream_chat(
@@ -49,7 +70,11 @@ class Provider(ABC):
         """Close what the provider holds open, when the gateway stops."""
 
     async def chat(
-        self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
+        self,
+        model: str,
+        messages: list[dict[str, str]],
+        max_tokens: int = 500,
+        timeouts: ReplyTimeouts | None = None,
     ) -> ProviderResult:
         """Collect the pieces into one full reply. Any failure comes out as a ProviderError.
 
@@ -60,7 +85,8 @@ class Provider(ABC):
         finish_reason = "stop"
 
         try:
-            async for chunk in self.stream_chat(model, messages, max_tokens=max_tokens):
+            in_pieces = self.stream_chat(model, messages, max_tokens=max_tokens)
+            async for chunk in _in_time(in_pieces, timeouts or ReplyTimeouts()):
                 if chunk.text:
                     pieces.append(chunk.text)
                 if chunk.tokens_in is not None:

@@ -4,6 +4,9 @@ database_url: postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway
 price_list: real
 short_reply_limit: 500
 long_reply_limit: 4000
+# Seconds a provider gets before its backup is asked.
+reply_timeouts:
+  first_words: 10
 
 models:
   gpt-6-luna:

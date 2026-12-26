@@ -77,7 +77,7 @@ class HttpProvider(Provider):
 
     def __init__(self, api_key: str, base_url: str) -> None:
         self.api_key = api_key
-        # No timeout: in Phase 1 the gateway waits for a silent provider. Giving up on one is Phase 2.
+        # No timeout of its own: base.py gives up on a silent provider, by the words and not by what's sent.
         self.client = httpx.AsyncClient(base_url=base_url, timeout=None)
 
     async def close(self) -> None:

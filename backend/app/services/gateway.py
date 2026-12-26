@@ -129,7 +129,10 @@ async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple
         model = tries[-1].model
         try:
             result = await state.providers[model.provider].chat(
-                model=model.name, messages=request.chat.messages, max_tokens=request.chat.max_tokens
+                model=model.name,
+                messages=request.chat.messages,
+                max_tokens=request.chat.max_tokens,
+                timeouts=state.settings.reply_timeouts,
             )
             return tries[-1], result
         except ProviderError as failure:
