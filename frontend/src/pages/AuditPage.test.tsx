@@ -55,7 +55,8 @@ function audit(replies: Record<string, Reply[]>) {
 /** Each row's "What", top to bottom. */
 const listed = () => screen.queryAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[3]?.textContent);
 
-fakeTimersForEachTest();
+// A day of the records' year: from the next one on, "When" would say the year too.
+fakeTimersForEachTest(new Date("2026-12-23T12:00:00Z"));
 
 describe("Audit page", () => {
   it("shows the five columns, and the gateway where nobody did it", async () => {

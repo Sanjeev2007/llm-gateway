@@ -7,9 +7,11 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app.core.errors import GatewayError, provider_failed
+from app.models import App
 from app.schemas.chat_format import format_reply, parse_chat_request
 from app.services.budgets import reserve_for_request, settle_request
 from app.services.key_check import KeyMatch, check_key, find_key, key_from_header
+from app.services.limits import check_limits
 from app.services.outages import choose_model
 from app.services.providers.base import ProviderError
 from app.services.request_attempts import fail_attempt, finish_attempt, start_attempt
@@ -52,6 +54,10 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
 
         # Check, reserve and save as started in one transaction so reserved and requests never drift.
         async with state.session_factory() as session, session.begin():
+            # One request of an app at a time from here. Whoever locks both takes the app first, then its budgets.
+            # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
+            await session.get(App, key.app_id, with_for_update={"key_share": True})
+            await check_limits(session, key.app_id, state.clock.now())
             reservation = await reserve_for_request(
                 session,
                 app_id=key.app_id,
