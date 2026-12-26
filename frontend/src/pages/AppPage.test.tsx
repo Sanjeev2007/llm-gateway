@@ -693,13 +693,17 @@ describe("an app's page: budgets", () => {
     expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
   });
 
+  const warned = (changes: Partial<AppDetails["budgets"][number]>) => budget({ in_warning: true, ...changes });
   it.each([
-    ["low", { in_warning: true, left: "10.00", alert_amount: "10.00" }, "Low"],
-    ["stopped with money left", { in_warning: true, left: "50.00", alert_amount: "10.00" }, "Top-ups stopped"],
-    ["stopped with no alert amount", { in_warning: true, alert_amount: null }, "Top-ups stopped"],
-    ["with no alert", { in_warning: false, left: "1.00", alert_amount: "10.00" }, null],
-  ])("marks a budget that's %s", async (_, changes, mark) => {
-    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [budget(changes)] }))] });
+    ["low", warned({ left: "10.00" }), "Low"],
+    // A $0 one gets no new month either, but it hasn't stopped.
+    ["low at $0 a month, its month over", allEnded(warned({ monthly_amount: "0.00", left: "5.00" })), "Low"],
+    ["stopped with money left", allEnded(warned({ left: "50.00" })), "Top-ups stopped"],
+    ["stopped with less left than its alert amount", allEnded(warned({ left: "1.00" })), "Top-ups stopped"],
+    ["stopped with no alert amount", allEnded(warned({ alert_amount: null })), "Top-ups stopped"],
+    ["with no alert", budget({ left: "1.00" }), null],
+  ])("marks a budget that's %s", async (_, one, mark) => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [one] }))] });
 
     await open(PAGE);
 

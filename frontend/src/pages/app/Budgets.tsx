@@ -37,10 +37,11 @@ function drop(typed: Typed, provider: Provider, box: Box): Typed {
   return { ...typed, [provider]: boxes };
 }
 
-// The mark on a budget that has an alert. The gateway says that it does, and this only picks the word.
-function Warning({ budget: { left, alert_amount } }: { budget: AppBudget }) {
-  const low = alert_amount !== null && Number(left) <= Number(alert_amount);
-  return <span className="pill warn">{low ? "Low" : "Top-ups stopped"}</span>;
+// The mark on a budget that has an alert. The gateway says that it does, and this only picks the word. One that gets
+// top-ups and whose newest month is over has stopped, and is only that. Every other one with an alert is low.
+function Warning({ budget: { monthly_amount, months } }: { budget: AppBudget }) {
+  const stopped = Number(monthly_amount) > 0 && months[0].ended;
+  return <span className="pill warn">{stopped ? "Top-ups stopped" : "Low"}</span>;
 }
 
 // Each provider's monthly amount and alert level, what's left of it, and the months gone by.
