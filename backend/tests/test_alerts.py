@@ -184,15 +184,21 @@ async def test_top_ups_that_go_on_or_were_never_wanted_havent_stopped(admin, eng
     assert await _kinds(admin) == []
 
 
-async def test_a_budget_can_be_both_low_and_stopped(admin, engine):
-    # 3 months of $50, with $140 spent.
+async def test_a_stopped_budget_with_little_left_is_only_stopped_also_after_its_raised(admin, engine):
+    # 3 months of $50, with $140 spent: what's left is at the alert amount.
     await _set_budget(engine, alert=10, months=[(NEVER_USED_SINCE, 140)])
-    assert await _alerts(admin) == {"alerts": [LOW, STOPPED], "more": 0}
+    assert await _alerts(admin) == {"alerts": [STOPPED], "more": 0}
+
+    await _change_budget(admin, monthly_amount="60")  # adds nothing until a request starts it again
+    [budget] = (await admin.get("/api/apps/1")).json()["budgets"]
+    assert (budget["left"], budget["in_warning"]) == ("10.00", True)
+    assert await _alerts(admin) == {"alerts": [STOPPED], "more": 0}
 
 
-async def test_a_deleted_app_has_no_alerts(admin, engine):
-    await _set_budget(engine, alert=10, months=[(NEVER_USED_SINCE, 140)])
-    assert len(await _kinds(admin)) == 2
+@pytest.mark.parametrize(("month", "kind"), [((TODAY, 45), "low_budget"), ((NEVER_USED_SINCE, 0), "top_ups_stopped")])
+async def test_a_deleted_app_has_no_alerts(admin, engine, month, kind):
+    await _set_budget(engine, alert=10, months=[month])
+    assert await _kinds(admin) == [kind]
     await run_sql(engine, "UPDATE apps SET is_deleted = true")
     assert await _kinds(admin) == []
     assert (await admin.get("/api/apps/1")).json()["budgets"][0]["in_warning"] is False
