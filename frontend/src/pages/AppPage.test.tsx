@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { AppDetails, UsageReport, UsageTotals } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
@@ -628,6 +628,7 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
   alert_amount: "10.00",
   left: "72.15",
   reserved: "1.10",
+  in_warning: false,
   months: [
     { starts_on: "2026-12-23", added: "50.00", spent: "3.50", ended: false },
     { starts_on: "2026-11-23", added: "50.00", spent: "24.35", ended: true },
@@ -690,6 +691,77 @@ describe("an app's page: budgets", () => {
     await open(PAGE);
 
     expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
+  });
+
+  const warned = (changes: Partial<AppDetails["budgets"][number]>) => budget({ in_warning: true, ...changes });
+  it.each([
+    ["low", warned({ left: "10.00" }), "Low"],
+    // A $0 one gets no new month either, but it hasn't stopped.
+    ["low at $0 a month, its month over", allEnded(warned({ monthly_amount: "0.00", left: "5.00" })), "Low"],
+    ["stopped with money left", allEnded(warned({ left: "50.00" })), "Top-ups stopped"],
+    ["stopped with less left than its alert amount", allEnded(warned({ left: "1.00" })), "Top-ups stopped"],
+    ["stopped with no alert amount", allEnded(warned({ alert_amount: null })), "Top-ups stopped"],
+    ["with no alert", budget({ left: "1.00" }), null],
+  ])("marks a budget that's %s", async (_, one, mark) => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [one] }))] });
+
+    await open(PAGE);
+
+    expect(document.querySelector(".budgets .pill.warn")?.textContent ?? null).toBe(mark);
+  });
+
+  const LINKS = {
+    budgets: { kind: "low_budget", provider: "openai", left: "1.00", alert_amount: "2.00" },
+    limits: { kind: "app_limited", limit: "max_running" },
+  };
+
+  // The app's page, with one alert about it, and each heading that was scrolled to.
+  async function openWithAlert(part: keyof typeof LINKS, address: string, ...pages: Reply[]) {
+    const scrolled: string[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.id);
+    };
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
+    const alert = { key: "a", app: { id: 1, name: "Survey chat" }, ...LINKS[part] };
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: pages,
+      "/api/apps/1/usage?timeframe=1-month": [answer(usage())],
+      "/api/alerts": [answer({ alerts: [alert], more: 0 })],
+    });
+    await open(address);
+    const follow = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+      await pass(50);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Notifications" })).getByRole("link"));
+      await pass(500);
+    };
+    return { fetch, scrolled, follow };
+  }
+
+  it.each(["budgets", "limits"] as const)("scrolls to the %s when opened at an address that asks for them", async (part) => {
+    const { fetch, scrolled } = await openWithAlert(part, `/apps/1?tab=settings#${part}`, answer(app()));
+
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(1);
+  });
+
+  it.each(["budgets", "limits"] as const)("shows the %s, loaded anew, when an alert's link is followed", async (part) => {
+    const fresh = app({ budgets: [budget({ in_warning: true, left: "1.00", alert_amount: "2.00" })] });
+    const { fetch, scrolled, follow } = await openWithAlert(part, "/apps/1", answer(app()), answer(fresh));
+    expect(screen.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+
+    await follow();
+
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(2);
+    expect(document.querySelector(".budgets .pill.warn")).toHaveTextContent("Low");
+
+    // Again, on the part it leads to.
+    await follow();
+    expect(scrolled).toEqual([part, part]);
+    expect(callsTo(fetch, APP)).toHaveLength(3);
   });
 
   it("says once when a new monthly amount counts", async () => {
@@ -1323,6 +1395,7 @@ const usage = (changes: Partial<UsageTotals> = {}): UsageReport => ({
   price_list: "real",
   step: "day",
   total: { ...TOTAL, ...changes },
+  before: null,
   series: [{ ...TOTAL, ...changes, starts_at: "2026-12-23T00:00:00+05:30" }],
   models: [],
   reasons: [],
@@ -1575,5 +1648,115 @@ describe("an app's page: budget this month", () => {
     expect(heading("No usage in this timeframe")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Timeframe" })).toBeInTheDocument();
     expect(thisMonth("OpenAI")).toContain("$72.15 left");
+  });
+});
+
+describe("an app's page: limits", () => {
+  const LIMITS_PATH = `${APP}/limits`;
+  const saved = { requests_per_minute: 30, tokens_per_minute: 60000, max_running: 5 };
+
+  it("shows the three, says they apply straight away, and has no Save before a change", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+
+    await open(PAGE);
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(box("Tokens per minute")).toHaveValue("60000");
+    expect(box("Most running at once")).toHaveValue("5");
+    expect(screen.getByText("Applies straight away. Requests over a limit are refused.")).toBeInTheDocument();
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("sends only what was changed, says it's saved and shows what the gateway now has", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ limits: { ...saved, max_running: 2 } }))],
+      [LIMITS_PATH]: [answer(saved)],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+
+    expect(bodyOf(fetch, LIMITS_PATH)).toEqual({ requests_per_minute: 30 });
+    expect(popUps()).toHaveTextContent("Limits saved · logged in the audit");
+    expect(box("Requests per minute")).toHaveValue("30");
+    // Another admin's change of a box that wasn't edited shows.
+    expect(box("Most running at once")).toHaveValue("2");
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("has no Save once the saved number is typed back", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    type("Requests per minute", " 60 ");
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("keeps an undo that was typed while the change was being saved", async () => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ limits: saved }))],
+      [LIMITS_PATH]: [saving.reply],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+    type("Requests per minute", "60");
+    await saving.release(answer(saved));
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(save("Limits")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["0", "must be a whole number, 1 or more"],
+    ["1.5", "must be a whole number, 1 or more"],
+    ["", "must be a whole number, 1 or more"],
+    ["2147483648", "must be at most 2,147,483,647"],
+  ])("says by the box what is wrong with %j, and sends nothing", async (typed, message) => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+    await open(PAGE);
+
+    type("Tokens per minute", typed);
+    await pressSave("Limits");
+
+    expect(box("Tokens per minute")).toHaveAccessibleDescription(message);
+    expect(box("Tokens per minute")).toHaveFocus();
+    expect(callsTo(fetch, LIMITS_PATH)).toHaveLength(0);
+  });
+
+  it("pops up what the gateway refuses, and keeps what was typed", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      [LIMITS_PATH]: [refused(409, "out_of_date", "This app was deleted")],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+
+    expect(popUps()).toHaveTextContent("This app was deleted");
+    expect(box("Requests per minute")).toHaveValue("30");
+  });
+
+  it.each([
+    ["a viewer", VIEWER, false],
+    ["an admin on a deleted app", ADMIN, true],
+  ])("shows %s the values only", async (_who, me, deleted) => {
+    gateway({ "/api/me": [answer(me)], [APP]: [answer(app({ deleted }))] });
+
+    await open(PAGE);
+
+    expect(inSection("Limits").getByText("60,000")).toBeInTheDocument();
+    expect(inSection("Limits").queryByRole("textbox")).not.toBeInTheDocument();
+    expect(save("Limits")).not.toBeInTheDocument();
   });
 });

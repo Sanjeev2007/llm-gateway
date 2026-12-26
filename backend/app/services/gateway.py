@@ -14,7 +14,7 @@ from app.core.settings import ModelConfig
 from app.models import App
 from app.schemas.chat_format import ChatRequest, format_reply, parse_chat_request
 from app.services.budgets import Reservation, lock_budgets, reserve_for_request, settle_request
-from app.services.key_check import KeyMatch, check_key, find_key, key_from_header
+from app.services.key_check import KeyMatch, check_key, key_from_header
 from app.services.limits import check_limits
 from app.services.next_try import next_model
 from app.services.outages import choose_model
@@ -145,16 +145,20 @@ async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple
             tries.append(await _next_try(state, request, tries, failure))
 
 
-async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) -> JSONResponse:
+async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
+    """`address` is where the connection comes from, not what the request says about that."""
     state = app.state
     sent_at = state.clock.now()
     prompt = raw_body.decode("utf-8", "replace")
-    key: KeyMatch | None = None
+
+    # The key check comes before anything else (US-04c).
+    try:
+        key = await state.key_lookup.find(key_from_header(authorization), address)
+    except GatewayError as error:
+        # A flood of made-up keys. Not saved: that would be the work for the database this is meant to prevent.
+        return error.to_response()
 
     try:
-        # The key check comes before anything else (US-04c).
-        async with state.session_factory() as session:
-            key = await find_key(session, key_from_header(authorization))
         check_key(key)
         chat = parse_chat_request(raw_body, state.settings)
         # From here on only this model counts: its provider is called, and its budget pays.

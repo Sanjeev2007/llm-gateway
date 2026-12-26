@@ -22,7 +22,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 - **Dashboard:** Live map, Usage, Requests, Apps, Providers, People and Audit, in dark and light.
 - **Live map:** bands show each app's monthly budget, money spent or requests. It opens on budgets, and can show one provider.
 - **Usage:** cost, tokens in and out, requests and reply times, for all providers or one.
-- **Search:** Apps and People take fields like `status:unused` or `role:admin`. Requests takes `App:` and `Developer:`, and can be grouped by app or provider.
+- **Search:** Apps and People take fields like `status:unused` or `role:admin`. Requests takes `App:`, `Developer:` and `Provider:`, and can be grouped by app or provider.
 - **Forms:** a box says what's wrong about a second after typing stops, before Save. That includes a name or email that's already taken.
 - **People:** the first account is the admin. Others wait for approval. Admins change things, viewers only look.
 - **Audit:** who changed what and when. The database refuses to change or delete an entry.

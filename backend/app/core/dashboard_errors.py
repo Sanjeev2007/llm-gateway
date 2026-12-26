@@ -2,6 +2,8 @@
 
 FastAPI's own answers (unknown address, wrong method, a body that isn't UTF-8) and crashes keep FastAPI's shape.
 """
+import math
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -49,6 +51,12 @@ def blocked() -> DashboardError:
 
 def wrong_details() -> DashboardError:
     return DashboardError("wrong_details", "wrong username or password", 401)
+
+
+def too_many_tries(seconds: int) -> DashboardError:
+    minutes = math.ceil(seconds / 60)
+    wait = "1 minute" if minutes == 1 else f"{minutes} minutes"
+    return DashboardError("too_many_tries", f"Too many tries. Try again in {wait}.", 429)
 
 
 def still_waiting() -> DashboardError:

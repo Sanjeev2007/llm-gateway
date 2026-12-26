@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { getApp, getAppUsage, type AppDetails, type Me, type Provider } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -19,6 +19,7 @@ import BudgetThisMonth from "./app/BudgetThisMonth";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
+import Limits from "./app/Limits";
 import UsageOfTimeframe, { useUsageTimeframe } from "./usage/UsageOfTimeframe";
 import "./AppPage.css";
 
@@ -75,6 +76,16 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   }
 
   const act = useAct(reload, goAgain);
+
+  // A link to one part of the settings, like an alert's, ends in #budgets or #limits: that part scrolls into view.
+  // Followed while the page is open, it also loads the app again, because what's shown may be old.
+  const { hash, key } = useLocation();
+  const opened = useRef(key);
+  useEffect(() => {
+    if (!hash) return;
+    if (key !== opened.current) reload();
+    document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [key]);
 
   function backToApps() {
     if (onScreen.current) {
@@ -133,6 +144,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             </div>
             <div>
               <Budgets {...part} />
+              <Limits {...part} />
             </div>
           </div>
         </TabsPanel>

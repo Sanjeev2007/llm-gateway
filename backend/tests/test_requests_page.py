@@ -507,6 +507,32 @@ async def test_app_and_developer_search_by_the_app_a_request_came_from(client, t
     assert sum(count for _, count in app_counts(await groups(client, "app", search=search))) == len(request_codes)
 
 
+@pytest.mark.parametrize(
+    "search, request_codes",
+    [
+        # Any try counts: s2 failed at OpenAI and was answered by the backup.
+        ("Provider:openai", ["s2", "s1", "p1"]),
+        ("provider: OpenAI", ["s2", "s1", "p1"]),
+        ("Provider:anthropic", ["s2"]),
+        ("provider:openai app:pilot", ["p1"]),
+        ("provider:openai zebra", ["s1"]),
+        ("provider:nobody", []),
+    ],
+)
+async def test_provider_search_finds_the_requests_with_a_try_there(client, two_apps, search, request_codes):
+    assert await found(client, search) == request_codes
+    assert sum(count for _, count in provider_counts(await groups(client, "provider", search=search))) == len(
+        request_codes
+    )
+
+
+@pytest.mark.parametrize("search", ["Provider:northwind", 'Provider:"Northwind AI"'])
+async def test_a_provider_is_found_by_its_shown_name_or_its_short_one(client, engine, search):
+    await add_request(engine, "n1", attempt("northwind", is_failed=True), status="failed")
+    await add_request(engine, "o1", attempt("openai"))
+    assert await found(client, search) == ["n1"]
+
+
 async def test_a_developer_taken_off_an_app_no_longer_finds_its_requests(client, engine, two_apps):
     await run_sql(engine, "DELETE FROM app_developers WHERE app_id = :app", app=two_apps[0])
     assert await found(client, "developer:raj") == []
@@ -578,3 +604,82 @@ async def test_an_unknown_group_is_refused(client, address):
 async def test_only_someone_logged_in_sees_the_groups(client):
     client.cookies.clear()
     assert (await client.get("/api/requests/groups?by=app")).status_code == 401
+
+
+# Task 81: one status, together with the search and the groups, and how many requests match.
+
+
+@pytest.mark.parametrize(
+    "narrowed, request_codes",
+    [
+        ({"status": "failed"}, ["u1", "s2", "p2"]),
+        ({"status": "done"}, ["s1"]),
+        ({"status": "refused"}, ["s3"]),
+        ({"status": "started"}, ["p1"]),
+        ({"status": "failed", "search": "app:surveys"}, ["s2"]),
+        ({"status": "failed", "search": "zebra"}, ["u1"]),
+        ({"status": "failed", "search": "developer:mia"}, ["p2"]),
+        ({"status": "done", "search": "s1"}, ["s1"]),  # an ID
+        ({"status": "failed", "search": "s1"}, []),  # that request is done
+    ],
+)
+async def test_a_status_narrows_the_list_and_the_groups_together_with_the_search(
+    client, engine, key_secret, narrowed, request_codes
+):
+    _, surveys = await add_app(engine, "Surveys")
+    _, pilot = await add_app(engine, "Pilot", ("Mia Roy", "mia@acme.test"))
+    await add_request(engine, "s1", attempt("openai"), gateway_key_id=surveys)
+    await add_request(engine, "s2", attempt("openai"), status="failed", gateway_key_id=surveys)
+    await add_request(engine, "s3", status="refused", gateway_key_id=surveys)
+    await add_request(engine, "p1", attempt("openai", ended_at=None), status="started", gateway_key_id=pilot)
+    await add_request(engine, "p2", attempt("anthropic"), status="failed", gateway_key_id=pilot)
+    await add_request(engine, "u1", status="failed", prompt=said("zebra"))
+
+    body = await listed(client, **narrowed)
+    assert [row["request_id"] for row in body["requests"]] == request_codes
+    assert (body["count"], body["count_is_more"]) == (len(request_codes), False)
+    for by in ("app", "provider"):
+        grouped = await groups(client, by, **narrowed)
+        assert sum(group["requests"] for group in grouped["groups"]) == grouped["count"] == len(request_codes)
+
+
+async def test_a_status_narrows_an_open_group_and_load_more(client, engine, key_secret):
+    app_id, key = await add_app(engine, "Surveys")
+    for number in range(120):
+        status = "failed" if number % 2 else "done"
+        sent_at = SENT_AT + timedelta(seconds=number)
+        await add_request(engine, f"r{number:03}", status=status, created_at=sent_at, gateway_key_id=key)
+
+    first = await listed(client, app=app_id, status="failed")
+    before = first["requests"][-1]["request_id"]
+    second = await listed(client, app=app_id, status="failed", before=before)
+
+    ids = [row["request_id"] for row in first["requests"] + second["requests"]]
+    assert ids == [f"r{number:03}" for number in reversed(range(1, 120, 2))]
+    assert (first["count"], second["more"]) == (60, False)
+    assert "count" not in second  # only the first page counts
+
+
+@pytest.mark.parametrize("saved, count, count_is_more", [(999, 999, False), (1000, 1000, True), (1234, 1000, True)])
+async def test_the_count_stops_at_1000(client, engine, saved, count, count_is_more):
+    await run_sql(
+        engine,
+        "INSERT INTO requests (request_code, prompt, status)"
+        " SELECT 'r' || n, 'x', 'refused' FROM generate_series(1, :saved) n",
+        saved=saved,
+    )
+    for body in (await listed(client), await groups(client, "app"), await groups(client, "provider")):
+        assert (body["count"], body["count_is_more"]) == (count, count_is_more)
+    assert len((await listed(client))["requests"]) == 50
+
+
+async def test_the_count_of_the_groups_takes_in_the_apps_not_shown(client, two_apps):
+    body = await groups(client, "app", show=1)
+    assert (len(body["groups"]), body["more"], body["count"]) == (1, True, 6)
+
+
+@pytest.mark.parametrize("path", ["/api/requests", "/api/requests/groups?by=app"])
+async def test_an_unknown_status_is_refused(client, path):
+    answer = await client.get(path, params={"by": "app", "status": "running"})
+    assert answer.status_code == 400
+    assert answer.json()["error"]["type"] == "bad_request"

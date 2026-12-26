@@ -37,6 +37,8 @@ export const USAGE_TOTAL: UsageTotals = {
 
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
+  "/api/alerts": [answer({ alerts: [], more: 0 })],
+  "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
   "/api/live-map?measure=budget&timeframe=3-days": [
     answer({
       price_list: "real",
@@ -50,8 +52,8 @@ const LANDING_PAGE: Record<string, Reply[]> = {
 };
 
 // Each address answers with its replies in turn, then repeats the last one. An address written with its
-// method, like "POST /api/apps", has replies of its own. What the landing page and an admin's menu ask for
-// has an answer by itself.
+// method, like "POST /api/apps", has replies of its own. What the landing page, an admin's menu and the Usage
+// page's budgets ask for has an answer by itself.
 export function gateway(replies: Record<string, Reply[]>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)] ?? LANDING_PAGE[String(path)];
