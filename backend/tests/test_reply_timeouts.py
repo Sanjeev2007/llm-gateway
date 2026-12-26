@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app.core.settings import ReplyTimeouts, SettingsError, load_settings
+from app.services.limits import LONGEST_REQUEST
 from app.services.next_try import RETRY_AFTER_SECONDS
 from app.services.providers.base import ProviderChunk, ProviderError
 from app.services.providers.northwind import NorthwindProvider
@@ -174,6 +175,5 @@ async def test_a_slow_reply_that_keeps_coming_is_not_cut_off(engine, key):
     assert await failures(engine) == []
 
 
-def test_a_request_with_all_its_tries_takes_less_than_five_minutes():
-    """An app's cap on requests at once counts a request that has started for no longer than that."""
-    assert 3 * ReplyTimeouts().total + RETRY_AFTER_SECONDS < 5 * 60
+def test_all_the_tries_of_a_request_fit_in_the_time_its_apps_limits_count_it():
+    assert 3 * ReplyTimeouts().total + RETRY_AFTER_SECONDS < LONGEST_REQUEST.total_seconds()
