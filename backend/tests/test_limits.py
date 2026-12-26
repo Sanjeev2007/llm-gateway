@@ -296,3 +296,12 @@ async def test_another_apps_running_requests_do_not_count(client, engine, app_ke
         provider.let_through(2)
         assert (await send(client, other_key)).status_code == 200
         assert (await running).status_code == 200
+
+
+async def test_a_request_that_could_not_be_saved_at_its_end_takes_a_place_for_5_minutes_only(client, engine, app_key):
+    await _set_limits(engine, max_running_requests=1)
+    await _send_at(client, app_key, 0)
+    await run_sql(engine, "UPDATE requests SET status = 'started'")
+
+    assert refusal_of(await _send_at(client, app_key, 299)) == AT_ONCE
+    assert (await _send_at(client, app_key, 300)).status_code == 200

@@ -9,8 +9,9 @@ from app.core.errors import too_many_at_once, too_many_requests
 from app.models import App, GatewayKey, Request, RequestAttempt
 
 MINUTE = timedelta(minutes=1)
-# A try is given up on after a minute. This is well over it, and lets the database find the recent ones by its index.
-LONGEST_TRY = timedelta(minutes=2)
+# A request has at most 3 tries, each given up on after a minute, so an older one can't still be running or have a try
+# that ended just now. One that says "started" for longer couldn't be saved when it ended.
+LONGEST_REQUEST = timedelta(minutes=5)
 
 
 def _seconds_until_a_minute_after(moment: datetime, now: datetime) -> int:
@@ -49,7 +50,7 @@ async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
         .join(GatewayKey)
         .where(
             GatewayKey.app_id == app.id,
-            RequestAttempt.created_at > now - MINUTE - LONGEST_TRY,
+            RequestAttempt.created_at > now - LONGEST_REQUEST,  # for the index
             RequestAttempt.ended_at > now - MINUTE,
             RequestAttempt.ended_at <= now,
         )
@@ -63,12 +64,16 @@ async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
         raise too_many_requests("tokens", _seconds_until_a_minute_after(fills_the_limit, now))
 
 
-async def _check_running(session: AsyncSession, app: App) -> None:
+async def _check_running(session: AsyncSession, app: App, now: datetime) -> None:
     running = await session.scalar(
         select(func.count())
         .select_from(Request)
         .join(GatewayKey)
-        .where(GatewayKey.app_id == app.id, Request.status == "started")
+        .where(
+            GatewayKey.app_id == app.id,
+            Request.status == "started",
+            Request.created_at > now - LONGEST_REQUEST,
+        )
     )
     if running >= app.max_running_requests:
         raise too_many_at_once()
@@ -83,4 +88,4 @@ async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> Non
     app = await session.get_one(App, app_id)
     await _check_requests(session, app, now)
     await _check_tokens(session, app, now)
-    await _check_running(session, app)
+    await _check_running(session, app, now)
