@@ -1,23 +1,48 @@
-"""One request, from arriving to the reply: key check, which provider, budget reserve, log, provider, log again."""
-from datetime import datetime
+"""One request, from arriving to the reply: key check, limits, then its tries. Each try reserves its own money, is
+saved, calls a provider and is settled."""
+from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import Decimal
 import logging
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import State
 
 from app.core.errors import GatewayError, provider_failed
+from app.core.settings import ModelConfig
 from app.models import App
-from app.schemas.chat_format import format_reply, parse_chat_request
-from app.services.budgets import reserve_for_request, settle_request
+from app.schemas.chat_format import ChatRequest, format_reply, parse_chat_request
+from app.services.budgets import Reservation, lock_budgets, reserve_for_request, settle_request
 from app.services.key_check import KeyMatch, check_key, find_key, key_from_header
 from app.services.limits import check_limits
+from app.services.next_try import next_model
 from app.services.outages import choose_model
-from app.services.providers.base import ProviderError
+from app.services.providers.base import ProviderError, ProviderResult
 from app.services.request_attempts import fail_attempt, finish_attempt, start_attempt
 from app.services.request_log import finish_request, save_request
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class RunningRequest:
+    """A request that was let through."""
+
+    id: int
+    code: str
+    app_id: int
+    chat: ChatRequest
+
+
+@dataclass(frozen=True)
+class Try:
+    """One try at a provider: the model that's called, its row in the log and the money it holds."""
+
+    model: ModelConfig
+    attempt_id: int
+    reservation: Reservation
 
 
 async def _record_refusal(
@@ -36,6 +61,61 @@ async def _record_refusal(
     return error.to_response(request.request_code)
 
 
+async def _start_try(
+    session: AsyncSession, state: State, request: RunningRequest, model: ModelConfig, today: date
+) -> Try:
+    """Reserve the money of a try and save it as started, in the caller's transaction."""
+    reservation = await reserve_for_request(
+        session,
+        app_id=request.app_id,
+        model=model,
+        messages=request.chat.messages,
+        max_tokens=request.chat.max_tokens,
+        settings=state.settings,
+        today=today,
+    )
+    attempt_id = await start_attempt(session, request.id, model, reservation, started_at=state.clock.now())
+    return Try(model, attempt_id, reservation)
+
+
+async def _next_try(state: State, request: RunningRequest, tries: list[Try], failure: ProviderError) -> Try:
+    """End the try that just failed, and start the one after it in the same transaction. Otherwise another request
+    could take its money in between. If none comes after it, the request is saved as failed, and its error raised."""
+    failed, failed_at = tries[-1], state.clock.now()
+    model = await next_model([one.model for one in tries], failure.kind)
+    async with state.session_factory() as session, session.begin():
+        await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
+        await fail_attempt(
+            session, failed.attempt_id, failure, ended_at=failed_at, price_list=state.settings.price_list
+        )
+        await settle_request(session, failed.reservation, cost=Decimal(0))
+        try:
+            if model is None:
+                raise provider_failed()
+            # The limits aren't checked again: they count requests, and this one was let through.
+            return await _start_try(session, state, request, model, today=state.clock.today())
+        except GatewayError as error:
+            await finish_request(session, request.id, status="failed", reason=error.reason)
+            final_error = error
+    raise final_error
+
+
+async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple[Try, ProviderResult]:
+    """Try until a provider answers. Gives the try that was answered, still to be settled. Raises the app's error
+    when no try is left."""
+    tries = [first]
+    while True:
+        model = tries[-1].model
+        try:
+            result = await state.providers[model.provider].chat(
+                model=model.name, messages=request.chat.messages, max_tokens=request.chat.max_tokens
+            )
+            return tries[-1], result
+        except ProviderError as failure:
+            log.warning("%s: %s failed (%s): %s", request.code, model.provider, failure.kind, failure)
+            tries.append(await _next_try(state, request, tries, failure))
+
+
 async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) -> JSONResponse:
     state = app.state
     sent_at = state.clock.now()
@@ -50,7 +130,6 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
         chat = parse_chat_request(raw_body, state.settings)
         # From here on only this model counts: its provider is called, and its budget pays.
         model = await choose_model(state.session_factory, chat.model, state.settings, state.clock)
-        caller = state.providers[model.provider]
 
         # Check, reserve and save as started in one transaction so reserved and requests never drift.
         async with state.session_factory() as session, session.begin():
@@ -58,57 +137,34 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None) 
             # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
             await session.get(App, key.app_id, with_for_update={"key_share": True})
             await check_limits(session, key.app_id, state.clock.now())
-            reservation = await reserve_for_request(
-                session,
-                app_id=key.app_id,
-                model=model,
-                messages=chat.messages,
-                max_tokens=chat.max_tokens,
-                settings=state.settings,
-                today=sent_at.date(),
-            )
-            request = await save_request(
+            saved = await save_request(
                 session,
                 app_name=key.app_name,
                 gateway_key_id=key.key_id,
                 status="started",
                 prompt=prompt,
                 sent_at=sent_at,
-                reserved_amount=reservation.reserved_amount,
-                budget_month_id=reservation.budget_month_id,
             )
-            attempt_id = await start_attempt(session, request.id, model, started_at=state.clock.now())
+            request = RunningRequest(saved.id, saved.request_code, key.app_id, chat)
+            first = await _start_try(session, state, request, model, today=sent_at.date())
     except GatewayError as error:
         return await _record_refusal(app, key, error, prompt, sent_at)
 
     try:
-        result = await caller.chat(model=model.name, messages=chat.messages, max_tokens=chat.max_tokens)
-    except ProviderError as failure:
-        log.warning("%s: %s failed: %s", request.request_code, model.provider, failure)
-        error = provider_failed()
-        async with state.session_factory() as session, session.begin():
-            await fail_attempt(
-                session, attempt_id, failure, ended_at=state.clock.now(), price_list=state.settings.price_list
-            )
-            await settle_request(
-                session,
-                budget_month_id=reservation.budget_month_id,
-                reserved_amount=reservation.reserved_amount,
-                cost=Decimal(0),
-            )
-            await finish_request(session, request.id, status="failed", reason=error.reason)
-        return error.to_response(request.request_code)
+        answered, result = await _get_reply(state, request, first)
+    except GatewayError as error:
+        return error.to_response(request.code)
 
     replied_at = state.clock.now()
     async with state.session_factory() as session, session.begin():
         charged_cost = await finish_attempt(
-            session, attempt_id, model, result, ended_at=replied_at, price_list=state.settings.price_list
-        )
-        await settle_request(
             session,
-            budget_month_id=reservation.budget_month_id,
-            reserved_amount=reservation.reserved_amount,
-            cost=charged_cost,
+            answered.attempt_id,
+            answered.model,
+            result,
+            ended_at=replied_at,
+            price_list=state.settings.price_list,
         )
+        await settle_request(session, answered.reservation, charged_cost)
         await finish_request(session, request.id, status="done", reply=result.reply, replied_at=replied_at)
-    return JSONResponse(format_reply(request.request_code, sent_at, result))
+    return JSONResponse(format_reply(request.code, sent_at, result))

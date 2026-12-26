@@ -332,11 +332,9 @@ async def _describe_request(
     # The gateway's form of a request code, but with a 5th character or more at the end: the dummy's mark.
     request = {
         "gateway_key_id": key_id,
-        "budget_month_id": None,
         "request_code": request_code_start(app["name"] if key_id else None, sent_at) + f"d{number:04}",
         "prompt": json.dumps(body),
         "reply": None,
-        "reserved_amount": None,
         "replied_at": None,
         "status": outcome,
         "status_reason": None,
@@ -345,9 +343,9 @@ async def _describe_request(
     if refusal:
         return {"request": request | {"status_reason": refusal.reason}, "attempt": None}
 
-    request["reserved_amount"] = max_request_cost(model, messages, settings.short_reply_limit, settings.price_list)
     ended_at = sent_at + timedelta(seconds=rng.uniform(0.3, 4))
     attempt = model_and_prices(model) | {
+        "reserved_amount": max_request_cost(model, messages, settings.short_reply_limit, settings.price_list),
         "failure_kind": None,
         "error_message": None,
         "created_at": sent_at + timedelta(milliseconds=8),
@@ -373,7 +371,7 @@ async def _describe_request(
 
 
 async def _add_budgets(session: AsyncSession, apps: list[dict], sent: list[dict], today: date) -> None:
-    """Each app's budgets with every month up to today, as if the top-ups had run. Puts each sent request on its
+    """Each app's budgets with every month up to today, as if the top-ups had run. Puts each attempt on its
     Northwind month, and adds up what each month spent."""
     provider_ids = dict((await session.execute(select(AiProvider.name, AiProvider.id))).all())
     budgets = []
@@ -425,7 +423,7 @@ async def _add_budgets(session: AsyncSession, apps: list[dict], sent: list[dict]
     month_ids = dict(zip(northwind_months, await _insert(session, BudgetMonth, months)))
     for entry in sent:
         if entry["attempt"] is not None:
-            entry["request"]["budget_month_id"] = month_ids[entry["month"]]
+            entry["attempt"]["budget_month_id"] = month_ids[entry["month"]]
 
 
 async def _describe_requests(
@@ -443,7 +441,7 @@ async def _describe_requests(
 
 
 async def _insert_requests(session: AsyncSession, sent: list[dict]) -> None:
-    """Save the described requests and their attempts. Each one that has an attempt has its budget month by now."""
+    """Save the described requests and their attempts. Each attempt has its budget month by now."""
     request_ids = await _insert(session, Request, [entry["request"] for entry in sent])
     northwind_id = await session.scalar(select(AiProvider.id).where(AiProvider.name == FAKE_PROVIDER))
     await _insert(
@@ -545,7 +543,7 @@ async def _make_due_months(session: AsyncSession, app_ids: list[int], today: dat
 
 
 async def _charge_months(session: AsyncSession, app_ids: list[int], sent: list[dict]) -> None:
-    """Put each request that has an attempt on its app's Northwind month of that day, and charge it there as if it had
+    """Put each attempt on its app's Northwind month of the day it was sent, and charge it there as if it had
     been settled then: that month spent that much more, and every later one carried over that much less."""
     query = (
         select(Budget.app_id, BudgetMonth)
@@ -564,7 +562,7 @@ async def _charge_months(session: AsyncSession, app_ids: list[int], sent: list[d
         its_months = months[entry["app_id"]]
         day = entry["request"]["created_at"].date()
         index = bisect(its_months, day, key=lambda month: month.month_starts_on) - 1
-        entry["request"]["budget_month_id"] = its_months[index].id
+        entry["attempt"]["budget_month_id"] = its_months[index].id
         its_months[index].spent_amount += entry["cost"]
         for later in its_months[index + 1 :]:
             later.carried_over_amount -= entry["cost"]
@@ -617,13 +615,13 @@ async def _take_off_spending(session: AsyncSession) -> None:
     attempts that are left cost. What later months carried over stays as it is."""
     costs = (
         select(
-            Request.budget_month_id,
+            RequestAttempt.budget_month_id,
             # What was charged: the demo price where there is one (services/request_attempts.py).
             func.sum(func.coalesce(RequestAttempt.demo_cost, RequestAttempt.real_cost, 0)).label("cost"),
         )
-        .join(RequestAttempt, RequestAttempt.request_id == Request.id)
+        .join(Request, Request.id == RequestAttempt.request_id)
         .where(DUMMY_REQUEST)
-        .group_by(Request.budget_month_id)
+        .group_by(RequestAttempt.budget_month_id)
         .subquery()
     )
     await session.execute(

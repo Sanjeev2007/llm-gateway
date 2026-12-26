@@ -21,6 +21,7 @@ from tests.helpers import (
     answer_when_overtaken,
     audit_saves_slowly,
     budget_money,
+    failures,
     make_settings,
     only_attempt,
     query_rows,
@@ -69,7 +70,7 @@ async def _spend_all(engine, provider_name: str) -> None:
 
 
 async def _saved_requests(engine) -> list[tuple]:
-    return await query_rows(engine, "SELECT status, status_reason, reserved_amount FROM requests ORDER BY created_at")
+    return await query_rows(engine, "SELECT status, status_reason FROM requests ORDER BY created_at")
 
 
 def _reply_text(response) -> str:
@@ -129,7 +130,7 @@ async def test_both_down_is_refused_at_once_and_the_fake_provider_still_answers(
     error = refused.json()["error"]
     assert (refused.status_code, error["type"], error["message"]) == (503, "providers_down", "both providers are down")
     assert (providers["openai"].called, providers["anthropic"].called) == (False, False)
-    assert (await _saved_requests(engine))[0] == ("refused", "both providers are down", None)
+    assert (await _saved_requests(engine))[0] == ("refused", "both providers are down")
     assert await budget_money(engine, "openai") == await budget_money(engine, "anthropic") == (0, 0)
     assert _reply_text(fake) == "from northwind"
 
@@ -144,7 +145,8 @@ async def test_not_enough_money_at_the_backup_sends_nothing(engine, key, provide
     assert (response.status_code, error["message"]) == (402, "over budget for Anthropic")
     assert "hint" not in error  # the only other one is OpenAI, which is down
     assert (providers["openai"].called, providers["anthropic"].called) == (False, False)
-    assert await _saved_requests(engine) == [("refused", "over budget for Anthropic", None)]
+    assert await _saved_requests(engine) == [("refused", "over budget for Anthropic")]
+    assert await query_rows(engine, "SELECT id FROM request_attempts") == []
     assert await budget_money(engine, "openai") == (0, 0)
 
 
@@ -168,7 +170,7 @@ async def test_over_budget_does_not_suggest_a_provider_that_is_down(engine, key,
     assert response.json()["error"]["hint"] == "You can choose another provider: Anthropic."
 
 
-async def test_a_backup_that_fails_is_not_tried_again(engine, key, providers):
+async def test_a_backup_that_fails_does_not_go_to_the_provider_that_is_down(engine, key, providers):
     providers["anthropic"] = FakeProvider(error=ProviderError("500: broken"))
     async with running_gateway(providers=providers) as client:
         await _mark(client, "openai")
@@ -176,7 +178,7 @@ async def test_a_backup_that_fails_is_not_tried_again(engine, key, providers):
 
     assert (response.status_code, response.json()["error"]["message"]) == (502, "provider failed")
     assert providers["openai"].called is False
-    assert (await only_attempt(engine)).provider == "anthropic"
+    assert await failures(engine) == [("hiccup", "500: broken")] * 2  # it gets the retry
     assert await budget_money(engine, "anthropic") == (0, 0)
 
 
@@ -212,7 +214,7 @@ async def test_a_crash_gives_back_the_money_held_at_the_backup(engine, key, prov
     async with running_gateway(settings, providers=providers):
         pass
     assert await budget_money(engine, "anthropic") == (0, 0)
-    assert (await _saved_requests(engine))[0][:2] == ("failed", "gateway crashed")
+    assert await _saved_requests(engine) == [("failed", "gateway crashed")]
 
 
 async def _found_down(engine) -> list[str]:

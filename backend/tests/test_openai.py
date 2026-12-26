@@ -13,6 +13,7 @@ from tests.helpers import (
     add_budget,
     budget_money,
     event_stream,
+    failures,
     only_attempt,
     running_gateway,
     send,
@@ -162,10 +163,10 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app
 
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
-    attempt = await only_attempt(engine)
-    assert (attempt.is_failed, attempt.failure_kind, attempt.error_message) == (True, kind, error)
+    tries = 2 if kind == "hiccup" else 1
+    assert await failures(engine) == [(kind, error)] * tries
+    assert len(openai.sent) == tries
     assert await budget_money(engine, "openai") == (0, 0)
-    assert len(openai.sent) == 1  # no retry
 
 
 async def test_without_a_key_the_gateway_starts_names_it_and_only_openai_fails(

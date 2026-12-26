@@ -18,13 +18,10 @@ class Request(HasDates, Base):
     # Which key sent it. Empty for a made-up key. The app is read through the key,
     # so the two can never disagree.
     gateway_key_id: Mapped[int | None] = mapped_column(ForeignKey("gateway_keys.id"))
-    budget_month_id: Mapped[int | None] = mapped_column(ForeignKey("budget_months.id"))
     # e.g. survey-chat_20261221_101500_8f3k. Never changes, even if the app is renamed.
     request_code: Mapped[str] = mapped_column(Text, nullable=False)
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     reply: Mapped[str | None] = mapped_column(Text)
-    # Empty when nothing was reserved (e.g. refused before the budget check passed).
-    reserved_amount: Mapped[Decimal | None] = mapped_column(Numeric)
     # Empty when no reply came back. Time taken is worked out from the two times, not stored.
     replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(
@@ -56,6 +53,8 @@ class RequestAttempt(HasDates, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     request_id: Mapped[int] = mapped_column(ForeignKey("requests.id"), nullable=False)
     ai_provider_id: Mapped[int] = mapped_column(ForeignKey("ai_providers.id"), nullable=False)
+    # Which month its money was reserved in. That month is charged, also after a newer one has begun.
+    budget_month_id: Mapped[int | None] = mapped_column(ForeignKey("budget_months.id"))
     # Model and prices are empty when the try failed before writing anything: no model answered.
     model_name: Mapped[str | None] = mapped_column(Text)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
@@ -64,6 +63,8 @@ class RequestAttempt(HasDates, Base):
     # Numeric without a size keeps every decimal.
     input_price_per_million: Mapped[Decimal | None] = mapped_column(Numeric)
     output_price_per_million: Mapped[Decimal | None] = mapped_column(Numeric)
+    # What was reserved for it. The budget holds it until the try has ended. Empty on tries from before budgets.
+    reserved_amount: Mapped[Decimal | None] = mapped_column(Numeric)
     real_cost: Mapped[Decimal | None] = mapped_column(Numeric)
     # Empty when the real price list is in use.
     demo_cost: Mapped[Decimal | None] = mapped_column(Numeric)

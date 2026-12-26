@@ -1,5 +1,5 @@
 """What the real providers share: each is called over plain HTTP and replies with a stream of events.
-Their own libraries aren't used, because they retry by themselves and Phase 1 has no retry."""
+Their own libraries aren't used, because they retry by themselves, and here next_try.py decides about that."""
 from collections.abc import AsyncIterator, Callable
 
 import httpx

@@ -4,7 +4,7 @@ import asyncio
 import pytest
 
 from app.services.providers import northwind
-from tests.helpers import only_attempt, running_gateway, send, sign_up
+from tests.helpers import failures, running_gateway, send, sign_up
 
 
 async def _set_mode(client, mode):
@@ -26,9 +26,9 @@ async def test_modes_that_refuse(engine, app_key, mode, kind, error):
         assert (await _set_mode(client, mode)).status_code == 200
         response = await send(client, app_key)
     assert response.status_code == 502
-    attempt = await only_attempt(engine)
-    assert attempt.failure_kind == kind
-    assert attempt.error_message.startswith(error)
+    tries = await failures(engine)
+    assert len(tries) == (2 if kind == "hiccup" else 1)
+    assert all(tried_kind == kind and text.startswith(error) for tried_kind, text in tries)
 
 
 async def test_slow_mode_still_gives_the_full_reply(app_key, monkeypatch):

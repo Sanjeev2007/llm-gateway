@@ -1,6 +1,5 @@
 """Writing to the request log (US-07)."""
 from datetime import datetime
-from decimal import Decimal
 
 from sqlalchemy import Row, update
 from sqlalchemy.dialects.postgresql import insert
@@ -20,8 +19,6 @@ async def save_request(
     prompt: str,
     sent_at: datetime,
     reason: str | None = None,
-    reserved_amount: Decimal | None = None,
-    budget_month_id: int | None = None,
 ) -> Row[tuple[int, str]]:
     """Add the request's row and give its `id` and `request_code`. If the code is taken, another one is tried."""
     for _ in range(20):
@@ -29,10 +26,8 @@ async def save_request(
             insert(Request)
             .values(
                 gateway_key_id=gateway_key_id,
-                budget_month_id=budget_month_id,
                 request_code=make_request_code(app_name, sent_at),
                 prompt=clean_text(prompt),
-                reserved_amount=reserved_amount,
                 status=status,
                 status_reason=reason,
                 created_at=sent_at,

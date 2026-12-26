@@ -205,13 +205,23 @@ describe("A request's page", () => {
     });
 
     expect(tableRows().map((cells) => cells[0])).toEqual([
-      "OpenAISmall hiccup · 500 server error: no tokens, nothing charged",
+      "OpenAISmall hiccup · 500 server error: no tokens, nothing chargedOpenAI failed, tried Anthropic",
       "Anthropic · claude-haiku-5-5reply complete",
       "Input",
       "Output",
       "Total",
     ]);
     expect(reasons()).toEqual(["Answered by the backup. The request went to Anthropic."]);
+  });
+
+  it("says that a failed try was tried again", async () => {
+    const failed = part({ model: null, failed: true, failure_kind: "hiccup", error: "500", total: amounts(0, "0.00") });
+    await openRequest({ parts: [failed, part()] });
+
+    expect(tableRows()[0]).toEqual([
+      "OpenAISmall hiccup · 500: no tokens, nothing chargedOpenAI failed, tried it again",
+    ]);
+    expect(tableRows()[1]).toEqual(["OpenAI · gpt-6-lunareply complete"]);
   });
 
   it("shows why a request was refused, and that no tokens were used", async () => {

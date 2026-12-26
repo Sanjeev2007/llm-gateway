@@ -288,7 +288,7 @@ async def test_waiting_request_across_top_up_fails_and_moves_all_reserved_to_new
             if self.calls == 1:
                 first_waiting.set()
                 await release_first.wait()
-                raise ProviderError("upstream 500")
+                raise ProviderError("upstream 400", "written_wrong")  # not tried again
             yield ProviderChunk(text="ok", tokens_in=20, tokens_out=10)
 
     async with running_gateway(settings, providers={"northwind": FailFirstThenSucceed()}) as client:

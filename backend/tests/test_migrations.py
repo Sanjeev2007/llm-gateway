@@ -1006,3 +1006,122 @@ async def test_0020_a_new_attempt_gets_the_next_id_and_its_dates_are_still_set(a
 async def test_0020_a_kind_that_is_not_one_of_the_six_is_refused(after_0020, conn):
     with pytest.raises(DBAPIError, match="request_attempt_failure_kind"):
         await conn.execute(text("UPDATE request_attempts SET failure_kind = 'broken'"))
+
+
+# --- Task 68: reserved_amount and budget_month_id move from requests to request_attempts ---
+
+STEP_0021 = "0021_money_per_try"
+REQUESTS_AS_BEFORE = (
+    "SELECT ROW(id, gateway_key_id, request_code, prompt, reply, replied_at, status, status_reason, created_at,"
+    " modified_at)::text FROM requests ORDER BY id"
+)
+# The amounts as text, so that 0.5 and 0.50 would differ too.
+MONEY_BY_STATUS = (
+    "SELECT r.status::text, count(*), count({table}.reserved_amount), sum({table}.reserved_amount)::text,"
+    " array_agg({table}.budget_month_id ORDER BY r.id)"
+    " FROM requests r {join} JOIN request_attempts a ON a.request_id = r.id GROUP BY 1 ORDER BY 1"
+)
+
+
+def _change(statement):
+    _run(lambda conn: conn.execute(text(statement)))
+
+
+@pytest.mark.parametrize(
+    ("change", "undo", "homeless"),
+    [
+        ("SELECT 1", "SELECT 1", r"\[4\]"),  # request 4 of the old database has two tries
+        (
+            "UPDATE requests SET budget_month_id = 1 WHERE id = 1",  # a refused one, without a try
+            "UPDATE requests SET budget_month_id = NULL WHERE id = 1",
+            r"\[1, 4\]",
+        ),
+    ],
+)
+def test_0021_money_without_exactly_one_try_stops_it_and_changes_nothing(after_0020, change, undo, homeless):
+    _change(change)
+    try:
+        before = _run(_whole_database)
+        with pytest.raises(RuntimeError, match=f"hold money but don't have exactly one try: {homeless}"):
+            _migrate(STEP_0021)
+        assert _run(_whole_database) == before
+    finally:
+        _change(undo)
+
+
+@pytest.fixture(scope="module")
+def after_0021(after_0020):
+    """The filled database after the step. Gives the rows of every table before it, the requests, the attempts, and
+    the money of the requests by their status."""
+    # The gateway never made a second try before this step. And one try from before there were budgets.
+    _change("DELETE FROM request_attempts WHERE id = 8")
+    _change("INSERT INTO requests (request_code, prompt, status) VALUES ('before_budgets', 'Hi', 'done')")
+    _change("INSERT INTO request_attempts (request_id, ai_provider_id) SELECT max(id), 2 FROM requests")
+    before = (
+        _run(_rows_of_every_table),
+        _run(lambda conn: _query(conn, REQUESTS_AS_BEFORE)),
+        _run(lambda conn: _query(conn, ATTEMPTS_AS_BEFORE)),
+        _run(lambda conn: _query(conn, MONEY_BY_STATUS.format(table="r", join="LEFT"))),
+    )
+    _migrate(STEP_0021)
+    return before
+
+
+async def test_0021_every_amount_is_on_its_requests_try_and_the_sums_are_the_same(after_0021, conn):
+    assert after_0021[3] == [
+        ("done", 2, 1, "0.5", [1, None]),
+        ("failed", 1, 1, "0.25", [2]),
+        ("refused", 1, 0, None, [None]),
+        ("started", 1, 1, "0.1", [6]),
+    ]
+    assert await _query(conn, MONEY_BY_STATUS.format(table="a", join="LEFT")) == after_0021[3]
+
+
+async def test_0021_everything_else_of_requests_and_attempts_stays(after_0021, conn):
+    assert (len(after_0021[1]), len(after_0021[2])) == (5, 4)
+    assert await _query(conn, REQUESTS_AS_BEFORE) == after_0021[1]
+    assert await _query(conn, ATTEMPTS_AS_BEFORE) == after_0021[2]
+    now, before = await _rows_of_every_table(conn), after_0021[0]
+    others = before.keys() - {"requests", "request_attempts", "alembic_version"}
+    assert now.keys() == before.keys()
+    assert {table: now[table] for table in others} == {table: before[table] for table in others}
+
+
+async def test_0021_the_columns_are_in_the_picked_order(after_0021, conn):
+    for table, columns in {
+        "requests": ["id", "gateway_key_id", "request_code", "prompt", "reply", "replied_at", "status", "status_reason"],
+        "request_attempts": [
+            "id", "request_id", "ai_provider_id", "budget_month_id", "model_name", "input_tokens", "output_tokens",
+            "input_price_per_million", "output_price_per_million", "reserved_amount", "real_cost", "demo_cost",
+            "failure_kind", "error_message", "ended_at", "is_failed",
+        ],
+    }.items():
+        rows = await conn.execute(text(f"SELECT * FROM {table}"))
+        assert list(rows.keys()) == [*columns, "created_at", "modified_at"]
+
+
+# Before the refusals below: a refused row uses up an id too.
+async def test_0021_new_rows_get_the_next_ids(after_0021, conn):
+    new_request = "INSERT INTO requests (request_code, prompt, status) VALUES ('new', '', 'started') RETURNING id"
+    [(request_id,)] = await _query(conn, new_request)
+    assert request_id == await conn.scalar(text("SELECT max(id) FROM requests WHERE request_code <> 'new'")) + 1
+    highest = await conn.scalar(text("SELECT max(id) FROM request_attempts"))
+    new_attempt = f"INSERT INTO request_attempts (request_id, ai_provider_id) VALUES ({request_id}, 1) RETURNING id"
+    assert await _query(conn, new_attempt) == [(highest + 1,)]
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("UPDATE requests SET request_code = 'cafe_20261221_090000_dddd' WHERE id = 1", "one_request_per_code"),
+        ("UPDATE requests SET gateway_key_id = 3 WHERE id = 1", "requests_gateway_key_id_fkey"),
+        ("UPDATE requests SET status = 'Done'", "request_status"),
+        ("UPDATE request_attempts SET budget_month_id = 3", "request_attempts_budget_month_id_fkey"),
+        ("UPDATE request_attempts SET ai_provider_id = 4", "request_attempts_ai_provider_id_fkey"),
+        ("DELETE FROM budget_months WHERE id = 1", "request_attempts_budget_month_id_fkey"),
+        ("DELETE FROM requests WHERE id = 2", "request_attempts_request_id_fkey"),
+    ],
+)
+async def test_0021_each_rule_still_refuses(after_0021, conn, change, rule):
+    with pytest.raises(DBAPIError, match=rule):
+        await conn.execute(text(change))

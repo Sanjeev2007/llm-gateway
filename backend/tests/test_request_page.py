@@ -162,15 +162,16 @@ async def test_a_refused_request_shows_its_reason_and_no_attempt(client, app_key
     assert (page["real_cost"], page["demo_cost"]) == (None, None)
 
 
-async def test_a_failed_request_shows_its_reason_and_the_try(client, app_key):
+async def test_a_failed_request_shows_its_reason_and_each_try(client, app_key):
     client.app.state.providers["northwind"].mode = "error"
     page = await sent_and_opened(client, app_key)
 
     assert (page["status"], page["reason"], page["reply"]) == ("failed", "provider failed", None)
-    [only] = page["parts"]
-    assert (only["provider"], only["model"], only["failed"], only["running"]) == ("northwind", None, True, False)
-    assert (only["failure_kind"], only["error"]) == ("hiccup", "500 server error")
-    assert only["total"] == {"tokens": 0, "real": "0.00", "demo": None}
+    first, retry = page["parts"]
+    assert (first["provider"], first["model"], first["failed"], first["running"]) == ("northwind", None, True, False)
+    assert (first["failure_kind"], first["error"]) == ("hiccup", "500 server error")
+    assert first["total"] == {"tokens": 0, "real": "0.00", "demo": None}
+    assert retry == first
 
 
 async def test_a_running_request_has_no_tokens_or_cost_yet(client, engine):

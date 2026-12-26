@@ -55,14 +55,13 @@ async def test_forced_error_mid_settle_saves_neither_half(engine, app_key, monke
 
     async with engine.connect() as conn:
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
-        req_status, req_reserved = (await conn.execute(text("SELECT status, reserved_amount FROM requests"))).one()
-        attempt_cost, ended_at = (await conn.execute(text("SELECT real_cost, ended_at FROM request_attempts"))).one()
+        req_status = await conn.scalar(text("SELECT status FROM requests"))
+        attempt = (await conn.execute(text("SELECT reserved_amount, real_cost, ended_at FROM request_attempts"))).one()
 
     assert spent == 0
-    assert reserved == req_reserved and reserved > 0
+    assert reserved == attempt.reserved_amount and reserved > 0
     assert req_status == "started"
-    assert attempt_cost is None
-    assert ended_at is None
+    assert (attempt.real_cost, attempt.ended_at) == (None, None)
 
 
 async def test_failed_request_releases_all_reserved_money(engine, app_key):
@@ -74,11 +73,10 @@ async def test_failed_request_releases_all_reserved_money(engine, app_key):
     async with engine.connect() as conn:
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
         status = await conn.scalar(text("SELECT status FROM requests"))
-        is_failed, attempt_cost = (await conn.execute(text("SELECT is_failed, real_cost FROM request_attempts"))).one()
+        attempts = (await conn.execute(text("SELECT is_failed, real_cost FROM request_attempts"))).all()
 
     assert status == "failed"
-    assert is_failed is True
-    assert attempt_cost == 0
+    assert attempts == [(True, 0), (True, 0)]  # tried twice
     assert spent == 0
     assert reserved == 0
 

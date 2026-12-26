@@ -60,7 +60,7 @@ async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_ke
             month_reserved = await conn.scalar(text("SELECT reserved_amount FROM budget_months"))
             started_rows = (
                 await conn.execute(
-                    text("SELECT reserved_amount, budget_month_id FROM requests WHERE status = 'started'")
+                    text("SELECT reserved_amount, budget_month_id FROM request_attempts WHERE ended_at IS NULL")
                 )
             ).all()
             month_id = await conn.scalar(text("SELECT id FROM budget_months"))
@@ -86,13 +86,13 @@ async def test_two_requests_at_the_same_moment_with_money_for_one(engine, app_ke
         refused_row = (
             await conn.execute(
                 text(
-                    "SELECT status, status_reason, reserved_amount, budget_month_id FROM requests"
-                    " WHERE request_code = :id"
+                    "SELECT status, status_reason, a.id FROM requests r LEFT JOIN request_attempts a"
+                    " ON a.request_id = r.id WHERE request_code = :id"
                 ),
                 {"id": refused["request_id"]},
             )
         ).one()
-        assert refused_row == ("refused", "over budget for Northwind AI", None, None)
+        assert refused_row == ("refused", "over budget for Northwind AI", None)  # no try
 
 
 async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
@@ -116,7 +116,7 @@ async def test_twenty_requests_at_once_never_overspend_budget(engine, app_key):
         async with engine.connect() as conn:
             waiting_reserved = await conn.scalar(text("SELECT reserved_amount FROM budget_months"))
             started_reserved = await conn.scalar(
-                text("SELECT coalesce(sum(reserved_amount), 0) FROM requests WHERE status = 'started'")
+                text("SELECT coalesce(sum(reserved_amount), 0) FROM request_attempts WHERE ended_at IS NULL")
             )
             assert waiting_reserved == one_cost * allow_count
             assert started_reserved == waiting_reserved
@@ -155,13 +155,13 @@ async def test_app_with_no_budget_gets_no_budget_error(engine, app_key):
         row = (
             await conn.execute(
                 text(
-                    "SELECT status, status_reason, reserved_amount, budget_month_id FROM requests"
-                    " WHERE request_code = :id"
+                    "SELECT status, status_reason, a.id FROM requests r LEFT JOIN request_attempts a"
+                    " ON a.request_id = r.id WHERE request_code = :id"
                 ),
                 {"id": error["request_id"]},
             )
         ).one()
-        assert row == ("refused", "no budget for Northwind AI", None, None)
+        assert row == ("refused", "no budget for Northwind AI", None)  # no try
 
 
 async def test_zero_monthly_and_nothing_left_gets_no_budget_error(engine, app_key):

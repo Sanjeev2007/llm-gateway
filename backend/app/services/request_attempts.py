@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.settings import DEMO_PRICE_LIST, REAL_PRICE_LIST, ModelConfig
 from app.models import RequestAttempt, provider_id
+from app.services.budgets import Reservation
 from app.services.providers.base import ProviderError, ProviderResult
 
 
@@ -19,7 +20,9 @@ def model_and_prices(model: ModelConfig) -> dict:
     }
 
 
-async def start_attempt(session: AsyncSession, request_id: int, model: ModelConfig, started_at: datetime) -> int:
+async def start_attempt(
+    session: AsyncSession, request_id: int, model: ModelConfig, reservation: Reservation, started_at: datetime
+) -> int:
     """Save the try before the provider is called. The prices are copied here, so a
     later price change in the settings file never changes an old request."""
     return await session.scalar(
@@ -27,6 +30,8 @@ async def start_attempt(session: AsyncSession, request_id: int, model: ModelConf
         .values(
             request_id=request_id,
             ai_provider_id=provider_id(model.provider),
+            budget_month_id=reservation.budget_month_id,
+            reserved_amount=reservation.reserved_amount,
             **model_and_prices(model),
             created_at=started_at,
         )

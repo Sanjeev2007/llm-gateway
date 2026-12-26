@@ -197,6 +197,20 @@ class FakeProvider(Provider):
             raise self.error
 
 
+class TakesTurns(Provider):
+    """Answers its first call as the first of these does, its second as the second, and so on. `calls` counts them."""
+
+    def __init__(self, *turns: Provider) -> None:
+        self.turns = turns
+        self.calls = 0
+
+    async def stream_chat(self, model, messages, max_tokens: int = 500):
+        turn = self.turns[self.calls]
+        self.calls += 1
+        async for chunk in turn.stream_chat(model, messages, max_tokens):
+            yield chunk
+
+
 async def post_chat(client, key, **body):
     """Post any body as this key's app: `json=` or `content=`, as in httpx."""
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -278,16 +292,23 @@ async def add_named_app(engine, name):
 
 
 async def add_request(engine, key_id, sent_at, *, month_id=None):
-    """A request. With a budget month it passed the budget check, without one it was refused."""
-    await run_sql(
+    """A request. With a budget month it passed the budget check and has a try there, without one it was refused."""
+    request_id = await run_sql(
         engine,
-        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, budget_month_id, created_at)"
-        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :m, :s)",
+        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, created_at)"
+        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :s) RETURNING id",
         k=key_id,
         st="done" if month_id else "refused",
-        m=month_id,
         s=sent_at,
     )
+    if month_id:
+        await run_sql(
+            engine,
+            "INSERT INTO request_attempts (request_id, ai_provider_id, budget_month_id)"
+            " SELECT :r, ai_provider_id, m.id FROM budget_months m JOIN budgets b ON b.id = budget_id WHERE m.id = :m",
+            r=request_id,
+            m=month_id,
+        )
 
 
 async def developer_links(engine) -> list[tuple]:
@@ -299,14 +320,20 @@ def answers_with(tokens_in: int, tokens_out: int) -> FakeProvider:
     return FakeProvider(ProviderChunk(text="ok"), ProviderChunk(tokens_in=tokens_in, tokens_out=tokens_out))
 
 
-async def _in_small_blocks(body: bytes):
-    for start in range(0, len(body), 7):  # a line arrives over several blocks, as on a network
-        yield body[start : start + 7]
+class _InSmallBlocks(httpx.AsyncByteStream):
+    """A body of which a line arrives over several blocks, as on a network. Can be read more than once."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    async def __aiter__(self):
+        for start in range(0, len(self.body), 7):
+            yield self.body[start : start + 7]
 
 
 def event_stream(events: list[str]) -> httpx.Response:
     """A real provider's streamed reply, made of these events (each one's lines written out)."""
-    return httpx.Response(200, content=_in_small_blocks("".join(f"{event}\n\n" for event in events).encode()))
+    return httpx.Response(200, stream=_InSmallBlocks("".join(f"{event}\n\n" for event in events).encode()))
 
 
 class StandInProvider:
@@ -323,7 +350,8 @@ class StandInProvider:
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         self.sent.append(request)
-        return self.reply
+        # A new one each time: a retry can't read the one that the first try has read.
+        return httpx.Response(self.reply.status_code, headers=self.reply.headers, stream=self.reply.stream)
 
 
 async def save_provider(session, name: str) -> int:
@@ -367,6 +395,13 @@ AUDIT = """(
 async def only_attempt(engine):
     async with engine.connect() as conn:
         return (await conn.execute(text(ATTEMPTS))).one()
+
+
+async def failures(engine) -> list[tuple]:
+    """How each failed try failed, and its error text, in the order of the tries."""
+    return await query_rows(
+        engine, "SELECT failure_kind::text, error_message FROM request_attempts WHERE is_failed ORDER BY id"
+    )
 
 
 async def budget_money(engine, provider: str) -> tuple:

@@ -25,7 +25,7 @@ async def test_demo_price_list_saves_both_costs_and_charges_demo_cost(engine, ap
             await conn.execute(text(f"SELECT {PRICES_AND_COSTS} FROM request_attempts"))
         ).one()
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
-        reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
+        reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM request_attempts"))
 
     # 1000 x $0.10/1M + 200 x $0.40/1M = $0.00018 real; demo is 500x = $0.09.
     assert attempt.real_cost == Decimal("0.00018")
@@ -49,7 +49,7 @@ async def test_real_price_list_leaves_demo_cost_empty_and_charges_real_cost(engi
     async with engine.connect() as conn:
         real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM request_attempts"))).one()
         spent, reserved = (await conn.execute(text("SELECT spent_amount, reserved_amount FROM budget_months"))).one()
-        reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM requests"))
+        reserved_amount = await conn.scalar(text("SELECT reserved_amount FROM request_attempts"))
 
     assert real_cost == Decimal("0.00018")
     assert demo_cost is None
@@ -82,7 +82,7 @@ async def test_budget_that_fits_real_price_refuses_demo_price_request(engine, ap
 
 
 async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on_real(engine, app_key):
-    fails = FakeProvider(error=ProviderError("500 server error"))
+    fails = FakeProvider(error=ProviderError("400 unknown role", "written_wrong"))  # tried once
     async with running_gateway(make_settings(price_list="demo"), {"northwind": fails}) as client:
         demo_res = await send(client, app_key, "Hi")
     async with running_gateway(make_settings(price_list="real"), {"northwind": fails}) as client:
@@ -107,7 +107,7 @@ async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on
 
 
 async def test_failed_try_after_writing_words_leaves_both_costs_unknown_on_demo(engine, app_key):
-    breaks_off = FakeProvider(ProviderChunk(text="half a"), error=ProviderError("connection lost"))
+    breaks_off = FakeProvider(ProviderChunk(text="half a"), error=ProviderError("400 unknown role", "written_wrong"))
     async with running_gateway(make_settings(price_list="demo"), {"northwind": breaks_off}) as client:
         response = await send(client, app_key, "Hi")
 

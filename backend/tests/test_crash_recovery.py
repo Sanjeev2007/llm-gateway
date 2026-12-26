@@ -22,18 +22,19 @@ async def _insert_started_request(
         )
         await conn.execute(
             text(
-                "INSERT INTO requests (request_code, gateway_key_id, status, prompt, reserved_amount, budget_month_id,"
-                " created_at) VALUES (:id, :k, 'started', '{\"messages\":[]}', :r, :m, :s)"
+                "INSERT INTO requests (request_code, gateway_key_id, status, prompt, created_at)"
+                " VALUES (:id, :k, 'started', '{\"messages\":[]}', :s)"
             ),
-            {"id": request_code, "k": key_id, "r": reserved_amount, "m": month_id, "s": sent_at},
+            {"id": request_code, "k": key_id, "s": sent_at},
         )
         await conn.execute(
             text(
                 "INSERT INTO request_attempts (request_id, ai_provider_id, model_name, input_price_per_million,"
-                " output_price_per_million, created_at) SELECT r.id, p.id, 'northwind-1', 0.10, 0.40, :s"
+                " output_price_per_million, budget_month_id, reserved_amount, created_at)"
+                " SELECT r.id, p.id, 'northwind-1', 0.10, 0.40, :m, :r, :s"
                 " FROM requests r, ai_providers p WHERE request_code = :id AND name = 'northwind'"
             ),
-            {"id": request_code, "s": sent_at},
+            {"id": request_code, "m": month_id, "r": reserved_amount, "s": sent_at},
         )
 
 
@@ -147,7 +148,7 @@ async def test_database_down_at_start_recovers_old_and_leaves_current_run_alone(
                 )
             ).one()
             live_rows = (
-                await conn.execute(text("SELECT status, reserved_amount FROM requests WHERE status = 'started'"))
+                await conn.execute(text("SELECT reserved_amount FROM request_attempts WHERE ended_at IS NULL"))
             ).all()
             month_reserved = await conn.scalar(text("SELECT reserved_amount FROM budget_months"))
 

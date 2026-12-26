@@ -75,6 +75,11 @@ def no_real_providers(monkeypatch):
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
 
 
+@pytest.fixture(autouse=True)
+def no_wait_before_a_retry(monkeypatch):
+    monkeypatch.setattr("app.services.next_try.RETRY_AFTER_SECONDS", 0)
+
+
 @pytest.fixture
 def berlin(monkeypatch):
     """The gateway's time zone for one test: its clocks go forward on 29 March 2026 and back on 25 October."""

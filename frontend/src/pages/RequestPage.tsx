@@ -242,7 +242,7 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
             </tr>
           )}
           {request.parts.map((part, index) => (
-            <Part key={index} part={part} demo={demo} columns={columns} />
+            <Part key={index} part={part} next={request.parts[index + 1]} demo={demo} columns={columns} />
           ))}
         </tbody>
       </TableBox>
@@ -250,8 +250,15 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
   );
 }
 
-// One try at a provider: what happened, then its tokens and costs if it used any.
-function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; columns: number }) {
+interface PartProps {
+  part: RequestPart;
+  next?: RequestPart; // the try after it
+  demo: boolean;
+  columns: number;
+}
+
+// One try at a provider: what happened and what came next, then its tokens and costs if it used any.
+function Part({ part, next, demo, columns }: PartProps) {
   const lines: [string, Amounts][] = [
     ["Input", part.input],
     ["Output", part.output],
@@ -266,6 +273,12 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
             {part.model && ` · ${part.model}`}
           </b>
           <span className="faint">{whatHappened(part)}</span>
+          {next && (
+            <span>
+              {PROVIDER_LABELS[part.provider]} failed, tried{" "}
+              {next.provider === part.provider ? "it again" : PROVIDER_LABELS[next.provider]}
+            </span>
+          )}
         </td>
       </tr>
       {!!part.total.tokens &&

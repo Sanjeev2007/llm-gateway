@@ -63,7 +63,7 @@ async def test_a_try_that_wrote_nothing_has_no_model_no_prices_and_zero_cost(eng
     fails = FakeProvider(error=ProviderError("500 server error"))
     async with running_gateway(providers={"northwind": fails}) as client:
         await send(client, app_key)
-    [attempt] = await _attempts(engine)
+    attempt, _ = await _attempts(engine)  # and its retry
     assert (attempt.is_failed, attempt.error_message) == (True, "500 server error")
     assert attempt.model_name is None
     assert (attempt.input_price_per_million, attempt.output_price_per_million) == (None, None)
@@ -74,7 +74,7 @@ async def test_a_try_that_broke_off_halfway_has_unknown_cost(engine, app_key):
     breaks_off = FakeProvider(ProviderChunk(text="half a"), error=ProviderError("connection lost"))
     async with running_gateway(providers={"northwind": breaks_off}) as client:
         await send(client, app_key)
-    [attempt] = await _attempts(engine)
+    attempt, _ = await _attempts(engine)  # and its retry
     assert attempt.is_failed is True and attempt.model_name == "northwind-1"
     assert (attempt.input_tokens, attempt.output_tokens, attempt.real_cost) == (None, None, None)
 
