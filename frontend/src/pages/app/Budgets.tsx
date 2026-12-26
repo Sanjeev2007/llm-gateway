@@ -37,6 +37,12 @@ function drop(typed: Typed, provider: Provider, box: Box): Typed {
   return { ...typed, [provider]: boxes };
 }
 
+// The mark on a budget that has an alert. The gateway says that it does, and this only picks the word.
+function Warning({ budget: { left, alert_amount } }: { budget: AppBudget }) {
+  const low = alert_amount !== null && Number(left) <= Number(alert_amount);
+  return <span className="pill warn">{low ? "Low" : "Top-ups stopped"}</span>;
+}
+
 // Each provider's monthly amount and alert level, what's left of it, and the months gone by.
 export default function Budgets({ app, canChange, act }: PartProps) {
   const [typed, setTyped] = useState<Typed>({});
@@ -114,7 +120,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
 
   return (
     <>
-      <h2 className="section-title">
+      <h2 id="budgets" className="section-title">
         Budgets {!app.deleted && <span className="note">Unspent money carries into next month.</span>}
       </h2>
       {/* Enter in a box presses Save. */}
@@ -124,6 +130,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
             <b>
               {PROVIDER_LABELS[provider]}
               {provider === "northwind" && <span className="pill">Fake</span>}
+              {budget?.in_warning && <Warning budget={budget} />}
             </b>
             <div>
               {canChange ? (

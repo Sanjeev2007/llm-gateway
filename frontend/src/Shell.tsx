@@ -14,6 +14,7 @@ import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { Logo } from "./shared/Logo";
+import { NotificationCenter } from "./shared/NotificationCenter";
 import { AdminRoutes } from "./shared/OnlyAdmins";
 import { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { ROLE_WORDS } from "./shared/roles";
@@ -123,6 +124,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             <b>LLM Gateway</b>
             <span>{me.company_name}</span>
           </div>
+          <NotificationCenter />
         </div>
         <nav aria-label="Pages">
           {shown.map((page) => (

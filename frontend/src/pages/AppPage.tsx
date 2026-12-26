@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { getApp, getAppUsage, type AppDetails, type Me, type Provider } from "../api";
 import { DemoTag } from "../shared/DemoTag";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -76,6 +76,12 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   }
 
   const act = useAct(reload, goAgain);
+
+  // A link to one part of the settings, like an alert's, ends in #budgets or #limits: that part scrolls into view.
+  const { hash, key } = useLocation();
+  useEffect(() => {
+    document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [key]);
 
   function backToApps() {
     if (onScreen.current) {

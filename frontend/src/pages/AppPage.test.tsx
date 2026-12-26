@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { AppDetails, UsageReport, UsageTotals } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
@@ -691,6 +691,45 @@ describe("an app's page: budgets", () => {
     await open(PAGE);
 
     expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["low", { in_warning: true, left: "10.00", alert_amount: "10.00" }, "Low"],
+    ["stopped with money left", { in_warning: true, left: "50.00", alert_amount: "10.00" }, "Top-ups stopped"],
+    ["stopped with no alert amount", { in_warning: true, alert_amount: null }, "Top-ups stopped"],
+    ["with no alert", { in_warning: false, left: "1.00", alert_amount: "10.00" }, null],
+  ])("marks a budget that's %s", async (_, changes, mark) => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [budget(changes)] }))] });
+
+    await open(PAGE);
+
+    expect(document.querySelector(".budgets .pill.warn")?.textContent ?? null).toBe(mark);
+  });
+
+  it.each([
+    ["budgets", "Budgets"],
+    ["limits", "Limits"],
+  ])("scrolls to the %s when a link asks for them, from the usage tab and again on settings", async (part, title) => {
+    const scrolled: (string | null)[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.textContent);
+    };
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
+    const link = { key: "a", kind: "app_limited", app: { id: 1, name: "Survey chat" }, limit: "max_running" };
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: [budget()] }))],
+      "/api/alerts": [answer({ alerts: [link], more: 0 })],
+    });
+    await open(`/apps/1?tab=settings#${part}`);
+    expect(scrolled.filter((text) => text?.startsWith(title))).toHaveLength(1);
+
+    // Followed again from the panel, on the page it leads to: the alert's own part.
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    await pass(50);
+    await follow("Survey chat is at its limit Refused by its limit: most running at once.");
+
+    expect(scrolled.at(-1)).toBe("Limits");
   });
 
   it("says once when a new monthly amount counts", async () => {

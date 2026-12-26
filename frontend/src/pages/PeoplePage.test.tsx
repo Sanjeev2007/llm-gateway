@@ -118,7 +118,8 @@ describe("the People page", () => {
     await open(address);
 
     expect(heading("Only admins can see people")).toBeInTheDocument();
-    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+    // The bell's alerts are asked on every page.
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me", "/api/alerts"]);
   });
 
   it("says so at once to an admin who is now a viewer, also before the menu knows", async () => {

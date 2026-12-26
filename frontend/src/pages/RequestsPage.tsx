@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   getRequestGroups,
   getRequests,
@@ -28,6 +28,7 @@ import { REQUEST_FIELDS } from "../shared/searchFields";
 import { NoneRow, TableBox } from "../shared/TableBox";
 import { TimeAgo } from "../shared/TimeAgo";
 import { Unreachable } from "../shared/Unreachable";
+import { useAddress } from "../shared/useAddress";
 import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import "./RequestsPage.css";
@@ -56,6 +57,20 @@ export default function RequestsPage() {
   const [by, setBy] = useKept<Grouping | "all">("requests grouping", "all");
   const [opened, setOpened] = useKept<string[]>("requests open groups", []);
   const [show, setShow] = useKept("requests groups shown", MORE_GROUPS);
+  // A link to a provider's failed requests, as an alert's (?failed_at=openai), sets the picks, once.
+  const [address, changeAddress] = useAddress();
+  const failedAt = address.get("failed_at");
+  const [links, setLinks] = useState(0); // so that the search box starts again, empty
+  useEffect(() => {
+    if (failedAt) {
+      setSearch("");
+      setPicked("failed");
+      setBy("provider");
+      setOpened([`provider ${failedAt}`]);
+      setLinks((count) => count + 1);
+      changeAddress({ failed_at: undefined });
+    }
+  }, [failedAt]);
   // The requests themselves, or their groups. Not asked again when only `show` grows: "Load more" does that.
   const load = useCallback(
     (): Promise<RequestList | RequestGroups> =>
@@ -108,6 +123,7 @@ export default function RequestsPage() {
       <div className="card section requests">
         <div className="filters">
           <SearchBox
+            key={links}
             label="Search requests"
             placeholder="Request ID, words, App: or Developer:"
             start={search}

@@ -2,25 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { RequestRow } from "../api";
-import {
-  ADMIN,
-  answer,
-  callsTo,
-  columns,
-  fakeTimersForEachTest,
-  followInMenu,
-  gateway,
-  heading,
-  held,
-  open,
-  pass,
-  pickFrom,
-  press,
-  refused,
-  search,
-  rows,
-  type Reply,
-} from "../test-gateway";
+import { ADMIN, answer, callsTo, columns, fakeTimersForEachTest, followInMenu, gateway, heading, held, open, pass, pickFrom, press, refused, search, rows, type Reply, follow } from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
 const EMPTY = "Every request an app sends, including refused ones, will be listed here.";
@@ -528,5 +510,64 @@ describe("Requests by status, and how many", () => {
 
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Failed");
     expect(ids()).toEqual(["SSurvey chatf"]);
+  });
+});
+
+describe("Requests from a link to a provider's failed ones", () => {
+  const failed = row("f", { status: "failed" });
+  const groups = answer({
+    price_list: "real",
+    more: false,
+    groups: [{ provider: "openai", requests: 1 }],
+    count: 1,
+    count_is_more: false,
+  });
+  const failing = { key: "provider_failing:openai", kind: "provider_failing", provider: "openai" };
+  const alerts = answer({ alerts: [failing], more: 0 });
+  const LINK = "OpenAI keeps failing Its 5 newest tries failed.";
+
+  function linked() {
+    return requests({
+      "/api/requests": [counted(2, [row("a"), failed])],
+      "/api/requests?search=hello": [counted(0, [])],
+      "/api/requests/groups?by=provider&status=failed": [groups],
+      "/api/requests?provider=openai&status=failed": [list([failed])],
+      "/api/alerts": [alerts],
+    });
+  }
+
+  async function followAlert() {
+    await press("Notifications, 1 alert");
+    await pass(50);
+    await follow(LINK);
+    await pass(500);
+  }
+
+  function expectFailedOfOpenai() {
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Failed");
+    expect(screen.getByRole("combobox", { name: "Grouping" })).toHaveTextContent("By provider");
+    expect(screen.getByRole("button", { name: /^OpenAI/ })).toHaveAttribute("aria-expanded", "true");
+    expect(rows().map((cells) => cells[0])).toEqual(["SSurvey chatf"]);
+    expect(searchBox()).toHaveValue("");
+    expect(window.location.search).toBe("");
+  }
+
+  it("shows them, when the link is followed from the Requests page with a search typed", async () => {
+    linked();
+    await open("/requests");
+    await search("Search requests", "hello");
+
+    await followAlert();
+
+    expectFailedOfOpenai();
+  });
+
+  it("shows them when the address is opened", async () => {
+    linked();
+
+    await open("/requests?failed_at=openai");
+    await pass(500);
+
+    expectFailedOfOpenai();
   });
 });

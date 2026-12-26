@@ -380,6 +380,13 @@ export function onLoginEnded(run: typeof loginEnded) {
   loginEnded = run;
 }
 
+let changed: (() => void) | undefined;
+
+// Runs after each change the gateway has taken from this tab, so that the alerts can be asked for at once.
+export function onChangeMade(run: typeof changed) {
+  changed = run;
+}
+
 async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string, body?: object): Promise<Answer> {
   let res: Response;
   try {
@@ -390,6 +397,10 @@ async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string,
     });
   } catch {
     throw unreachable(0);
+  }
+  // Not after logging out: there's nobody to tell.
+  if (res.ok && method !== "GET" && path !== "/api/logout") {
+    changed?.();
   }
   if (res.status === 204) {
     return undefined as Answer;
