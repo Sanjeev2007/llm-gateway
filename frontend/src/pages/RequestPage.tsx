@@ -17,6 +17,7 @@ import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
 import { useLoad } from "../shared/useLoad";
 import "./RequestPage.css";
+import { RequestSteps } from "./RequestSteps";
 
 // Opened as /requests/survey-chat_20261223_101500_8f3k
 export default function RequestPage() {
@@ -48,6 +49,7 @@ function Details({ request }: { request: RequestDetails }) {
       <PageHead inner title={request.request_id} />
       {request.demo_cost !== null && <DemoTag />}
       <Facts request={request} />
+      <RequestSteps request={request} />
       <div className="two-col">
         <div className="card section">
           <div className="card-h">
