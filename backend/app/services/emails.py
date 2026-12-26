@@ -30,6 +30,7 @@ class Emails:
         # One at a time: a Gmail that doesn't answer mustn't use up the threads that check passwords.
         self._one_at_a_time = asyncio.Lock()
         self._failure_logged_at: float | None = None
+        self._unsent = 0  # emails on their way to Gmail or waiting for their turn
 
     def say_if_to_log_only(self) -> None:
         if self.to_log_only:
@@ -40,6 +41,7 @@ class Emails:
         if self.to_log_only:
             print(f"Email to {to}\nSubject: {subject}\n\n{text}", flush=True)
             return True
+        self._unsent += 1
         try:
             # Refuses a line break, so nothing typed by a person can add a header.
             message = EmailMessage()
@@ -49,9 +51,13 @@ class Emails:
             message.set_content(text)
             async with self._one_at_a_time:
                 await asyncio.to_thread(self._deliver, message, to)
-        except (OSError, ValueError) as exc:  # smtplib's errors are OSErrors
+        # Anything: an odd address alone can raise several kinds of error. Whatever fails for one person is logged
+        # here, and the next one is still sent to.
+        except Exception as exc:  # noqa: BLE001
             self._log_failure(exc)
             return False
+        finally:
+            self._unsent -= 1
         return True
 
     async def send_to_admins(
@@ -60,20 +66,29 @@ class Emails:
         """Each approved admin gets their own, so nobody sees the others' addresses. True if any was sent."""
         async with session_factory() as session:
             addresses = (await session.scalars(select(DashboardUser.email).where(IS_APPROVED_ADMIN))).all()
-        # A list, so that one that fails doesn't keep the others from being tried.
-        return any([await self.send(to, subject, text) for to in addresses])
+        # All at once, so that each one not sent yet is counted if the gateway stops. They still go out one by one.
+        return any(await asyncio.gather(*(self.send(to, subject, text) for to in addresses)))
 
     def in_background(self, sending: Coroutine) -> None:
         """Run this without anybody waiting for it."""
         task = asyncio.create_task(sending)
         self._tasks.add(task)  # or Python could drop the task halfway
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._ended)
+
+    def _ended(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and (exc := task.exception()):
+            # The first line only: a database error goes on with the values of its query.
+            reason = f"{type(exc).__name__}: {str(exc).partition(chr(10))[0]}"
+            print(f"Warning: an email couldn't be sent: {reason}", file=sys.stderr, flush=True)
 
     async def finish(self) -> None:
         """As the gateway stops: give what's being sent a moment, then give up on it."""
         if not self._tasks:
             return
         _, unfinished = await asyncio.wait(self._tasks, timeout=SECONDS_TO_FINISH)
+        if unfinished and self._unsent:
+            print(f"Warning: gave up on {self._unsent} email(s) as the gateway stops.", file=sys.stderr, flush=True)
         for task in unfinished:
             task.cancel()
         await asyncio.gather(*unfinished, return_exceptions=True)

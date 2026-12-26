@@ -182,6 +182,15 @@ def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
     raise SettingsError(f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}.")
 
 
+def _parse_dashboard_url(raw_value: object, settings_path: Path) -> str:
+    url = str(raw_value or DEFAULT_DASHBOARD_URL).strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        raise SettingsError(
+            f"Settings file {settings_path}: dashboard_url must start with http:// or https://, got {raw_value!r}."
+        )
+    return url
+
+
 def load_settings(path: Path | None = None) -> Settings:
     load_dotenv(REPO_ROOT / ".env")
     settings_path = path if path is not None else get_settings_path()
@@ -225,6 +234,7 @@ def load_settings(path: Path | None = None) -> Settings:
     short_reply_limit, long_reply_limit = _parse_reply_limits(raw, settings_path)
     models = _parse_models(raw["models"], settings_path)
     test_today = _parse_test_today(raw.get("test_today"), settings_path)
+    dashboard_url = _parse_dashboard_url(raw.get("dashboard_url"), settings_path)
 
     return Settings(
         company_name=str(raw["company_name"]).strip(),
@@ -235,5 +245,5 @@ def load_settings(path: Path | None = None) -> Settings:
         long_reply_limit=long_reply_limit,
         models=models,
         test_today=test_today,
-        dashboard_url=str(raw.get("dashboard_url") or DEFAULT_DASHBOARD_URL).strip().rstrip("/"),
+        dashboard_url=dashboard_url,
     )

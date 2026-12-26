@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from app.core.settings import load_settings
+from app.core.settings import SettingsError, load_settings
 from app.services import emails as emails_module
 from app.services.emails import Emails
 from tests.helpers import (
@@ -17,6 +17,27 @@ from tests.helpers import (
     sign_up,
     write_settings_file,
 )
+
+
+def _admins_are_read(monkeypatch, client, addresses=(), error=None):
+    """Sending to the admins finds these addresses, or the database fails."""
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc_info):
+            pass
+
+        async def scalars(self, query):
+            if error:
+                raise error
+            return self
+
+        def all(self):
+            return list(addresses)
+
+    monkeypatch.setattr(client.app.state, "session_factory", Session)
 
 
 async def _sign_up_these(client, *names):
@@ -94,7 +115,7 @@ async def test_the_sign_up_does_not_wait_for_gmail(engine, monkeypatch):
     assert [to for to, _ in gmail.sent] == [["raj@example.com"]]
 
 
-async def test_stopping_gives_up_on_an_email_that_takes_too_long(engine, monkeypatch):
+async def test_stopping_gives_up_on_emails_that_take_too_long_and_says_how_many(engine, monkeypatch, capsys):
     gmail = StandInGmail(monkeypatch)
     monkeypatch.setattr(emails_module, "SECONDS_TO_FINISH", 0.1)
     release = threading.Event()
@@ -105,8 +126,11 @@ async def test_stopping_gives_up_on_an_email_that_takes_too_long(engine, monkeyp
         waiting = set(client.app.state.emails._tasks)
         async with asyncio.timeout(5):
             await client.app.state.emails.finish()
+        err = capsys.readouterr().err
     release.set()
     assert [task.cancelled() for task in waiting] == [True]
+    assert "gave up on 1 email(s)" in err
+    assert "@" not in err
 
 
 @pytest.mark.parametrize(
@@ -133,6 +157,33 @@ async def test_a_gmail_that_keeps_failing_is_logged_once_in_ten_minutes(engine, 
 
     assert len(gmail.logins) == 2  # it's still tried every time
     assert capsys.readouterr().err.count("couldn't be sent") == 1
+
+
+@pytest.mark.parametrize("odd", ["x:;@a.co", "a@[b.co"])
+async def test_one_address_that_cannot_be_sent_to_does_not_stop_the_others(engine, monkeypatch, capsys, odd):
+    gmail = StandInGmail(monkeypatch)
+    async with running_gateway() as client:
+        await _sign_up_these(client, "Raj")
+        _admins_are_read(monkeypatch, client, [odd, "ana@example.com"])
+        state = client.app.state
+        assert await state.emails.send_to_admins(state.session_factory, "Hi", "text") is True
+
+    assert [to for to, _ in gmail.sent] == [["ana@example.com"]]
+    assert "an email couldn't be sent: AttributeError" in capsys.readouterr().err
+
+
+async def test_a_database_that_fails_in_the_background_is_in_the_log(engine, monkeypatch, capsys):
+    gmail = StandInGmail(monkeypatch)
+    async with running_gateway() as client:
+        _admins_are_read(monkeypatch, client, error=OSError("database is gone\n[parameters: secret]"))
+        state = client.app.state
+        state.emails.in_background(state.emails.send_to_admins(state.session_factory, "Hi", "text"))
+        await state.emails.finish()
+
+    assert gmail.sent == []
+    err = capsys.readouterr().err
+    assert "an email couldn't be sent: OSError: database is gone" in err
+    assert "parameters" not in err
 
 
 @pytest.mark.parametrize("missing", ["GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"])
@@ -163,6 +214,11 @@ async def test_a_line_break_adds_no_header_and_sends_nothing(monkeypatch, capsys
 )
 def test_the_dashboard_address_comes_from_the_settings_and_may_be_left_out(tmp_path, written, read):
     assert load_settings(write_settings_file(tmp_path, dashboard_url=written)).dashboard_url == read
+
+
+def test_a_dashboard_address_without_http_stops_the_start(tmp_path):
+    with pytest.raises(SettingsError, match="dashboard_url must start with http:// or https://"):
+        load_settings(write_settings_file(tmp_path, dashboard_url="gateway.example.com"))
 
 
 async def test_no_test_can_reach_a_real_mail_server():
