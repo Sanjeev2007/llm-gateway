@@ -213,12 +213,6 @@ export interface LiveMap {
   })[];
 }
 
-// Where the open Live map's next question goes on from. `awaited` are requests up to `last` that weren't over yet.
-export interface NewsStart {
-  last: number;
-  awaited: number[];
-}
-
 // A request that has ended. `providers` are those it went to, in order. app_id is null for an unknown key.
 export interface NewRequest {
   code: string;
@@ -227,8 +221,11 @@ export interface NewRequest {
   status: Exclude<RequestStatus, "started">;
 }
 
-// `requests`: the 5 newest that ended since the question before, the oldest first. The rest is as of now.
-export interface MapNews extends NewsStart {
+// `requests`: the 5 newest that ended since the question before, the oldest first. The next question goes on from
+// `last` and `awaited`, the requests up to it that weren't over yet. The rest is as of now.
+export interface MapNews {
+  last: number;
+  awaited: number[];
   requests: NewRequest[];
   blocked: { app_id: number; reason: string }[];
   providers: Record<Provider, LiveMap["providers"][number]["state"]>;
@@ -441,19 +438,25 @@ export function onChangeMade(run: typeof changed) {
   changed = run;
 }
 
-// `asFile`: a good answer is a file to save, and comes as a GatewayFile.
+interface Asking {
+  asFile?: boolean; // a good answer is a file to save, and comes as a GatewayFile
+  byItself?: boolean; // the page only looks, without the person, so it doesn't count as using the dashboard
+  signal?: AbortSignal;
+}
+
 async function callGateway<Answer>(
   method: "GET" | "POST" | "PUT",
   path: string,
   body?: object,
-  asFile?: boolean
+  { asFile, byItself, signal }: Asking = {}
 ): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: body && { "Content-Type": "application/json" },
+      headers: byItself ? { "Asked-By-Itself": "1" } : body && { "Content-Type": "application/json" },
       body: body && JSON.stringify(body),
+      signal,
     });
   } catch {
     throw unreachable(0);
@@ -615,10 +618,10 @@ export function otherAppsQuery(view: MapView) {
 
 // `search` finds apps by their name or a developer's name or email, and `after` is the last row's app id, for
 // "Load more". What was searched may be part of a key, so it goes in the body, never in the address.
-export function getApps(search = "", after?: number, others = "") {
+export function getApps(search = "", after?: number, others = "", byItself?: boolean) {
   if (search) return callGateway<AppList>("POST", `/api/apps/search${others && `?${others}`}`, { search, after });
   const query = [others, after !== undefined && `after=${after}`].filter(Boolean).join("&");
-  return callGateway<AppList>("GET", query ? `/api/apps?${query}` : "/api/apps");
+  return callGateway<AppList>("GET", query ? `/api/apps?${query}` : "/api/apps", undefined, { byItself });
 }
 
 export function getApp(appId: AppId) {
@@ -722,21 +725,17 @@ export function setFakeMode(mode: FakeMode) {
   return callGateway<{ mode: FakeMode }>("PUT", "/api/providers/northwind/mode", { mode });
 }
 
-export function getLiveMap(view: MapView) {
-  return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams(mapParameters(view))}`);
+export function getLiveMap(view: MapView, byItself?: boolean) {
+  const query = new URLSearchParams(mapParameters(view));
+  return callGateway<LiveMap>("GET", `/api/live-map?${query}`, undefined, { byItself });
 }
 
-const MAP_NEWS = "/api/live-map/news";
-
-export function getNewsStart() {
-  return callGateway<NewsStart>("GET", MAP_NEWS);
-}
-
-// Asked again and again by every open map, and not counted as using the dashboard.
-export function getMapNews({ last, awaited }: NewsStart, provider?: Provider) {
-  const query = new URLSearchParams({ after: String(last), ...(provider && { provider }) });
-  awaited.forEach((id) => query.append("awaited", String(id)));
-  return callGateway<MapNews>("GET", `${MAP_NEWS}?${query}`);
+// Asked again and again by every open map, and never counted as using the dashboard. `since` is the answer before:
+// without it no request is new.
+export function getMapNews(since: MapNews | undefined, provider: Provider | undefined, signal: AbortSignal) {
+  const query = new URLSearchParams({ ...(since && { after: String(since.last) }), ...(provider && { provider }) });
+  since?.awaited.forEach((id) => query.append("awaited", String(id)));
+  return callGateway<MapNews>("GET", `/api/live-map/news${query.size ? `?${query}` : ""}`, undefined, { signal });
 }
 
 // What keeps the Requests page to some requests: the words in its search box, and its status pick (none is all).
@@ -774,7 +773,7 @@ export interface GatewayFile {
 
 /** "By app" as a CSV file, all of its rows. */
 export function getUsageCsv(timeframe: Timeframe, provider?: Provider) {
-  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider)}`, undefined, true);
+  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider)}`, undefined, { asFile: true });
 }
 
 export function getBudgetBars(show: number) {

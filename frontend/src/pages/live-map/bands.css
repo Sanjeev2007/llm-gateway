@@ -148,8 +148,7 @@
     left: -12px;
     width: 24px;
     height: 24px;
-    opacity: 0; /* until it starts */
-    pointer-events: auto;
+    opacity: 0; /* until it starts, and it can't be pointed at before */
     will-change: transform, opacity;
     --glow: var(--t3);
 

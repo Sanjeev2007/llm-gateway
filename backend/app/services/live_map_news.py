@@ -1,7 +1,7 @@
 """What's new since an open Live map last asked. Every open one asks every 3 seconds, so this has to stay quick."""
 from itertools import groupby
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -29,9 +29,10 @@ async def _awaited(session: AsyncSession, last: int) -> list[int]:
     return [*await session.scalars(running), *await session.scalars(missing)]
 
 
-async def _requests_over(session: AsyncSession, is_new: ColumnElement[bool], provider: str | None) -> list[dict]:
-    """The newest of these requests that are over, the oldest first. "providers" are those it went to, in order: one
+async def _requests_over(session: AsyncSession, after: int, awaited: list[int], provider: str | None) -> list[dict]:
+    """The newest requests that are over since then, the oldest first. "providers" are those it went to, in order: one
     that was tried again straight away is there once. With a provider only requests that went there."""
+    is_new = or_(Request.id > after, Request.id.in_(awaited))
     tried = (
         select(array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id)))
         .join(RequestAttempt, RequestAttempt.ai_provider_id == AiProvider.id)
@@ -63,20 +64,19 @@ async def describe_news(
     awaited: list[int],
     provider: str | None,
 ) -> dict:
-    """What's new since the answer whose "last" and "awaited" these are. Without them only where to start from."""
+    """What's new since the answer whose "last" and "awaited" these are. Without them no request is new: the next
+    question starts from here."""
     async with session_factory() as session:
         # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
         # in two answers, or in none.
         await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         last = await session.scalar(select(func.coalesce(func.max(Request.id), 0)))
-        news = {"last": last, "awaited": await _awaited(session, last)}
-        if after is None:
-            return news
-        is_new = or_(Request.id > after, Request.id.in_(awaited))
         now = clock.now()
         blocked = await session.execute(blocked_apps(now, provider))
-        return news | {
-            "requests": await _requests_over(session, is_new, provider),
+        return {
+            "last": last,
+            "awaited": await _awaited(session, last),
+            "requests": [] if after is None else await _requests_over(session, after, awaited, provider),
             "blocked": [{"app_id": app.app_id, "reason": app.reason} for app in blocked],
             "providers": await provider_states(session, now),
         }

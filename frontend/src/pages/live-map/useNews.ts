@@ -1,29 +1,33 @@
-// Keeps the open Live map up to date. Every 3 seconds it asks what's new: the requests that ended, which are drawn as
+// Keeps the open Live map up to date. It asks what's new again and again: the requests that ended, which are drawn as
 // dots, and what's blocked or down now. The numbers and bands follow, but less often: reading them is slow, and they'd
 // jump about.
 import { useEffect, useRef, useState } from "react";
 import {
   getMapNews,
-  getNewsStart,
   type LiveMap,
   type MapNews,
   type MapView,
   type NewRequest,
-  type NewsStart,
 } from "../../api";
 import { isRunning } from "../../shared/TimeframePicker";
 import type { useList } from "../../shared/useList";
 
-const ASK_EVERY_MS = 3_000;
+const ASK_AFTER_MS = 3_000; // the answer before. By then all its dots have arrived
+const LONGEST_ANSWER_MS = 10_000;
 const READ_EVERY_MS = 15_000; // the numbers and bands
 // After a longer silence, as when the computer slept or the gateway was away, the map goes on from now: what ended
 // meanwhile isn't played back.
 const LONGEST_SILENCE_MS = 10_000;
 const MOST_DOTS = 5;
 const APART_MS = 120; // dots that start together, or those of one app would look like one
-const ARRIVED_AFTER_MS = 2_700; // by then the dots of an answer have arrived
 
 export type Dot = NewRequest & { wait: number };
+
+/** As many as may be drawn, the newest, and always the one under the mouse. */
+function newestOf(dots: Dot[], held: string | null) {
+  let tooMany = dots.length - MOST_DOTS;
+  return dots.filter(({ code }) => code === held || tooMany-- <= 0);
+}
 
 /** The map with the news' blocked apps and states, or the same one if it says so already. */
 function withNews<Shown extends LiveMap>(map: Shown, { blocked, providers }: MapNews): Shown {
@@ -48,86 +52,104 @@ function withNews<Shown extends LiveMap>(map: Shown, { blocked, providers }: Map
 }
 
 /**
- * `load` reads the map of `view`, and `list` is what useList made of it. Gives the requests to draw as dots, and what
- * takes one away when it has arrived.
+ * `load` reads the map of `view`, and `list` is what useList made of it. Gives the requests to draw as dots, what
+ * takes one away when it has arrived, and what keeps the one under the mouse.
  */
 export function useNews<Shown extends LiveMap>(
   list: ReturnType<typeof useList<Shown>>,
-  load: () => Promise<Shown>,
+  load: (byItself?: boolean) => Promise<Shown>,
   { timeframe, provider }: Pick<MapView, "timeframe" | "provider">
 ) {
   const [dots, setDots] = useState<Dot[]>([]);
   const newest = useRef(list);
   newest.current = list;
+  const held = useRef<string | null>(null); // the dot under the mouse
 
   useEffect(() => {
-    let from: { answer?: NewsStart } = {}; // what the next question goes on from. Without an answer: from now
-    let askedAt = 0; // when that answer was asked for
+    let since: MapNews | undefined; // the last answer. Without one the map goes on from now
+    let answeredAt = 0;
     let readAt = Date.now(); // useList is reading the map now
-    let isOld = false; // whether something came that the map's numbers don't have
-    let left = false;
+    let changes = 0; // what came that the map's numbers may not have
+    let read = 0; // how many of these they have
+    let asking: AbortController | undefined; // the one question that's on its way
+    let next: ReturnType<typeof setTimeout>;
 
     // What ends until the next answer is missed, so the numbers are read again.
     function startAnew() {
-      from = {};
-      isOld = true;
+      since = undefined;
+      changes++;
     }
 
     function readIfOld() {
-      if (left || !isOld || Date.now() - readAt < READ_EVERY_MS) return;
-      isOld = false;
+      if (read === changes || Date.now() - readAt < READ_EVERY_MS) return;
+      const having = changes;
       readAt = Date.now();
       // Like "Load more", so that the answer is dropped when another map was asked for meanwhile.
       newest.current.loadMore(
-        () => load().catch(() => void (isOld = true)),
-        (shown, next) => next ?? shown
+        () => load(true).catch(() => undefined),
+        (shown, map) => {
+          if (map) read = having;
+          return map ?? shown;
+        }
       );
     }
 
     function show(news: MapNews) {
       const { list, loadMore } = newest.current;
+      if (news.requests.length) changes++;
       if (list.state !== "loaded") return; // nothing to draw on
       if (withNews(list.data, news) !== list.data) {
-        isOld = true; // another app may join the map
+        changes++; // another app may join the map
         loadMore(async () => news, withNews);
       }
       if (news.requests.length) {
-        isOld = true;
-        const next = news.requests.map((request, i) => ({ ...request, wait: i * APART_MS }));
-        setDots((dots) => [...dots, ...next].slice(-MOST_DOTS));
+        const started = news.requests.map((request, i) => ({ ...request, wait: i * APART_MS }));
+        setDots((dots) => newestOf([...dots, ...started], held.current));
       }
     }
 
+    // One question at a time, and the next one a while after its answer. So no request is told twice.
     async function ask() {
-      if (document.hidden || !isRunning(timeframe)) return;
-      if (from.answer && Date.now() - askedAt > LONGEST_SILENCE_MS) startAnew();
-      const mine = from;
-      const now = Date.now();
-      const news = await (mine.answer ? getMapNews(mine.answer, provider) : getNewsStart()).catch(() => undefined);
-      // Only the first answer to a question counts: a later one to the same would bring the same requests again.
-      if (!news || left || mine !== from) return;
-      from = { answer: news };
-      askedAt = now;
-      if ("requests" in news) show(news as MapNews);
-      setTimeout(readIfOld, ARRIVED_AFTER_MS); // the bands change behind the dots, not under them
+      if (!isRunning(timeframe)) return;
+      if (since && Date.now() - answeredAt > LONGEST_SILENCE_MS) startAnew();
+      const mine = (asking = new AbortController());
+      const limit = setTimeout(() => mine.abort(), LONGEST_ANSWER_MS);
+      const news = await getMapNews(since, provider, mine.signal).catch(() => undefined);
+      clearTimeout(limit);
+      if (asking !== mine) return; // stopped
+      if (news) {
+        since = news;
+        answeredAt = Date.now();
+        show(news);
+      }
+      next = setTimeout(() => {
+        readIfOld(); // only now, so that the bands change behind the dots, not under them
+        ask();
+      }, ASK_AFTER_MS);
+    }
+
+    function stop() {
+      clearTimeout(next);
+      asking?.abort();
+      asking = undefined;
     }
 
     function onVisibility() {
+      stop();
       startAnew();
-      ask();
+      if (!document.hidden) ask();
     }
 
-    ask();
-    const asking = setInterval(ask, ASK_EVERY_MS);
+    if (!document.hidden) ask();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      left = true;
-      clearInterval(asking);
+      stop();
       document.removeEventListener("visibilitychange", onVisibility);
       setDots([]);
     };
   }, [load]);
 
   const arrived = (code: string) => setDots((dots) => dots.filter((dot) => dot.code !== code));
-  return { dots, arrived };
+  const hold = (code: string | null) => void (held.current = code);
+  return { dots, arrived, hold };
 }

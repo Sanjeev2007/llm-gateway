@@ -4,8 +4,7 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { toned } from "../../shared/metal/tones";
 
-// Straight across, from where the apps' bands begin to where the providers' end. As they bend, it takes about 1.5 s.
-const TRAVEL_MS = 1_100;
+const TRAVEL_MS = 1_500; // about: for a way across the map that goes up or down by a third of its height
 const STOP_MS = 300; // at the end of a leg, so that it's seen arriving, or turning red
 const TURN_MS = 80;
 const CURVE_PARTS = 16;
@@ -55,6 +54,7 @@ function framesOf(legs: Leg[], msPerPixel: number) {
     moves.push({ at, point: last });
     wasBad = isBad;
   }
+  reds.push({ at, isBad: wasBad });
   return {
     duration: at,
     moves: moves.map(({ at: ms, point: [x, y] }) => ({ offset: ms / at, transform: `translate(${x}px, ${y}px)` })),
@@ -71,8 +71,9 @@ interface DotProps extends Route {
 function Dot({ code, wait, colour, legs, msPerPixel, onPoint, onArrived }: DotProps) {
   const dot = useRef<HTMLAnchorElement>(null);
   const red = useRef<HTMLSpanElement>(null);
+  const isPointedAt = useRef(false);
 
-  // Once: it goes on along the bands it started on, also when they get other numbers meanwhile.
+  // Once: a dot isn't started again when the map is drawn again.
   useEffect(() => {
     const { duration, moves, reds } = framesOf(legs, msPerPixel);
     const timing = { duration, delay: wait, fill: "both" } as const;
@@ -82,16 +83,22 @@ function Dot({ code, wait, colour, legs, msPerPixel, onPoint, onArrived }: DotPr
       red.current!.animate(reds, timing),
     ];
     animations[0].onfinish = onArrived;
-    return () => animations.forEach((animation) => animation.cancel());
+    const seen = setTimeout(() => (dot.current!.style.pointerEvents = "auto"), wait);
+    return () => {
+      clearTimeout(seen);
+      animations.forEach((animation) => animation.cancel());
+      if (isPointedAt.current) onPoint(false); // what's taken away can't tell that the mouse left it
+    };
   }, []);
 
-  function point(isPointedAt: boolean) {
+  function point(pointedAt: boolean) {
+    isPointedAt.current = pointedAt;
     // It waits under the mouse, or it couldn't be clicked.
     for (const animation of dot.current!.getAnimations({ subtree: true })) {
-      if (isPointedAt) animation.pause();
+      if (pointedAt) animation.pause();
       else animation.play();
     }
-    onPoint(isPointedAt);
+    onPoint(pointedAt);
   }
 
   return (
@@ -114,19 +121,20 @@ function Dot({ code, wait, colour, legs, msPerPixel, onPoint, onArrived }: DotPr
 interface DotsProps {
   routes: Route[];
   across: number; // from where the apps' bands begin to where the providers' end, in pixels
-  onPoint: (row: string | null) => void; // a dot under the mouse points at its app's row, as the band under it does
+  height: number;
+  onPoint: (route: Route | null) => void; // the one under the mouse
   onArrived: (code: string) => void;
 }
 
-export function Dots({ routes, across, onPoint, onArrived }: DotsProps) {
+export function Dots({ routes, across, height, onPoint, onArrived }: DotsProps) {
   return (
     <div className="dots">
       {routes.map((route) => (
         <Dot
           key={route.code}
           {...route}
-          msPerPixel={TRAVEL_MS / across}
-          onPoint={(isPointedAt) => onPoint(isPointedAt ? route.rows[0] : null)}
+          msPerPixel={TRAVEL_MS / (across + height / 3)}
+          onPoint={(isPointedAt) => onPoint(isPointedAt ? route : null)}
           onArrived={() => onArrived(route.code)}
         />
       ))}

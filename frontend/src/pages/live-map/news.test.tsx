@@ -9,6 +9,7 @@ import {
   callsTo,
   fakeTimersForEachTest,
   gateway,
+  held,
   open,
   pass,
   pickFrom,
@@ -72,7 +73,7 @@ const openMap = async (replies: Parameters<typeof gateway>[0], path = "/?bands=r
   const fetch = gateway({
     "/api/me": [answer(ADMIN)],
     [MAP]: [map()],
-    [START]: [answer({ last: 10, awaited: [] })],
+    [START]: [told(10)],
     ...replies,
   });
   await open(path);
@@ -150,13 +151,17 @@ describe("the open Live map asks what's new", () => {
 
   it("only about the picked provider", async () => {
     const fetch = await openMap(
-      { [`${MAP}&provider=openai`]: [map()], [news(10, "&provider=openai")]: [told(10)] },
+      {
+        [`${MAP}&provider=openai`]: [map()],
+        [`${START}?provider=openai`]: [told(10)],
+        [news(10, "&provider=openai")]: [told(10)],
+      },
       "/?bands=requests&provider=openai"
     );
 
     await pass(3_000);
 
-    expect(asked(fetch)).toEqual(["", "?after=10&provider=openai"]);
+    expect(asked(fetch)).toEqual(["?provider=openai", "?after=10&provider=openai"]);
   });
 
   it("not for a timeframe that has ended", async () => {
@@ -170,7 +175,7 @@ describe("the open Live map asks what's new", () => {
 
   it("not in a hidden tab, which then goes on from now, and reads the numbers again", async () => {
     const fetch = await openMap({
-      [START]: [answer({ last: 10, awaited: [] }), answer({ last: 500, awaited: [] })],
+      [START]: [told(10), told(500)],
       [news(500)]: [told(501, [done("new")])],
     });
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
@@ -183,10 +188,10 @@ describe("the open Live map asks what's new", () => {
     await pass(2_900);
     expect(asked(fetch)).toEqual(["", ""]);
     expect(dots()).toEqual([]);
-    expect(callsTo(fetch, MAP)).toHaveLength(2);
 
-    await pass(3_000);
+    await pass(100);
     expect(codes()).toEqual(["new"]);
+    expect(callsTo(fetch, MAP)).toHaveLength(2);
   });
 
   it("no more after the page was left", async () => {
@@ -211,7 +216,7 @@ describe("the open Live map asks what's new", () => {
 
   it("goes on from now after a long silence, without playing back what was missed", async () => {
     const fetch = await openMap({
-      [START]: [answer({ last: 10, awaited: [] }), answer({ last: 90, awaited: [] })],
+      [START]: [told(10), told(90)],
       [news(10)]: [unreachable],
       [news(90)]: [told(90)],
     });
@@ -223,21 +228,54 @@ describe("the open Live map asks what's new", () => {
     expect(callsTo(fetch, MAP)).toHaveLength(2); // its numbers have what was missed
   });
 
-  it("draws a request once when two questions about it are answered, in either order", async () => {
-    let release: ((response: Response) => void)[] = [];
-    const slowly = () => new Promise<Response>((resolve) => release.push(resolve));
-    await openMap({ [news(10)]: [slowly], [news(12)]: [told(12)] });
-    await pass(6_000);
-    expect(release).toHaveLength(2);
+  it("one question at a time, 3 seconds after the answer before", async () => {
+    const slow = held();
+    const fetch = await openMap({ [news(10)]: [slow.reply], [news(12)]: [told(12)] });
+    await pass(9_000);
+    expect(asked(fetch)).toEqual(["", "?after=10"]);
 
-    await act(async () => release[1](told(12, [done("a"), done("b")])()));
+    await slow.release(told(12, [done("a"), done("b")]));
     expect(codes()).toEqual(["a", "b"]);
-    arrive("a");
-    await act(async () => release[0](told(11, [done("a")])()));
+    await pass(2_900);
+    expect(asked(fetch)).toHaveLength(2);
+    await pass(100);
 
-    expect(codes()).toEqual(["b"]);
+    expect(asked(fetch)).toEqual(["", "?after=10", "?after=12"]);
+    expect(codes()).toEqual(["a", "b"]);
+  });
+
+  it("again when an answer takes more than 10 seconds, and stops waiting for that one", async () => {
+    const fetch = await openMap({ [news(10)]: [told(10)] });
+    const real = fetch.getMockImplementation()!;
+    // As the browser does it: a question that's called off fails.
+    fetch.mockImplementation((path, init) =>
+      String(path) === news(10)
+        ? new Promise((_, fail) => init!.signal!.addEventListener("abort", () => fail(new Error("called off"))))
+        : real(path, init)
+    );
+    await pass(12_900);
+    expect(asked(fetch)).toEqual(["", "?after=10"]);
+
+    await pass(3_100);
+
+    expect(asked(fetch)).toEqual(["", "?after=10", ""]);
+    expect(document.querySelector('[data-slot="toast"]')).toBeNull();
+  });
+
+  it("calls its question off when the page is left", async () => {
+    const fetch = await openMap({ [news(10)]: [held().reply] });
+    await pass(3_000);
+    const { signal } = fetch.mock.calls.find(([path]) => path === news(10))![1]!;
+    expect(signal!.aborted).toBe(false);
+
+    fireEvent.click(screen.getByRole("link", { name: "Usage" }));
+    await pass();
+
+    expect(signal!.aborted).toBe(true);
   });
 });
+
+const isByItself = ([, init]: Parameters<typeof fetch>) => "Asked-By-Itself" in (init!.headers ?? {});
 
 describe("the Live map's numbers follow", () => {
   const more = map([app(1, "Pilot", { requests: 40 }), app(2, "Survey chat")]);
@@ -352,6 +390,64 @@ describe("the Live map's numbers follow", () => {
     expect(screen.getByRole("button", { name: "Mark up" })).toBeInTheDocument();
   });
 
+  it("without counting as using the dashboard, which opening the page and picking something do", async () => {
+    const none = [map([], { providers: [openai()] })];
+    const [ALL, ONE] = [`${MAP}&provider=openai`, "/api/live-map?measure=requests&timeframe=day&provider=openai"];
+    const fetch = await openMap(
+      {
+        [ALL]: none,
+        [ONE]: none,
+        "/api/apps": [answer({ apps: [{ id: 1, name: "Pilot", status: "active" }], more: false })],
+        [news(10, "&provider=openai")]: [told(11, [done("a")])],
+        [news(11, "&provider=openai")]: [told(11)],
+        [`${START}?provider=openai`]: [told(10)],
+      },
+      "/?bands=requests&provider=openai"
+    );
+    await pass(21_000);
+    // The map of one provider without an app also asks for the apps.
+    expect(callsTo(fetch, ALL).map(isByItself)).toEqual([false, true]);
+    expect(callsTo(fetch, "/api/apps").map(isByItself)).toEqual([false, true]);
+
+    await pickFrom("Timeframe", "1 day");
+
+    expect(callsTo(fetch, ONE).map(isByItself)).toEqual([false]);
+  });
+
+  it("also for what came while the map was still on its way", async () => {
+    const slow = held();
+    const fetch = await openMap({
+      [MAP]: [slow.reply, more],
+      [news(10)]: [told(11, [done("a")])],
+      [news(11)]: [told(11)],
+    });
+    await pass(3_000);
+    await slow.release(map());
+    expect(row("Pilot")).toHaveAttribute("aria-label", expect.stringContaining("3 requests"));
+
+    await pass(18_000);
+
+    expect(callsTo(fetch, MAP)).toHaveLength(2);
+    expect(row("Pilot")).toHaveAttribute("aria-label", expect.stringContaining("40 requests"));
+  });
+
+  it("again for what came while they were being read", async () => {
+    const slow = held();
+    const fetch = await openMap({
+      [MAP]: [map(), slow.reply, more],
+      [news(10)]: [told(11, [done("a")])],
+      [news(11)]: [told(11), told(11), told(11), told(11), told(12, [done("b")])],
+      [news(12)]: [told(12)],
+    });
+    await pass(18_000);
+    expect(codes()).toEqual(["a", "b"]);
+    await slow.release(map());
+
+    await pass(18_000);
+
+    expect(callsTo(fetch, MAP)).toHaveLength(3);
+  });
+
   it("ends a block that's over", async () => {
     await openMap({
       [MAP]: [map([app(1, "Pilot", { blocked: "over budget for OpenAI" })])],
@@ -391,6 +487,7 @@ describe("a new request's dot", () => {
     expect(arrives).toBeGreaterThan(1_000);
     expect(arrives).toBeLessThan(1_900);
     expect(redOf("a").keyframes.every(({ opacity }) => opacity === 0)).toBe(true);
+    expect(wayOf("a").keyframes.at(-1)!.offset).toBe(1);
   });
 
   it("is a link with the request's name, which opens it, and isn't in the Tab key's way", async () => {
@@ -418,6 +515,52 @@ describe("a new request's dot", () => {
     expect(row("Pilot")).not.toHaveClass("hit");
   });
 
+  it("isn't taken away by newer ones while it's under the mouse, and isn't in the mouse's way before it starts", async () => {
+    await openWith(["a", "b", "c", "d", "e"].map((code) => done(code)), {
+      [news(11)]: [told(13, ["f", "g"].map((code) => done(code)))],
+      [news(13)]: [told(16, ["h", "i", "j", "k", "l"].map((code) => done(code)))],
+      [news(16)]: [told(16)],
+    });
+    expect(dots().map((dot) => dot.style.pointerEvents)).toEqual(["", "", "", "", ""]);
+    await pass(130);
+    expect(dots().map((dot) => dot.style.pointerEvents)).toEqual(["auto", "auto", "", "", ""]);
+
+    fireEvent.pointerEnter(dots()[0]);
+    await pass(3_000);
+    expect(codes()).toEqual(["a", "d", "e", "f", "g"]);
+    await pass(3_000);
+    expect(codes()).toEqual(["a", "i", "j", "k", "l"]);
+
+    fireEvent.pointerLeave(dots()[0]);
+    arrive("a");
+    expect(codes()).toEqual(["i", "j", "k", "l"]);
+  });
+
+  it("no longer points at its app's band once it's gone", async () => {
+    await openWith([done("a")]);
+    fireEvent.pointerEnter(dots()[0]);
+    expect(row("Pilot")).toHaveClass("hit");
+
+    arrive("a");
+
+    expect(row("Pilot")).not.toHaveClass("hit");
+  });
+
+  it.each([760, 1131, 1216])("has arrived before the bands can change, on a map %ipx wide", async (width) => {
+    const northwind = provider("northwind", "Northwind AI");
+    const apps = Array.from({ length: 20 }, (_, i) => app(i + 1, `App ${i + 1}`));
+    const late = { providers: ["openai", "northwind"] };
+    widthIs(width);
+    await openMap({
+      [MAP]: [map(apps, { providers: [openai({ failed: 3 }), anthropic({ failed: 3 }), northwind] })],
+      [news(10)]: [told(11, [1, 2, 3, 20, 1].map((id, i) => done(`r${i}`, id, late)))],
+    });
+    await pass(3_000);
+
+    const ends = codes().map((code) => wayOf(code).delay + wayOf(code).duration);
+    expect(Math.max(...ends)).toBeLessThan(3_000);
+  });
+
   it("is gone when it has arrived", async () => {
     await openWith([done("a"), done("b")]);
 
@@ -434,14 +577,14 @@ describe("a new request's dot", () => {
     expect(first).toBeGreaterThan(0);
     expect(endOf("a")).toEqual([ENDS, middleOfRow("Anthropic,")]);
     const reds = redOf("a").keyframes;
-    expect(reds.map(({ opacity }) => opacity)).toEqual([0, 0, 1, 1, 0]);
+    expect(reds.map(({ opacity }) => opacity)).toEqual([0, 0, 1, 1, 0, 0]);
     expect(reds[1].offset).toBeCloseTo(wayOf("a").keyframes[first].offset);
   });
 
   it("stays red when every provider failed", async () => {
     await openWith([done("a", 1, { providers: ["openai", "anthropic"], status: "failed" })]);
 
-    expect(redOf("a").keyframes.at(-1)!.opacity).toBe(1);
+    expect(redOf("a").keyframes.at(-1)).toEqual({ offset: 1, opacity: 1 });
   });
 
   it("stops at the gateway, red, when it was refused", async () => {
@@ -449,7 +592,7 @@ describe("a new request's dot", () => {
 
     expect(endOf("a")[0]).toBeGreaterThan(GATEWAY);
     expect(endOf("a")[0]).toBeLessThan(GATEWAY + 96 / 2);
-    expect(redOf("a").keyframes.at(-1)!.opacity).toBe(1);
+    expect(redOf("a").keyframes.at(-1)).toEqual({ offset: 1, opacity: 1 });
   });
 
   it("runs in the band of the other apps when its app isn't drawn", async () => {
@@ -482,13 +625,14 @@ describe("a new request's dot", () => {
       [],
       {
         [`${MAP}&provider=openai`]: [map(undefined, { providers: [openai()] })],
+        [`${START}?provider=openai`]: [told(10)],
         [news(10, "&provider=openai")]: [told(11, [done("a", 1, { providers: ["openai", "anthropic"] })])],
       },
       "/?bands=requests&provider=openai"
     );
 
     expect(endOf("a")).toEqual([ENDS, middleOfRow("OpenAI,")]);
-    expect(redOf("a").keyframes.at(-1)!.opacity).toBe(1); // it was answered elsewhere
+    expect(redOf("a").keyframes.at(-1)).toEqual({ offset: 1, opacity: 1 }); // it was answered elsewhere
   });
 
   it("is one of 5 at most, the newest, and each starts a little after the one before", async () => {
@@ -504,13 +648,18 @@ describe("a new request's dot", () => {
     expect(codes()).toEqual(["b", "c", "d", "e", "f"]);
   });
 
-  it("stays on its way when the map changes under it", async () => {
-    await openWith([done("a")], {
-      [news(11)]: [told(11, [], { providers: { openai: "down", anthropic: "up" } })],
+  it("stays on its way, with its colour and rows, when the map changes under it", async () => {
+    await openWith([done("a", 2)], {
+      [news(11)]: [told(11)],
+      [MAP]: [map(), map([app(7, "Busy", { requests: 90 }), app(1, "Pilot"), app(2, "Survey chat")])],
     });
-    const [count, way] = [started.length, wayOf("a")];
+    const [count, way, colour] = [started.length, wayOf("a"), dots()[0].getAttribute("style")];
 
-    await pass(3_000);
+    await pass(15_000);
+
+    expect(row("Busy")).toBeInTheDocument();
+    expect(dots()[0]).toHaveAttribute("style", colour + " pointer-events: auto;");
+    expect([...document.querySelectorAll(".passed")]).toEqual([row("Survey chat"), row("OpenAI,")]);
 
     expect(started).toHaveLength(count);
     expect(way.state).toBe("running");

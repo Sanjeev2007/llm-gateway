@@ -11,6 +11,7 @@ from app.core.errors import budget_reasons
 from app.services import live_map_news, next_try
 from app.services.providers.base import ProviderChunk, ProviderError
 from app.services.providers.northwind import NorthwindProvider
+from app.services.role_check import BY_ITSELF
 from tests.helpers import (
     FakeProvider,
     TakesTurns,
@@ -98,11 +99,13 @@ async def _started(slow, *requests):
     return running
 
 
-async def test_the_first_question_is_only_told_where_to_start_from(admin, app_key):
-    assert await OpenMap(admin).ask() == {"last": 0, "awaited": []}
+async def test_to_the_first_question_no_request_is_new(admin, app_key):
     await send(admin, app_key)
 
-    assert await OpenMap(admin).ask() == {"last": 1, "awaited": []}
+    first = await OpenMap(admin).ask()
+
+    assert (first["last"], first["awaited"], first["requests"]) == (1, [], [])
+    assert set(first) == set(await (await _open(admin)).ask())
 
 
 async def test_a_new_request_is_told_once(admin, app_key):
@@ -273,6 +276,27 @@ async def test_asking_isnt_using_the_dashboard_and_viewers_may_ask(admin, engine
 
         clock.now = lambda: start + timedelta(hours=25)
         assert refusal_of(await viewer.get("/api/live-map/news"))[:2] == (401, "logged_out")
+
+
+@pytest.mark.parametrize("picks_every", [None, 20])
+async def test_an_open_map_alone_doesnt_keep_a_login_but_a_pick_does(admin, picks_every):
+    """60 hours of an open map, which reads its numbers again by itself every hour. `picks_every`: hours."""
+    admin.app.state.providers["northwind"] = NorthwindProvider()  # the map shows its mode
+    clock = admin.app.state.clock
+    start = clock.now()
+    clock.now = lambda: start
+    assert (await admin.get("/api/live-map")).status_code == 200
+    lasted = 0
+    for hour in range(1, 61):
+        clock.now = lambda hour=hour: start + timedelta(hours=hour)
+        by_itself = {} if picks_every and hour % picks_every == 0 else {BY_ITSELF: "1"}
+        answers = [await admin.get(path, headers=by_itself) for path in ("/api/live-map", "/api/apps")]
+        answers.append(await admin.get("/api/live-map/news"))
+        if {answer.status_code for answer in answers} != {200}:
+            assert [refusal_of(answer)[:2] for answer in answers] == [(401, "logged_out")] * 3
+            break
+        lasted = hour
+    assert lasted == (60 if picks_every else 24)
 
 
 @pytest.mark.parametrize("asked", ["after=-1", "after=x", "after=1&awaited=0", "awaited=9999999999", "provider=x"])

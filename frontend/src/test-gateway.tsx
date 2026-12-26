@@ -35,14 +35,15 @@ export const USAGE_TOTAL: UsageTotals = {
   p95_ms: 3860,
 };
 
+const UP = { openai: "up", anthropic: "up", northwind: "up" };
+const NOTHING_NEW = answer({ last: 0, awaited: [], requests: [], blocked: [], providers: UP });
+
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
   "/api/alerts": [answer({ alerts: [], more: 0 })],
   "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
-  "/api/live-map/news": [answer({ last: 0, awaited: [] })],
-  "/api/live-map/news?after=0": [
-    answer({ last: 0, awaited: [], requests: [], blocked: [], providers: { openai: "up", anthropic: "up", northwind: "up" } }),
-  ],
+  "/api/live-map/news": [NOTHING_NEW],
+  "/api/live-map/news?after=0": [NOTHING_NEW],
   "/api/live-map?measure=budget&timeframe=3-days": [
     answer({
       price_list: "real",

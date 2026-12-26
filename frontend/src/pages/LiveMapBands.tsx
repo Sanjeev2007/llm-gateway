@@ -1,7 +1,7 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
 // "refused". The thicker a band, the more it has of what's measured, requests or money, on one scale for the whole map.
 import { createPopoverController, PopoverTrigger } from "@ui-sdk/react/popover";
-import { useId, useState, type CSSProperties, type DOMAttributes } from "react";
+import { useId, useRef, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import { otherAppsQuery, type AppTraffic, type LiveMap, type MapView, type Measure } from "../api";
 import { appUsageLink } from "../shared/appUsageLink";
@@ -294,11 +294,12 @@ const rightNumbers = ({ name, under, shown, unit }: RightRow) => `${name}, ${und
 interface BandsProps {
   dots: Dot[]; // the new requests to draw
   onArrived: (code: string) => void; // one of them has
+  onHold: (code: string | null) => void; // the one under the mouse
   isAdmin: boolean;
   act: Act;
 }
 
-export function LiveMapBands({ dots, onArrived, isAdmin, act, ...traffic }: Traffic & BandsProps) {
+export function LiveMapBands({ dots, onArrived, onHold, isAdmin, act, ...traffic }: Traffic & BandsProps) {
   const { apps, more_blocked: moreBlocked, gateway, measure, provider } = traffic;
   // The letters keep their size, and the bands stretch.
   const [box, measured] = useWidth();
@@ -337,16 +338,25 @@ export function LiveMapBands({ dots, onArrived, isAdmin, act, ...traffic }: Traf
   if (opened.view !== view) setOpened({ view, drawn: numbers });
   const { drawn } = opened;
 
-  const routes = dots.map((dot) =>
-    routeOf(
-      dot,
-      { rows: left, places: leftPlaces, bands: leftDrawn },
-      { rows: right, places: rightPlaces, bands: rightDrawn },
-      x,
-      waist
-    )
+  // A dot keeps the way it started on, also when the bands get other numbers meanwhile.
+  const routes = useRef<Route[]>([]);
+  routes.current = dots.map(
+    (dot) =>
+      routes.current.find(({ code }) => code === dot.code) ??
+      routeOf(
+        dot,
+        { rows: left, places: leftPlaces, bands: leftDrawn },
+        { rows: right, places: rightPlaces, bands: rightDrawn },
+        x,
+        waist
+      )
   );
-  const passed = new Set(routes.flatMap((route) => route.rows));
+  const passed = new Set(routes.current.flatMap((route) => route.rows));
+
+  function pointAtDot(route: Route | null) {
+    onHold(route && route.code);
+    setHovered(route && (route.rows[0] ?? null));
+  }
 
   const now = `, ${formatCount(gateway.refused)} refused, ${formatCount(gateway.running)} running now`;
   const gatewayNumbers = `Gateway: ${total.shown} ${total.unit}${measure === "requests" ? now : ""}`;
@@ -423,7 +433,13 @@ export function LiveMapBands({ dots, onArrived, isAdmin, act, ...traffic }: Traf
           </svg>
           <MovingLight key={drawn} bands={bands} waist={waist} height={height} />
           <Veil boxId={`${id}box`} waist={waist} {...atBox} pointed={pointed} />
-          <Dots routes={routes} across={x.end - x.start} onPoint={setHovered} onArrived={onArrived} />
+          <Dots
+            routes={routes.current}
+            across={x.end - x.start}
+            height={height}
+            onPoint={pointAtDot}
+            onArrived={onArrived}
+          />
         </div>
         <ProviderBox
           controller={providerBox}
