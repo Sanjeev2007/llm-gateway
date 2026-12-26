@@ -173,6 +173,16 @@
     }
   }
 
+  /* Why an app is blocked. It stays whole, and a long name is cut. */
+  .map-blocked {
+    flex: none;
+    margin-left: 8px;
+    color: var(--red);
+    font-size: 12px;
+    font-weight: 500;
+    font-stretch: 100%; /* narrower than the rest, for more of the name */
+  }
+
   .map-end {
     line-height: 17px;
     color: var(--muted);
@@ -223,6 +233,13 @@
     &.down {
       color: var(--red);
     }
+  }
+
+  .map-more {
+    margin: 0;
+    padding: 0 16px 6px;
+    color: var(--red);
+    font-size: 13px;
   }
 
   .map-say {

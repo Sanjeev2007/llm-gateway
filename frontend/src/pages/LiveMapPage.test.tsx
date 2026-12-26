@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   ADMIN,
@@ -22,11 +22,20 @@ import {
 const MAP = "/api/live-map?measure=requests&timeframe=3-days";
 const DAY = "/api/live-map?measure=requests&timeframe=day";
 
-const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
+const app = (id: number, name: string, changes = {}) => ({
+  id,
+  name,
+  requests: 3,
+  refused: 0,
+  failed: 0,
+  blocked: null,
+  ...changes,
+});
 const openai = (changes = {}) => ({
   name: "openai",
   label: "OpenAI",
   is_down: false,
+  state: "up",
   models: ["gpt-6-luna"],
   mode: null,
   answered: 3,
@@ -53,8 +62,18 @@ const traffic = (
   providers = [openai(), anthropic(), northwind()],
   otherApps: object[] = [],
   tiles: object = TILES,
-  gatewayNow = GATEWAY
-) => answer({ price_list: "real", tiles, apps, other_apps: otherApps, gateway: gatewayNow, providers });
+  gatewayNow = GATEWAY,
+  moreBlocked = 0
+) =>
+  answer({
+    price_list: "real",
+    tiles,
+    apps,
+    more_blocked: moreBlocked,
+    other_apps: otherApps,
+    gateway: gatewayNow,
+    providers,
+  });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
@@ -93,9 +112,14 @@ const openBands = (
   {
     providers,
     otherApps,
+    moreBlocked,
     ...changes
-  }: Partial<typeof GATEWAY> & { providers?: ReturnType<typeof openai>[]; otherApps?: object[] } = {}
-) => openMap(traffic(apps, providers, otherApps, TILES, { ...GATEWAY, ...changes }));
+  }: Partial<typeof GATEWAY> & {
+    providers?: ReturnType<typeof openai>[];
+    otherApps?: object[];
+    moreBlocked?: number;
+  } = {}
+) => openMap(traffic(apps, providers, otherApps, TILES, { ...GATEWAY, ...changes }, moreBlocked));
 
 // These tests are about a map of requests, unless they say otherwise. The page itself opens with budgets.
 const open = (path = "/") => openPage(`${path}${path.includes("?") ? "&" : "?"}bands=requests`);
@@ -280,15 +304,83 @@ describe("the Live map", () => {
 
   it("shows what each provider answered, with its state and models", async () => {
     await openBands([app(1, "Pilot")], {
-      providers: [openai({ is_down: true }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts" })],
+      providers: [openai({ is_down: true, state: "down" }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts" })],
     });
 
-    expect(words("OpenAI, ")).toEqual(["OpenAIDown", "3 · gpt-6-luna"]);
-    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Down")).toHaveClass("down");
+    expect(words("OpenAI, ")).toEqual(["OpenAIMarked down", "3 · gpt-6-luna"]);
+    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Marked down")).toHaveClass("down");
     expect(words("Anthropic, ")).toEqual(["AnthropicUp", "0 · a, b"]);
     expect(within(flow("Anthropic, ") as unknown as HTMLElement).getByText("Up")).toHaveClass("up");
     expect(words("Northwind AI, ")).toEqual(["Northwind AIFake · Never starts", "0 · northwind-1"]);
     expect(colour("OpenAI, ")).toBe("var(--band-ok)");
+  });
+
+  it("says that a provider keeps failing, in other words than marked down, and the fake one's mode beside it", async () => {
+    await openBands([app(1, "Pilot")], {
+      providers: [openai({ state: "failing" }), anthropic(), northwind({ state: "failing", mode: "error" })],
+    });
+
+    expect(words("OpenAI, ")).toEqual(["OpenAIFailing", "3 · gpt-6-luna"]);
+    expect(words("Northwind AI, ")).toEqual(["Northwind AIFailing · Fake · Error", "0 · northwind-1"]);
+    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Failing")).toHaveClass("down");
+    expect(flow("OpenAI, ")).toHaveAttribute("aria-label", "OpenAI, gpt-6-luna: 3 requests. Failing");
+  });
+
+  it.each([
+    ["over budget for OpenAI", "over budget for OpenAI"],
+    ["too many requests: requests per minute", "too many requests"],
+    ["too many at once, try again", "too many at once"],
+  ])("marks a blocked app in its row, and says why when it's pointed at: %s", async (blocked, short) => {
+    await openBands([app(1, "Pilot", { blocked }), app(2, "Bot")]);
+
+    expect(words("Pilot:")).toEqual(["Pilot", short, "3"]);
+    expect(words("Bot:")).toEqual(["Bot", "3"]);
+    const whole = `Pilot: 3 requests, 0 refused, 0 failed. Blocked: ${blocked}`;
+    expect(screen.getByRole("link", { name: whole })).toBeInTheDocument();
+    fireEvent.pointerEnter(flow("Pilot:"));
+    expect(said()).toBe(whole);
+  });
+
+  it("marks an added app that's blocked as blocked, and still says that it was added", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [`${MAP}&also=7`]: [traffic([app(7, "Invoice bot", { blocked: "over budget for OpenAI" })])],
+    });
+    await open("/?also=7");
+
+    expect(words("Invoice bot:")).toEqual(["Invoice bot", "over budget for OpenAI", "3"]);
+    expect(flow("Invoice bot:").getAttribute("aria-label")).toMatch(/Blocked: over budget for OpenAI\. Added$/);
+  });
+
+  it.each([
+    [1, "and 1 more blocked app"],
+    [4, "and 4 more blocked apps"],
+  ])("says how many more are blocked than the map has room for: %i", async (moreBlocked, line) => {
+    await openBands([app(1, "Pilot")], { moreBlocked });
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("has no line about more blocked apps when there are none", async () => {
+    await openBands([app(1, "Pilot", { blocked: "over budget for OpenAI" })]);
+
+    expect(screen.queryByText(/more blocked/)).not.toBeInTheDocument();
+  });
+
+  it("gets a row higher for each blocked app that joins the 20 and the added one, and all of them fit", async () => {
+    const apps = (count: number) => Array.from({ length: count }, (_, i) => app(i + 1, `App ${i + 1}`));
+    await openBands(apps(21), { otherApps: others(3), unknown_key: 1 });
+    expect(theMap()).toHaveAttribute("height", "560");
+    cleanup();
+
+    await openBands(apps(31), { otherApps: others(3), unknown_key: 1 });
+
+    expect(theMap()).toHaveAttribute("height", String(560 + 10 * 19));
+    const rows = [...theMap().querySelectorAll("a > rect, g.flow > rect")];
+    const ends = rows.map((row) => Number(row.getAttribute("y")) + Number(row.getAttribute("height")));
+    expect(rows).toHaveLength(33);
+    expect(Number(rows[0].getAttribute("y"))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ends)).toBeLessThanOrEqual(750);
   });
 
   it("gives what failed at a provider a red row of its own", async () => {

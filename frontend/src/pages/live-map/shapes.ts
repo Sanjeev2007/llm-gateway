@@ -1,6 +1,6 @@
 // The shapes of the Live map's bands, as SVG paths. Both what's drawn and the light that moves over it are cut from them.
 
-export const HEIGHT = 560; // the map's
+export const HEIGHT = 560; // the map's, unless blocked apps join it
 
 // A band's top edge runs from (x1, y1) to (x2, y2).
 export interface Shape {

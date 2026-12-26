@@ -194,15 +194,21 @@ export interface AppTraffic {
 export interface LiveMap {
   price_list: PriceList;
   tiles: LiveMapTiles;
-  // The 20 biggest by the measure, equal ones by name, and before them the one asked for with `also`. Never a
-  // deleted one.
-  apps: (AppName & AppTraffic)[];
+  // The 20 biggest by the measure, equal ones by name. Before them the one asked for with `also`, and behind them up
+  // to 10 that are blocked. Never a deleted one. `blocked` is why its newest request was refused, as the app got it.
+  apps: (AppName & AppTraffic & { blocked: string | null })[];
+  more_blocked: number; // how many blocked apps have no place in `apps`
   other_apps: AppTraffic[]; // every other app that has some of what's measured, biggest first. Never a deleted one
   other_apps_amount?: string; // theirs together
   // Made-up keys count too.
   gateway: { running: number; requests: number; refused: number; unknown_key: number; amount?: string };
-  // Tries: one that's running is in neither.
-  providers: (ProviderState & { answered: number; failed: number; amount?: string })[];
+  // Tries: one that's running is in neither. "down" is marked down by an admin, "failing" keeps failing by itself.
+  providers: (ProviderState & {
+    state: "up" | "down" | "failing";
+    answered: number;
+    failed: number;
+    amount?: string;
+  })[];
 }
 
 export type RequestStatus = "started" | "done" | "failed" | "refused";

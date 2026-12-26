@@ -1,11 +1,13 @@
-"""Tasks 91 (the small part), 139, 140, 141, 149, 165 and 166: what the Live map counts over its timeframe, which apps it
-draws, the numbers of the others, its four tiles, the money its bands can stand for, and one provider's part of it all."""
+"""Tasks 91, 139, 140, 141, 149, 165 and 166: what the Live map counts over its timeframe, which apps it
+draws, the numbers of the others, its four tiles, the money its bands can stand for, one provider's part of it all, and
+which apps are blocked now. The providers' states are in test_provider_health.py."""
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
+from app.core import errors
 from tests.helpers import (
     StoppedClock,
     add_budget,
@@ -18,6 +20,7 @@ from tests.helpers import (
     send,
     set_person,
     sign_up,
+    spend_all,
     viewer_of,
 )
 
@@ -38,12 +41,12 @@ async def _add_app(engine, name, *, deleted=False):
     return await run_sql(engine, "INSERT INTO apps (name, is_deleted) VALUES (:n, :d) RETURNING id", n=name, d=deleted)
 
 
-async def _add_request(engine, key_id=None, status="done", *, ago=MINUTE):
+async def _add_request(engine, key_id=None, status="done", *, ago=MINUTE, reason=None):
     query = (
-        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, created_at)"
-        " VALUES (gen_random_uuid()::text, :k, :st, 'Hi', :s) RETURNING id"
+        "INSERT INTO requests (request_code, gateway_key_id, status, status_reason, prompt, created_at)"
+        " VALUES (gen_random_uuid()::text, :k, :st, :r, 'Hi', :s) RETURNING id"
     )
-    return await run_sql(engine, query, k=key_id, st=status, s=NOW - ago)
+    return await run_sql(engine, query, k=key_id, st=status, r=reason, s=NOW - ago)
 
 
 async def _add_try(engine, request_id, provider, *, failed=False, running=False, ago=MINUTE):
@@ -82,9 +85,9 @@ async def test_apps_show_busiest_first_with_their_requests_refused_and_failed(ad
     await _add_request(engine, await add_unusable_key(engine, alpha))
 
     assert (await _map(admin))["apps"] == [
-        {"id": beta, "name": "beta", "requests": 5, "refused": 2, "failed": 1},
-        {"id": alpha, "name": "Alpha", "requests": 1, "refused": 0, "failed": 0},
-        {"id": quiet, "name": "Quiet", "requests": 0, "refused": 0, "failed": 0},
+        {"id": beta, "name": "beta", "requests": 5, "refused": 2, "failed": 1, "blocked": None},
+        {"id": alpha, "name": "Alpha", "requests": 1, "refused": 0, "failed": 0, "blocked": None},
+        {"id": quiet, "name": "Quiet", "requests": 0, "refused": 0, "failed": 0, "blocked": None},
     ]
 
 
@@ -236,6 +239,7 @@ async def test_the_providers_are_described_as_on_the_providers_page(admin):
     ]
     for provider in providers:
         assert (provider.pop("answered"), provider.pop("failed")) == (0, 0)
+        assert provider.pop("state") == ("down" if provider["is_down"] else "up")
     assert providers == (await admin.get("/api/providers")).json()["providers"]
 
 
@@ -369,7 +373,7 @@ async def test_an_added_app_beyond_the_20_comes_first_and_leaves_the_others(admi
     shown = await _map(admin, also=ids["busy 22"])
 
     assert [app["name"] for app in shown["apps"]] == ["busy 22", *THE_20]
-    assert shown["apps"][0] == {"id": ids["busy 22"], "name": "busy 22", "requests": 1, "refused": 0, "failed": 0}
+    assert (shown["apps"][0]["id"], shown["apps"][0]["requests"]) == (ids["busy 22"], 1)
     assert await _others(admin, ids, also=ids["busy 22"]) == ["busy 21"]
 
 
@@ -872,8 +876,8 @@ async def test_a_providers_map_has_only_its_apps_and_requests(admin, engine):
     shown = await _map(admin, provider="openai")
 
     assert shown["apps"] == [
-        {"id": ids["Both"], "name": "Both", "requests": 3, "refused": 0, "failed": 0},
-        {"id": ids["Only OpenAI"], "name": "Only OpenAI", "requests": 2, "refused": 0, "failed": 1},
+        {"id": ids["Both"], "name": "Both", "requests": 3, "refused": 0, "failed": 0, "blocked": None},
+        {"id": ids["Only OpenAI"], "name": "Only OpenAI", "requests": 2, "refused": 0, "failed": 1, "blocked": None},
     ]
     # The deleted app's request went there too. What was refused before any provider was called didn't.
     assert shown["gateway"] == {"running": 1, "requests": 6, "refused": 0, "unknown_key": 0}
@@ -1001,3 +1005,170 @@ async def test_an_unknown_provider_is_refused(admin, address, provider):
     status, kind, _ = refusal_of(await admin.get(f"{address}provider={provider}"))
 
     assert (status, kind) == (400, "bad_request")
+
+
+# Which apps are blocked now (task 91), and that they join the map.
+
+OVER_OPENAI = "over budget for OpenAI"
+AT_ITS_LIMIT = "too many requests: requests per minute"
+
+
+async def _refused_app(engine, name, reason, *, ago=MINUTE, deleted=False):
+    app_id = await _add_app(engine, name, deleted=deleted)
+    await _add_request(engine, await add_unusable_key(engine, app_id), "refused", ago=ago, reason=reason)
+    return app_id
+
+
+async def _blocked(browser, measure="requests", **asked):
+    """Why each app on the map is blocked, by its name. Only the blocked ones."""
+    return {app["name"]: app["blocked"] for app in (await _map(browser, measure, **asked))["apps"] if app["blocked"]}
+
+
+async def test_an_app_that_is_over_budget_is_blocked_until_a_request_gets_through(engine, app_key):
+    await spend_all(engine, "northwind")
+    async with running_gateway() as gateway:
+        await sign_up(gateway)
+        assert (await send(gateway, app_key)).status_code == 402
+        assert await _blocked(gateway) == {"Survey chat": "over budget for Northwind AI"}
+
+        await run_sql(engine, "UPDATE budget_months SET added_amount = 50")
+        assert (await send(gateway, app_key)).status_code == 200
+        assert await _blocked(gateway) == {}
+
+
+async def test_a_request_that_failed_because_its_backup_has_no_budget_blocks_nothing(engine, app_key):
+    async with running_gateway() as gateway:
+        await sign_up(gateway)
+        await gateway.put("/api/providers/northwind/mode", json={"mode": "error"})
+
+        assert (await send(gateway, app_key)).status_code == 402
+        assert await _counts(gateway) == {"Survey chat": 1, "gateway": 1, "northwind": 2}
+        assert await _blocked(gateway) == {}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        errors.over_budget("openai", ["anthropic"]),
+        errors.no_budget("anthropic"),
+        errors.too_many_requests("requests", 12),
+        errors.too_many_requests("tokens", 1),
+        errors.too_many_at_once(),
+    ],
+    ids=lambda error: error.reason,
+)
+async def test_every_refusal_for_a_budget_or_a_limit_blocks(admin, engine, error):
+    await _refused_app(engine, "Pilot", error.reason)
+
+    assert await _blocked(admin) == {"Pilot": error.reason}
+
+
+@pytest.mark.parametrize(
+    "error", [errors.key_cancelled(), errors.bad_request("over budget for OpenAI"), errors.both_providers_down()],
+    ids=lambda error: error.reason,
+)
+async def test_no_other_refusal_blocks(admin, engine, error):
+    await _refused_app(engine, "Pilot", error.reason)
+
+    assert await _blocked(admin) == {}
+
+
+@pytest.mark.parametrize("status", ["done", "failed", "started"])
+async def test_a_newer_request_that_got_through_ends_a_block_with_any_key_and_an_older_one_does_not(
+    admin, engine, status
+):
+    app_id = await _refused_app(engine, "Pilot", OVER_OPENAI, ago=2 * MINUTE)
+    other_key = await add_unusable_key(engine, app_id, cancelled=True)
+    await _add_request(engine, other_key, status, ago=3 * MINUTE)
+    assert await _blocked(admin) == {"Pilot": OVER_OPENAI}
+
+    await _add_request(engine, other_key, status, ago=MINUTE)
+    assert await _blocked(admin) == {}
+
+
+async def test_the_newest_refusal_says_why(admin, engine):
+    app_id = await _refused_app(engine, "Pilot", OVER_OPENAI, ago=2 * MINUTE)
+    await _add_request(engine, await add_unusable_key(engine, app_id, cancelled=True), "refused", reason=AT_ITS_LIMIT)
+
+    assert await _blocked(admin) == {"Pilot": AT_ITS_LIMIT}
+
+
+@pytest.mark.parametrize(("older", "blocked"), [(timedelta(0), True), (timedelta(microseconds=1), False)])
+async def test_a_block_ends_5_minutes_after_the_last_refusal(admin, engine, older, blocked):
+    await _refused_app(engine, "Pilot", OVER_OPENAI, ago=5 * MINUTE + older)
+
+    assert bool(await _blocked(admin)) == blocked
+
+
+async def test_blocked_is_about_now_whatever_the_timeframe(admin, engine):
+    await _24_apps(engine)
+    await _refused_app(engine, "Zulu", OVER_OPENAI)
+
+    last_week = {"timeframe": "custom", "from": "2026-12-14", "to": "2026-12-15"}
+    assert await _blocked(admin, **last_week) == {"Zulu": OVER_OPENAI}
+
+
+@pytest.mark.parametrize("measure", ["budget", "spent", "requests"])
+async def test_a_blocked_app_outside_the_20_joins_the_map_and_leaves_the_others(admin, engine, measure):
+    ids = await _24_apps_of_three_sizes(engine)
+    others = [app["id"] for app in (await _map(admin, measure))["other_apps"]]
+    # The smallest of the others.
+    joins = next(name for name, app_id in ids.items() if app_id == others[-1])
+    key = await add_unusable_key(engine, ids[joins], cancelled=True)
+    await _add_request(engine, key, "refused", ago=timedelta(0), reason=OVER_OPENAI)
+
+    shown = await _map(admin, measure)
+    listed = (await admin.get(f"/api/apps?others=true&timeframe=hour&measure={measure}")).json()
+
+    assert (len(shown["apps"]), shown["apps"][-1]["name"]) == (21, joins)
+    assert await _blocked(admin, measure) == {joins: OVER_OPENAI}
+    assert [app["id"] for app in shown["other_apps"]] == others[:-1]
+    assert {app["id"] for app in listed["apps"]} == set(others[:-1])
+    if measure == "budget":
+        assert shown["other_apps_amount"] == "9.00"  # without its $1
+
+
+async def test_at_most_10_join_the_newest_first_and_the_rest_are_counted(admin, engine):
+    ids = await _24_apps(engine)
+    assert (await _map(admin))["more_blocked"] == 0
+    # One of the 20 and the added one have their place anyway, and don't count towards the 10.
+    for name in ("busy 01", "busy 22"):
+        key = await add_unusable_key(engine, ids[name], cancelled=True)
+        await _add_request(engine, key, "refused", ago=timedelta(0), reason=OVER_OPENAI)
+    for number in range(14):
+        await _refused_app(engine, f"over {number:02}", OVER_OPENAI, ago=timedelta(seconds=number + 1))
+
+    shown = await _map(admin, also=ids["busy 22"])
+
+    joined = [app["name"] for app in shown["apps"]][21:]
+    assert joined == [f"over {number:02}" for number in range(10)]
+    assert shown["more_blocked"] == 4
+    assert len(shown["other_apps"]) == 5  # busy 21, and those 4: they sent something
+
+
+async def test_a_blocked_app_without_any_of_what_is_measured_is_counted_but_is_no_other_app(admin, engine):
+    await _24_apps(engine)
+    for number in range(11):
+        await _refused_app(engine, f"over {number:02}", OVER_OPENAI, ago=timedelta(seconds=number))
+
+    shown = await _map(admin, "spent")
+
+    # None of them spent anything. The 20 by name are the busy ones, so all 11 are outside.
+    assert (len(shown["apps"]), shown["more_blocked"], shown["other_apps"]) == (30, 1, [])
+
+
+async def test_a_deleted_app_is_not_blocked(admin, engine):
+    await _refused_app(engine, "Gone", OVER_OPENAI, deleted=True)
+
+    shown = await _map(admin)
+    assert (shown["apps"], shown["more_blocked"]) == ([], 0)
+
+
+async def test_with_a_provider_only_the_apps_that_cannot_get_there_join(admin, engine):
+    await _refused_app(engine, "No OpenAI", OVER_OPENAI)
+    await _refused_app(engine, "No Anthropic", "no budget for Anthropic")
+    # A limit is for all providers.
+    await _refused_app(engine, "Busy", AT_ITS_LIMIT)
+
+    assert await _blocked(admin, provider="openai") == {"Busy": AT_ITS_LIMIT, "No OpenAI": OVER_OPENAI}
+    assert await _drawn(admin, provider="northwind") == ["Busy"]
