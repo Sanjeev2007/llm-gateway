@@ -77,10 +77,14 @@ def _money(view: MapView) -> Subquery | None:
 
 
 def blocked_apps(now: datetime, provider: str | None = None) -> Select:
-    """The apps that are blocked now, each with the "reason" and when it was "refused_at": its newest request of the
-    last 5 minutes was refused for its budget or a limit. One that gets through ends it, also while it's still running.
+    """The apps that are blocked now, each with the "reason" and when it was "refused_at": in the last 5 minutes a
+    request was refused for its budget or a limit, and none got through since. One that's still running got through. A
+    refusal for another reason says nothing about it, so it's left out.
 
     With a provider only those that can't get to it: a budget is for one provider, and a limit is for them all."""
+    reasons = [*LIMIT_REASONS]
+    for name in [provider] if provider else PROVIDER_LABELS:
+        reasons += budget_reasons(name)
     newest = (
         select(
             models.GatewayKey.app_id,
@@ -91,17 +95,16 @@ def blocked_apps(now: datetime, provider: str | None = None) -> Select:
         .ext(distinct_on(models.GatewayKey.app_id))
         .join(models.GatewayKey, models.GatewayKey.id == models.Request.gateway_key_id)
         .join(models.App, models.App.id == models.GatewayKey.app_id)
-        .where(models.Request.created_at >= now - BLOCKED_WITHIN, ~models.App.is_deleted)
+        .where(
+            models.Request.created_at >= now - BLOCKED_WITHIN,
+            ~models.App.is_deleted,
+            or_(models.Request.status != "refused", models.Request.status_reason.in_(reasons)),
+        )
         .order_by(models.GatewayKey.app_id, models.Request.created_at.desc(), models.Request.id.desc())
         .subquery()
     )
-    reasons = [*LIMIT_REASONS]
-    for name in [provider] if provider else PROVIDER_LABELS:
-        reasons += budget_reasons(name)
-    # The status too: a request that failed because its backup had no budget has the same reason.
-    return select(newest.c.app_id, newest.c.reason, newest.c.refused_at).where(
-        newest.c.status == "refused", newest.c.reason.in_(reasons)
-    )
+    # By the status: a request that failed because its backup had no budget has the same reason.
+    return select(newest.c.app_id, newest.c.reason, newest.c.refused_at).where(newest.c.status == "refused")
 
 
 def _ranked(view: MapView) -> tuple[CTE, ColumnElement[bool]]:
