@@ -4,6 +4,7 @@ One function brings a budget up to date: requests, gateway startup and dashboard
 all call bring_budget_up_to_date so there is no background scheduler and one rule everywhere.
 """
 import calendar
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -202,18 +203,22 @@ async def bring_all_budgets_up_to_date(
 
 async def bring_due_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], today: date, app_ids: list[int] | None = None
-) -> None:
+) -> set[int]:
     """For the dashboard's pages, of the apps they show (None: every app): only budgets that get a month are locked.
+    Gives the budgets whose top-ups have stopped.
 
-    Normally there are none, and finding that out takes one query, or two when some budgets have stopped.
+    Normally no budget gets one, and finding that out takes one query, or two when some budgets have stopped.
     """
     async with session_factory() as session:
-        budget_ids = await _find_due_budgets(session, today, app_ids)
-    await _bring_up_to_date(session_factory, budget_ids, today)
+        due, stopped = await _find_due_budgets(session, today, app_ids)
+    return stopped | await _bring_up_to_date(session_factory, due, today)
 
 
-async def _find_due_budgets(session: AsyncSession, today: date, app_ids: list[int] | None = None) -> list[int]:
-    """The budgets that would get a month today, by the same rule as bring_budget_up_to_date, in two queries.
+async def _find_due_budgets(
+    session: AsyncSession, today: date, app_ids: list[int] | None = None
+) -> tuple[list[int], set[int]]:
+    """The budgets that would get a month today, and those that have stopped, by the same rule as
+    bring_budget_up_to_date, in two queries.
 
     That's as it runs for a request or a page, without add_zero_months: a $0 budget gets nothing then.
     """
@@ -223,8 +228,9 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_ids: list[in
         .group_by(BudgetMonth.budget_id)
         .having(func.max(BudgetMonth.month_starts_on) + literal_column("interval '1 month'") <= today)
     )
-    months = await session.scalars(
-        select(BudgetMonth)
+    # Only the two columns: that's several times faster than whole rows once many budgets have stopped.
+    months = await session.execute(
+        select(BudgetMonth.budget_id, BudgetMonth.month_starts_on)
         .join(Budget, Budget.id == BudgetMonth.budget_id)
         .join(App, App.id == Budget.app_id)
         .where(GETS_TOP_UPS, BudgetMonth.budget_id.in_(a_month_old))
@@ -239,12 +245,15 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_ids: list[in
         if next_due <= today:
             missed[budget_id] = next_due, cycle_start
     if not missed:
-        return []
+        return [], set()
 
-    # _last_used_before, for all of them at once.
+    # _last_used_before, for all of them at once. By date, because many share one: a condition per budget is slow.
+    missed_on = defaultdict(list)
+    for budget_id, (next_due, _) in missed.items():
+        missed_on[next_due].append(budget_id)
     before_its_date = [
-        and_(BudgetMonth.budget_id == budget_id, Request.created_at < day_start(next_due))
-        for budget_id, (next_due, _) in missed.items()
+        and_(BudgetMonth.budget_id.in_(budget_ids), Request.created_at < day_start(next_due))
+        for next_due, budget_ids in missed_on.items()
     ]
     rows = await session.execute(
         select(BudgetMonth.budget_id, func.max(Request.created_at))
@@ -253,17 +262,19 @@ async def _find_due_budgets(session: AsyncSession, today: date, app_ids: list[in
         .group_by(BudgetMonth.budget_id)
     )
     last_sent = dict(rows.all())
-    return [
+    due = [
         budget_id
         for budget_id, (next_due, cycle_start) in missed.items()
         if next_due < _stops_on(cycle_start, last_sent.get(budget_id))
     ]
+    return due, missed.keys() - due
 
 
 async def _bring_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], budget_ids: list[int], today: date
-) -> None:
-    """Bring these budgets up to date, one short transaction each."""
+) -> set[int]:
+    """Bring these budgets up to date, one short transaction each. Gives those that have stopped."""
+    stopped = set()
     for budget_id in budget_ids:
         async with session_factory() as session, session.begin():
             budget = await session.scalar(
@@ -274,4 +285,7 @@ async def _bring_up_to_date(
             )
             if budget is None:
                 continue
-            await bring_budget_up_to_date(session, budget, today, app_deleted=False)
+            state = await bring_budget_up_to_date(session, budget, today, app_deleted=False)
+            if state.stopped:
+                stopped.add(budget_id)
+    return stopped

@@ -20,6 +20,7 @@ import {
   search,
   rows,
   type Reply,
+  follow,
 } from "../test-gateway";
 
 const NOW = new Date(2026, 11, 23, 15, 0, 0);
@@ -528,5 +529,67 @@ describe("Requests by status, and how many", () => {
 
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Failed");
     expect(ids()).toEqual(["SSurvey chatf"]);
+  });
+});
+
+describe("Requests from a link that searches, as an alert's", () => {
+  const failing = { key: "provider_failing:openai", kind: "provider_failing", provider: "openai" };
+  const LINK = "OpenAI keeps failing Its 5 newest tries failed.";
+  const SEARCHED = "/api/requests?search=Provider%3Aopenai";
+
+  function linked(...found: Reply[]) {
+    return requests({
+      "/api/requests": [counted(2, [row("a"), row("f", { status: "failed" })])],
+      "/api/requests?status=refused": [counted(0, [])],
+      "/api/requests?search=hello&status=refused": [counted(0, [])],
+      "/api/requests/groups?by=provider&search=hello&status=refused": [
+        answer({ price_list: "real", more: false, groups: [], count: 0, count_is_more: false }),
+      ],
+      [SEARCHED]: found,
+      "/api/alerts": [answer({ alerts: [failing], more: 0 })],
+    });
+  }
+
+  async function followAlert() {
+    await press("Notifications, 1 alert");
+    await pass(50);
+    await follow(LINK);
+    await pass(500);
+  }
+
+  const ids = () => rows().map((cells) => cells[0]);
+
+  function expectSearched() {
+    expect(searchBox()).toHaveValue("Provider:openai");
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Any status");
+    expect(screen.getByRole("combobox", { name: "Grouping" })).toHaveTextContent("All");
+    expect(window.location.search).toBe("");
+  }
+
+  it("searches the provider, with any status and not grouped, whatever was picked before", async () => {
+    linked(counted(1, [row("b", { backup: true })]));
+    await open("/requests");
+    await pickFrom("Status", "Refused");
+    await search("Search requests", "hello");
+    await pickFrom("Grouping", "By provider");
+
+    await followAlert();
+
+    expectSearched();
+    expect(ids()).toEqual(["SSurvey chatb"]);
+  });
+
+  it("asks again each time the link is followed on the page", async () => {
+    const calls = linked(counted(1, [row("b")]), counted(2, [row("c"), row("b")]));
+    await open("/requests?search=Provider:openai");
+    await pass(500);
+    expectSearched();
+    expect(ids()).toEqual(["SSurvey chatb"]);
+
+    await followAlert();
+
+    expect(callsTo(calls, SEARCHED)).toHaveLength(2);
+    expect(ids()).toEqual(["SSurvey chatc", "SSurvey chatb"]);
+    expectSearched();
   });
 });

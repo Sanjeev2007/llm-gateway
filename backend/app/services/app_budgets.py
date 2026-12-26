@@ -186,10 +186,13 @@ def money_now(months: list, today: date, deleted: bool = False) -> tuple[Decimal
     return month_left(current) + held, current.reserved_amount + held, over
 
 
-async def describe_budgets(session: AsyncSession, app_id: int, today: date, deleted: bool) -> list[dict]:
+async def describe_budgets(
+    session: AsyncSession, app_id: int, today: date, deleted: bool, in_warning: set[int]
+) -> list[dict]:
     """The app's budgets as its page shows them. They must already be up to date.
 
-    A month has "ended" when a newer one exists, or when it's the newest and is over.
+    A month has "ended" when a newer one exists, or when it's the newest and is over. `in_warning` is the ids of
+    the budgets that have an alert.
     """
     rows = await session.execute(
         select(AiProvider.name, Budget, BudgetMonth)
@@ -214,6 +217,7 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
             | {
                 "left": money_text(left),
                 "reserved": money_text(reserved),
+                "in_warning": budget.id in in_warning,
                 "months": [
                     {
                         "starts_on": month.month_starts_on,

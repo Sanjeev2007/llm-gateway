@@ -18,6 +18,7 @@ import "../shared/tiles.css";
 import { Unreachable } from "../shared/Unreachable";
 import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
+import { useReloadOnVisit } from "../shared/useReloadOnVisit";
 import "./PeoplePage.css";
 
 type ListName = keyof PeopleLists;
@@ -29,6 +30,7 @@ export default function PeoplePage() {
   const [search, setSearch] = useKept("people search", "");
   const load = useCallback(() => getPeople(search), [search]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
+  useReloadOnVisit(reload);
   // Which lists are open is kept like a search. A heading changes it, and so does a tile.
   const opened = {
     waiting: useKept("people list waiting", true),

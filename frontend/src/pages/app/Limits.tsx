@@ -50,7 +50,9 @@ export default function Limits({ app, canChange, act }: PartProps) {
 
   return (
     <>
-      <h2 className="section-title">Limits</h2>
+      <h2 id="limits" className="section-title">
+        Limits
+      </h2>
       {/* Enter in a box presses Save. */}
       <form className="card section limits" noValidate onSubmit={(event) => event.preventDefault()}>
         <div className="frow">

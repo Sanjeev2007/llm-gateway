@@ -37,6 +37,7 @@ export const USAGE_TOTAL: UsageTotals = {
 
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
+  "/api/alerts": [answer({ alerts: [], more: 0 })],
   "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
   "/api/live-map?measure=budget&timeframe=3-days": [
     answer({

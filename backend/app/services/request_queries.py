@@ -3,11 +3,12 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 import json
 
-from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, exists, func, or_, select, text, true
+from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, exists, false, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.errors import PROVIDER_LABELS
 from app.core.search import contains, field_conditions
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
 from app.services.app_list import has_developer
@@ -36,8 +37,8 @@ def took_ms(took: timedelta | None) -> int | None:
 
 
 def tried_at(provider: str) -> ColumnElement[bool]:
-    """The requests that went to this provider: with a try there, whether or not it answered. The Usage page and the
-    Live map both go by it."""
+    """The requests that went to this provider: with a try there, whether or not it answered. The Usage page, the
+    Live map and the search's `provider:` all go by it."""
     # Its own name for the table, because a query with this may read the tries itself.
     there = aliased(RequestAttempt)
     return (
@@ -65,10 +66,14 @@ def _in_messages(words: str) -> ColumnElement[bool]:
     return or_(contains(Request.reply, words), *(contains(Request.prompt, form) for form in written))
 
 
-# What the search box takes beside words, by the app a request came from: its name, or a developer who is on it now.
+# What the search box takes beside words: the app a request came from, by its name or a developer who is on it now,
+# and a provider it was tried at. A provider's shown name holds its short one too: "Northwind AI", "northwind".
 SEARCH_FIELDS = {
     "app": lambda words: _sent_with_a_key_of(contains(App.name, words)),
     "developer": lambda words: _sent_with_a_key_of(has_developer(words)),
+    "provider": lambda words: or_(
+        false(), *(tried_at(name) for name, label in PROVIDER_LABELS.items() if words.lower() in label.lower())
+    ),
 }
 
 

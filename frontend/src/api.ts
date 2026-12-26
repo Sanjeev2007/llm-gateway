@@ -117,6 +117,7 @@ interface AppList {
 export interface AppBudget extends Budget {
   left: string; // all unspent money, so what's reserved is still in it
   reserved: string; // held by waiting requests
+  in_warning: boolean; // left is at the alert amount or below, or its top-ups have stopped
   // Newest first. "ended": the month is over, so it's one of the past ones.
   months: { starts_on: string; added: string; spent: string; ended: boolean }[];
 }
@@ -329,6 +330,20 @@ export interface Usage extends UsageReport {
   apps: AppUsage[]; // highest cost first, made-up keys last
 }
 
+// Something that's wrong now. It leaves the list by itself when it's fixed. `key` stays the same while it lasts.
+export type Alert = { key: string } & (
+  | { kind: "low_budget"; app: AppName; provider: Provider; left: string; alert_amount: string }
+  | { kind: "top_ups_stopped"; app: AppName; provider: Provider }
+  | { kind: "provider_down" | "provider_failing"; provider: Provider }
+  | { kind: "app_limited"; app: AppName; limit: keyof AppDetails["limits"] }
+  | { kind: "waiting"; waiting: number } // people waiting for approval, for admins only
+);
+
+export interface AlertList {
+  alerts: Alert[]; // 50 at most
+  more: number; // how many there are besides these
+}
+
 // One app's budget at one provider, in this budget month.
 export interface BudgetBarOfApp {
   app: AppName;
@@ -385,6 +400,15 @@ export function onLoginEnded(run: typeof loginEnded) {
   loginEnded = run;
 }
 
+let changed: (() => void) | undefined;
+// Addresses that are sent to and change nothing an alert is about: what only reads, and logging out.
+const NO_CHANGE = /\/(search|check-name|check-email|logout)\b/;
+
+// Runs after each change the gateway has taken from this tab, so that the alerts can be asked for at once.
+export function onChangeMade(run: typeof changed) {
+  changed = run;
+}
+
 // `asFile`: a good answer is a file to save, and comes as a GatewayFile.
 async function callGateway<Answer>(
   method: "GET" | "POST" | "PUT",
@@ -401,6 +425,9 @@ async function callGateway<Answer>(
     });
   } catch {
     throw unreachable(0);
+  }
+  if (res.ok && method !== "GET" && !NO_CHANGE.test(path)) {
+    changed?.();
   }
   if (res.status === 204) {
     return undefined as Answer;
@@ -473,6 +500,11 @@ export function getMorePeople<Name extends keyof PeopleLists>(list: Name, after:
 // For the menu, which asks again and again: the gateway doesn't count it as using the dashboard.
 export function getWaitingCount() {
   return callGateway<{ waiting: number }>("GET", "/api/people/waiting");
+}
+
+// Asked again and again too, and not counted either.
+export function getAlerts() {
+  return callGateway<AlertList>("GET", "/api/alerts");
 }
 
 // A username may contain "/" or "?", so it is never part of an address's path.

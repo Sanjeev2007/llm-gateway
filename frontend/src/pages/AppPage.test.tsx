@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { AppDetails, UsageReport, UsageTotals } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
@@ -628,6 +628,7 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
   alert_amount: "10.00",
   left: "72.15",
   reserved: "1.10",
+  in_warning: false,
   months: [
     { starts_on: "2026-12-23", added: "50.00", spent: "3.50", ended: false },
     { starts_on: "2026-11-23", added: "50.00", spent: "24.35", ended: true },
@@ -690,6 +691,77 @@ describe("an app's page: budgets", () => {
     await open(PAGE);
 
     expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
+  });
+
+  const warned = (changes: Partial<AppDetails["budgets"][number]>) => budget({ in_warning: true, ...changes });
+  it.each([
+    ["low", warned({ left: "10.00" }), "Low"],
+    // A $0 one gets no new month either, but it hasn't stopped.
+    ["low at $0 a month, its month over", allEnded(warned({ monthly_amount: "0.00", left: "5.00" })), "Low"],
+    ["stopped with money left", allEnded(warned({ left: "50.00" })), "Top-ups stopped"],
+    ["stopped with less left than its alert amount", allEnded(warned({ left: "1.00" })), "Top-ups stopped"],
+    ["stopped with no alert amount", allEnded(warned({ alert_amount: null })), "Top-ups stopped"],
+    ["with no alert", budget({ left: "1.00" }), null],
+  ])("marks a budget that's %s", async (_, one, mark) => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [one] }))] });
+
+    await open(PAGE);
+
+    expect(document.querySelector(".budgets .pill.warn")?.textContent ?? null).toBe(mark);
+  });
+
+  const LINKS = {
+    budgets: { kind: "low_budget", provider: "openai", left: "1.00", alert_amount: "2.00" },
+    limits: { kind: "app_limited", limit: "max_running" },
+  };
+
+  // The app's page, with one alert about it, and each heading that was scrolled to.
+  async function openWithAlert(part: keyof typeof LINKS, address: string, ...pages: Reply[]) {
+    const scrolled: string[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.id);
+    };
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
+    const alert = { key: "a", app: { id: 1, name: "Survey chat" }, ...LINKS[part] };
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: pages,
+      "/api/apps/1/usage?timeframe=1-month": [answer(usage())],
+      "/api/alerts": [answer({ alerts: [alert], more: 0 })],
+    });
+    await open(address);
+    const follow = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+      await pass(50);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Notifications" })).getByRole("link"));
+      await pass(500);
+    };
+    return { fetch, scrolled, follow };
+  }
+
+  it.each(["budgets", "limits"] as const)("scrolls to the %s when opened at an address that asks for them", async (part) => {
+    const { fetch, scrolled } = await openWithAlert(part, `/apps/1?tab=settings#${part}`, answer(app()));
+
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(1);
+  });
+
+  it.each(["budgets", "limits"] as const)("shows the %s, loaded anew, when an alert's link is followed", async (part) => {
+    const fresh = app({ budgets: [budget({ in_warning: true, left: "1.00", alert_amount: "2.00" })] });
+    const { fetch, scrolled, follow } = await openWithAlert(part, "/apps/1", answer(app()), answer(fresh));
+    expect(screen.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+
+    await follow();
+
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(2);
+    expect(document.querySelector(".budgets .pill.warn")).toHaveTextContent("Low");
+
+    // Again, on the part it leads to.
+    await follow();
+    expect(scrolled).toEqual([part, part]);
+    expect(callsTo(fetch, APP)).toHaveLength(3);
   });
 
   it("says once when a new monthly amount counts", async () => {
