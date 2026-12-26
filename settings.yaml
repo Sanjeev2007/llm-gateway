@@ -7,6 +7,8 @@ long_reply_limit: 4000
 # Seconds a provider gets before its backup is asked.
 reply_timeouts:
   first_words: 10
+  silence: 10  # starts again with each new piece
+  total: 60
 
 models:
   gpt-6-luna:

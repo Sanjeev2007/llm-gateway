@@ -58,6 +58,8 @@ class ReplyTimeouts:
     """How many seconds a provider gets, before the gateway gives up on a try."""
 
     first_words: float = 10  # until its first words
+    silence: float = 10  # without a new piece, after the first one
+    total: float = 60  # for the whole reply
 
 
 @dataclass(frozen=True)

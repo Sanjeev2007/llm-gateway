@@ -41,22 +41,27 @@ class ProviderResult:
 
 
 async def _in_time(pieces: AsyncIterator[ProviderChunk], timeouts: ReplyTimeouts) -> AsyncIterator[ProviderChunk]:
-    """The pieces of a reply as they come, until the provider is silent for too long.
+    """The pieces of a reply as they come, until the provider is silent or writes for too long.
 
     Only words count, not the signs of life that a provider sends without any. Giving up stops the provider's code where
     it waits. That closes the connection, so the provider stops writing and charging."""
-    words_by = asyncio.get_running_loop().time() + timeouts.first_words
+    now = asyncio.get_running_loop().time
+    ends_by = now() + timeouts.total
+    words_by = now() + timeouts.first_words
+    silence = f"no words within {timeouts.first_words:g} seconds"
     while True:
         try:
-            async with asyncio.timeout_at(words_by):
+            async with asyncio.timeout_at(min(words_by, ends_by)):
                 piece = await anext(pieces)
         except StopAsyncIteration:
             return
         except TimeoutError:
-            raise ProviderError(f"no words within {timeouts.first_words:g} seconds (timeout)", "silent") from None
-        if piece.text:
-            words_by = None
+            why = silence if words_by < ends_by else f"not finished after {timeouts.total:g} seconds"
+            raise ProviderError(f"{why} (timeout)", "silent") from None
         yield piece
+        if piece.text:
+            words_by = now() + timeouts.silence
+            silence = f"no new words for {timeouts.silence:g} seconds"
 
 
 class Provider(ABC):
