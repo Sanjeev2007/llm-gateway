@@ -132,7 +132,13 @@ export interface AppDetails extends AppName {
   cancelled_keys: { id: number; start: string | null; cancelled_by: string | null; cancelled_at: string | null }[];
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
-  limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
+  limits: AppLimits;
+}
+
+export interface AppLimits {
+  requests_per_minute: number;
+  tokens_per_minute: number;
+  max_running: number;
 }
 
 export interface KeyMatches {
@@ -584,6 +590,11 @@ export type BudgetChange = Partial<Budget> & Pick<Budget, "provider">;
 
 export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return changeApp<{ budgets: Budget[] }>(`${appPath(appId)}/budgets`, { budgets });
+}
+
+// Only the limits that changed: one that's left out keeps its saved value.
+export function setLimits(appId: AppId, limits: Partial<AppLimits>) {
+  return changeApp<AppLimits>(`${appPath(appId)}/limits`, limits);
 }
 
 export function getProviders() {
