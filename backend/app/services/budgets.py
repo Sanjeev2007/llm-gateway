@@ -45,11 +45,13 @@ def max_request_cost(
     return model.active_price(price_list).cost(max_input_tokens(messages), max_tokens)
 
 
-def tokens_of_half_a_reply(
+def tokens_of_a_failed_try(
     messages: list[dict[str, str]], max_tokens: int, failure: ProviderError
 ) -> tuple[int, int]:
     """The tokens in and out of a reply that broke off: what the provider told, and an estimate for what it didn't.
-    Never more than was reserved for."""
+    Never more than was reserved for. None if nothing was written."""
+    if not failure.words_received:
+        return 0, 0
     tokens_in, tokens_out = failure.tokens_in, failure.tokens_out
     if tokens_in is None:
         tokens_in = math.ceil(sum(len(m["content"]) for m in messages) / CHARACTERS_PER_TOKEN)

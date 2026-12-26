@@ -12,7 +12,13 @@ LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold, so also the
 PositiveInteger = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
 
 
-def create_engine_for_url(database_url: str) -> AsyncEngine:
+# How long the gateway waits for one statement. The slowest one of a page took 0.3 seconds with 100,000 requests in the
+# log, and locks are only held for moments. So one that takes this long means that the database hangs.
+STATEMENT_SECONDS = 10
+
+
+def create_engine_for_url(database_url: str, statement_seconds: float | None = None) -> AsyncEngine:
+    """`statement_seconds` is only for the gateway: a script may add so many rows at once that it takes longer."""
     return create_async_engine(
         database_url,
         pool_pre_ping=True,
@@ -24,6 +30,7 @@ def create_engine_for_url(database_url: str) -> AsyncEngine:
         connect_args={
             "server_settings": {"plan_cache_mode": "force_custom_plan"},
             "timeout": 5,  # seconds to connect. The usual 60 are too long for an app that waits.
+            "command_timeout": statement_seconds,
         },
     )
 
@@ -37,15 +44,18 @@ async def read_dict(session: AsyncSession, query: Select) -> dict:
     return dict((await session.execute(query)).all())
 
 
-# What PostgreSQL answers when it takes nobody in: it's being stopped, starting up, or has too many connections.
-TAKES_NOBODY_IN = {"57P01", "57P02", "57P03", "53300"}
+# How PostgreSQL's codes start when it can't be used: the connection failed (08), it's being stopped or is starting up
+# (57P), or it has too many connections (53300).
+DOWN_CODES = ("08", "57P", "53300")
 
 
 def is_database_down(error: Exception) -> bool:
-    """Whether the database couldn't be reached. Its other errors, such as a rule that was broken, are bugs."""
+    """Whether the database couldn't be reached, or didn't answer in time. Its other errors, such as a rule that was
+    broken, are bugs."""
     if isinstance(error, DBAPIError):
-        return error.connection_invalidated or getattr(error.orig, "sqlstate", None) in TAKES_NOBODY_IN
-    return isinstance(error, OSError | NoFreeConnection)
+        code = getattr(error.orig, "sqlstate", None) or ""
+        return error.connection_invalidated or code.startswith(DOWN_CODES)
+    return isinstance(error, OSError | NoFreeConnection)  # a TimeoutError is an OSError too
 
 
 async def check_database(engine: AsyncEngine, timeout_seconds: float = 2.0) -> bool:
