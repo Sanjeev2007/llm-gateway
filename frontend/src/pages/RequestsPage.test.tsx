@@ -1,4 +1,4 @@
-// Tasks 65 and 131: the Requests page and its search, inside the whole app with a stand-in gateway.
+// Tasks 65, 131 and 82: the Requests page, its search and status pick, inside the whole app with a stand-in gateway.
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { RequestRow } from "../api";
@@ -43,6 +43,9 @@ function row(id: string, more: Partial<RequestRow> = {}): RequestRow {
 }
 
 const list = (requests: RequestRow[], more = false, price_list = "real") => answer({ price_list, more, requests });
+// A first page also says how many there are.
+const counted = (count: number, requests: RequestRow[], more = false, count_is_more = false) =>
+  answer({ price_list: "real", more, requests, count, count_is_more });
 
 function requests(replies: Record<string, Reply[]>) {
   return gateway({ "/api/me": [answer(ADMIN)], ...replies });
@@ -391,5 +394,139 @@ describe("Requests in groups", () => {
 
     expect(group("Old pilot app")).toHaveAttribute("aria-expanded", "true");
     expect(rows()).toHaveLength(1);
+  });
+});
+
+describe("Requests by status, and how many", () => {
+  const groupsOf = (count: number, groups: object[]) =>
+    answer({ price_list: "real", more: false, groups, count, count_is_more: false });
+  const survey = (requests: number) => ({ app: { id: 1, name: "Survey chat", deleted: false }, requests });
+  const howMany = () => screen.queryByText(/^[\d,]+\+? requests?$/)?.textContent ?? "";
+  const pickStatus = (name: string) => pickFrom("Status", name);
+  const ids = () => rows().map((cells) => cells[0]);
+
+  it("offers each status, and keeps to the one picked until Any status is picked again", async () => {
+    const failed = row("f", { status: "failed" });
+    const calls = requests({
+      "/api/requests": [counted(2, [row("a"), failed])],
+      "/api/requests?status=failed": [counted(1, [failed])],
+      "/api/requests?status=done": [counted(1, [row("a")])],
+      "/api/requests?status=refused": [counted(0, [])],
+      "/api/requests?status=started": [counted(0, [])],
+    });
+    await open("/requests");
+    expect(howMany()).toBe("2 requests");
+
+    await pickStatus("Failed");
+    expect(ids()).toEqual(["SSurvey chatf"]);
+    expect(howMany()).toBe("1 request");
+
+    for (const name of ["Answered", "Refused", "Running"]) await pickStatus(name);
+    expect(callsTo(calls, "/api/requests?status=done")).toHaveLength(1);
+    expect(callsTo(calls, "/api/requests?status=refused")).toHaveLength(1);
+    expect(callsTo(calls, "/api/requests?status=started")).toHaveLength(1);
+
+    await pickStatus("Any status");
+    expect(ids()).toEqual(["SSurvey chata", "SSurvey chatf"]);
+  });
+
+  it("says a status with nothing in it matches nothing, not that there are no requests yet", async () => {
+    requests({ "/api/requests": [counted(1, [row("a")])], "/api/requests?status=refused": [counted(0, [])] });
+    await open("/requests");
+
+    await pickStatus("Refused");
+
+    expect(screen.getByRole("cell", { name: NO_MATCH })).toBeInTheDocument();
+    expect(screen.queryByText("No requests yet")).not.toBeInTheDocument();
+    expect(howMany()).toBe("0 requests");
+  });
+
+  it("writes a number from 1,000 on as 1,000+, and keeps it through Load more", async () => {
+    requests({
+      "/api/requests": [counted(1000, [row("a")], true, true)],
+      "/api/requests?before=a": [list([row("b")])],
+    });
+    await open("/requests");
+    expect(howMany()).toBe("1,000+ requests");
+
+    await press("Load more");
+
+    expect(rows()).toHaveLength(2);
+    expect(howMany()).toBe("1,000+ requests");
+  });
+
+  it("goes together with the search, also with Load more", async () => {
+    const calls = requests({
+      "/api/requests": [counted(3, [row("a")])],
+      "/api/requests?search=app%3Asurvey": [counted(2, [row("b")])],
+      "/api/requests?search=app%3Asurvey&status=failed": [counted(51, [row("c")], true)],
+      "/api/requests?search=app%3Asurvey&status=failed&before=c": [list([row("d")])],
+    });
+    await open("/requests");
+
+    await search("Search requests", "app:survey");
+    await pickStatus("Failed");
+    await press("Load more");
+
+    expect(ids()).toEqual(["SSurvey chatc", "SSurvey chatd"]);
+    expect(howMany()).toBe("51 requests");
+    expect(callsTo(calls, "/api/requests?search=app%3Asurvey&status=failed&before=c")).toHaveLength(1);
+  });
+
+  it("says no number for a search before its answer is there", async () => {
+    const next = held();
+    requests({ "/api/requests": [counted(7, [row("a")])], "/api/requests?status=failed": [next.reply] });
+    await open("/requests");
+
+    await pickStatus("Failed");
+    expect(howMany()).toBe("");
+
+    await next.release(counted(1, [row("f")]));
+    expect(howMany()).toBe("1 request");
+  });
+
+  it("narrows the groups, closes the open ones, and narrows one that is opened again", async () => {
+    const calls = requests({
+      "/api/requests": [counted(61, [row("a")])],
+      "/api/requests/groups?by=app": [groupsOf(61, [survey(61)])],
+      "/api/requests/groups?by=app&status=failed": [groupsOf(2, [survey(2)])],
+      "/api/requests?app=1": [counted(61, [row("s1")])],
+      "/api/requests?app=1&status=failed": [counted(2, [row("f1")], true)],
+      "/api/requests?app=1&status=failed&before=f1": [list([row("f2")])],
+    });
+    await open("/requests");
+    await pickFrom("Grouping", "By app");
+    expect(howMany()).toBe("61 requests");
+    fireEvent.click(screen.getByRole("button", { name: /^Survey chat/ }));
+    await pass();
+
+    await pickStatus("Failed");
+    expect(howMany()).toBe("2 requests");
+    expect(screen.getByRole("button", { name: /^Survey chat/ })).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Survey chat/ }));
+    await pass();
+    await press("Load more");
+
+    expect(ids()).toEqual(["SSurvey chatf1", "SSurvey chatf2"]);
+    expect(callsTo(calls, "/api/requests?app=1&status=failed&before=f1")).toHaveLength(1);
+  });
+
+  it("keeps the status when the page is opened again", async () => {
+    requests({
+      "/api/requests": [counted(2, [row("a"), row("b")])],
+      "/api/requests?status=failed": [counted(1, [row("f")])],
+      "/api/audit": [answer({ records: [], total: 0, more: false })],
+      "/api/audit?timeframe=week": [answer({ records: [], total: 0, more: false })],
+      "/api/audit/filters": [answer({ who: [], kinds: [], gateway: false })],
+    });
+    await open("/requests");
+    await pickStatus("Failed");
+
+    await followInMenu("Audit");
+    await followInMenu("Requests");
+
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Failed");
+    expect(ids()).toEqual(["SSurvey chatf"]);
   });
 });

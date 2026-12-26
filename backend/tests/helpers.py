@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+import smtplib
 
 import httpx
 from sqlalchemy import event, make_url, select, text
@@ -353,6 +354,37 @@ class StandInProvider:
         self.sent.append(request)
         # A new one each time: a retry can't read the one that the first try has read.
         return httpx.Response(self.reply.status_code, headers=self.reply.headers, stream=self.reply.stream)
+
+
+class StandInGmail:
+    """Plays Gmail: keeps what it was sent. Give it an `error` and it fails with it at the login."""
+
+    def __init__(self, monkeypatch, error: Exception | None = None) -> None:
+        self.error = error
+        self.connections: list[tuple] = []
+        self.logins: list[tuple[str, str]] = []
+        self.sent: list[tuple] = []  # (the addresses it goes to, the message)
+        monkeypatch.setenv("GMAIL_ADDRESS", "gateway@example.com")
+        monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
+        monkeypatch.setattr(smtplib, "SMTP_SSL", self._connect)
+
+    def _connect(self, host, port, *, timeout, context):
+        self.connections.append((host, port, timeout, context))
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        pass
+
+    def login(self, address: str, password: str) -> None:
+        self.logins.append((address, password))
+        if self.error:
+            raise self.error
+
+    def send_message(self, message, to_addrs: list[str]) -> None:
+        self.sent.append((to_addrs, message))
 
 
 async def save_provider(session, name: str) -> int:

@@ -9,10 +9,11 @@ import {
   type RequestGroups,
   type RequestList,
   type RequestRow,
+  type RequestStatus,
 } from "../api";
 import Icon from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
-import { formatCount } from "../shared/formatCount";
+import { counted, formatCount } from "../shared/formatCount";
 import { costLabel, formatCost } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
@@ -37,18 +38,29 @@ const GROUPINGS = [
   { value: "provider", label: "By provider" },
 ] as const;
 
+// "Any status" as v6 has it: the grouping beside it already says "All".
+const STATUSES = [
+  { value: "all", label: "Any status" },
+  { value: "done", label: "Answered" },
+  { value: "failed", label: "Failed" },
+  { value: "refused", label: "Refused" },
+  { value: "started", label: "Running" },
+] as const;
+
 const MORE_GROUPS = 50; // the gateway's page size
 
 export default function RequestsPage() {
   const [search, setSearch] = useKept("requests search", "");
+  const [picked, setPicked] = useKept<RequestStatus | "all">("requests status", "all");
+  const status = picked === "all" ? undefined : picked;
   const [by, setBy] = useKept<Grouping | "all">("requests grouping", "all");
   const [opened, setOpened] = useKept<string[]>("requests open groups", []);
   const [show, setShow] = useKept("requests groups shown", MORE_GROUPS);
   // The requests themselves, or their groups. Not asked again when only `show` grows: "Load more" does that.
   const load = useCallback(
     (): Promise<RequestList | RequestGroups> =>
-      by === "all" ? getRequests(search) : getRequestGroups(by, search, show),
-    [by, search]
+      by === "all" ? getRequests(search, undefined, undefined, status) : getRequestGroups(by, search, show, status),
+    [by, search, status]
   );
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);
   const list = first.state === "loaded" ? first.data : undefined;
@@ -56,23 +68,29 @@ export default function RequestsPage() {
   const groups = list && "groups" in list ? list.groups : undefined;
   const none = (requests ?? groups)?.length === 0;
   // While a newer search is asked, what's shown isn't its answer: nothing is said about it yet.
-  const noneYet = !asking && !search && none;
-  const noMatch = !asking && !!search && none;
+  const narrowed = !!search || !!status;
+  const noneYet = !asking && !narrowed && none;
+  const noMatch = !asking && narrowed && none;
 
   const more = () =>
     loadMore<RequestList | RequestGroups>(
       async (shown) => {
-        if ("requests" in shown) return getRequests(search, shown.requests[shown.requests.length - 1].request_id);
-        const next = await getRequestGroups(by as Grouping, search, show + MORE_GROUPS);
+        if ("requests" in shown) {
+          return getRequests(search, shown.requests[shown.requests.length - 1].request_id, undefined, status);
+        }
+        const next = await getRequestGroups(by as Grouping, search, show + MORE_GROUPS, status);
         setShow(show + MORE_GROUPS);
         return next;
       },
-      // Groups come from the start again, in place of those shown. Requests come behind those shown.
+      // Groups come from the start again, in place of those shown. Requests come behind those shown, and the count
+      // stays the first page's.
       (shown, next) =>
-        "requests" in shown && "requests" in next ? { ...next, requests: [...shown.requests, ...next.requests] } : next
+        "requests" in shown && "requests" in next
+          ? { ...shown, ...next, requests: [...shown.requests, ...next.requests] }
+          : next
     );
 
-  // Another search or grouping starts with every group closed: each open one would search all messages itself.
+  // Another search, status or grouping starts with every group closed: each open one would search all messages itself.
   function closeGroups() {
     setOpened([]);
     setShow(MORE_GROUPS);
@@ -100,6 +118,15 @@ export default function RequestsPage() {
             fields={REQUEST_FIELDS}
           />
           <PickList
+            label="Status"
+            items={[...STATUSES]}
+            value={picked}
+            onPick={(next) => {
+              closeGroups();
+              setPicked(next);
+            }}
+          />
+          <PickList
             label="Grouping"
             items={[...GROUPINGS]}
             value={by}
@@ -108,6 +135,10 @@ export default function RequestsPage() {
               setBy(next);
             }}
           />
+          {/* Always there, so that a screen reader hears a new number. */}
+          <p className="found muted" role="status">
+            {!asking && !noneYet && howMany(list)}
+          </p>
         </div>
         {requests && !noneYet && <Requests requests={requests} priceList={list!.price_list} noMatch={noMatch} />}
         {groups && noMatch && <p className="no-groups muted">No requests match</p>}
@@ -118,6 +149,7 @@ export default function RequestsPage() {
               key={key}
               group={group}
               search={search}
+              status={status}
               open={opened.includes(key)}
               onToggle={() => toggle(key)}
             />
@@ -137,6 +169,12 @@ export default function RequestsPage() {
   );
 }
 
+// "128 requests", or "1,000+ requests". Nothing while there's no number.
+function howMany(list: RequestList | RequestGroups | undefined) {
+  if (list?.count === undefined) return null;
+  return list.count_is_more ? `${formatCount(list.count)}+ requests` : counted(list.count, "request");
+}
+
 // Which requests are a group's, as the gateway is asked for them.
 function filterOf(group: RequestGroup): RequestFilter {
   return "app" in group ? { app: String(group.app?.id ?? "none") } : { provider: group.provider ?? "none" };
@@ -147,12 +185,13 @@ const keyOf = (group: RequestGroup) => Object.entries(filterOf(group))[0].join("
 interface GroupProps {
   group: RequestGroup;
   search: string;
+  status?: RequestStatus;
   open: boolean;
   onToggle: () => void;
 }
 
 // A group's name and how many requests it has. A click opens it to those requests.
-function Group({ group, search, open, onToggle }: GroupProps) {
+function Group({ group, search, status, open, onToggle }: GroupProps) {
   let name: string;
   if ("app" in group) name = group.app?.name ?? "Unknown key";
   else name = group.provider ? PROVIDER_LABELS[group.provider] : "No provider";
@@ -169,16 +208,16 @@ function Group({ group, search, open, onToggle }: GroupProps) {
           <span className="count">{formatCount(group.requests)}</span>
         </button>
       </h2>
-      {open && <GroupRequests filter={filterOf(group)} search={search} />}
+      {open && <GroupRequests filter={filterOf(group)} search={search} status={status} />}
     </div>
   );
 }
 
 // An open group's requests, 50 at a time, newest first.
-function GroupRequests({ filter, search }: { filter: RequestFilter; search: string }) {
+function GroupRequests({ filter, search, status }: { filter: RequestFilter; search: string; status?: RequestStatus }) {
   // The filter is a new object on every drawing, so it goes by its text.
   const asked = JSON.stringify(filter);
-  const load = useCallback(() => getRequests(search, undefined, JSON.parse(asked)), [asked, search]);
+  const load = useCallback(() => getRequests(search, undefined, JSON.parse(asked), status), [asked, search, status]);
   const { list: first, asking, firstPage, reload, loadMore } = useList(load);
 
   if (first.state === "loading") return <LoadingCards />;
@@ -186,7 +225,7 @@ function GroupRequests({ filter, search }: { filter: RequestFilter; search: stri
   const { requests, price_list, more } = first.data;
   const loadNext = () =>
     loadMore(
-      (shown) => getRequests(search, shown.requests[shown.requests.length - 1].request_id, filter),
+      (shown) => getRequests(search, shown.requests[shown.requests.length - 1].request_id, filter, status),
       (shown, next) => ({ ...next, requests: [...shown.requests, ...next.requests] })
     );
 

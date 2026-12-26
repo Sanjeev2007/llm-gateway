@@ -27,6 +27,8 @@ async def sign_up(details: SignUp, request: Request, response: Response) -> dict
         state.session_factory, details.username, details.password, details.email, state.clock.now()
     )
     set_login_cookie(request, response, cookie_secret)
+    if person.status == "waiting":  # the very first person is an admin at once
+        people.tell_admins_who_waits(state.emails, state.session_factory, person, state.settings.dashboard_url)
     return _describe(person)
 
 
