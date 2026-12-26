@@ -1,7 +1,7 @@
 // The light that flows along the Live map's bands. The drawing itself never changes: long strips with a repeating
 // pattern of tones lie over it, each cut to the shape of the bands it belongs to, and slowly slide to the right behind
 // that cut. Only their transform moves, which costs the browser far less than painting the bands again.
-import { useSyncExternalStore, type CSSProperties } from "react";
+import { Fragment, useSyncExternalStore, type CSSProperties } from "react";
 import { horizonOf } from "./ChromeBand";
 import { BOX_WIDTH, type Waist } from "./GatewayBox";
 import { buildOf, litParts, slice, type DrawnBand } from "./shapes";
@@ -193,31 +193,36 @@ export function MovingLight({ bands, waist, height }: LightProps) {
   const groups = groupsOf(bands.filter((band) => !band.threads), height);
   const others = bands.find((band) => band.threads);
   const box = { height, from: waist.x, to: waist.x + BOX_WIDTH, period: 130, lean: LEAN, ahead: 40 };
+  // As numbers change, a band can become the first of its colour, or the first that's thick enough for a bevel. A strip
+  // that starts then would move on at moments of its own, so all start again with it.
+  const together = groups.map(({ key, bevels }) => `${key} ${bevels !== ""}`).join();
   return (
     <div className={`lights ${hidden ? "paused" : ""}`} aria-hidden>
-      {groups.map(({ key, face, plate, shared }) => (
-        <Flow key={key} cut={face} pattern={plate ? PLATE : FACE} period={plate ? 340 : 260} {...shared} />
-      ))}
-      <Horizons bands={bands} />
-      {groups.map(({ key, bevels, shared }) => (
-        <Flow key={key} cut={bevels} pattern={BEVEL} period={260} {...shared} />
-      ))}
-      {groups.map(({ key, line, shared }) => (
-        <Flow key={key} cut={line} pattern={LINE} period={260} {...shared} />
-      ))}
-      {others && (
-        <Flow
-          height={height}
-          cut={slice(others.shape, 0, others.shape.height)}
-          from={others.shape.x1}
-          to={others.shape.x2}
-          pattern={softly(0.2)}
-          period={390}
-          lean={-13}
-        />
-      )}
-      <Flow cut={waist.left.whole + waist.right.whole} pattern={softly(0.3)} {...box} />
-      <Flow cut={waist.bar} pattern={STEEL} {...box} />
+      <Fragment key={together}>
+        {groups.map(({ key, face, plate, shared }) => (
+          <Flow key={key} cut={face} pattern={plate ? PLATE : FACE} period={plate ? 340 : 260} {...shared} />
+        ))}
+        <Horizons bands={bands} />
+        {groups.map(({ key, bevels, shared }) => (
+          <Flow key={key} cut={bevels} pattern={BEVEL} period={260} {...shared} />
+        ))}
+        {groups.map(({ key, line, shared }) => (
+          <Flow key={key} cut={line} pattern={LINE} period={260} {...shared} />
+        ))}
+        {others && (
+          <Flow
+            height={height}
+            cut={slice(others.shape, 0, others.shape.height)}
+            from={others.shape.x1}
+            to={others.shape.x2}
+            pattern={softly(0.2)}
+            period={390}
+            lean={-13}
+          />
+        )}
+        <Flow cut={waist.left.whole + waist.right.whole} pattern={softly(0.3)} {...box} />
+        <Flow cut={waist.bar} pattern={STEEL} {...box} />
+      </Fragment>
     </div>
   );
 }

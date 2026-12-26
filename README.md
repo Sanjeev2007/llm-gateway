@@ -298,7 +298,6 @@ Open http://127.0.0.1:8101. It uses the fake provider, so its "questions" repeat
 - Streaming replies
 - A step-by-step trace of each request, and request filters by status
 - Budget warnings and emails. An alert level can be set, but nothing is sent.
-- A Live map that updates by itself. Today it shows the moment it was loaded.
 - More on the Usage page, such as CSV download
 - Choosing an app's model in the dashboard or in Survey chat
 - Forgot password

@@ -1,15 +1,21 @@
-"""Dashboard address for the Live map."""
+"""Dashboard addresses for the Live map."""
 from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Query, Request
 
-from app.core.db import PositiveInteger
+from app.core.db import LARGEST_INTEGER, PositiveInteger
 from app.core.timeframe import timeframe_or
 from app.schemas.providers import Provider
 from app.services.live_map import MapView, Measure, describe_live_map
+from app.services.live_map_news import describe_news
+from app.services.role_check import approved_without_using
 from app.services.top_ups import bring_due_budgets_up_to_date
 
 router = APIRouter()
+
+# Not in main.py's dashboard, whose role check moves the login's "last used": an open map asks this again and again.
+news_router = APIRouter(prefix="/api/live-map", dependencies=[Depends(approved_without_using)])
 
 
 @router.get("/live-map")
@@ -26,3 +32,14 @@ async def live_map(
     await bring_due_budgets_up_to_date(state.session_factory, state.clock.today())
     async with state.session_factory() as session:
         return await describe_live_map(session, state.settings, state.providers, view)
+
+
+@news_router.get("/news")
+async def news(
+    request: Request,
+    awaited: Annotated[list[PositiveInteger], Query(default_factory=list)],  # of the answer before
+    after: Annotated[int | None, Query(ge=0, le=LARGEST_INTEGER)] = None,  # and its "last"
+    provider: Provider = None,
+) -> dict:
+    state = request.app.state
+    return await describe_news(state.session_factory, state.clock, after, awaited, provider)

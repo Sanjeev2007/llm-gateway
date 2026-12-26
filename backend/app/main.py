@@ -178,9 +178,9 @@ def create_app(
 
     dashboard_errors.add_error_answers(app)
     app.include_router(login.router)
-    # These two have their own role check, which doesn't count as using the dashboard.
-    app.include_router(people.menu_router)
-    app.include_router(alerts.router)
+    # These have their own role check, which doesn't count as using the dashboard.
+    for asked_again in (people.menu_router, alerts.router, live_map.news_router):
+        app.include_router(asked_again)
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
     for pages in (

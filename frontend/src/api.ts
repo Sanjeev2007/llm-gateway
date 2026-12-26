@@ -213,6 +213,27 @@ export interface LiveMap {
   })[];
 }
 
+// Where the open Live map's next question goes on from. `awaited` are requests up to `last` that weren't over yet.
+export interface NewsStart {
+  last: number;
+  awaited: number[];
+}
+
+// A request that has ended. `providers` are those it went to, in order. app_id is null for an unknown key.
+export interface NewRequest {
+  code: string;
+  app_id: number | null;
+  providers: Provider[];
+  status: Exclude<RequestStatus, "started">;
+}
+
+// `requests`: the 5 newest that ended since the question before, the oldest first. The rest is as of now.
+export interface MapNews extends NewsStart {
+  requests: NewRequest[];
+  blocked: { app_id: number; reason: string }[];
+  providers: Record<Provider, LiveMap["providers"][number]["state"]>;
+}
+
 export type RequestStatus = "started" | "done" | "failed" | "refused";
 
 export interface RequestRow {
@@ -703,6 +724,19 @@ export function setFakeMode(mode: FakeMode) {
 
 export function getLiveMap(view: MapView) {
   return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams(mapParameters(view))}`);
+}
+
+const MAP_NEWS = "/api/live-map/news";
+
+export function getNewsStart() {
+  return callGateway<NewsStart>("GET", MAP_NEWS);
+}
+
+// Asked again and again by every open map, and not counted as using the dashboard.
+export function getMapNews({ last, awaited }: NewsStart, provider?: Provider) {
+  const query = new URLSearchParams({ after: String(last), ...(provider && { provider }) });
+  awaited.forEach((id) => query.append("awaited", String(id)));
+  return callGateway<MapNews>("GET", `${MAP_NEWS}?${query}`);
 }
 
 // What keeps the Requests page to some requests: the words in its search box, and its status pick (none is all).

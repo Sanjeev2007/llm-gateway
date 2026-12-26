@@ -14,10 +14,12 @@ import { toned } from "../shared/metal/tones";
 import type { Act } from "../shared/useAct";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
-import { BOX_WIDTH, GatewayBox, waistOf } from "./live-map/GatewayBox";
+import { Dots, type Leg, type Route } from "./live-map/Dots";
+import { BOX_WIDTH, GatewayBox, middleOf, waistOf, type Waist } from "./live-map/GatewayBox";
 import { MovingLight } from "./live-map/MovingLight";
 import { ProviderBox, stateOf, type BoxController, type StateWords } from "./live-map/ProviderBox";
 import { HEIGHT, type DrawnBand, type Thread } from "./live-map/shapes";
+import type { Dot } from "./live-map/useNews";
 import { Veil } from "./live-map/Veil";
 import "./live-map/bands.css";
 
@@ -249,11 +251,54 @@ function bandsOnRight(rows: RightRow[], places: Place[], x: Columns, id: string)
   });
 }
 
+type Side<Row> = { rows: Row[]; places: Place[]; bands: DrawnBand[] };
+
+/** A new request's way over the map. What has no row to start from starts in the gateway. */
+function routeOf(
+  { code, wait, app_id, providers, status }: Dot,
+  left: Side<LeftRow>,
+  right: Side<RightRow>,
+  x: Columns,
+  waist: Waist
+): Route {
+  const rowOf = (key: string) => left.rows.findIndex((row) => row.key === key);
+  const own = rowOf(app_id === null ? "unknown" : `app ${app_id}`);
+  const start = own < 0 && app_id !== null ? rowOf("others") : own;
+  const placeOf = (name: string) => right.rows.findIndex((row) => row.provider === name);
+  const called = providers.filter((name) => placeOf(name) >= 0); // with a provider picked, only that one has a row
+  const ends = called.map(placeOf);
+  const atGateway = ({ atGateway, band }: Place) => atGateway + band / 2;
+  const middle = middleOf(waist);
+
+  const from = left.places[start];
+  const first: Leg["way"] = from ? [[x.start, from.middle], [x.gateway, atGateway(from)]] : [];
+  first.push([waist.barFrom, middle]);
+  const ways = ends.map((end): Leg["way"] => [[x.end, right.places[end].middle]]);
+  if (ways.length) {
+    first.push([waist.barTo, middle], [x.gateway + BOX_WIDTH, atGateway(right.places[ends[0]])], ...ways.shift()!);
+  }
+  return {
+    code,
+    wait,
+    colour: left.bands[start]?.colour ?? "band-ok",
+    rows: [left.rows[start]?.key, ...ends.map((end) => right.rows[end].key)].filter((key) => key !== undefined),
+    // Only the last provider can have answered.
+    legs: [first, ...ways].map((way, i) => ({ way, isBad: status !== "done" || called[i] !== providers.at(-1) })),
+  };
+}
+
 const leftNumbers = ({ name, shown, unit, more, blocked }: LeftRow) =>
   `${name}: ${shown} ${unit}${more}${blocked ? `. Blocked: ${blocked}` : ""}`;
 const rightNumbers = ({ name, under, shown, unit }: RightRow) => `${name}, ${under}: ${shown} ${unit}`;
 
-export function LiveMapBands({ isAdmin, act, ...traffic }: Traffic & { isAdmin: boolean; act: Act }) {
+interface BandsProps {
+  dots: Dot[]; // the new requests to draw
+  onArrived: (code: string) => void; // one of them has
+  isAdmin: boolean;
+  act: Act;
+}
+
+export function LiveMapBands({ dots, onArrived, isAdmin, act, ...traffic }: Traffic & BandsProps) {
   const { apps, more_blocked: moreBlocked, gateway, measure, provider } = traffic;
   // The letters keep their size, and the bands stretch.
   const [box, measured] = useWidth();
@@ -282,10 +327,26 @@ export function LiveMapBands({ isAdmin, act, ...traffic }: Traffic & { isAdmin: 
   const atBox = { left: leftDrawn.filter(hasBand), right: rightDrawn.filter(hasBand) };
   const waist = waistOf(x.gateway, height, atBox.left, atBox.right);
   const bands = [...atBox.left, ...atBox.right];
-  // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus. Where a row
-  // leads to is no number, and it changes with the timeframe. Nor is an app's block or a provider's state.
+  // The bands' key: a map that was picked is drawn, and animated, anew if its numbers are others. The rows stay, with
+  // the focus. Where a row leads to is no number, and it changes with the timeframe. Nor is an app's block or a
+  // provider's state. A map that's only up to date again keeps its key, so its bands just change.
   const noNumbers = ["to", "blocked", "state"];
-  const drawn = JSON.stringify([left, right], (field, value) => (noNumbers.includes(field) ? undefined : value));
+  const view = JSON.stringify([traffic.timeframe, measure, traffic.also, provider]);
+  const numbers = JSON.stringify([left, right], (field, value) => (noNumbers.includes(field) ? undefined : value));
+  const [opened, setOpened] = useState({ view, drawn: numbers });
+  if (opened.view !== view) setOpened({ view, drawn: numbers });
+  const { drawn } = opened;
+
+  const routes = dots.map((dot) =>
+    routeOf(
+      dot,
+      { rows: left, places: leftPlaces, bands: leftDrawn },
+      { rows: right, places: rightPlaces, bands: rightDrawn },
+      x,
+      waist
+    )
+  );
+  const passed = new Set(routes.flatMap((route) => route.rows));
 
   const now = `, ${formatCount(gateway.refused)} refused, ${formatCount(gateway.running)} running now`;
   const gatewayNumbers = `Gateway: ${total.shown} ${total.unit}${measure === "requests" ? now : ""}`;
@@ -311,7 +372,10 @@ export function LiveMapBands({ isAdmin, act, ...traffic }: Traffic & { isAdmin: 
     onFocus: () => setFocused(key),
     onBlur: () => setFocused(null),
   });
-  const flow = (key: string) => ({ className: `flow toned ${pointed === key ? "hit" : ""}`, ...point(key) });
+  const flow = (key: string) => ({
+    className: `flow toned ${pointed === key ? "hit" : ""} ${passed.has(key) ? "passed" : ""}`,
+    ...point(key),
+  });
   const oneIsPointedAt = Boolean(said) && pointed !== "gateway";
 
   return (
@@ -359,6 +423,7 @@ export function LiveMapBands({ isAdmin, act, ...traffic }: Traffic & { isAdmin: 
           </svg>
           <MovingLight key={drawn} bands={bands} waist={waist} height={height} />
           <Veil boxId={`${id}box`} waist={waist} {...atBox} pointed={pointed} />
+          <Dots routes={routes} across={x.end - x.start} onPoint={setHovered} onArrived={onArrived} />
         </div>
         <ProviderBox
           controller={providerBox}

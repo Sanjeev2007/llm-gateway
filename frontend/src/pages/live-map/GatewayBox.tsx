@@ -55,6 +55,9 @@ export function waistOf(x: number, mapHeight: number, left: DrawnBand[], right: 
 
 export type Waist = ReturnType<typeof waistOf>;
 
+/** How far down the middle of the steel bar is. */
+export const middleOf = ({ barTop }: Waist) => barTop + BAR / 2;
+
 const topAtBox = ({ shape }: DrawnBand, edge: number) => (shape.x2 === edge ? shape.y2 : shape.y1);
 
 // From the box's edge to the bar, where every colour turns into steel.

@@ -39,6 +39,10 @@ const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
   "/api/alerts": [answer({ alerts: [], more: 0 })],
   "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
+  "/api/live-map/news": [answer({ last: 0, awaited: [] })],
+  "/api/live-map/news?after=0": [
+    answer({ last: 0, awaited: [], requests: [], blocked: [], providers: { openai: "up", anthropic: "up", northwind: "up" } }),
+  ],
   "/api/live-map?measure=budget&timeframe=3-days": [
     answer({
       price_list: "real",

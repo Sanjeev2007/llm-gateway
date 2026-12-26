@@ -90,7 +90,8 @@
 
   .veils,
   .lights,
-  .lights > * {
+  .lights > *,
+  .dots {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -138,6 +139,53 @@
 
   .paused .strip {
     animation-play-state: paused;
+  }
+
+  /* A new request. The link is bigger than its dot, so that it's easy to hit. */
+  .dot {
+    position: absolute;
+    top: -12px;
+    left: -12px;
+    width: 24px;
+    height: 24px;
+    opacity: 0; /* until it starts */
+    pointer-events: auto;
+    will-change: transform, opacity;
+    --glow: var(--t3);
+
+    &::before,
+    & .dot-red {
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow:
+        0 0 0 2px var(--glow),
+        0 0 14px 5px var(--glow);
+      content: "";
+    }
+
+    & .dot-red {
+      --glow: var(--band-red);
+      background: color-mix(in srgb, var(--band-red) 75%, #ffffff);
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* The rows it would pass light up instead, for as long as it would take. */
+    .dot {
+      display: none;
+    }
+
+    .passed .shine {
+      opacity: 1;
+    }
+
+    .passed :is(.map-label, .map-end) {
+      border-radius: var(--radius-chip);
+      background: color-mix(in srgb, var(--c) 22%, transparent);
+    }
   }
 }
 
