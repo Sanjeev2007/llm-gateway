@@ -184,7 +184,7 @@ async def _let_through(
         # One request of an app at a time from here. Whoever locks both takes the app first, then its budgets.
         # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
         await session.get(App, key.app_id, with_for_update={"key_share": True})
-        await check_limits(session, key.app_id, state.clock.now())
+        await check_limits(session, key.app_id, state.clock.now(), state.settings.reply_timeouts)
         saved = await save_request(
             session,
             app_name=key.app_name,

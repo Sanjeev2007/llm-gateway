@@ -1,6 +1,8 @@
 """What the real providers share: each is called over plain HTTP and replies with a stream of events.
 Their own libraries aren't used, because they retry by themselves, and here next_try.py decides about that."""
+import asyncio
 from collections.abc import AsyncIterator, Callable
+from contextlib import suppress
 
 import httpx
 
@@ -18,6 +20,8 @@ KINDS_BY_STATUS = {
     422: "written_wrong",
     429: "too_fast",
 }
+# How long to wait for the last bytes of an answer, which normally come together with what's before them.
+REST_SECONDS = 1
 # Tells from a provider's error whether it's about money. Each provider says that in its own way.
 IsAboutMoney = Callable[[dict], bool]
 
@@ -70,6 +74,15 @@ async def event_data(response: httpx.Response) -> AsyncIterator[bytes]:
         for line in lines:
             if line.startswith(b"data:"):
                 yield line.removeprefix(b"data:").strip()
+
+
+async def read_rest(events: AsyncIterator[bytes]) -> None:
+    """After a complete reply: read to the very end, so that the connection can be used again. If it breaks or stays
+    open, only the connection is lost. The reply is there, and asking for another would be paid twice."""
+    with suppress(httpx.HTTPError, TimeoutError):
+        async with asyncio.timeout(REST_SECONDS):
+            async for _ in events:
+                pass
 
 
 class HttpProvider(Provider):
