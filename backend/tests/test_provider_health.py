@@ -151,7 +151,7 @@ async def test_each_provider_has_its_own_tries_and_marked_down_wins(gateway, tri
 
 async def _since(gateway):
     async with gateway.app.state.session_factory() as session:
-        return await states_since(session, await provider_states(session, NOW))
+        return await states_since(session, await provider_states(session, NOW), NOW)
 
 
 async def test_failing_since_its_first_failed_try_after_its_last_good_one(gateway, tried):
@@ -172,6 +172,35 @@ async def test_failing_since_its_first_try_when_none_was_ever_good(gateway, trie
         await tried("hiccup", minutes * timedelta(seconds=30))
 
     assert await _since(gateway) == {"openai": NOW - timedelta(seconds=150)}
+
+
+async def test_a_failure_from_days_ago_is_not_when_it_began(gateway, tried):
+    await tried("hiccup", timedelta(days=3))
+    for seconds in range(1, 6):
+        await tried("hiccup", seconds * SECOND)
+
+    assert await _since(gateway) == {"openai": NOW - 5 * SECOND}
+
+
+async def test_failing_for_over_an_hour_gives_a_time_over_an_hour_ago(gateway, tried):
+    for ago in [timedelta(days=1), 90 * MINUTE, 30 * MINUTE]:
+        await tried("hiccup", ago)
+    for seconds in range(1, 6):
+        await tried("hiccup", seconds * SECOND)
+
+    assert await _since(gateway) == {"openai": NOW - 90 * MINUTE}
+
+
+async def test_a_mark_down_and_up_starts_failing_anew(gateway, tried):
+    await sign_up(gateway)
+    await tried("hiccup", 30 * MINUTE)
+    for way, ago in [("down", 20 * MINUTE), ("up", 10 * MINUTE)]:
+        gateway.app.state.clock = StoppedClock(NOW - ago)
+        assert (await gateway.post(f"/api/providers/openai/{way}")).status_code == 200
+    for seconds in range(1, 6):
+        await tried("hiccup", seconds * SECOND)
+
+    assert await _since(gateway) == {"openai": NOW - 5 * SECOND}
 
 
 async def test_marked_down_and_up_since_the_audits_newest_record_of_it(gateway):
