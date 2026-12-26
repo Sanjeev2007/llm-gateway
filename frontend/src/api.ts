@@ -378,7 +378,13 @@ export function onLoginEnded(run: typeof loginEnded) {
   loginEnded = run;
 }
 
-async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string, body?: object): Promise<Answer> {
+// `asFile`: a good answer is a file to save, and comes as a GatewayFile.
+async function callGateway<Answer>(
+  method: "GET" | "POST" | "PUT",
+  path: string,
+  body?: object,
+  asFile?: boolean
+): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch(path, {
@@ -391,6 +397,14 @@ async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string,
   }
   if (res.status === 204) {
     return undefined as Answer;
+  }
+  if (res.ok && asFile) {
+    const name = res.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1] ?? "";
+    // The connection can drop before the whole file is there.
+    const content = await res.blob().catch(() => {
+      throw unreachable(0);
+    });
+    return { name, content } as Answer;
   }
   const answer = await res.json().catch(() => undefined);
   if (res.ok && answer) {
@@ -653,9 +667,15 @@ export function getUsage(timeframe: Timeframe, provider?: Provider) {
   return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
 }
 
-/** Where "By app" downloads as a CSV file, all of its rows. */
-export const usageCsvUrl = (timeframe: Timeframe, provider?: Provider) =>
-  `/api/usage.csv?${usageQuery(timeframe, provider)}`;
+export interface GatewayFile {
+  name: string;
+  content: Blob;
+}
+
+/** "By app" as a CSV file, all of its rows. */
+export function getUsageCsv(timeframe: Timeframe, provider?: Provider) {
+  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider)}`, undefined, true);
+}
 
 export function getBudgetBars(show: number) {
   return callGateway<BudgetBars>("GET", `/api/usage/budgets?show=${show}`);

@@ -1,6 +1,6 @@
 // The Usage page (task 153), inside the whole app with a stand-in gateway.
 import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppUsage, BudgetBarOfApp, Usage, UsageStep, UsageTotals } from "../api";
 import {
   ADMIN,
@@ -12,6 +12,9 @@ import {
   gateway,
   heading,
   held,
+  refused,
+  popUps,
+  loggedOut,
   open,
   pass,
   pickFrom,
@@ -437,7 +440,7 @@ describe("Usage page: by app", () => {
     await openUsage(answer(report({ apps: [row({ id: 3, name: "Old pilot", deleted: true }), PILOT, row(null)] })));
 
     expect(tableOf("By app").map(([app]) => app)).toEqual(["OOld pilot (deleted)", "PPilot", "?No appunknown key"]);
-    const links = within(card("By app").getByRole("table")).getAllByRole("link");
+    const links = card("By app").getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(
       ["/apps/3?timeframe=month&provider=all", "/apps/7?timeframe=month&provider=all"]
     );
@@ -470,7 +473,7 @@ describe("Usage page: by app", () => {
     "opens an app's page on the same timeframe: %s",
     async (query) => {
       await openOn(query.slice(1));
-      expect(within(card("By app").getByRole("table")).getByRole("link").getAttribute("href")).toBe(`/apps/7${query}&provider=all`);
+      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}&provider=all`);
 
       // A click anywhere in the row does the same as the link.
       fireEvent.click(card("By app").getByText("648"));
@@ -646,7 +649,7 @@ describe("Usage page: the provider", () => {
     expect(window.location.search).toBe("?provider=anthropic");
     expect(tile("Requests")[0]).toBe("12");
     expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
-    expect(within(card("By app").getByRole("table")).getByRole("link")).toHaveAttribute("href", "/apps/7?timeframe=month&provider=anthropic");
+    expect(card("By app").getByRole("link")).toHaveAttribute("href", "/apps/7?timeframe=month&provider=anthropic");
   });
 
   it("takes it from the address, and keeps the timeframe beside it", async () => {
@@ -796,13 +799,74 @@ describe("Usage page: the budgets of all apps", () => {
 });
 
 describe("Usage page: Download CSV", () => {
-  it("is at By app, for the timeframe and the provider that are picked", async () => {
-    await openOn("timeframe=week&provider=openai");
+  const csv = (name: string) => () =>
+    new Response("App,Requests", { headers: { "Content-Disposition": `attachment; filename="${name}"` } });
+  /** What a press saved: each file's name. jsdom has no address for a file, and can't follow one. */
+  function savedFiles() {
+    URL.createObjectURL = () => "blob:file";
+    URL.revokeObjectURL = () => {};
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    return saved;
+  }
+  const download = async () => {
+    fireEvent.click(card("By app").getByRole("button", { name: "Download CSV" }));
+    await pass();
+  };
+  const openWith = async (replies: Record<string, Reply[]>, path = "/usage") => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [MONTH]: [answer(report())], ...replies });
+    await open(path);
+    return fetch;
+  };
 
-    expect(card("By app").getByText("Download CSV").closest("a")).toHaveAttribute(
-      "href",
-      "/api/usage.csv?timeframe=week&provider=openai"
+  it("saves the file of the picked timeframe and provider, under the gateway's name for it", async () => {
+    const saved = savedFiles();
+    await openWith(
+      {
+        [`${WEEK}&provider=openai`]: [answer(report())],
+        "/api/usage.csv?timeframe=week&provider=openai": [csv("usage-a-week.csv")],
+      },
+      "/usage?timeframe=week&provider=openai"
     );
-    expect(card("By app").getByText("Download CSV").closest("a")).toHaveAttribute("download");
+
+    await download();
+
+    expect(saved).toEqual(["usage-a-week.csv"]);
+  });
+
+  it("saves what the table shows while another timeframe is still loading", async () => {
+    const saved = savedFiles();
+    const week = held();
+    await openWith({ [WEEK]: [week.reply], "/api/usage.csv?timeframe=month": [csv("usage-a-month.csv")] });
+    await pickFrom("Timeframe", "1 week");
+
+    await download();
+
+    expect(saved).toEqual(["usage-a-month.csv"]);
+  });
+
+  it.each([
+    ["a refusal", refused(400, "bad_request", "no such timeframe"), "no such timeframe"],
+    ["no answer", unreachable, "Can't reach the gateway"],
+  ])("saves nothing and says so after %s", async (_, reply, words) => {
+    const saved = savedFiles();
+    await openWith({ "/api/usage.csv?timeframe=month": [reply] });
+
+    await download();
+
+    expect(saved).toEqual([]);
+    expect(popUps()).toHaveTextContent(words);
+  });
+
+  it("saves nothing and shows the login page after the login ended", async () => {
+    const saved = savedFiles();
+    await openWith({ "/api/usage.csv?timeframe=month": [loggedOut] });
+
+    await download();
+
+    expect(saved).toEqual([]);
+    expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
   });
 });

@@ -219,6 +219,19 @@ async def _reasons(session: AsyncSession, sent: list[ColumnElement[bool]], unans
     return reasons + ([{"status": None, "reason": None, "requests": rest}] if rest else [])
 
 
+def _kept_to(provider: str | None) -> tuple[list[ColumnElement[bool]], list[ColumnElement[bool]]]:
+    """Which requests, and which of their tries, count with this provider picked (none: all of them)."""
+    if provider is None:
+        return [], []
+    # A request can have tries at two providers, and the other one's tokens and cost mustn't come along.
+    return [tried_at(provider)], [RequestAttempt.ai_provider_id == provider_id(provider)]
+
+
+def _cost_name(price_list: str) -> str:
+    """The cost that counts with the price list in use."""
+    return "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
+
+
 async def describe_usage_csv(
     session_factory: async_sessionmaker[AsyncSession],
     price_list: str,
@@ -227,12 +240,17 @@ async def describe_usage_csv(
     provider: str | None = None,
 ) -> str:
     """The Usage page's "By app" as a CSV file: the same rows in the same order, all of them."""
-    usage = await describe_usage(session_factory, price_list, start, end, provider=provider)
-    cost, cost_name = ("demo_cost", "Cost (demo)") if price_list == DEMO_PRICE_LIST else ("real_cost", "Cost")
+    sent, counted_tries = _kept_to(provider)
+    sent.append(Request.created_at.between(start, end))
+    cost = _cost_name(price_list)
+    async with session_factory() as session:
+        # One step over the whole timeframe: only the apps are wanted.
+        _, _, apps = await _total_steps_and_apps(session, sent, counted_tries, [start], cost)
     file = io.StringIO()
     rows = csv.writer(file)
-    rows.writerow(["App", "Requests", "Tokens in", "Tokens out", cost_name, "Median reply (ms)", "Last request"])
-    for row in usage["apps"]:
+    cost_head = "Cost (demo)" if price_list == DEMO_PRICE_LIST else "Cost"
+    rows.writerow(["App", "Requests", "Tokens in", "Tokens out", cost_head, "Median reply (ms)", "Last request"])
+    for row in apps:
         rows.writerow(
             [
                 _cell_name(row["app"]),
@@ -272,19 +290,14 @@ async def describe_usage(
         # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
         # in one part of the answer and not in another.
         await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-        sent = []  # which requests, whenever they arrived
+        sent, counted_tries = _kept_to(provider)  # which requests, whenever they arrived
         if app_id is not None:
             await find_app(session, app_id)
             sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
-        # A request can have tries at two providers, and the other one's tokens and cost mustn't come along.
-        counted_tries = []
-        if provider is not None:
-            counted_tries.append(RequestAttempt.ai_provider_id == provider_id(provider))
-            sent.append(tried_at(provider))
         before = await _before(session, sent, counted_tries, start, end)
         sent.append(Request.created_at.between(start, end))
         step = _step_for(end - start)
-        cost = "demo_cost" if price_list == DEMO_PRICE_LIST else "real_cost"
+        cost = _cost_name(price_list)
         starts = _step_starts(step, start, end)
         total, series, apps = await _total_steps_and_apps(session, sent, counted_tries, starts, cost)
         usage = {

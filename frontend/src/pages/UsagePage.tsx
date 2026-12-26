@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
-import { getUsage, usageCsvUrl, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
+import { getUsage, getUsageCsv, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
 import { appUsageLink } from "../shared/appUsageLink";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -10,6 +10,7 @@ import { LinkRow } from "../shared/LinkRow";
 import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
+import { popUpRefusal } from "../shared/PopUp";
 import { useProvider } from "../shared/ProviderPicker";
 import { formatTook } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
@@ -39,11 +40,11 @@ export default function UsagePage() {
           onPickProvider={setProvider}
           ask={getUsage}
         >
-          {(usage) => (
+          {(usage, shown) => (
             <>
               {usage.price_list === "demo" && <DemoTag />}
               {usage.apps.length > 0 && (
-                <ByApp apps={usage.apps} priceList={usage.price_list} timeframe={timeframe} provider={provider} />
+                <ByApp apps={usage.apps} priceList={usage.price_list} {...shown} />
               )}
               {/* Of this budget month, whatever is picked above. */}
               <AllBudgets />
@@ -53,6 +54,21 @@ export default function UsagePage() {
       </div>
     </>
   );
+}
+
+// The link is made only once the file is here, so that a refusal is never saved as one.
+async function downloadCsv(timeframe: Timeframe, provider?: Provider) {
+  try {
+    const { name, content } = await getUsageCsv(timeframe, provider);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(content);
+    link.download = name;
+    link.click();
+    // Not at once: a browser may still be reading it.
+    setTimeout(() => URL.revokeObjectURL(link.href));
+  } catch (refusal) {
+    popUpRefusal(refusal);
+  }
 }
 
 interface ByAppProps {
@@ -70,8 +86,7 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
       <div className="card-h">
         <h2>By app</h2>
         <span className="total">highest cost first</span>
-        {/* A link: the browser saves what the gateway sends. */}
-        <Button render={<a href={usageCsvUrl(timeframe, provider)} download />}>Download CSV</Button>
+        <Button onClick={() => downloadCsv(timeframe, provider)}>Download CSV</Button>
       </div>
       <TableBox>
         <thead>

@@ -31,7 +31,8 @@ interface UsageOfTimeframeProps<Report> {
   provider?: Provider; // none: all of them
   onPickProvider: (provider?: Provider) => void;
   ask: (timeframe: Timeframe, provider?: Provider) => Promise<Report>; // the same function between drawings
-  children?: (report: Report) => ReactNode; // what a page shows of the report besides
+  // What a page shows of the report besides, with the picks that the report is of: not yet the ones just picked.
+  children?: (report: Report, shown: { timeframe: Timeframe; provider?: Provider }) => ReactNode;
 }
 
 export default function UsageOfTimeframe<Report extends UsageReport>(props: UsageOfTimeframeProps<Report>) {
@@ -71,7 +72,7 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
             <h2>No usage in this timeframe</h2>
           </div>
         )}
-        {children?.(report)}
+        {children?.(report, { timeframe: page.data.timeframe, provider: page.data.provider })}
       </>
     );
   }
