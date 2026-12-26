@@ -3,7 +3,7 @@ budgets and keys. Then the demo price list, so that budgets visibly fill up.
 
 It works on the database and the settings file the gateway uses, and does what an admin does in the dashboard, so
 the audit says it was your first admin. Run again, it only adds what's missing. A new key goes into Survey chat's
-.env and is never printed.
+.env and is never printed. A key there that this database doesn't know is never written over.
 
 Run from backend/:  uv run python -m scripts.demo_data
 """
@@ -14,15 +14,15 @@ import re
 import shutil
 import sys
 
-from dotenv import set_key
+from dotenv import dotenv_values, set_key
 from sqlalchemy import exists, make_url, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.clock import Clock
 from app.core.dashboard_errors import DashboardError
 from app.core.db import create_engine_for_url, create_session_factory
-from app.core.key_lock import KeySecretError, check_secret
+from app.core.key_lock import KeySecretError, check_secret, fingerprint_of
 from app.core.settings import DEMO_PRICE_LIST, REPO_ROOT, Settings, SettingsError, get_settings_path, load_settings
 from app.models import (
     IS_APPROVED_ADMIN,
@@ -65,6 +65,34 @@ class DemoError(Exception):
     """The demo data can't be added."""
 
 
+async def _app_of(session: AsyncSession, name: str) -> App | None:
+    """The app with this name, also a deleted one. Capitals and signs don't count, as when an app is added."""
+    same_name = text(f"{simple_name_sql('apps.name')} = {simple_name_sql('CAST(:name AS text)')}")
+    return await session.scalar(select(App).where(same_name).params(name=name))
+
+
+async def _has_had_key(session: AsyncSession, app_id: int) -> bool:
+    """A cancelled key counts: whoever cancelled it didn't want the app to have one."""
+    return await session.scalar(select(exists().where(GatewayKey.app_id == app_id)))
+
+
+async def _check_keys_to_replace(session: AsyncSession, env_path: Path) -> None:
+    """Refuse if a line that would get a new key holds one of another database, which would be lost."""
+    saved = dotenv_values(env_path) if env_path.exists() else {}
+    for name, demo in DEMO_APPS.items():
+        old_key = saved.get(demo["key_name"])
+        if not old_key:
+            continue
+        app = await _app_of(session, name)
+        if app is not None and (app.is_deleted or await _has_had_key(session, app.id)):
+            continue  # no new key for this one
+        if not await session.scalar(select(exists().where(GatewayKey.key_fingerprint == fingerprint_of(old_key)))):
+            raise DemoError(
+                f"{env_path} holds a key of another database ({demo['key_name']}). Empty that line first, "
+                "then run this again. Nothing was changed."
+            )
+
+
 async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path) -> tuple[list[str], list[str]]:
     """Add whatever of the two apps is missing. Gives a line about each thing added, and about each app left alone."""
     check_secret()  # before anything is saved: without it no key can be made
@@ -79,13 +107,14 @@ async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path)
             "This database has no admin yet. Start the gateway and sign up in the dashboard "
             "(the first person is the admin), then run this again."
         )
+    async with session_factory() as session:
+        await _check_keys_to_replace(session, env_path)
     await ai_providers.fill_providers(engine, settings, now)
 
     added, left_alone = [], []
     for name, demo in DEMO_APPS.items():
-        same_name = text(f"{simple_name_sql('apps.name')} = {simple_name_sql('CAST(:name AS text)')}")
         async with session_factory() as session:
-            app = await session.scalar(select(App).where(same_name).params(name=name))
+            app = await _app_of(session, name)
         if app is None:
             try:
                 app = await apps.add_app(
@@ -107,7 +136,7 @@ async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path)
             with_budget = set(
                 await session.scalars(select(AiProvider.name).join(Budget).where(Budget.app_id == app.id))
             )
-            has_had_key = await session.scalar(select(exists().where(GatewayKey.app_id == app.id)))
+            has_had_key = await _has_had_key(session, app.id)
 
         if not has_developers:
             for developer_name, email in demo["developers"]:
@@ -119,7 +148,6 @@ async def add_demo_data(engine: AsyncEngine, settings: Settings, env_path: Path)
         if missing:
             await set_budgets(session_factory, app.id, missing, admin_id, now)
             added.append(f"{name}: budgets added for {', '.join(missing)}.")
-        # A cancelled key counts: whoever cancelled it didn't want the app to have one.
         if not has_had_key:
             plain_key = await keys.create_key(session_factory, app.id, admin_id, now)
             if not env_path.exists():
@@ -141,9 +169,8 @@ def use_demo_prices(settings_path: Path) -> bool:
     return bool(count)
 
 
-async def set_up_demo(
-    engine: AsyncEngine, settings: Settings, settings_path: Path, env_path: Path = SURVEY_ENV
-) -> list[str]:
+# No default paths, so that a test can't write the real files by leaving one out.
+async def set_up_demo(engine: AsyncEngine, settings: Settings, settings_path: Path, env_path: Path) -> list[str]:
     """The demo data, and the demo price list if anything was missing.
 
     With nothing to add, the price list is left as it is: someone may have set it back on purpose.
@@ -170,7 +197,7 @@ async def main() -> int:
 
     engine = create_engine_for_url(settings.database_url)
     try:
-        done = await set_up_demo(engine, settings, get_settings_path())
+        done = await set_up_demo(engine, settings, get_settings_path(), SURVEY_ENV)
     except (DemoError, DashboardError, KeySecretError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

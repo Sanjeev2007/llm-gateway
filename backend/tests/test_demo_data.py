@@ -130,6 +130,29 @@ async def test_an_app_that_is_there_only_gets_what_it_lacks(engine, admin, files
     assert env["REPORT_BUILDER_KEY"].startswith("gw_")
 
 
+async def test_a_key_of_another_database_is_never_written_over(engine, admin, files):
+    settings_path, env_path = files
+    env_path.write_text("GATEWAY_KEY=gw_from-another-database\n")
+    before = settings_path.read_text()
+
+    with pytest.raises(DemoError, match="another database.*Empty that line"):
+        await run(engine, files)
+
+    assert await query_rows(engine, "SELECT count(*) FROM apps") == [(0,)]
+    assert env_path.read_text() == "GATEWAY_KEY=gw_from-another-database\n"
+    assert settings_path.read_text() == before
+
+
+async def test_a_key_of_this_database_is_replaced(engine, admin, files):
+    _, env_path = files
+    old_key = await seed(engine, "Other app")
+    env_path.write_text(f"GATEWAY_KEY={old_key}\n")
+
+    await run(engine, files)
+
+    assert dotenv_values(env_path)["GATEWAY_KEY"] not in (old_key, None, "")
+
+
 async def test_without_an_admin_nothing_is_added(engine, key_secret, files):
     settings_path, env_path = files
     before = settings_path.read_text()
