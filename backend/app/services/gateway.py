@@ -16,10 +16,16 @@ from app.core.errors import GatewayError, bad_request, database_down, provider_f
 from app.core.settings import ModelConfig
 from app.models import App
 from app.schemas.chat_format import ChatRequest, format_reply, parse_chat_request
-from app.services.budgets import Reservation, lock_budgets, reserve_for_request, settle_request
+from app.services.budgets import (
+    Reservation,
+    lock_budgets,
+    reserve_for_request,
+    settle_request,
+    tokens_of_a_failed_try,
+)
 from app.services.key_check import KeyMatch, check_key, key_from_header
 from app.services.limits import check_limits
-from app.services.next_try import next_model
+from app.services.next_try import next_models
 from app.services.outages import choose_model
 from app.services.providers.base import ProviderError, ProviderResult
 from app.services.request_attempts import fail_attempt, finish_attempt, start_attempt
@@ -110,15 +116,16 @@ def _final_error(request: RunningRequest, failed: Try, failure: ProviderError) -
 
 async def _next_try(state: State, request: RunningRequest, tries: list[Try], failure: ProviderError) -> Try:
     """End the try that just failed, and start the one after it in the same transaction. Otherwise another request
-    could take a retry's money in between. If none can come after it, the request is saved as failed, and the app's
-    error raised."""
+    could take a retry's money in between. A retry that the budget can't pay goes to the backup instead: the half reply
+    before it may have cost too much. If none can come after it, the request is saved as failed, and the app's error
+    raised."""
     failed, failed_at = tries[-1], state.clock.now()
     tried = [one.model for one in tries]
-    model = await next_model(
+    models = await next_models(
         state.session_factory, request.chat.model, tried, failure.kind, state.settings, state.clock
     )
     async with state.session_factory() as session, session.begin():
-        await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
+        await lock_budgets(session, request.app_id, {model.provider for model in (failed.model, *models)})
         cost = await fail_attempt(
             session,
             failed.attempt_id,
@@ -129,15 +136,15 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
             price_list=state.settings.price_list,
         )
         await settle_request(session, failed.reservation, cost)
-        try:
-            if model is None:
-                raise _final_error(request, failed, failure)
-            # The limits aren't checked again: they count requests, and this one was let through.
-            providers = frozenset(one.provider for one in tried)
-            return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)
-        except GatewayError as error:
-            await finish_request(session, request.id, status="failed", reason=error.reason)
-            final_error = error
+        final_error = _final_error(request, failed, failure)
+        providers = frozenset(model.provider for model in tried)
+        for model in models:
+            try:
+                # The limits aren't checked again: they count requests, and this one was let through.
+                return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)
+            except GatewayError as no_money:
+                final_error = no_money
+        await finish_request(session, request.id, status="failed", reason=final_error.reason)
     raise final_error
 
 
@@ -156,7 +163,10 @@ async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple
             )
             return tries[-1], result
         except ProviderError as failure:
-            log.warning("%s: %s failed (%s): %s", request.code, model.provider, failure.kind, failure)
+            # With its tokens: if the database is gone now, this is the only place that says what the try cost.
+            tokens = tokens_of_a_failed_try(request.chat.messages, request.chat.max_tokens, failure)
+            how = f"{failure.kind}, {tokens[0]} tokens in and {tokens[1]} out"
+            log.warning("%s: %s failed (%s): %s", request.code, model.provider, how, failure)
             tries.append(await _next_try(state, request, tries, failure))
 
 

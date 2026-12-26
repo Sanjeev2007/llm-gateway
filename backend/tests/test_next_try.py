@@ -9,10 +9,11 @@ from sqlalchemy import text
 
 from app.core.clock import Clock
 from app.services.budgets import max_request_cost
-from app.services.providers.base import ProviderChunk, ProviderError
+from app.services.providers.base import Provider, ProviderChunk, ProviderError
 from app.services.providers.northwind import NorthwindProvider
 from tests.helpers import (
     ATTEMPTS,
+    NORTHWIND_PRICE,
     FakeProvider,
     TakesTurns,
     add_budget,
@@ -159,24 +160,6 @@ async def test_a_retry_is_not_checked_against_the_limits_again(engine, app_key, 
     assert checked == [1]
 
 
-async def test_a_budget_taken_away_before_the_retry_ends_the_request(engine, app_key):
-    class LosesItsBudget(FakeProvider):
-        async def stream_chat(self, model, messages, max_tokens=500):
-            async with engine.begin() as conn:
-                await conn.execute(text("UPDATE budget_months SET added_amount = 0"))
-            raise ProviderError("500")
-            yield
-
-    northwind = TakesTurns(LosesItsBudget())
-    async with running_gateway(providers={"northwind": northwind}) as client:
-        response = await send(client, app_key)
-
-    assert refusal_of(response) == (402, "over_budget", "over budget for Northwind AI")
-    assert await only_request(engine) == ("failed", "over budget for Northwind AI", None)
-    assert await tries_of(engine) == [("northwind", "hiccup", 0)]
-    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
-
-
 async def test_a_crash_during_the_retry_gives_back_only_what_the_retry_held(engine, app_key):
     northwind = TakesTurns(fails(), HoldingProvider(expected_waiting=1))
     async with running_gateway(providers={"northwind": northwind}) as client:
@@ -251,6 +234,73 @@ async def test_after_a_hiccup_the_backup_comes_after_the_retry(engine, key):
         ("openai", "hiccup"), ("openai", "too_fast"), ("anthropic", None),
     ]
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+def leaves_no_money_for_a_retry(engine, how: str) -> Provider:
+    """Northwind AI, which answers once. Its budget has room for exactly one try."""
+
+    class LosesItsBudget(FakeProvider):
+        async def stream_chat(self, model, messages, max_tokens=500):
+            await spend_all(engine, "northwind")
+            raise ProviderError("500")
+            yield
+
+    half_a_reply = fails("hiccup", ProviderChunk(text="four"))
+    return TakesTurns({"half a reply": half_a_reply, "budget taken away": LosesItsBudget()}[how])
+
+
+@pytest.fixture
+async def room_for_one_try(engine, app_key):
+    await run_sql(engine, "UPDATE budget_months SET added_amount = :one", one=reserve_of("northwind-1"))
+
+
+NO_MONEY_FOR_A_RETRY = [("half a reply", NORTHWIND_PRICE.cost(1, 1)), ("budget taken away", 0)]
+
+
+@pytest.mark.parametrize(("how", "cost"), NO_MONEY_FOR_A_RETRY)
+async def test_a_retry_that_its_budget_cannot_pay_goes_to_the_backup(engine, room_for_one_try, key, how, cost):
+    providers = {"northwind": leaves_no_money_for_a_retry(engine, how), "openai": answers_with(1000, 200)}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key)
+
+    assert (response.status_code, response.json()["model"]) == (200, "gpt-6-luna")
+    assert await tries_of(engine) == [("northwind", "hiccup", cost), ("openai", None, Decimal("0.00018"))]
+    assert await budget_money(engine, "northwind") == (cost, 0)
+    assert await budget_money(engine, "openai") == (Decimal("0.00018"), 0)
+
+
+@pytest.mark.parametrize(("how", "cost"), NO_MONEY_FOR_A_RETRY)
+async def test_with_no_money_for_the_retry_or_the_backup_the_app_is_told_about_the_backup(
+    engine, room_for_one_try, app_key, how, cost
+):
+    providers = {"northwind": leaves_no_money_for_a_retry(engine, how), "openai": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, app_key)
+
+    assert refusal_of(response) == (402, "no_budget", "no budget for OpenAI")
+    assert await only_request(engine) == ("failed", "no budget for OpenAI", None)
+    assert await tries_of(engine) == [("northwind", "hiccup", cost)]
+    assert await budget_money(engine, "northwind") == (cost, 0)
+    assert providers["openai"].called is False
+
+
+async def test_with_no_money_for_the_retry_a_backup_that_is_marked_down_is_not_called(engine, room_for_one_try, key):
+    providers = {"northwind": leaves_no_money_for_a_retry(engine, "half a reply"), "openai": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "openai")
+        response = await send(client, key)
+
+    assert refusal_of(response) == (402, "over_budget", "over budget for Northwind AI")
+    assert providers["openai"].called is False
+
+
+async def test_a_backup_that_was_not_needed_is_not_found_down(engine, key):
+    providers = {"openai": TakesTurns(fails(), answers_with(1, 1)), "anthropic": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "anthropic")
+        assert (await send(client, key, model="gpt-6-luna")).status_code == 200
+
+    assert await query_rows(engine, "SELECT action::text FROM audit_records") == [("provider_marked_down",)]
 
 
 async def test_the_backups_money_is_held_in_its_own_budget_while_it_answers(engine, key):
@@ -357,7 +407,8 @@ async def test_after_the_backup_nothing_is_tried_not_even_the_asked_provider_tha
     assert len(await tries_of(engine)) == 1
 
 
-async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(engine, key):
+@pytest.mark.parametrize(("kind", "tries"), [("too_fast", 16), ("hiccup", 24)])
+async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(engine, key, kind, tries):
     await run_sql(engine, "UPDATE apps SET max_running_requests = 8")
     together = asyncio.Barrier(8)
 
@@ -367,7 +418,7 @@ async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(e
         async def stream_chat(self, model, messages, max_tokens=500):
             if messages[0]["content"] == model:
                 await together.wait()
-                raise ProviderError("429", "too_fast")
+                raise ProviderError("it failed", kind)
             yield ProviderChunk(text="ok", tokens_in=1000, tokens_out=200)
 
     providers = {"openai": FailsWhenAskedFirst(), "anthropic": FailsWhenAskedFirst()}
@@ -376,8 +427,27 @@ async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(e
         answers = await asyncio.gather(*[send(client, key, model, model=model) for model in models])
 
     assert [answer.json()["model"] for answer in answers] == ["claude-haiku-5-5", "gpt-6-luna"] * 4
-    assert len(await tries_of(engine)) == 16
+    assert len(await tries_of(engine)) == tries
     assert await budget_money(engine, "openai") == await budget_money(engine, "anthropic") == (Decimal("0.00072"), 0)
+
+
+async def test_two_retries_without_money_going_opposite_ways_do_not_wait_for_each_other_forever(engine, key):
+    await run_sql(engine, "UPDATE budget_months SET added_amount = :one", one=reserve_of("gpt-6-luna"))
+    together = asyncio.Barrier(2)
+
+    class WritesHalfAReply(FakeProvider):
+        async def stream_chat(self, model, messages, max_tokens=500):
+            yield ProviderChunk(text="four")
+            await together.wait()
+            raise ProviderError("500")
+
+    providers = {"openai": WritesHalfAReply(), "anthropic": WritesHalfAReply()}
+    async with months_change_slowly(engine), running_gateway(providers=providers) as client:
+        answers = await asyncio.gather(*[send(client, key, model=m) for m in ("gpt-6-luna", "claude-haiku-5-5")])
+
+    # Each budget had room for one try, and the other request's took that.
+    assert [refusal_of(answer)[2] for answer in answers] == ["over budget for Anthropic", "over budget for OpenAI"]
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
 
 
 # --- Task 70: both fail, and "written wrong" ---

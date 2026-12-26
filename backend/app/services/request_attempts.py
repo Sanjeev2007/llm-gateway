@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.settings import DEMO_PRICE_LIST, REAL_PRICE_LIST, ModelConfig
 from app.models import RequestAttempt, provider_id
 from app.schemas.chat_format import ChatRequest
-from app.services.budgets import Reservation, tokens_of_half_a_reply
+from app.services.budgets import Reservation, tokens_of_a_failed_try
 from app.services.providers.base import ProviderError, ProviderResult
 
 
@@ -94,7 +94,7 @@ async def fail_attempt(
 ) -> Decimal:
     """Save how the try failed. Gives its cost, for its budget: a half-written reply is paid for."""
     if failure.words_received:
-        tokens_in, tokens_out = tokens_of_half_a_reply(chat.messages, chat.max_tokens, failure)
+        tokens_in, tokens_out = tokens_of_a_failed_try(chat.messages, chat.max_tokens, failure)
         values, charged_cost = _tokens_and_costs(model, tokens_in, tokens_out, price_list)
     else:
         values, charged_cost = nothing_written(price_list), Decimal(0)

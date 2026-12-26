@@ -132,10 +132,11 @@ async def test_a_reply_is_not_lost_and_the_next_start_gives_its_money_back(
     assert await budget_money(engine, "northwind") == (0, 0)
 
 
-async def test_after_a_failed_try_nothing_more_is_sent(engine, app_key, database):
+async def test_after_a_failed_try_nothing_more_is_sent(engine, app_key, database, monkeypatch, caplog):
+    monkeypatch.setattr(gateway.log, "disabled", False)
     await add_budget(engine, "openai")
     providers = {
-        "northwind": StopsTheDatabase(database, error=ProviderError("429", "too_fast")),
+        "northwind": StopsTheDatabase(database, ProviderChunk(text="four5"), error=ProviderError("429", "too_fast")),
         "openai": FakeProvider(),
     }
     async with running_gateway(make_settings(database_url=database.url), providers) as client:
@@ -145,6 +146,7 @@ async def test_after_a_failed_try_nothing_more_is_sent(engine, app_key, database
     [(code,)] = await query_rows(engine, "SELECT request_code FROM requests")
     assert (response.status_code, response.json()) == (503, {"error": DOWN | {"request_id": code}})
     assert providers["openai"].called is False
+    assert f"{code}: northwind failed (too_fast, 1 tokens in and 2 out): 429" in caplog.text
     assert await budget_money(engine, "northwind") == (0, reserve_of("northwind-1"))
 
 
