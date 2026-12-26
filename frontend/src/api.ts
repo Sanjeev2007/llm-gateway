@@ -350,6 +350,7 @@ export interface BudgetBars {
 type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
+  | "too_many_tries"
   | "not_logged_in"
   | "logged_out"
   | "waiting"

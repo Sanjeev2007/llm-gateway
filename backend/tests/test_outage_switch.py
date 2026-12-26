@@ -24,6 +24,7 @@ from tests.helpers import (
     make_settings,
     only_attempt,
     query_rows,
+    run_sql,
     running_gateway,
     send,
     wait_for_blocked,
@@ -261,6 +262,7 @@ async def test_a_restart_during_an_outage_adds_no_records(engine, key, providers
 
 
 async def test_fifty_requests_at_once_give_exactly_two_records(engine, key, providers):
+    await run_sql(engine, "UPDATE apps SET max_running_requests = 50")
     async with running_gateway(providers=providers) as client, audit_saves_slowly(engine):
         await _mark(client, "openai")
         await _send_at_once(client, key, 50)
