@@ -31,6 +31,7 @@ class ProviderChunk:
     tokens_in: int | None = None
     tokens_out: int | None = None
     finish_reason: str | None = None
+    is_last: bool = False  # the reply is complete, with its token counts
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,11 @@ async def _in_time(pieces: AsyncIterator[ProviderChunk], timeouts: ReplyTimeouts
             why = silence if words_by < ends_by else f"not finished after {timeouts.total:g} seconds"
             raise ProviderError(f"{why} (timeout)", "silent") from None
         yield piece
+        if piece.is_last:
+            # Nothing can go wrong with it any more, so no timeout either. The provider's code still ends the connection.
+            async for _ in pieces:
+                pass
+            return
         if piece.text:
             words_by = now() + timeouts.silence
             silence = f"no new words for {timeouts.silence:g} seconds"

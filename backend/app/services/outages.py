@@ -55,13 +55,16 @@ async def _record_found_down(session_factory: async_sessionmaker[AsyncSession], 
             )
 
 
-async def is_up(session_factory: async_sessionmaker[AsyncSession], provider: str, clock: Clock) -> bool:
+async def is_up(
+    session_factory: async_sessionmaker[AsyncSession], provider: str, clock: Clock, in_audit: bool = True
+) -> bool:
     """Whether a request may go to this provider now. That it's marked down goes in the audit."""
     async with session_factory() as session:
         down = await providers_down(session)
     if not down.get(provider):
         return True
-    await _record_found_down(session_factory, provider, clock)
+    if in_audit:
+        await _record_found_down(session_factory, provider, clock)
     return False
 
 

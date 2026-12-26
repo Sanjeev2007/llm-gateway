@@ -299,12 +299,15 @@ async def queries_of(browser, ask) -> list[str]:
     return seen
 
 
-async def start_database_door(port: int = 0) -> asyncio.Server:
-    """A port that leads to the test database. Closed, the database looks stopped."""
+async def start_database_door(port: int = 0, answers: asyncio.Event | None = None) -> asyncio.Server:
+    """A port that leads to the test database. Closed, the database looks stopped. While `answers` isn't set, it
+    hangs: its connections stay open, but nothing gets through."""
     database = make_url(TEST_DATABASE_URL)
 
     async def copy(reader, writer):
         while block := await reader.read(65536):
+            if answers:
+                await answers.wait()
             writer.write(block)
         writer.close()
 

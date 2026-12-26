@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 import json
 
 from app.services.providers.base import ProviderChunk, ProviderError
-from app.services.providers.http_provider import HttpProvider, check_accepted, event_data, stopped_midway
+from app.services.providers.http_provider import HttpProvider, check_accepted, event_data, read_rest, stopped_midway
 
 API_VERSION = "2026-10-21"
 # Why a reply ended, in OpenAI's words. A reason that isn't listed is passed on as it is.
@@ -50,7 +50,8 @@ class AnthropicProvider(HttpProvider):
         finished = False
         async with self.client.stream("POST", "/messages", json=body, headers=headers) as response:
             await check_accepted(response, "Anthropic", _is_about_money)
-            async for data in event_data(response):
+            events = event_data(response)
+            async for data in events:
                 event = json.loads(data)
                 if event["type"] == "error":
                     raise stopped_midway("Anthropic", event, _is_about_money)
@@ -69,8 +70,13 @@ class AnthropicProvider(HttpProvider):
                         finish_reason=FINISH_REASONS.get(reason, reason),
                     )
                 elif event["type"] == "message_stop":
-                    finished = True  # read on to the very end, so the connection can be used again
+                    finished = True
+                    break
+            counted = {"input_tokens", "output_tokens"} <= counts.keys()
+            if finished and counted:
+                yield ProviderChunk(is_last=True)
+                await read_rest(events)
         if not finished:
             raise ProviderError("Anthropic's reply was cut off before its end")
-        if not {"input_tokens", "output_tokens"} <= counts.keys():
+        if not counted:
             raise ProviderError("Anthropic's reply ended without token counts")

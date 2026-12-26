@@ -6,12 +6,18 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import too_many_at_once, too_many_requests
+from app.core.settings import ReplyTimeouts
 from app.models import App, GatewayKey, Request, RequestAttempt
 
 MINUTE = timedelta(minutes=1)
-# A request has at most 3 tries, each given up on after a minute, so an older one can't still be running or have a try
-# that ended just now. One that says "started" for longer couldn't be saved when it ended.
-LONGEST_REQUEST = timedelta(minutes=5)
+
+
+def longest_request(timeouts: ReplyTimeouts) -> timedelta:
+    """An older request can't still be running, or have a try that ended in the last minute. One that says "started" for
+    longer couldn't be saved when it ended.
+
+    It has at most 3 tries, each given up on after `total` seconds. The 2 minutes are for the steps around them."""
+    return timedelta(seconds=3 * timeouts.total) + 2 * MINUTE
 
 
 def _seconds_until_a_minute_after(moment: datetime, now: datetime) -> int:
@@ -40,7 +46,7 @@ async def _check_requests(session: AsyncSession, app: App, now: datetime) -> Non
         raise too_many_requests("requests", _seconds_until_a_minute_after(fills_the_limit, now))
 
 
-async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
+async def _check_tokens(session: AsyncSession, app: App, now: datetime, longest: timedelta) -> None:
     # Of the tries that ended in the last minute, each with the tokens of all that ended after it and its own.
     # Tokens nobody knows, of a try cut off halfway, count as none.
     tokens = func.coalesce(RequestAttempt.input_tokens, 0) + func.coalesce(RequestAttempt.output_tokens, 0)
@@ -50,7 +56,7 @@ async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
         .join(GatewayKey)
         .where(
             GatewayKey.app_id == app.id,
-            RequestAttempt.created_at > now - LONGEST_REQUEST,  # for the index
+            RequestAttempt.created_at > now - longest,  # for the index
             RequestAttempt.ended_at > now - MINUTE,
             RequestAttempt.ended_at <= now,
         )
@@ -64,7 +70,7 @@ async def _check_tokens(session: AsyncSession, app: App, now: datetime) -> None:
         raise too_many_requests("tokens", _seconds_until_a_minute_after(fills_the_limit, now))
 
 
-async def _check_running(session: AsyncSession, app: App, now: datetime) -> None:
+async def _check_running(session: AsyncSession, app: App, now: datetime, longest: timedelta) -> None:
     running = await session.scalar(
         select(func.count())
         .select_from(Request)
@@ -72,14 +78,14 @@ async def _check_running(session: AsyncSession, app: App, now: datetime) -> None
         .where(
             GatewayKey.app_id == app.id,
             Request.status == "started",
-            Request.created_at > now - LONGEST_REQUEST,
+            Request.created_at > now - longest,
         )
     )
     if running >= app.max_running_requests:
         raise too_many_at_once()
 
 
-async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> None:
+async def check_limits(session: AsyncSession, app_id: int, now: datetime, timeouts: ReplyTimeouts) -> None:
     """Refuse the request with a GatewayError if its app is at one of its limits.
 
     It's called in the transaction that saves the request as started, with the app's row already locked, so that two
@@ -87,5 +93,5 @@ async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> Non
     """
     app = await session.get_one(App, app_id)
     await _check_requests(session, app, now)
-    await _check_tokens(session, app, now)
-    await _check_running(session, app, now)
+    await _check_tokens(session, app, now, longest_request(timeouts))
+    await _check_running(session, app, now, longest_request(timeouts))

@@ -11,28 +11,32 @@ from app.services.outages import is_up
 RETRY_AFTER_SECONDS = 0.5
 
 
-async def next_model(
+async def next_models(
     session_factory: async_sessionmaker[AsyncSession],
     asked: ModelConfig,
     tried: list[ModelConfig],
     kind: str,
     settings: Settings,
     clock: Clock,
-) -> ModelConfig | None:
-    """The model to try next, or None when the request has failed. Waits first if it's a retry.
+) -> list[ModelConfig]:
+    """The models that can come next. Empty: the request has failed. Two: a retry, and the backup for when the budget
+    has too little left for that. Waits first if it's a retry.
 
     `asked` is the model the app asked for, `tried` that of each try so far, `kind` how the last one failed: one of
     FAILURE_KINDS. So at most 3 tries: the first, its retry and the backup. A provider that's marked down is never
     called, also when an admin did that since the last try.
     """
     if kind == "written_wrong":
-        return None
+        return []
+    models = []
     if kind == "hiccup" and len(tried) == 1:
         await asyncio.sleep(RETRY_AFTER_SECONDS)
         if await is_up(session_factory, tried[0].provider, clock):
-            return tried[0]
-    # The backup was the last one tried. It can be the first one too: the asked provider was marked down.
-    if tried[-1] != asked:
-        return None
-    backup = settings.models[asked.backup_model]
-    return backup if await is_up(session_factory, backup.provider, clock) else None
+            models.append(tried[0])
+    # Not after the backup itself. That can be the first one tried too: the asked provider was marked down.
+    if tried[-1] == asked:
+        backup = settings.models[asked.backup_model]
+        # With a retry before it, it's mostly not needed. Then the audit shouldn't say that a request found it down.
+        if await is_up(session_factory, backup.provider, clock, in_audit=not models):
+            models.append(backup)
+    return models
