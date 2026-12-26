@@ -28,6 +28,7 @@ import { FieldWords } from "../shared/FieldWords";
 import { foundBy } from "../shared/foundBy";
 import { counted } from "../shared/formatCount";
 import { LoadingCards } from "../shared/LoadingCards";
+import type { AlertsNow } from "../shared/NotificationCenter";
 import { MEASURES, measureOf } from "../shared/measures";
 import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
@@ -42,6 +43,8 @@ import { useKeptAddress } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import { LiveMapBands } from "./LiveMapBands";
 import { Tiles } from "./LiveMapTiles";
+import { Headroom } from "./live-map/Headroom";
+import { StatusLine } from "./live-map/StatusLine";
 import { useNews } from "./live-map/useNews";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
@@ -63,7 +66,13 @@ function useMeasure(): [Measure, (measure: Measure) => void] {
   return [measureOf(read("bands")), (bands) => pick({ bands })];
 }
 
-export default function LiveMapPage({ role }: { role: Me["role"] }) {
+interface LiveMapProps {
+  role: Me["role"];
+  alerts?: AlertsNow; // the bell's, for the status line
+  onOpenAlerts: () => void;
+}
+
+export default function LiveMapPage({ role, alerts, onOpenAlerts }: LiveMapProps) {
   const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
   const [provider, setProvider] = useProvider("live map");
   const [measure, setMeasure] = useMeasure();
@@ -104,6 +113,8 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
         <TimeframePicker value={timeframe} onPick={setTimeframe} />
         <ProviderPicker value={provider} onPick={setProvider} />
       </div>
+      {/* Under the picks, which stay the first row, but it's about now whatever they say. */}
+      <StatusLine alerts={alerts} onOpen={onOpenAlerts} />
       {page.state === "loading" && <LoadingCards />}
       {page.state === "failed" && <Unreachable underTitle onTryAgain={reload} />}
       {page.state === "loaded" &&
@@ -125,6 +136,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
               <AppSearch added={added} onPick={add} />
               <MeasurePick value={measure} onPick={setMeasure} />
             </Traffic>
+            <Headroom />
           </>
         ))}
     </div>

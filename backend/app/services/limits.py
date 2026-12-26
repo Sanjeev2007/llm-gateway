@@ -2,16 +2,28 @@
 from datetime import datetime, timedelta
 import math
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import too_many_at_once, too_many_requests
 from app.models import App, GatewayKey, Request, RequestAttempt
 
 MINUTE = timedelta(minutes=1)
+CLOSEST = 5  # how many apps the Live map's headroom names
 # A request has at most 3 tries, each given up on after a minute, so an older one can't still be running or have a try
 # that ended just now. One that says "started" for longer couldn't be saved when it ended.
 LONGEST_REQUEST = timedelta(minutes=5)
+
+
+def _counted_a_minute(now: datetime) -> list[ColumnElement[bool]]:
+    """Which requests count towards requests a minute: the limit and the Live map's headroom both go by these."""
+    return [
+        # Or an app that keeps trying would never get through again.
+        Request.status != "refused",
+        Request.created_at > now - MINUTE,
+        # If the clock was put back, requests from "later" would block the app until then.
+        Request.created_at <= now,
+    ]
 
 
 def _seconds_until_a_minute_after(moment: datetime, now: datetime) -> int:
@@ -24,14 +36,7 @@ async def _check_requests(session: AsyncSession, app: App, now: datetime) -> Non
     fills_the_limit = await session.scalar(
         select(Request.created_at)
         .join(GatewayKey)
-        .where(
-            GatewayKey.app_id == app.id,
-            # Or an app that keeps trying would never get through again.
-            Request.status != "refused",
-            Request.created_at > now - MINUTE,
-            # If the clock was put back, requests from "later" would block the app until then.
-            Request.created_at <= now,
-        )
+        .where(GatewayKey.app_id == app.id, *_counted_a_minute(now))
         .order_by(Request.created_at.desc())
         .offset(app.max_requests_per_minute - 1)
         .limit(1)
@@ -77,6 +82,24 @@ async def _check_running(session: AsyncSession, app: App, now: datetime) -> None
     )
     if running >= app.max_running_requests:
         raise too_many_at_once()
+
+
+async def closest_to_their_limit(session: AsyncSession, now: datetime) -> list[dict]:
+    """The 5 apps closest to their requests a minute, each with its requests of the last minute and its limit.
+    Apps that sent nothing that counts aren't there, and neither are deleted ones."""
+    count = func.count()
+    query = (
+        select(App.id, App.name, count.label("requests"), App.max_requests_per_minute.label("limit"))
+        .select_from(Request)
+        .join(GatewayKey)
+        .join(App)
+        .where(*_counted_a_minute(now), ~App.is_deleted)
+        .group_by(App.id)
+        # By the share of its limit, then the busier one.
+        .order_by((count / App.max_requests_per_minute).desc(), count.desc(), func.lower(App.name))
+        .limit(CLOSEST)
+    )
+    return [dict(row) for row in (await session.execute(query)).mappings()]
 
 
 async def check_limits(session: AsyncSession, app_id: int, now: datetime) -> None:

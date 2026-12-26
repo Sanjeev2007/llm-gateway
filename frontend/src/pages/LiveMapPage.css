@@ -9,6 +9,111 @@
     margin: 0 0 16px;
   }
 
+  /* The status line: a button that looks like a line of text, with a light in front that says how bad it is. */
+  .status-line {
+    --light: var(--faint);
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 0 12px;
+    padding: 2px 4px;
+    margin-inline-start: -4px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 500;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--light);
+    }
+
+    &.ok {
+      --light: var(--ok);
+    }
+
+    &.warn {
+      --light: var(--amber);
+    }
+
+    &.bad {
+      --light: var(--red);
+    }
+  }
+
+  .headroom {
+    margin-top: 16px;
+
+    & p {
+      margin: 0;
+    }
+
+    & ul {
+      display: grid;
+      gap: 12px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    /* The name and the numbers, and the bar under both. */
+    & li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) max-content;
+      gap: 4px 12px;
+    }
+
+    & a {
+      overflow: hidden;
+      color: var(--text);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & span {
+      font-variant-numeric: tabular-nums;
+    }
+
+    & .thicker {
+      margin-left: auto;
+    }
+
+    & .nearly {
+      color: var(--amber);
+      font-weight: 600;
+    }
+  }
+
+  .headroom-bar {
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 2px;
+    background: var(--track);
+    box-shadow: var(--sunk);
+
+    & i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--text);
+    }
+  }
+
+  li:has(.nearly) .headroom-bar i {
+    background: var(--amber);
+  }
+
   /* Four tiles side by side, or two by two where there's less room. */
   .tiles-box {
     container-type: inline-size;

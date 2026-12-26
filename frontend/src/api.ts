@@ -739,6 +739,16 @@ export function getMapNews({ last, awaited }: NewsStart, provider?: Provider) {
   return callGateway<MapNews>("GET", `${MAP_NEWS}?${query}`);
 }
 
+// The apps closest to their requests a minute, with what each sent in the last one, whatever the map shows. Asked
+// again and again, and not counted as using the dashboard.
+export interface Headroom {
+  apps: (AppName & { requests: number; limit: number })[];
+}
+
+export function getHeadroom() {
+  return callGateway<Headroom>("GET", "/api/live-map/headroom");
+}
+
 // What keeps the Requests page to some requests: the words in its search box, and its status pick (none is all).
 const narrowedTo = (search: string, status?: RequestStatus) => ({ ...(search && { search }), ...(status && { status }) });
 
