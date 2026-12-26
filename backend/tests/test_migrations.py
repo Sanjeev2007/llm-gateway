@@ -1125,3 +1125,52 @@ async def test_0021_new_rows_get_the_next_ids(after_0021, conn):
 async def test_0021_each_rule_still_refuses(after_0021, conn, change, rule):
     with pytest.raises(DBAPIError, match=rule):
         await conn.execute(text(change))
+
+
+# --- Task 78: the table request_checks ---
+
+STEP_0022 = "0022_request_checks"
+NEW_CHECK = "INSERT INTO request_checks (request_id, name, ended_at, is_passed) VALUES (1, 'key', now(), true)"
+
+
+@pytest.fixture(scope="module")
+def after_0022(after_0021):
+    """The filled database after the step. Gives the rows of every table before it."""
+    before = _run(_rows_of_every_table)
+    _migrate(STEP_0022)
+    return before
+
+
+async def test_0022_old_requests_have_no_checks_and_every_row_stays(after_0022, conn):
+    now = await _rows_of_every_table(conn)
+    assert now.pop("request_checks") == []
+    del now["alembic_version"], after_0022["alembic_version"]
+    assert now == after_0022
+
+
+async def test_0022_the_columns_are_in_the_picked_order(after_0022, conn):
+    rows = await conn.execute(text("SELECT * FROM request_checks"))
+    assert list(rows.keys()) == [
+        "id", "request_id", "request_attempt_id", "name", "ended_at", "is_passed", "created_at", "modified_at",
+    ]
+
+
+async def test_0022_a_new_check_gets_its_id_and_dates(after_0022, conn):
+    assert await _query(conn, f"{NEW_CHECK} RETURNING id, request_attempt_id, modified_at = created_at") == [
+        (1, None, True)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        (NEW_CHECK.replace("'key'", "'budget'"), "request_check_name"),
+        (NEW_CHECK.replace("(1,", "(999,"), "request_checks_request_id_fkey"),
+        ("UPDATE request_checks SET request_attempt_id = 999", "request_checks_request_attempt_id_fkey"),
+        (NEW_CHECK.replace("now()", "NULL"), "ended_at"),
+    ],
+)
+async def test_0022_each_rule_refuses(after_0022, conn, change, rule):
+    await conn.execute(text(NEW_CHECK))
+    with pytest.raises(DBAPIError, match=rule):
+        await conn.execute(text(change))

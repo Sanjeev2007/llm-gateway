@@ -23,7 +23,7 @@ from app.services.next_try import next_model
 from app.services.outages import choose_model
 from app.services.providers.base import ProviderError, ProviderResult
 from app.services.request_attempts import fail_attempt, finish_attempt, start_attempt
-from app.services.request_log import finish_request, save_request
+from app.services.request_log import Checks, finish_request, save_request
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ class RunningRequest:
     code: str
     app_id: int
     chat: ChatRequest
+    checks: Checks  # noted as it goes, and saved with each step
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ def _database_needed() -> Iterator[None]:
 
 
 async def _record_refusal(
-    state: State, key: KeyMatch | None, error: GatewayError, prompt: str, sent_at: datetime
+    state: State, key: KeyMatch | None, error: GatewayError, prompt: str, sent_at: datetime, checks: Checks
 ) -> JSONResponse:
     async with state.session_factory() as session, session.begin():
         request = await save_request(
@@ -72,6 +73,7 @@ async def _record_refusal(
             prompt=prompt,
             sent_at=sent_at,
         )
+        await checks.save(session, request.id)
     return error.to_response(request.request_code)
 
 
@@ -85,17 +87,19 @@ async def _start_try(
 ) -> Try:
     """Reserve the money of a try and save it as started, in the caller's transaction. `failed` are the providers
     tried before it."""
-    reservation = await reserve_for_request(
-        session,
-        app_id=request.app_id,
-        model=model,
-        messages=request.chat.messages,
-        max_tokens=request.chat.max_tokens,
-        settings=state.settings,
-        today=today,
-        failed=failed,
-    )
+    with request.checks.noting("reserve") as check:
+        reservation = await reserve_for_request(
+            session,
+            app_id=request.app_id,
+            model=model,
+            messages=request.chat.messages,
+            max_tokens=request.chat.max_tokens,
+            settings=state.settings,
+            today=today,
+            failed=failed,
+        )
     attempt_id = await start_attempt(session, request.id, model, reservation, started_at=state.clock.now())
+    check["request_attempt_id"] = attempt_id
     return Try(model, attempt_id, reservation)
 
 
@@ -118,27 +122,31 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
         state.session_factory, request.chat.model, tried, failure.kind, state.settings, state.clock
     )
     async with state.session_factory() as session, session.begin():
-        await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
-        cost = await fail_attempt(
-            session,
-            failed.attempt_id,
-            failed.model,
-            request.chat,
-            failure,
-            ended_at=failed_at,
-            price_list=state.settings.price_list,
-        )
-        await settle_request(session, failed.reservation, cost)
+        with request.checks.noting("settle", attempt_id=failed.attempt_id):
+            await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
+            cost = await fail_attempt(
+                session,
+                failed.attempt_id,
+                failed.model,
+                request.chat,
+                failure,
+                ended_at=failed_at,
+                price_list=state.settings.price_list,
+            )
+            await settle_request(session, failed.reservation, cost)
         try:
             if model is None:
                 raise _final_error(request, failed, failure)
             # The limits aren't checked again: they count requests, and this one was let through.
             providers = frozenset(one.provider for one in tried)
-            return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)
+            outcome = await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)
         except GatewayError as error:
             await finish_request(session, request.id, status="failed", reason=error.reason)
-            final_error = error
-    raise final_error
+            outcome = error
+        await request.checks.save(session, request.id)
+    if isinstance(outcome, GatewayError):
+        raise outcome
+    return outcome
 
 
 async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple[Try, ProviderResult]:
@@ -161,10 +169,11 @@ async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple
 
 
 async def _let_through(
-    state: State, key: KeyMatch | None, raw_body: bytes, prompt: str, sent_at: datetime
+    state: State, key: KeyMatch | None, raw_body: bytes, prompt: str, sent_at: datetime, checks: Checks
 ) -> tuple[RunningRequest, Try]:
     """Check the request, then reserve the money of its first try and save both as started. Raises a refusal."""
-    check_key(key)
+    with checks.noting("key", since_arrival=True):  # the lookup of the key was its first part
+        check_key(key)
     chat = parse_chat_request(raw_body, state.settings)
     # From here on only this model counts: its provider is called, and its budget pays.
     model = await choose_model(state.session_factory, chat.model, state.settings, state.clock)
@@ -173,8 +182,9 @@ async def _let_through(
     async with state.session_factory() as session, session.begin():
         # One request of an app at a time from here. Whoever locks both takes the app first, then its budgets.
         # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
-        await session.get(App, key.app_id, with_for_update={"key_share": True})
-        await check_limits(session, key.app_id, state.clock.now())
+        with checks.noting("limits"):
+            await session.get(App, key.app_id, with_for_update={"key_share": True})
+            await check_limits(session, key.app_id, state.clock.now())
         saved = await save_request(
             session,
             app_name=key.app_name,
@@ -183,28 +193,33 @@ async def _let_through(
             prompt=prompt,
             sent_at=sent_at,
         )
-        request = RunningRequest(saved.id, saved.request_code, key.app_id, chat)
-        return request, await _start_try(session, state, request, model, today=sent_at.date())
+        request = RunningRequest(saved.id, saved.request_code, key.app_id, chat, checks)
+        first = await _start_try(session, state, request, model, today=sent_at.date())
+        await checks.save(session, request.id)
+    return request, first
 
 
 async def _save_reply(state: State, request: RunningRequest, answered: Try, result: ProviderResult) -> None:
     """Settle the try that was answered and save the request as done."""
     replied_at = state.clock.now()
     async with state.session_factory() as session, session.begin():
-        charged_cost = await finish_attempt(
-            session,
-            answered.attempt_id,
-            answered.model,
-            result,
-            ended_at=replied_at,
-            price_list=state.settings.price_list,
-        )
-        await settle_request(session, answered.reservation, charged_cost)
+        with request.checks.noting("settle", attempt_id=answered.attempt_id):
+            charged_cost = await finish_attempt(
+                session,
+                answered.attempt_id,
+                answered.model,
+                result,
+                ended_at=replied_at,
+                price_list=state.settings.price_list,
+            )
+            await settle_request(session, answered.reservation, charged_cost)
         await finish_request(session, request.id, status="done", reply=result.reply, replied_at=replied_at)
+        await request.checks.save(session, request.id)
 
 
 async def _answer(state: State, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
     sent_at = state.clock.now()
+    checks = Checks(sent_at)
     prompt = raw_body.decode("utf-8", "replace")
 
     # The key check comes before anything else (US-04c).
@@ -215,9 +230,9 @@ async def _answer(state: State, raw_body: bytes, authorization: str | None, addr
         return error.to_response()
 
     try:
-        request, first = await _let_through(state, key, raw_body, prompt, sent_at)
+        request, first = await _let_through(state, key, raw_body, prompt, sent_at, checks)
     except GatewayError as refusal:
-        return await _record_refusal(state, key, refusal, prompt, sent_at)
+        return await _record_refusal(state, key, refusal, prompt, sent_at, checks)
 
     try:
         with _database_needed():
