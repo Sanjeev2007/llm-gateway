@@ -1,7 +1,9 @@
 """The usage numbers: the request log of a timeframe added up, for all apps or for one."""
 from collections.abc import Mapping, Sequence
+import csv
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+import io
 from itertools import groupby
 
 from sqlalchemy import (
@@ -214,6 +216,44 @@ async def _reasons(session: AsyncSession, sent: list[ColumnElement[bool]], unans
     reasons = [dict(row) for row in found.mappings()]
     rest = unanswered - sum(row["requests"] for row in reasons)
     return reasons + ([{"status": None, "reason": None, "requests": rest}] if rest else [])
+
+
+async def describe_usage_csv(
+    session_factory: async_sessionmaker[AsyncSession],
+    price_list: str,
+    start: datetime,
+    end: datetime,
+    provider: str | None = None,
+) -> str:
+    """The Usage page's "By app" as a CSV file: the same rows in the same order, all of them."""
+    usage = await describe_usage(session_factory, price_list, start, end, provider=provider)
+    cost, cost_name = ("demo_cost", "Cost (demo)") if price_list == DEMO_PRICE_LIST else ("real_cost", "Cost")
+    file = io.StringIO()
+    rows = csv.writer(file)
+    rows.writerow(["App", "Requests", "Tokens in", "Tokens out", cost_name, "Median reply (ms)", "Last request"])
+    for row in usage["apps"]:
+        rows.writerow(
+            [
+                _cell_name(row["app"]),
+                row["requests"],
+                row["tokens_in"],
+                row["tokens_out"],
+                row[cost],
+                row["median_ms"],
+                row["last_request"].astimezone().strftime("%Y-%m-%d %H:%M:%S"),
+            ]
+        )
+    return file.getvalue()
+
+
+def _cell_name(app: dict | None) -> str:
+    """An app's name as the table says it, safe to open in a spreadsheet, which would run it as a formula."""
+    if app is None:
+        return "No app"
+    name = app["name"]
+    if name.startswith(("=", "+", "-", "@")):
+        name = "'" + name
+    return f"{name} (deleted)" if app["deleted"] else name
 
 
 async def describe_usage(

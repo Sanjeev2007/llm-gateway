@@ -1,5 +1,6 @@
+import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
-import { getUsage, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
+import { getUsage, usageCsvUrl, type AppUsage, type PriceList, type Provider, type Usage } from "../api";
 import { appUsageLink } from "../shared/appUsageLink";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -69,6 +70,8 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
       <div className="card-h">
         <h2>By app</h2>
         <span className="total">highest cost first</span>
+        {/* A link: the browser saves what the gateway sends. */}
+        <Button render={<a href={usageCsvUrl(timeframe, provider)} download />}>Download CSV</Button>
       </div>
       <TableBox>
         <thead>

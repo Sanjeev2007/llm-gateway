@@ -437,7 +437,7 @@ describe("Usage page: by app", () => {
     await openUsage(answer(report({ apps: [row({ id: 3, name: "Old pilot", deleted: true }), PILOT, row(null)] })));
 
     expect(tableOf("By app").map(([app]) => app)).toEqual(["OOld pilot (deleted)", "PPilot", "?No appunknown key"]);
-    const links = card("By app").getAllByRole("link");
+    const links = within(card("By app").getByRole("table")).getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual(
       ["/apps/3?timeframe=month&provider=all", "/apps/7?timeframe=month&provider=all"]
     );
@@ -470,7 +470,7 @@ describe("Usage page: by app", () => {
     "opens an app's page on the same timeframe: %s",
     async (query) => {
       await openOn(query.slice(1));
-      expect(card("By app").getByRole("link").getAttribute("href")).toBe(`/apps/7${query}&provider=all`);
+      expect(within(card("By app").getByRole("table")).getByRole("link").getAttribute("href")).toBe(`/apps/7${query}&provider=all`);
 
       // A click anywhere in the row does the same as the link.
       fireEvent.click(card("By app").getByText("648"));
@@ -646,7 +646,7 @@ describe("Usage page: the provider", () => {
     expect(window.location.search).toBe("?provider=anthropic");
     expect(tile("Requests")[0]).toBe("12");
     expect(screen.getByText(NOT_COUNTED)).toBeInTheDocument();
-    expect(card("By app").getByRole("link")).toHaveAttribute("href", "/apps/7?timeframe=month&provider=anthropic");
+    expect(within(card("By app").getByRole("table")).getByRole("link")).toHaveAttribute("href", "/apps/7?timeframe=month&provider=anthropic");
   });
 
   it("takes it from the address, and keeps the timeframe beside it", async () => {
@@ -792,5 +792,17 @@ describe("Usage page: the budgets of all apps", () => {
 
     expect(heading("Budget this month")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Usage page: Download CSV", () => {
+  it("is at By app, for the timeframe and the provider that are picked", async () => {
+    await openOn("timeframe=week&provider=openai");
+
+    expect(card("By app").getByText("Download CSV").closest("a")).toHaveAttribute(
+      "href",
+      "/api/usage.csv?timeframe=week&provider=openai"
+    );
+    expect(card("By app").getByText("Download CSV").closest("a")).toHaveAttribute("download");
   });
 });

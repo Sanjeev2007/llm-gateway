@@ -642,6 +642,10 @@ export function getUsage(timeframe: Timeframe, provider?: Provider) {
   return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
 }
 
+/** Where "By app" downloads as a CSV file, all of its rows. */
+export const usageCsvUrl = (timeframe: Timeframe, provider?: Provider) =>
+  `/api/usage.csv?${usageQuery(timeframe, provider)}`;
+
 export function getBudgetBars(show: number) {
   return callGateway<BudgetBars>("GET", `/api/usage/budgets?show=${show}`);
 }
