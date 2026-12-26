@@ -12,6 +12,7 @@ from app.core.clock import Clock
 from app.core.db import check_database, create_engine_for_url, create_session_factory
 from app.core.key_lock import KeySecretError, check_secret
 from app.core.settings import Settings, SettingsError, load_settings
+from app.core.tries_count import TriesCount
 from app.routers import (
     app_list,
     app_page,
@@ -28,6 +29,7 @@ from app.routers import (
 from app.routers import providers as providers_router
 from app.services import ai_providers, crash_recovery
 from app.services.gateway import handle_chat
+from app.services.key_check import KeyLookup
 from app.services.providers import build_providers
 from app.services.providers.base import Provider
 from app.services.role_check import check_role
@@ -68,6 +70,13 @@ async def _retry_startup_steps(
             else:
                 print(f"The database is back: {label}.", flush=True)
         remaining = still_pending
+
+
+def _start_counting_tries(app: FastAPI) -> None:
+    """Against floods and guessing. Counted in memory, which only works with one gateway process."""
+    app.state.key_lookup = KeyLookup(app.state.session_factory)
+    app.state.wrong_passwords = TriesCount(5, 15 * 60, wait_from_last=True)  # for a username, and from an address
+    app.state.sign_up_checks = TriesCount(30, 60)  # from an address
 
 
 def create_app(
@@ -130,6 +139,7 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.providers = provider_registry
+    _start_counting_tries(app)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -142,7 +152,9 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request):
-        return await handle_chat(app, await request.body(), request.headers.get("authorization"))
+        return await handle_chat(
+            app, await request.body(), request.headers.get("authorization"), request.client.host
+        )
 
     dashboard_errors.add_error_answers(app)
     app.include_router(login.router)
@@ -173,8 +185,15 @@ def main() -> None:
         sys.exit(1)
 
     app = create_app(settings)
-    # A request waiting on a silent provider would otherwise hold up Ctrl+C for ever.
-    uvicorn.run(app, host="127.0.0.1", port=settings.port, timeout_graceful_shutdown=5)
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=settings.port,
+        # A request waiting on a silent provider would otherwise hold up Ctrl+C for ever.
+        timeout_graceful_shutdown=5,
+        # Or a client could choose its own address with X-Forwarded-For, a new one for each guess.
+        proxy_headers=False,
+    )
 
 
 if __name__ == "__main__":
