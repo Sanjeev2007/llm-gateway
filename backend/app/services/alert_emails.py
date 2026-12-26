@@ -8,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.datastructures import State
 
 from app.core.errors import provider_label
-from app.core.text import money_text
+from app.core.text import rounded_money
 from app.models import Budget, BudgetMonth
 from app.services.alerts import NEWEST_MONTHS, BudgetWarning, budgets_in_warning
-from app.services.emails import short_reason
+from app.services.emails import admin_addresses, short_reason
 
 SECONDS_BETWEEN_CHECKS = 60
 SECONDS_AFTER_A_FAILURE = 600
@@ -24,8 +24,8 @@ class AlertEmails:
     def __init__(self, state: State) -> None:
         self._state = state
         self._stopping = asyncio.Event()
-        # Budgets whose email is sent, but whose mark isn't saved yet. If saving fails, only that is done again.
-        self._unmarked: set[int] = set()
+        # Budgets that are being marked for an email that isn't sent yet. After a failure their marks come off again.
+        self._unsent: set[int] = set()
         self._send_again_at = 0.0
         self._is_failing = False
 
@@ -33,7 +33,7 @@ class AlertEmails:
         self._task = asyncio.create_task(self._run())
 
     async def finish(self) -> None:
-        """Start no more checks, and wait for one that's running: its email may be sent and not marked yet."""
+        """Start no more checks, and wait for one that's running: its email may be on its way."""
         self._stopping.set()
         await self._task
 
@@ -56,39 +56,42 @@ class AlertEmails:
             return False
 
     async def check(self) -> None:
-        """Send one email about all budgets that are newly in warning, and take the mark off those that no longer are."""
+        """Send one email about all budgets that are newly in warning, and take the mark off those that no longer are.
+
+        They're marked before it's sent: a gateway that crashes while sending can miss an email, but never sends it
+        twice, and the alert is still in the notification center.
+        """
+        await self._unmark_unsent()  # what an error left behind at the last check
         session_factory = self._state.session_factory
         warnings = await budgets_in_warning(session_factory, self._state.clock.today())
-        in_warning = {warning.month.budget_id for warning in warnings}
-        self._unmarked &= in_warning  # one that got out of warning meanwhile needs no mark any more
-        new = [
-            warning
-            for warning in warnings
-            if not warning.month.is_alert_sent and warning.month.budget_id not in self._unmarked
-        ]
-
         async with session_factory() as session:
             marked = await session.scalars(
                 select(BudgetMonth.budget_id).where(BudgetMonth.id.in_(NEWEST_MONTHS), BudgetMonth.is_alert_sent)
             )
-            no_longer = set(marked) - in_warning
+            no_longer = set(marked) - {warning.month.budget_id for warning in warnings}
         for budget_id in no_longer:
             await _save_mark(session_factory, budget_id, False)
-        await self._mark_as_sent()
 
+        new = [warning for warning in warnings if not warning.month.is_alert_sent]
         if not new or monotonic() < self._send_again_at:
             return
+        addresses = await admin_addresses(session_factory)
+        if not addresses:
+            return
+        self._unsent = {warning.month.budget_id for warning in new}
+        for budget_id in self._unsent:
+            await _save_mark(session_factory, budget_id, True)
         subject, text = _write_email(new, self._state.settings.dashboard_url)
-        if await self._state.emails.send_to_admins(session_factory, subject, text):
-            self._unmarked.update(warning.month.budget_id for warning in new)
-            await self._mark_as_sent()
+        if await self._state.emails.send_to_each(addresses, subject, text):
+            self._unsent.clear()
         else:
             self._send_again_at = monotonic() + SECONDS_AFTER_A_FAILURE
+            await self._unmark_unsent()
 
-    async def _mark_as_sent(self) -> None:
-        for budget_id in list(self._unmarked):
-            await _save_mark(self._state.session_factory, budget_id, True)
-            self._unmarked.remove(budget_id)
+    async def _unmark_unsent(self) -> None:
+        for budget_id in list(self._unsent):
+            await _save_mark(self._state.session_factory, budget_id, False)
+            self._unsent.remove(budget_id)
 
 
 async def _save_mark(session_factory: async_sessionmaker[AsyncSession], budget_id: int, is_sent: bool) -> None:
@@ -125,7 +128,7 @@ def _title(warning: BudgetWarning) -> str:
 
 
 def _amounts(warning: BudgetWarning) -> str:
-    left = f"${money_text(warning.left)} left"
+    left = f"{rounded_money(warning.left)} left"
     if warning.alert_amount is None:
         return f"{left}, no alert amount"
-    return f"{left}, alert amount ${money_text(warning.alert_amount)}"
+    return f"{left}, alert amount {rounded_money(warning.alert_amount)}"

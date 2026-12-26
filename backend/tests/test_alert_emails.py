@@ -2,6 +2,7 @@
 import asyncio
 from datetime import date, timedelta
 from decimal import Decimal
+import threading
 
 import pytest
 
@@ -222,45 +223,75 @@ async def test_a_failed_email_is_tried_again_after_ten_minutes(gateway, gmail, e
     assert _subjects(gmail) == [LOW]
 
 
-async def test_without_an_admin_nothing_is_marked(gateway, gmail, engine):
+async def test_without_an_admin_nothing_is_marked_and_the_next_check_looks_again(gateway, gmail, engine):
     await set_person(engine, "Raj", "role", "viewer")
     await _spend(engine, 45)
     await _check(gateway)
     assert (gmail.sent, await _marks(engine)) == ([], [False])
 
+    await set_person(engine, "Raj", "role", "admin")
+    await _check(gateway)
+    assert _subjects(gmail) == [LOW]
 
-async def test_a_mark_that_cannot_be_saved_is_saved_later_without_a_second_email(
-    gateway, gmail, engine, monkeypatch
+
+async def test_the_amounts_are_rounded_as_in_the_dashboard(gateway, gmail, engine):
+    await _spend(engine, "50.5000437")
+    await _check(gateway)
+    assert "\n-$0.50 left, alert amount $10.00\n" in gmail.sent[0][1].get_content()
+
+
+@pytest.mark.parametrize("failing_save", [1, 2, 3])
+async def test_a_database_that_fails_around_a_send_loses_no_email(
+    gateway, gmail, engine, monkeypatch, failing_save
 ):
-    async def fail(*args):
-        raise OSError("database is gone")
+    """Two budgets are marked, then Gmail fails and the marks come off. One of these saves fails too."""
+    save_mark = alert_emails._save_mark
+    saves = 0
 
+    async def fail_once(*args):
+        nonlocal saves
+        saves += 1
+        if saves == failing_save:
+            raise OSError("database is gone")
+        await save_mark(*args)
+
+    monkeypatch.setattr(alert_emails, "_save_mark", fail_once)
+    monkeypatch.setattr(alert_emails, "SECONDS_AFTER_A_FAILURE", 0)
     await _spend(engine, 45)
-    with monkeypatch.context() as broken:
-        broken.setattr(alert_emails, "_save_mark", fail)
-        for _ in range(2):
-            with pytest.raises(OSError, match="database is gone"):
-                await _check(gateway)
-    assert await _marks(engine) == [False]
+    await _add_low_apps(engine, "Other")
+    gmail.error = OSError("no network")
+    with pytest.raises(OSError, match="database is gone"):
+        await _check(gateway)
+    assert gmail.sent == []
 
+    gmail.error = None
     await _check(gateway, times=2)
-    assert (_subjects(gmail), await _marks(engine)) == ([LOW], [True])
+    assert (_subjects(gmail), await _marks(engine)) == (["2 budgets need attention"], [True, True])
 
 
-async def test_a_top_up_while_the_email_is_sent_sends_no_second_one(gateway, gmail, engine):
-    await _set_budget(engine, starts_on=A_MONTH_AGO, spent="45", alert=55)
+@pytest.mark.parametrize(
+    ("alert", "emails_sent"),
+    [
+        (55, 1),  # $55 after the top-up: still the same drop
+        (10, 2),  # lifted, so the drop after it is a new one
+    ],
+)
+async def test_a_top_up_while_the_email_is_sent(gateway, gmail, engine, alert, emails_sent):
+    await _set_budget(engine, starts_on=A_MONTH_AGO, spent="45", alert=alert)
     state = gateway.app.state
     state.clock.time = NOW - timedelta(days=1)
-    send_to_admins = state.emails.send_to_admins
+    send_to_each = state.emails.send_to_each
 
     async def overtaken(*args):
         state.clock.time = NOW
         await gateway.get("/api/alerts")  # adds the month
-        return await send_to_admins(*args)
+        return await send_to_each(*args)
 
-    state.emails.send_to_admins = overtaken
+    state.emails.send_to_each = overtaken
+    await _check(gateway)
+    await _spend(engine, 50)
     await _check(gateway, times=2)
-    assert (_subjects(gmail), await _marks(engine)) == ([LOW], [False, True])
+    assert (_subjects(gmail), await _marks(engine)) == ([LOW] * emails_sent, [True, True])
 
 
 async def test_marking_one_budget_does_not_hold_up_another(gateway, gmail, engine, app_key):
@@ -323,15 +354,15 @@ async def test_stopping_lets_a_running_check_finish_and_starts_no_other(engine, 
         state = gateway.app.state
         state.clock = StoppedClock(NOW)
         await sign_up(gateway)
-        send_to_admins = state.emails.send_to_admins
+        send_to_each = state.emails.send_to_each
         is_sending = asyncio.Event()
 
         async def slowly(*args):
             is_sending.set()
             await asyncio.sleep(0.2)
-            return await send_to_admins(*args)
+            return await send_to_each(*args)
 
-        state.emails.send_to_admins = slowly
+        state.emails.send_to_each = slowly
         await _set_budget(engine, spent="45")
         async with asyncio.timeout(5):
             await is_sending.wait()
@@ -353,3 +384,30 @@ async def test_stopping_does_not_wait_for_ever_for_a_check(engine, gmail, monkey
         async with running_gateway() as gateway:
             await has_started.wait()
     assert gateway.app.state.alert_emails._task.cancelled()
+
+
+async def test_a_stop_during_a_slow_send_sends_no_second_email_after_the_restart(engine, app_key, gmail, monkeypatch):
+    monkeypatch.setattr(alert_emails, "SECONDS_BETWEEN_CHECKS", 0.01)
+    monkeypatch.setattr(emails, "SECONDS_TO_FINISH", 0.1)
+    is_sending, release = threading.Event(), threading.Event()
+    send_message = gmail.send_message
+
+    def slowly(message, to_addrs):
+        is_sending.set()
+        release.wait(10)
+        send_message(message, to_addrs)
+
+    gmail.send_message = slowly
+    async with running_gateway() as gateway:
+        gateway.app.state.clock = StoppedClock(NOW)
+        await sign_up(gateway)
+        await _set_budget(engine, spent="45")
+        await _until(is_sending.is_set)
+    assert gateway.app.state.alert_emails._task.cancelled()
+    release.set()
+    await _until(lambda: gmail.sent)  # Gmail took it after all
+
+    async with running_gateway() as restarted:
+        restarted.app.state.clock = StoppedClock(NOW)
+        await _check(restarted)
+    assert (_subjects(gmail), await _marks(engine)) == ([LOW], [True])
