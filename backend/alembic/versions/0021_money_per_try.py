@@ -90,6 +90,7 @@ def _rebuild_attempts() -> None:
     )
     op.create_index("request_attempts_request", "request_attempts", ["request_id"])
     op.create_index("request_attempts_created_at", "request_attempts", ["created_at"])
+    op.create_index("request_attempts_budget_month", "request_attempts", ["budget_month_id", "request_id"])
     from_its_request = f"(SELECT {{}} FROM {OLD}.requests WHERE id = old.request_id)"
     copy_rows(
         "request_attempts",

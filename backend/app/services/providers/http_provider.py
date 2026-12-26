@@ -51,10 +51,10 @@ async def check_accepted(response: httpx.Response, provider_name: str, is_about_
     if response.status_code == 401:
         # Not its own words: they can repeat the key.
         raise ProviderError(f"401: {provider_name} refused the key", "key_refused")
-    await response.aread()
     try:
+        await response.aread()
         error = _error_in(response.json())
-    except ValueError:  # not JSON
+    except (httpx.HTTPError, ValueError):  # the connection broke, or it isn't JSON: the number still says what it is
         error = {}
     kind = "out_of_money" if is_about_money(error) else KINDS_BY_STATUS.get(response.status_code, "hiccup")
     words = _words_of(error, response.reason_phrase)
@@ -77,7 +77,7 @@ class HttpProvider(Provider):
 
     def __init__(self, api_key: str, base_url: str) -> None:
         self.api_key = api_key
-        # No timeout: in Phase 1 the gateway waits for a silent provider. Giving up on one is Phase 2.
+        # No timeout of its own: base.py gives up on a silent provider, by the words and not by what's sent.
         self.client = httpx.AsyncClient(base_url=base_url, timeout=None)
 
     async def close(self) -> None:

@@ -5,17 +5,27 @@ from decimal import Decimal
 
 from sqlalchemy import make_url, text
 
+from app.core.db import create_session_factory
+from app.services.crash_recovery import recover_crashed_requests
 from app.services.providers.base import Provider, ProviderChunk
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import make_settings, running_gateway, send, start_database_door
+from tests.helpers import (
+    make_settings,
+    query_rows,
+    run_sql,
+    running_gateway,
+    send,
+    start_database_door,
+    wait_for_blocked,
+)
 
 
 async def _insert_started_request(
-    engine, *, request_code: str, reserved_amount: Decimal, sent_at: datetime
+    engine, *, request_code: str, reserved_amount: Decimal, sent_at: datetime, month_id: int | None = None
 ) -> None:
     async with engine.begin() as conn:
         key_id = await conn.scalar(text("SELECT id FROM gateway_keys LIMIT 1"))
-        month_id = await conn.scalar(text("SELECT id FROM budget_months LIMIT 1"))
+        month_id = month_id or await conn.scalar(text("SELECT id FROM budget_months LIMIT 1"))
         await conn.execute(
             text("UPDATE budget_months SET reserved_amount = reserved_amount + :r WHERE id = :m"),
             {"r": reserved_amount, "m": month_id},
@@ -70,6 +80,34 @@ async def test_startup_fails_started_requests_and_releases_money(engine, app_key
         assert attempt.ended_at is not None
         assert (attempt.input_tokens, attempt.output_tokens, attempt.real_cost) == (None, None, None)
     assert (spent, reserved) == (0, 0)
+
+
+async def test_recovery_and_a_request_on_a_budget_that_holds_money_in_two_months_do_not_deadlock(engine, app_key):
+    old_month, new_month = (
+        await run_sql(engine, "SELECT id FROM budget_months"),
+        await run_sql(
+            engine,
+            "INSERT INTO budget_months (budget_id, month_starts_on, added_amount)"
+            " SELECT budget_id, month_starts_on + 31, 50 FROM budget_months RETURNING id",
+        ),
+    )
+    now = datetime.now(UTC)
+    for code, month_id in (("old", old_month), ("new", new_month)):
+        await _insert_started_request(
+            engine, request_code=code, reserved_amount=Decimal("0.05"), sent_at=now, month_id=month_id
+        )
+
+    async with engine.connect() as request, engine.connect() as watcher:
+        # As a request does: first its budget, then the budget's months.
+        await request.execute(text("SELECT 1 FROM budgets FOR UPDATE"))
+        recovery = asyncio.create_task(recover_crashed_requests(create_session_factory(engine), recovered_at=now))
+        await wait_for_blocked(watcher, [recovery])
+        await request.execute(text("SELECT 1 FROM budget_months ORDER BY id FOR UPDATE"))
+        await request.rollback()
+        assert await recovery == 2
+
+    months = "SELECT reserved_amount, carried_over_amount FROM budget_months ORDER BY id"
+    assert await query_rows(engine, months) == [(0, 0), (0, Decimal("0.05"))]
 
 
 async def test_running_recovery_twice_changes_nothing(engine, app_key):

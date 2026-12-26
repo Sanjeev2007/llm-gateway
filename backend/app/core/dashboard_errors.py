@@ -53,8 +53,13 @@ def wrong_details() -> DashboardError:
     return DashboardError("wrong_details", "wrong username or password", 401)
 
 
+def whole_minutes(seconds: int) -> int:
+    """As a wait is told to a person: never shorter than it is."""
+    return math.ceil(seconds / 60)
+
+
 def too_many_tries(seconds: int) -> DashboardError:
-    minutes = math.ceil(seconds / 60)
+    minutes = whole_minutes(seconds)
     wait = "1 minute" if minutes == 1 else f"{minutes} minutes"
     return DashboardError("too_many_tries", f"Too many tries. Try again in {wait}.", 429)
 

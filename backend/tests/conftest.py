@@ -77,11 +77,6 @@ def no_real_providers(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def no_wait_before_a_retry(monkeypatch):
-    monkeypatch.setattr("app.services.next_try.RETRY_AFTER_SECONDS", 0)
-
-
-@pytest.fixture(autouse=True)
 def no_real_emails(monkeypatch):
     """No test sends a real email, even with a real app password in .env: every mail server is refused.
     A test about emails puts a stand-in in smtplib (tests/helpers.py)."""
@@ -94,6 +89,11 @@ def no_real_emails(monkeypatch):
         raise AssertionError(f"a test tried to reach {host}")
 
     monkeypatch.setattr(smtplib.SMTP, "connect", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_wait_before_a_retry(monkeypatch):
+    monkeypatch.setattr("app.services.next_try.RETRY_AFTER_SECONDS", 0)
 
 
 @pytest.fixture

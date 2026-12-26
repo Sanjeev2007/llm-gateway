@@ -7,8 +7,9 @@ What admins set and see of a budget is in app_budgets.py.
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+import math
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import PROVIDER_LABELS, no_budget, over_budget
@@ -16,11 +17,14 @@ from app.core.settings import FAKE_PROVIDER, REAL_PRICE_LIST, ModelConfig, Setti
 from app.models import AiProvider, Budget, BudgetMonth, provider_id
 from app.services.ai_providers import providers_in_settings
 from app.services.outages import providers_down
+from app.services.providers.base import ProviderError
 from app.services.top_ups import bring_budget_up_to_date, month_left, restart_stopped_budget
 
 # One token per UTF-8 byte plus a small margin ensures the reserve is never below the real prompt.
 INPUT_TOKEN_MARGIN = 64
 TOKENS_PER_MESSAGE = 8
+# For a reply that broke off before the provider told how many tokens it was.
+CHARACTERS_PER_TOKEN = 4
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,19 @@ def max_request_cost(
     return model.active_price(price_list).cost(max_input_tokens(messages), max_tokens)
 
 
+def tokens_of_half_a_reply(
+    messages: list[dict[str, str]], max_tokens: int, failure: ProviderError
+) -> tuple[int, int]:
+    """The tokens in and out of a reply that broke off: what the provider told, and an estimate for what it didn't.
+    Never more than was reserved for."""
+    tokens_in, tokens_out = failure.tokens_in, failure.tokens_out
+    if tokens_in is None:
+        tokens_in = math.ceil(sum(len(m["content"]) for m in messages) / CHARACTERS_PER_TOKEN)
+    if tokens_out is None:
+        tokens_out = math.ceil(len(failure.words_received) / CHARACTERS_PER_TOKEN)
+    return min(tokens_in, max_input_tokens(messages)), min(tokens_out, max_tokens)
+
+
 def other_real_providers(settings: Settings, current_provider: str) -> list[str]:
     """Other real providers from settings.yaml that an app can choose instead (never Northwind)."""
     providers = set(providers_in_settings(settings)) - {current_provider, FAKE_PROVIDER}
@@ -57,16 +74,19 @@ def has_no_budget(budget: Budget, month: BudgetMonth) -> bool:
 async def lock_budgets(session: AsyncSession, app_id: int, providers: set[str]) -> None:
     """Lock the app's budgets at these providers, then all their months, each in the order of their ids.
 
-    For a step that gives money back and reserves it again. Everything that locks several budgets or months does it in
-    this order, so that two of them can't wait for each other for ever.
+    For a step that gives money back and reserves it again.
     """
-    budget_ids = await session.scalars(
-        select(Budget.id)
-        .join(AiProvider, AiProvider.id == Budget.ai_provider_id)
-        .where(Budget.app_id == app_id, AiProvider.name.in_(providers))
-        .order_by(Budget.id)
-        .with_for_update(of=Budget)
-    )
+    at_these = select(AiProvider.id).where(AiProvider.name.in_(providers))
+    await lock_budgets_where(session, Budget.app_id == app_id, Budget.ai_provider_id.in_(at_these))
+
+
+async def lock_budgets_where(session: AsyncSession, *which: ColumnElement[bool]) -> None:
+    """Lock these budgets, then all their months, each in the order of their ids.
+
+    Everything that locks several budgets or months does it in this order, so that two of them can't wait for each
+    other for ever.
+    """
+    budget_ids = await session.scalars(select(Budget.id).where(*which).order_by(Budget.id).with_for_update())
     await session.execute(
         select(BudgetMonth.id)
         .where(BudgetMonth.budget_id.in_(budget_ids.all()))

@@ -22,6 +22,7 @@ from tests.helpers import (
     mark_down,
     query_rows,
     refusal_of,
+    run_sql,
     running_gateway,
     send,
     spend_all,
@@ -137,6 +138,7 @@ async def test_nobody_can_take_a_retrys_money_in_between(engine, app_key):
 
 
 async def test_many_hiccups_at_once_on_one_budget_do_not_wait_for_each_other_forever(engine, app_key):
+    await run_sql(engine, "UPDATE apps SET max_running_requests = 8")
     async with months_change_slowly(engine), running_gateway(providers={"northwind": fails()}) as client:
         answers = await asyncio.gather(*[send(client, app_key) for _ in range(8)])
 
@@ -356,6 +358,7 @@ async def test_after_the_backup_nothing_is_tried_not_even_the_asked_provider_tha
 
 
 async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(engine, key):
+    await run_sql(engine, "UPDATE apps SET max_running_requests = 8")
     together = asyncio.Barrier(8)
 
     class FailsWhenAskedFirst(FakeProvider):
@@ -415,6 +418,16 @@ async def test_written_wrong_at_the_retry_stops_too(engine, key):
 
     assert refusal_of(response) == (400, "bad_request", "bad request: it was written_wrong")
     assert providers["anthropic"].called is False
+
+
+async def test_written_wrong_at_the_backup_of_a_provider_that_is_down_is_not_the_apps_mistake(engine, key):
+    providers = {"openai": FakeProvider(), "anthropic": fails("written_wrong")}
+    async with running_gateway(providers=providers) as client:
+        await mark_down(client, "openai")
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (502, "provider_failed", "provider failed")
+    assert await tries_of(engine) == [("anthropic", "written_wrong", 0)]
 
 
 async def test_written_wrong_at_the_backup_is_a_failure_of_both(engine, key):

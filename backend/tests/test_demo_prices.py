@@ -9,7 +9,15 @@ from app.core.settings import load_settings
 from app.services.budgets import max_request_cost
 from app.services.providers.base import ProviderChunk, ProviderError
 from tests.conftest import TEST_DATABASE_URL
-from tests.helpers import FakeProvider, answers_with, make_settings, running_gateway, send, write_settings_file
+from tests.helpers import (
+    FakeProvider,
+    answers_with,
+    budget_money,
+    make_settings,
+    running_gateway,
+    send,
+    write_settings_file,
+)
 
 PRICES_AND_COSTS = "input_price_per_million, output_price_per_million, real_cost, demo_cost"
 
@@ -106,7 +114,7 @@ async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on
     assert (spent, reserved) == (0, 0)
 
 
-async def test_failed_try_after_writing_words_leaves_both_costs_unknown_on_demo(engine, app_key):
+async def test_failed_try_after_writing_words_has_both_costs_on_demo_and_its_budget_pays_the_demo_one(engine, app_key):
     breaks_off = FakeProvider(ProviderChunk(text="half a"), error=ProviderError("400 unknown role", "written_wrong"))
     async with running_gateway(make_settings(price_list="demo"), {"northwind": breaks_off}) as client:
         response = await send(client, app_key, "Hi")
@@ -115,8 +123,9 @@ async def test_failed_try_after_writing_words_leaves_both_costs_unknown_on_demo(
     async with engine.connect() as conn:
         real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM request_attempts"))).one()
 
-    assert real_cost is None
-    assert demo_cost is None
+    # 1 token in and 2 out, estimated.
+    assert (real_cost, demo_cost) == (Decimal("0.0000009"), Decimal("0.00045"))
+    assert await budget_money(engine, "northwind") == (demo_cost, 0)
 
 
 async def test_no_route_can_change_price_list_while_running():
