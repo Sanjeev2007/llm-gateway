@@ -1,9 +1,23 @@
 """Where an app's limits are checked: after the key, with the app's row locked, before the budget."""
+from datetime import datetime, timedelta
+
+import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.errors import too_many_requests
-from tests.helpers import budget_money, query_rows, running_gateway, send
+from app.core.key_lock import make_key
+from scripts.seed import seed
+from tests.helpers import (
+    StoppedClock,
+    budget_money,
+    query_rows,
+    refusal_of,
+    run_sql,
+    running_gateway,
+    save_key,
+    send,
+)
 
 
 async def _is_locked(engine, query) -> bool:
@@ -49,3 +63,112 @@ async def test_a_request_over_a_limit_is_refused_and_nothing_is_reserved(engine,
     assert await query_rows(engine, saved) == [(code, "refused", "too many requests: requests per minute", None)]
     assert await query_rows(engine, "SELECT id FROM request_attempts") == []
     assert await budget_money(engine, "northwind") == (0, 0)
+
+
+# --- Task 74: requests per minute ---
+
+# Today's, because the seeded app has a budget for this month.
+NOON = datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
+
+
+@pytest.fixture
+async def client(app_key):
+    """A gateway whose clock stands still at noon until a test moves it."""
+    async with running_gateway() as running:
+        running.app.state.clock = StoppedClock(NOON)
+        yield running
+
+
+def _wait_until(client, seconds):
+    """Move the gateway's clock to this many seconds after noon."""
+    client.app.state.clock.time = NOON + timedelta(seconds=seconds)
+
+
+async def _set_limits(engine, **limits):
+    await run_sql(engine, f"UPDATE apps SET {', '.join(f'{name} = {limit}' for name, limit in limits.items())}")
+
+
+async def _send_at(client, key, *moments):
+    """Send one request at each of these moments, in seconds after noon. Gives the last answer."""
+    for seconds in moments:
+        _wait_until(client, seconds)
+        answer = await send(client, key)
+    return answer
+
+
+def _over(which, seconds):
+    """What an app gets over a limit per minute: number, type, message, hint and Retry-After."""
+    wait = "1 second" if seconds == 1 else f"{seconds} seconds"
+    message = f"too many requests: {which} per minute"
+    return 429, "too_many_requests", message, f"Try again in {wait}.", str(seconds)
+
+
+def _limit_refusal_of(answer):
+    return *refusal_of(answer), answer.json()["error"]["hint"], answer.headers["Retry-After"]
+
+
+async def test_the_4th_request_in_a_minute_is_refused_with_a_limit_of_3(client, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=3)
+    assert (await _send_at(client, app_key, 0, 10, 20)).status_code == 200
+    money = await budget_money(engine, "northwind")
+
+    assert _limit_refusal_of(await _send_at(client, app_key, 48)) == _over("requests", 12)
+    assert await budget_money(engine, "northwind") == money
+
+
+async def test_after_the_time_it_was_told_the_app_gets_an_answer(client, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=3)
+    await _send_at(client, app_key, 0, 10, 20)
+
+    # Rounded up, so that whoever waits that long isn't refused again.
+    assert _limit_refusal_of(await _send_at(client, app_key, 59.5)) == _over("requests", 1)
+    assert (await _send_at(client, app_key, 60)).status_code == 200
+    assert _limit_refusal_of(await _send_at(client, app_key, 61)) == _over("requests", 9)
+
+
+async def test_refused_requests_do_not_count(client, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=1)
+    assert (await _send_at(client, app_key, 0, 15, 30, 45)).status_code == 429
+    assert (await _send_at(client, app_key, 60)).status_code == 200
+
+
+async def test_failed_requests_count(client, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=1)
+    client.app.state.providers["northwind"].mode = "written_wrong"
+    await send(client, app_key)
+
+    assert _limit_refusal_of(await send(client, app_key)) == _over("requests", 60)
+
+
+async def test_another_app_still_gets_answers(client, engine, app_key):
+    other_key = await seed(engine, "Other")
+    await _set_limits(engine, max_requests_per_minute=1)
+    await send(client, app_key)
+
+    assert (await send(client, app_key)).status_code == 429
+    assert (await send(client, other_key)).status_code == 200
+
+
+async def test_a_new_key_does_not_start_a_new_minute(client, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=1)
+    await send(client, app_key)
+    await run_sql(engine, "UPDATE gateway_keys SET is_cancelled = true")
+    new_key = make_key()
+    await save_key(engine, 1, new_key)
+
+    assert (await send(client, new_key)).status_code == 429
+
+
+async def test_a_lowered_limit_says_when_enough_requests_are_a_minute_old(client, engine, app_key):
+    await _send_at(client, app_key, 0, 10, 20, 30)
+    await _set_limits(engine, max_requests_per_minute=2)
+
+    # Below 2 only once the one from second 20 is gone too.
+    assert _limit_refusal_of(await _send_at(client, app_key, 40)) == _over("requests", 40)
+
+
+async def test_a_clock_put_back_does_not_block_the_app(client, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=1)
+    await _send_at(client, app_key, 3600)
+
+    assert (await _send_at(client, app_key, 0)).status_code == 200
