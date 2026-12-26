@@ -232,7 +232,7 @@ async def test_every_sentence_is_its_template_filled_in_and_the_search_finds_it(
             made="3 Dec 2026, 09:05",
         ))
 
-    assert await said(client) == (sentences, 23)
+    assert await said(client) == (sentences, 26)
     for sentence in sentences:
         holding = [other for other in sentences if sentence.lower() in other.lower()]
         assert await said(client, search=sentence.upper()) == (holding, len(holding)), sentence

@@ -1,4 +1,5 @@
-"""Tasks 118 to 123: each migration to the new table format, on a filled database in the old one.
+"""Tasks 118 to 123: each migration to the new table format, on a filled database in the old one. And the migrations
+after them, on the database those made.
 
 The tests follow the database from step to step, so their order in this file matters: first a migration that fails
 and has to leave everything as it was, then the same one for real, then what it made.
@@ -844,13 +845,27 @@ async def test_123_every_record_keeps_its_id_values_and_moment(after_123, conn):
     )
 
 
-async def test_123_every_record_says_what_it_said_with_todays_names(after_123, conn):
-    """All 23 actions. 2 and 8 are about two people called Sam, and 3 and 11 about Zoë before her new name."""
+# Today's sentences are made with today's actions, so the database needs them all.
+STEP_0019 = "0019_phase_2_audit_actions"
+ACTIONS_OF_0019 = {"password_reset", "limit_changed", "default_model_changed"}
+
+
+@pytest.fixture(scope="module")
+def after_0019(after_123):
+    """The filled database after the step. Gives the rows of every table before it."""
+    before = _run(_rows_of_every_table)
+    _migrate(STEP_0019)
+    return before
+
+
+async def test_123_every_record_says_what_it_said_with_todays_names(after_0019, conn):
+    """All 23 actions that there were. 2 and 8 are about two people called Sam, and 3 and 11 about Zoë before her new
+    name."""
     made = datetime(2026, 12, 10, 10, 0, tzinfo=UTC).astimezone()
     app, cafe, pilot = "Survey chat", "Café & Söhne's {bot}", 'Old: "pilot" (50%)'
     sam, zoe = "Sam (Sam.New@Example.com)", "Zoë O'Neil (zoe@example.com)"
     rows = (await conn.execute(audit_rows().order_by(AuditRecord.id))).all()
-    assert {row.action for row in rows} == set(ACTIONS)
+    assert {row.action for row in rows} == set(ACTIONS) - ACTIONS_OF_0019
     said = [describe_record(row) for row in rows]
     assert [(record["id"], record["who"], record["what"]) for record in said] == [
         (1, "Raj", f"Added {app}"),
@@ -919,3 +934,18 @@ async def test_123_a_record_cannot_be_changed_or_deleted_any_more(after_123, con
 async def test_123_a_record_only_points_at_something_that_is_there(after_123, conn, link):
     with pytest.raises(DBAPIError, match=f"audit_records_{link}_fkey"):
         await conn.execute(text(f"INSERT INTO audit_records (action, {link}) VALUES ('app_added', 999)"))
+
+
+# --- Phase 2's first commit: three more audit actions ---
+
+
+async def test_0019_every_row_stays(after_0019, conn):
+    now = await _rows_of_every_table(conn)
+    del now["alembic_version"], after_0019["alembic_version"]
+    assert now == after_0019
+
+
+@pytest.mark.parametrize("action", sorted(ACTIONS_OF_0019))
+async def test_0019_a_record_can_have_a_new_action(after_0019, conn, action):
+    await conn.execute(text(f"INSERT INTO audit_records (action) VALUES ('{action}')"))
+    assert await _query(conn, f"SELECT count(*) FROM audit_records WHERE action = '{action}'") == [(1,)]
