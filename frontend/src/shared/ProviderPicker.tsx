@@ -25,8 +25,13 @@ export function useProvider(page: string) {
 }
 
 /** Under the picks, while a provider is picked. They're most of what's refused, so a low "refused" would mislead. */
-export function NotCounted() {
-  return <p className="faint">Requests refused before any provider was called aren't in these numbers.</p>;
+export function NotCounted({ model }: { model?: string }) {
+  return (
+    <p className="faint">
+      Requests refused before any provider was called aren't in these numbers.
+      {model && " Tries that failed before any words count only for the provider, not for a model."}
+    </p>
+  );
 }
 
 interface PickerProps {

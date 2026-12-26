@@ -102,8 +102,9 @@ export function useNews<Shown extends LiveMap>(
         changes++; // another app may join the map
         loadMore(async () => news, withNews);
       }
-      if (news.requests.length) {
-        const started = news.requests.map((request, i) => ({ ...request, wait: i * APART_MS }));
+      const drawn = news.requests.filter((request) => !request.no_dot);
+      if (drawn.length) {
+        const started = drawn.map((request, i) => ({ ...request, wait: i * APART_MS }));
         setDots((dots) => newestOf([...dots, ...started], held.current));
       }
     }

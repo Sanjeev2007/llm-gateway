@@ -8,7 +8,7 @@ import { appUsageLink } from "../shared/appUsageLink";
 import { counted, formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { formatWholePercent } from "../shared/formatPercent";
-import { MEASURES } from "../shared/measures";
+import { mapOf, MEASURES } from "../shared/measures";
 import { PROVIDER_LABELS } from "../shared/providers";
 import { toned } from "../shared/metal/tones";
 import type { Act } from "../shared/useAct";
@@ -367,7 +367,7 @@ export function LiveMapBands({ dots, onArrived, onHold, isAdmin, act, ...traffic
   ]).get(pointed ?? "");
 
   function atRest() {
-    if (!total.value) return MEASURES[measure].none(traffic.model ?? (provider && PROVIDER_LABELS[provider]));
+    if (!total.value) return MEASURES[measure].none(mapOf(measure, provider, traffic.model));
     if (!own.length) return "Point at a band for its numbers.";
     const share = (sum(own.map((app) => app.value)) / total.value) * 100;
     return (

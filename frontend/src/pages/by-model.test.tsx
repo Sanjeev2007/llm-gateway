@@ -118,32 +118,55 @@ describe("the pick of a model", () => {
     expect(callsTo(fetch, csv)).toHaveLength(1);
   });
 
-  it("is what the Live map and its news are asked for", async () => {
-    const view = "measure=requests&timeframe=day&provider=northwind&model=northwind-2";
-    const news = "/api/live-map/news?after=0&provider=northwind&model=northwind-2";
-    const map = answer({
+  const map = (measure: string) =>
+    answer({
       price_list: "real",
-      tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "0.00", budget: "0.00" } },
+      tiles: { requests_per_minute: null, answered: null, reply_time: null, spent: { amount: "1.00", budget: "9.00" } },
       apps: [{ id: 7, name: "Pilot", requests: 3, refused: 0, failed: 0, blocked: null }],
       more_blocked: 0,
       other_apps: [],
-      gateway: { running: 0, requests: 3, refused: 0, unknown_key: 0 },
+      gateway: { running: 0, requests: measure === "requests" ? 3 : 0, refused: 0, unknown_key: 0, amount: "0.00" },
       providers: [],
     });
+
+  async function openMap(measure: string, news: object[] = []) {
+    const view = `measure=${measure}&timeframe=day&provider=northwind&model=northwind-2`;
+    const asked = "/api/live-map/news?provider=northwind&model=northwind-2";
+    const answered = { last: 1, awaited: [], blocked: [], providers: {} };
     const fetch = gateway({
       "/api/me": [answer(ADMIN)],
       "/api/providers": [PROVIDERS],
-      [`/api/live-map?${view}`]: [map],
-      [news]: [answer({ last: 0, awaited: [], requests: [], blocked: [], providers: {} })],
+      [`/api/live-map?${view}`]: [map(measure)],
+      [asked]: [answer({ ...answered, requests: news })],
+      "/api/live-map/news?after=1&provider=northwind&model=northwind-2": [answer({ ...answered, requests: [] })],
     });
-    await open("/?bands=requests&timeframe=day&provider=northwind&model=northwind-2");
-    await pass(3_000);
+    await open(`/?bands=${measure}&timeframe=day&provider=northwind&model=northwind-2`);
+    return { fetch, asked, view };
+  }
 
-    expect(callsTo(fetch, news)).toHaveLength(1);
+  it("is what the Live map and its news are asked for", async () => {
+    const { fetch, asked } = await openMap("requests");
+
+    expect(callsTo(fetch, asked)).toHaveLength(1);
     expect(screen.getByRole("link", { name: /Pilot/ })).toHaveAttribute(
       "href",
       "/apps/7?timeframe=day&provider=northwind&model=northwind-2"
     );
+    expect(screen.getByText(/count only for the provider, not for a model/)).toBeInTheDocument();
+  });
+
+  it("says that the map's money of this month is the whole provider's", async () => {
+    await openMap("budget");
+    expect(screen.getByText("Spent this month, all of Northwind AI")).toBeInTheDocument();
+    expect(screen.getByText("No budgets for Northwind AI yet.")).toBeInTheDocument();
+  });
+
+  it("draws no dot for another model's request, and reads the numbers again", async () => {
+    const other = { code: "a1", app_id: 7, providers: ["northwind"], status: "failed", no_dot: true };
+    const { fetch, view } = await openMap("requests", [other]);
+    expect(document.querySelectorAll(".dot")).toHaveLength(0);
+    await pass(20_000);
+    expect(callsTo(fetch, `/api/live-map?${view}`).length).toBeGreaterThan(1);
   });
 });
 
@@ -168,7 +191,7 @@ describe("requests grouped by model", () => {
       "/api/requests": [nothing],
       "/api/requests/groups?by=model": [groups],
       "/api/requests?provider=northwind&model=northwind-2": [nothing],
-      "/api/requests?provider=northwind&model=none": [nothing],
+      "/api/requests?provider=northwind&model=": [nothing],
       "/api/requests?provider=none": [nothing],
     });
     await open("/requests");
@@ -186,7 +209,7 @@ describe("requests grouped by model", () => {
       await pass();
     }
     expect(callsTo(fetch, "/api/requests?provider=northwind&model=northwind-2")).toHaveLength(1);
-    expect(callsTo(fetch, "/api/requests?provider=northwind&model=none")).toHaveLength(1);
+    expect(callsTo(fetch, "/api/requests?provider=northwind&model=")).toHaveLength(1);
     expect(callsTo(fetch, "/api/requests?provider=none")).toHaveLength(1);
     expect(screen.getAllByRole("cell", { name: "No requests match" })).toHaveLength(3);
   });

@@ -1,7 +1,7 @@
 """What's new since an open Live map last asked. Every open one asks every 3 seconds, so this has to stay quick."""
 from itertools import groupby
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, true
 from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -33,7 +33,10 @@ async def _requests_over(
     session: AsyncSession, after: int, awaited: list[int], provider: str | None, model: str | None
 ) -> list[dict]:
     """The newest requests that are over since then, the oldest first. "providers" are those it went to, in order: one
-    that was tried again straight away is there once. With a provider or a model only requests that went there."""
+    that was tried again straight away is there once. With a provider only requests that went there.
+
+    With a model, one that didn't go to it has "no_dot". It's told all the same: a try that fails before any words
+    loses its model, and the map counted it while it ran."""
     is_new = or_(Request.id > after, Request.id.in_(awaited))
     tried = (
         select(array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id)))
@@ -41,11 +44,13 @@ async def _requests_over(
         .where(RequestAttempt.request_id == Request.id)
         .scalar_subquery()
     )
+    of_model = tried_at(provider, model) if model else true()
     newest = (
-        select(Request.request_code, Request.status, GatewayKey.app_id, tried.label("tried"))
+        select(Request.request_code, Request.status, GatewayKey.app_id, tried.label("tried"), of_model.label("dot"))
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
-        .where(is_new, Request.status != "started", *([tried_at(provider, model)] if provider or model else []))
-        .order_by(Request.id.desc())
+        .where(is_new, Request.status != "started", *([tried_at(provider)] if provider else []))
+        # The picked model's first, so that others don't take their places.
+        .order_by(*([of_model.desc()] if model else []), Request.id.desc())
         .limit(SHOWN)
     )
     return [
@@ -55,6 +60,7 @@ async def _requests_over(
             "providers": [name for name, _ in groupby(request.tried or [])],
             "status": request.status,
         }
+        | ({} if request.dot else {"no_dot": True})
         for request in reversed((await session.execute(newest)).all())
     ]
 

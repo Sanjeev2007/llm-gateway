@@ -52,7 +52,7 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
     const { report } = page.data;
     return (
       <>
-        {page.data.provider && <NotCounted />}
+        {page.data.provider && <NotCounted model={page.data.model} />}
         {report.total.requests ? (
           <>
             <UsageTiles

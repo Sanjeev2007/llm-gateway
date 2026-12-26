@@ -78,9 +78,9 @@ async def test_the_csv_follows_the_model(admin):
 
 
 async def test_a_models_name_from_the_address_cant_break_the_csvs_name(admin):
-    answer = await admin.get('/api/usage.csv?model=a"b%0D%0Ac%E2%82%AC')
+    answer = await admin.get('/api/usage.csv?provider=northwind&model=a"b%0D%0Ac%E2%82%AC')
     assert answer.status_code == 200
-    assert answer.headers["Content-Disposition"].endswith('-abc.csv"')
+    assert answer.headers["Content-Disposition"].endswith('-northwind-abc.csv"')
 
 
 @pytest.mark.parametrize("path", ["/api/usage", "/api/live-map", "/api/requests", "/api/live-map/news"])
@@ -109,7 +109,7 @@ async def test_a_try_without_words_counts_for_its_provider_and_for_no_model(admi
     groups = (await _get(admin, "/api/requests/groups?by=model"))["groups"]
     assert {"provider": "openai", "model": None, "requests": 1} in groups
     assert sum(group["requests"] for group in groups) == 7
-    assert (await _get(admin, "/api/requests?provider=openai&model=none"))["count"] == 1
+    assert (await _get(admin, "/api/requests?provider=openai&model="))["count"] == 1
     assert (await _get(admin, "/api/usage?provider=northwind"))["total"]["failed"] == 1
     assert (await _get(admin, "/api/usage?provider=northwind&model=northwind-1"))["total"]["failed"] == 0
 
@@ -131,6 +131,23 @@ async def test_a_request_answered_by_another_model_counts_under_both_with_each_o
     assert (one["total"]["requests"], one["total"]["tokens_in"]) == (2, 20)
 
 
+@pytest.mark.parametrize(
+    "address",
+    [
+        "/api/usage?",
+        "/api/usage.csv?",
+        "/api/apps/1/usage?",
+        "/api/live-map?",
+        "/api/live-map/news?",
+        "/api/apps?others=true&",
+        "/api/requests?",
+    ],
+)
+async def test_a_model_without_its_provider_is_refused(admin, address):
+    answer = await admin.get(f"{address}model=northwind-1")
+    assert (answer.status_code, answer.json()["error"]["message"]) == (400, "model: needs a provider")
+
+
 @pytest.mark.parametrize("measure", ["budget", "spent", "requests"])
 async def test_the_live_map_of_one_model(admin, measure):
     admin.app.state.providers["northwind"] = NorthwindProvider()  # the map shows its mode
@@ -140,7 +157,8 @@ async def test_the_live_map_of_one_model(admin, measure):
 
     assert [each["gateway"]["requests"] for each in (one, two, provider)] == [2, 3, 5]
     [north] = two["providers"]
-    assert (north["answered"], north["models"]) == (3, ["northwind-2"])
+    all_of_them = ["northwind-1", "northwind-2"]  # a budget is the provider's
+    assert (north["answered"], north["models"]) == (3, all_of_them if measure == "budget" else ["northwind-2"])
     [app] = two["apps"]
     assert app["requests"] == 3
     if measure == "spent":
@@ -148,15 +166,30 @@ async def test_the_live_map_of_one_model(admin, measure):
         assert parts == Decimal(provider["gateway"]["amount"])
 
 
-async def test_the_live_maps_news_and_other_apps_follow_the_model(admin, app_key):
+async def test_the_news_of_a_model_draws_only_its_requests_and_tells_every_other(admin, app_key):
     start = await _get(admin, "/api/live-map/news")
-    for model in ("northwind-1", "northwind-2"):
+    admin.app.state.providers |= {"northwind": TakesTurns(ANSWERS, ANSWERS, FAILS), "openai": FAILS}
+    for model in ("northwind-1", "northwind-2", "northwind-1"):
         await send(admin, app_key, model=model)
-    news = await _get(
-        admin, f"/api/live-map/news?after={start['last']}&provider=northwind&model=northwind-2"
-    )
-    assert len(news["requests"]) == 1
 
+    news = await _get(admin, f"/api/live-map/news?after={start['last']}&provider=northwind&model=northwind-1")
+    # The last one failed without words, so it's no model's now: the map that counted it running has to hear of it.
+    assert sorted((each["status"], each.get("no_dot", False)) for each in news["requests"]) == [
+        ("done", False),
+        ("done", True),
+        ("failed", True),
+    ]
+
+
+async def test_the_budgets_of_a_models_map_are_the_providers(admin):
+    admin.app.state.providers["northwind"] = NorthwindProvider()
+    path = "/api/live-map?provider=northwind&model=northwind-2&measure="
+    [budget] = (await _get(admin, f"{path}budget"))["providers"]
+    [spent] = (await _get(admin, f"{path}spent"))["providers"]
+    assert (budget["models"], spent["models"]) == (["northwind-1", "northwind-2"], ["northwind-2"])
+
+
+async def test_the_live_maps_other_apps_follow_the_model(admin):
     others = "/api/apps?others=true&measure=requests&provider=northwind&model="
     # The one app has its own band on every map, so there's no other.
     assert (await _get(admin, f"{others}northwind-2"))["apps"] == []

@@ -20,7 +20,13 @@ function spentOfBudget({ amount, budget }: LiveMapTiles["spent"]) {
   return `${formatWholePercent(share)}% of ${formatMoney(budget)} budget`;
 }
 
-export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }) {
+interface TilesProps {
+  tiles: LiveMapTiles;
+  before: string;
+  allOf?: string; // with a model picked, its provider: money of a budget month isn't split by model
+}
+
+export function Tiles({ tiles, before, allOf }: TilesProps) {
   const { requests_per_minute: rate, answered, reply_time: replyTime, spent } = tiles;
 
   return (
@@ -69,7 +75,7 @@ export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }
             ))}
           note={replyTime && `median ${formatTook(replyTime.median_ms)}`}
         />
-        <Tile label="Spent this month" value={formatMoney(spent.amount)} under={spentOfBudget(spent)} />
+        <Tile label={allOf ? `Spent this month, all of ${allOf}` : "Spent this month"} value={formatMoney(spent.amount)} under={spentOfBudget(spent)} />
       </div>
     </div>
   );

@@ -37,6 +37,7 @@ import { useAct } from "../shared/useAct";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
 import { APP_FIELDS } from "../shared/searchFields";
 import { NotCounted, ProviderPicker, useProvider } from "../shared/ProviderPicker";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { TimeframePicker, useTimeframe } from "../shared/TimeframePicker";
 import { Unreachable } from "../shared/Unreachable";
 import { useKeptAddress } from "../shared/useKept";
@@ -122,9 +123,13 @@ export default function LiveMapPage({ role, alerts, onOpenAlerts }: LiveMapProps
           <NoApps isAdmin={role === "admin"} />
         ) : (
           <>
-            {page.data.provider && <NotCounted />}
+            {page.data.provider && <NotCounted model={page.data.model} />}
             {page.data.price_list === "demo" && <DemoTag />}
-            <Tiles tiles={page.data.tiles} before={words.before} />
+            <Tiles
+              tiles={page.data.tiles}
+              before={words.before}
+              allOf={page.data.model && PROVIDER_LABELS[page.data.provider!]}
+            />
             <Traffic
               {...page.data}
               words={words}

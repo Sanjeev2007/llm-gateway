@@ -198,7 +198,7 @@ function filterOf(group: RequestGroup): RequestFilter {
   const provider = group.provider ?? "none";
   // Without a provider there's no model to narrow by.
   if (!group.provider || group.model === undefined) return { provider };
-  return { provider, model: group.model ?? "none" };
+  return { provider, model: group.model ?? "" }; // "": a last try without one
 }
 
 const keyOf = (group: RequestGroup) => Object.entries(filterOf(group)).join(" ");

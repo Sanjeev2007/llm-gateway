@@ -368,7 +368,8 @@ async def describe_live_map(
             | nothing
             | tries.get(provider["name"], {})
             | by_provider.get(provider["name"], {})
-            | ({"models": [view.model]} if view.model else {})
+            # A budget is the provider's, so on its map the models under it stay all of them.
+            | ({"models": [view.model]} if view.model and view.measure != "budget" else {})
             for provider in await describe_providers(session, settings, providers)
             if view.provider in (None, provider["name"])
         ],

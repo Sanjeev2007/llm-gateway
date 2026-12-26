@@ -219,6 +219,7 @@ export interface NewRequest {
   app_id: number | null;
   providers: Provider[];
   status: Exclude<RequestStatus, "started">;
+  no_dot?: true; // with a model picked, one that didn't go to it: only the numbers are read again
 }
 
 // `requests`: the 5 newest that ended since the question before, the oldest first. The next question goes on from

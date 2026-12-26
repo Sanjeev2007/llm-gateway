@@ -129,14 +129,14 @@ def _is_last(attempt) -> ColumnElement[bool]:
 
 def of_provider(name: str | None, model: str | None = None) -> ColumnElement[bool]:
     """A request whose provider, the one tried last, is this one. None: no provider was tried. With a model, that
-    try's model is this one too, and "none" is a try without one."""
+    try's model is this one too, and an empty name, which no model has, is a try without one."""
     last = aliased(RequestAttempt)
     of_request = exists().where(last.request_id == Request.id)
     if name is None:
         return ~of_request
     of_last = [last.ai_provider_id == provider_id(name), _is_last(last)]
     if model is not None:
-        of_last.append(last.model_name.is_(None) if model == "none" else last.model_name == model)
+        of_last.append(last.model_name == model if model else last.model_name.is_(None))
     return of_request.where(*of_last)
 
 
