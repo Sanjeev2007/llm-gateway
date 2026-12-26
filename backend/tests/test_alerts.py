@@ -1,11 +1,14 @@
-"""Task 88: what's wrong now, for the notification center."""
+"""Tasks 88 and 168: what's wrong now, for the notification center."""
 from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
+from app.core.errors import LIMIT_REASONS
 from tests.helpers import (
     StoppedClock,
+    add_unusable_key,
+    another_browser,
     local,
     queries_of,
     query_rows,
@@ -264,3 +267,172 @@ async def test_an_apps_page_marks_its_budgets_in_warning(admin, viewer, engine):
 
     await _set_budget(engine, months=[(NEVER_USED_SINCE, 0)])
     assert (await marks(admin))["northwind"] is True
+
+
+# --- Task 168: providers, apps at their limit and people waiting ---
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic"])  # Northwind AI has no outage switch
+async def test_a_provider_thats_marked_down_is_in_the_list_until_its_up(admin, viewer, provider):
+    await admin.post(f"/api/providers/{provider}/down")
+    down = {"key": f"provider_down:{provider}", "kind": "provider_down", "provider": provider}
+    for browser in (admin, viewer):
+        assert await _alerts(browser) == {"alerts": [down], "more": 0}
+
+    await admin.post(f"/api/providers/{provider}/up")
+    assert await _alerts(admin) == {"alerts": [], "more": 0}
+
+
+async def _fail_at_northwind(admin, app_key):
+    """5 requests whose try at Northwind fails. Its backup is OpenAI's model, where the app has no budget."""
+    await admin.put("/api/providers/northwind/mode", json={"mode": "too_many_requests"})
+    for _ in range(5):
+        await send(admin, app_key)
+    await admin.put("/api/providers/northwind/mode", json={"mode": "normal"})
+
+
+FAILING = {"key": "provider_failing:northwind", "kind": "provider_failing", "provider": "northwind"}
+
+
+async def test_a_provider_that_keeps_failing_is_in_the_list_until_it_answers_again(admin, viewer, app_key):
+    await _fail_at_northwind(admin, app_key)
+    for browser in (admin, viewer):
+        assert await _alerts(browser) == {"alerts": [FAILING], "more": 0}
+
+    assert (await send(admin, app_key)).status_code == 200
+    assert await _alerts(admin) == {"alerts": [], "more": 0}
+
+
+async def test_a_provider_thats_marked_down_doesnt_also_keep_failing(admin, engine, app_key):
+    await _fail_at_northwind(admin, app_key)
+    # As if the 5 failed tries were at OpenAI, which can be marked down.
+    await run_sql(engine, "UPDATE request_attempts SET ai_provider_id = (SELECT id FROM ai_providers WHERE name = 'openai')")
+    assert await _kinds(admin) == ["provider_failing"]
+
+    await admin.post("/api/providers/openai/down")
+    assert await _kinds(admin) == ["provider_down"]
+
+
+def _at_limit(app_id, name, limit):
+    app = {"id": app_id, "name": name}
+    return {"key": f"app_limited:{app_id}", "kind": "app_limited", "app": app, "limit": limit}
+
+
+async def _limit(engine, column, value):
+    await run_sql(engine, f"UPDATE apps SET {column} = :v WHERE id = 1", v=value)
+
+
+@pytest.mark.parametrize(
+    ("column", "limit"),
+    [
+        ("max_requests_per_minute", "requests_per_minute"),
+        ("max_tokens_per_minute", "tokens_per_minute"),
+        ("max_running_requests", "max_running"),
+    ],
+)
+async def test_an_app_thats_refused_for_a_limit_is_in_the_list_with_that_limit(admin, engine, app_key, column, limit):
+    await _limit(engine, column, 1)
+    assert (await send(admin, app_key)).status_code == 200
+    # As if the request still ran, for the limit of requests at once.
+    if limit == "max_running":
+        await run_sql(engine, "UPDATE requests SET status = 'started'")
+    assert await _kinds(admin) == []
+
+    assert (await send(admin, app_key)).status_code == 429
+    assert await _alerts(admin) == {"alerts": [_at_limit(1, "Survey chat", limit)], "more": 0}
+
+
+async def test_it_stays_for_5_minutes_after_the_last_refusal_also_when_one_gets_through(admin, engine, app_key):
+    clock = admin.app.state.clock
+    await _limit(engine, "max_requests_per_minute", 1)
+    await send(admin, app_key)
+    assert (await send(admin, app_key)).status_code == 429
+
+    clock.time = NOW + timedelta(minutes=2)
+    assert (await send(admin, app_key)).status_code == 200
+    clock.time = NOW + timedelta(minutes=5)
+    assert await _kinds(admin) == ["app_limited"]
+    clock.time += timedelta(seconds=1)
+    assert await _kinds(admin) == []
+
+
+async def test_it_names_the_newest_limit(admin, engine, app_key):
+    await _limit(engine, "max_requests_per_minute", 1)
+    await send(admin, app_key)
+    await send(admin, app_key)
+
+    admin.app.state.clock.time = NOW + timedelta(seconds=1)
+    await _limit(engine, "max_requests_per_minute", 60)
+    await _limit(engine, "max_tokens_per_minute", 1)
+    assert (await send(admin, app_key)).status_code == 429
+    assert await _alerts(admin) == {"alerts": [_at_limit(1, "Survey chat", "tokens_per_minute")], "more": 0}
+
+
+async def _add_refused(engine, *app_names, reason=LIMIT_REASONS[0]):
+    """An app for each name, with a key and one request of just now."""
+    for name in app_names:
+        app_id = await run_sql(engine, "INSERT INTO apps (name) VALUES (:n) RETURNING id", n=name)
+        await run_sql(
+            engine,
+            "INSERT INTO requests (request_code, gateway_key_id, status, status_reason, prompt, created_at)"
+            " VALUES (gen_random_uuid()::text, :k, 'refused', :r, 'Hi', :t)",
+            k=await add_unusable_key(engine, app_id),
+            r=reason,
+            t=NOW,
+        )
+
+
+async def test_only_a_refusal_for_a_limit_of_an_app_that_isnt_deleted_counts(admin, engine):
+    await _add_refused(engine, "Poor", reason="over budget for OpenAI")
+    await _add_refused(engine, "Gone")
+    await run_sql(engine, "UPDATE apps SET is_deleted = true WHERE name = 'Gone'")
+    assert await _kinds(admin) == []
+
+
+async def test_apps_at_their_limit_are_by_name_and_no_slower_when_there_are_more(admin, engine):
+    await _add_refused(engine, "Beta", "alpha")
+    assert [alert["app"]["name"] for alert in (await _alerts(admin))["alerts"]] == ["alpha", "Beta"]
+
+    few = await queries_of(admin, _alerts)
+    await _add_refused(engine, *(f"App {number}" for number in range(20)))
+    assert len(await queries_of(admin, _alerts)) == len(few)
+
+
+async def test_who_waits_for_approval_is_in_the_list_for_admins_only(admin, viewer):
+    async with another_browser(admin) as sam, another_browser(admin) as kim:
+        await sign_up(sam, "Sam", "sam@example.com")
+        one = {"key": "waiting", "kind": "waiting", "waiting": 1}
+        assert await _alerts(admin) == {"alerts": [one], "more": 0}
+        assert await _alerts(viewer) == {"alerts": [], "more": 0}
+
+        # The same key: the bell sees from the number that more wait.
+        await sign_up(kim, "Kim", "kim@example.com")
+        assert await _alerts(admin) == {"alerts": [one | {"waiting": 2}], "more": 0}
+
+    await admin.post("/api/people/approve", json={"username": "Sam"})
+    await admin.post("/api/people/reject", json={"username": "Kim"})
+    assert await _alerts(admin) == {"alerts": [], "more": 0}
+
+
+async def test_providers_come_first_then_apps_at_their_limit_budgets_and_people(admin, engine):
+    await _add_apps(engine, "Stopped", starts_on=NEVER_USED_SINCE, spent=0)
+    await _add_apps(engine, "Low")
+    await _add_refused(engine, "Flood")
+    await admin.post("/api/providers/anthropic/down")
+    async with another_browser(admin) as sam:
+        await sign_up(sam, "Sam", "sam@example.com")
+
+    assert await _kinds(admin) == ["provider_down", "app_limited", "low_budget", "top_ups_stopped", "waiting"]
+
+
+async def test_the_50_and_the_rest_are_of_all_kinds_together(admin, engine):
+    await _add_refused(engine, *(f"Flood {number:02}" for number in range(30)))
+    await _add_apps(engine, *(f"Low {number:02}" for number in range(30)))
+    await admin.post("/api/providers/openai/down")
+    async with another_browser(admin) as sam:
+        await sign_up(sam, "Sam", "sam@example.com")
+
+    found = await _alerts(admin)
+    kinds = [alert["kind"] for alert in found["alerts"]]
+    assert kinds == ["provider_down"] + ["app_limited"] * 30 + ["low_budget"] * 19
+    assert found["more"] == 12  # 11 budgets and the person
