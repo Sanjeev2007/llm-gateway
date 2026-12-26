@@ -352,7 +352,7 @@ async def describe_live_map(
     gateway, tiles = await _traffic(session, view)
     all_money, by_provider = await _amounts(session, view)
     states = await provider_states(session, view.now)
-    since = await states_since(session, states)
+    since = await states_since(session, states, view.now)
     nothing = {"answered": 0, "failed": 0} | ({"amount": "0.00"} if all_money else {})
     return {
         "price_list": settings.price_list,

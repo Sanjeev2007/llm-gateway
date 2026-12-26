@@ -1,7 +1,7 @@
 // The box that a click on a provider opens: its state, since when, and an admin's "Mark down" or "Mark up". Northwind
 // AI's has only its mode. There's one box, and each provider's row opens it.
 import { Popover, PopoverContent, PopoverTitle, type createPopoverController } from "@ui-sdk/react/popover";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getProviders, type LiveMap, type Provider } from "../../api";
 import { formatWhen } from "../../shared/formatWhen";
 import { MODE_WORDS } from "../../shared/providers";
@@ -33,9 +33,18 @@ export function ProviderBox({ controller, providers, wordsId, isAdmin, act }: Pr
   // Whose box it is: the row that was clicked last says.
   const [name, setName] = useState<Provider>();
   const provider = providers.find((provider) => provider.name === name);
+  // The map was loaded again without this provider.
+  const gone = name !== undefined && !provider;
+  useEffect(() => {
+    if (gone) controller.setOpen(false);
+  }, [gone, controller]);
 
   return (
-    <Popover controller={controller} onPayloadChange={(payload) => setName(payload as Provider | undefined)}>
+    <Popover
+      controller={controller}
+      modal="trap-focus" // else Tab past its end drops the focus, and a keyboard user loses their place
+      onPayloadChange={(payload) => setName(payload as Provider | undefined)}
+    >
       <PopoverContent className="provider-box" align="end" anchor={name && document.getElementById(wordsId(name))}>
         {provider && <Inside key={provider.name} provider={provider} isAdmin={isAdmin} act={act} />}
       </PopoverContent>
@@ -43,11 +52,17 @@ export function ProviderBox({ controller, providers, wordsId, isAdmin, act }: Pr
   );
 }
 
+function sinceInWords(state: Shown["state"], since: string) {
+  // The gateway doesn't look further back for when a failing began.
+  if (state === "failing" && Date.now() - Date.parse(since) > 60 * 60 * 1000) return "For over an hour";
+  // Up: when it was last marked up. It may have been failing for a while since, so it isn't "up since".
+  return `${state === "up" ? "Marked up" : "Since"} ${formatWhen(since)}`;
+}
+
 function Inside({ provider, isAdmin, act }: { provider: Shown; isAdmin: boolean; act: Act }) {
   const { label, mode, state, since } = provider;
   const { words, tone } = stateOf(provider);
-  // Up: when it was last marked up. It may have been failing for a while since, so it isn't "up since".
-  const sinceWords = since && `${state === "up" ? "Marked up" : "Since"} ${formatWhen(since)}`;
+  const sinceWords = since && sinceInWords(state, since);
 
   return (
     <>

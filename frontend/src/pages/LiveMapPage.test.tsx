@@ -1806,7 +1806,6 @@ describe("the Live map's box of a provider", () => {
   it.each([
     ["up", "Up", "Marked up 20 Dec 14:05"],
     ["down", "Marked down", "Since 20 Dec 14:05"],
-    ["failing", "Failing", "Since 20 Dec 14:05"],
   ])("says since when a provider is %s", async (state, words, since) => {
     await openWith(openai({ state, is_down: state === "down", since: SINCE }));
 
@@ -1815,6 +1814,42 @@ describe("the Live map's box of a provider", () => {
     expect(shown).toHaveTextContent(words);
     expect(shown).toHaveTextContent(since);
     expect(within(shown).getByRole("button", { name: state === "down" ? "Mark up" : "Mark down" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [59, "Since "],
+    [61, "For over an hour"],
+  ])("says since when, or that it's over an hour, for a failing that began %i minutes ago", async (minutes, words) => {
+    await openWith(openai({ state: "failing", since: new Date(Date.now() - minutes * 60_000).toISOString() }));
+
+    expect(await openBox()).toHaveTextContent(words);
+  });
+
+  it("keeps Tab inside", async () => {
+    await openWith();
+    const shown = await openBox();
+
+    const button = within(shown).getByRole("button", { name: "Mark down" });
+    act(() => button.focus());
+    // false: the box took the key over, or the browser would move the focus on to the page.
+    expect(fireEvent.keyDown(button, { key: "Tab" })).toBe(false);
+
+    expect(shown).toContainElement(document.activeElement as HTMLElement);
+    expect(box()).toBeInTheDocument();
+  });
+
+  it("closes when the map comes again without its provider", async () => {
+    const fetch = await openWith(marked(), ADMIN, {
+      [MAP]: [mapWith(marked()), traffic([app(1, "Pilot")], [anthropic()])],
+      [LIST]: [list(true)],
+      [UP]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark up");
+
+    expect(callsTo(fetch, "/api/providers/openai/up")).toHaveLength(1);
+    expect(box()).not.toBeInTheDocument();
   });
 
   it("asks before marking down, and the map and the box show it at once", async () => {
