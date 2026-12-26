@@ -20,6 +20,11 @@ SECONDS_BETWEEN_FAILURE_LINES = 600
 SECONDS_TO_FINISH = 5
 
 
+def short_reason(exc: BaseException) -> str:
+    """For the log. The first line only: a database error goes on with the values of its query."""
+    return f"{type(exc).__name__}: {str(exc).partition(chr(10))[0]}"
+
+
 class Emails:
     def __init__(self) -> None:
         self.address = os.environ.get("GMAIL_ADDRESS", "").strip()
@@ -78,9 +83,7 @@ class Emails:
     def _ended(self, task: asyncio.Task) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and (exc := task.exception()):
-            # The first line only: a database error goes on with the values of its query.
-            reason = f"{type(exc).__name__}: {str(exc).partition(chr(10))[0]}"
-            print(f"Warning: an email couldn't be sent: {reason}", file=sys.stderr, flush=True)
+            print(f"Warning: an email couldn't be sent: {short_reason(exc)}", file=sys.stderr, flush=True)
 
     async def finish(self) -> None:
         """As the gateway stops: give what's being sent a moment, then give up on it."""

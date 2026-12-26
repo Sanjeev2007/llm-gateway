@@ -94,6 +94,9 @@ async def _append_month(
     previous: BudgetMonth,
     starts_on: date,
 ) -> BudgetMonth:
+    # Still at or below the alert amount with the new money: that's the same drop, so its email isn't sent again.
+    alert_amount = budget.alert_below_amount
+    is_still_low = alert_amount is not None and month_left(previous) + budget.monthly_amount <= alert_amount
     new_month = BudgetMonth(
         budget_id=budget.id,
         month_starts_on=starts_on,
@@ -101,7 +104,7 @@ async def _append_month(
         added_amount=budget.monthly_amount,
         spent_amount=Decimal(0),
         reserved_amount=Decimal(0),
-        is_alert_sent=False,
+        is_alert_sent=previous.is_alert_sent and is_still_low,
         created_at=day_start(starts_on),
     )
     session.add(new_month)

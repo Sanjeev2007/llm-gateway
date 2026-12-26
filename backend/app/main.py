@@ -29,6 +29,7 @@ from app.routers import (
 )
 from app.routers import providers as providers_router
 from app.services import ai_providers, crash_recovery
+from app.services.alert_emails import AlertEmails
 from app.services.emails import Emails
 from app.services.gateway import handle_chat
 from app.services.key_check import KeyLookup
@@ -81,7 +82,15 @@ def _start_counting_tries(app: FastAPI) -> None:
     app.state.sign_up_checks = TriesCount(30, 60)  # from an address
 
 
+def _start_emails(app: FastAPI) -> None:
+    app.state.emails.say_if_to_log_only()
+    app.state.alert_emails = AlertEmails(app.state)
+    app.state.alert_emails.start()
+
+
 async def _close(app: FastAPI) -> None:
+    # Among the other emails, so that all of them together get one moment to finish.
+    app.state.emails.in_background(app.state.alert_emails.finish())
     await app.state.emails.finish()  # first: one may still need the database
     for provider in app.state.providers.values():
         await provider.close()
@@ -100,7 +109,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         print(format_loaded_models(loaded_settings), flush=True)
-        app.state.emails.say_if_to_log_only()
+        _start_emails(app)
         startup_time = app.state.clock.now()
         startup_steps: list[tuple[str, Callable[[], Awaitable[object]], Callable[[], float]]] = [
             (
