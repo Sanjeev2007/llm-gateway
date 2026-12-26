@@ -1,19 +1,17 @@
 import { Button } from "@ui-sdk/react/button";
 import {
   getProviders,
-  markProviderDown,
-  markProviderUp,
   setFakeMode,
   type FakeMode,
   type Me,
   type ProviderState,
 } from "../api";
-import { areYouSure } from "../shared/ConfirmBox";
 import { LoadingCards } from "../shared/LoadingCards";
 import PageHead from "../shared/PageHead";
 import { PickList } from "../shared/PickList";
 import { MODE_WORDS } from "../shared/providers";
 import { ProviderIcon } from "../shared/ProviderIcon";
+import { ProviderSwitch } from "../shared/ProviderSwitch";
 import { Unreachable } from "../shared/Unreachable";
 import { UpDownPill } from "../shared/StatusPill";
 import { useAct, type Act } from "../shared/useAct";
@@ -60,19 +58,6 @@ export default function ProvidersPage({ role }: { role: Me["role"] }) {
 }
 
 function RealProviders({ providers, isAdmin, act }: { providers: ProviderState[]; isAdmin: boolean; act: Act }) {
-  async function markDown({ name, label }: ProviderState) {
-    const other = providers.find((provider) => provider.name !== name)!;
-    const sure = await areYouSure(
-      `Mark ${label} down?`,
-      other.is_down
-        ? `${other.label} is down too, so requests to both will be refused until you mark one up.`
-        : `Requests to ${label} will go to ${other.label}, and be charged to that budget, until you mark it up.`
-    );
-    if (sure) {
-      await act(() => markProviderDown(name), `${label} marked down`);
-    }
-  }
-
   return (
     <section className="card">
       <div className="card-h">
@@ -86,19 +71,13 @@ function RealProviders({ providers, isAdmin, act }: { providers: ProviderState[]
               <b>{provider.label}</b> <UpDownPill down={provider.is_down} />
               <small>{provider.models.join(", ")}</small>
             </div>
-            {isAdmin &&
-              (provider.is_down ? (
-                <Button
-                  data-variant="solid"
-                  onClick={() => act(() => markProviderUp(provider.name), `${provider.label} marked up`)}
-                >
-                  Mark up
-                </Button>
-              ) : (
-                <Button data-variant="destructive" onClick={() => markDown(provider)}>
-                  Mark down
-                </Button>
-              ))}
+            {isAdmin && (
+              <ProviderSwitch
+                provider={provider}
+                other={providers.find((other) => other.name !== provider.name)!}
+                act={act}
+              />
+            )}
           </li>
         ))}
       </ul>

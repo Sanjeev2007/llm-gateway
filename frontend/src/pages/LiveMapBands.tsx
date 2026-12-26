@@ -1,5 +1,6 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
 // "refused". The thicker a band, the more it has of what's measured, requests or money, on one scale for the whole map.
+import { createPopoverController, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useId, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import { otherAppsQuery, type AppTraffic, type LiveMap, type MapView, type Measure } from "../api";
@@ -8,12 +9,14 @@ import { counted, formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { formatWholePercent } from "../shared/formatPercent";
 import { MEASURES } from "../shared/measures";
-import { MODE_WORDS, PROVIDER_LABELS } from "../shared/providers";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { toned } from "../shared/metal/tones";
+import type { Act } from "../shared/useAct";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
 import { BOX_WIDTH, GatewayBox, waistOf } from "./live-map/GatewayBox";
 import { MovingLight } from "./live-map/MovingLight";
+import { ProviderBox, stateOf, type BoxController, type StateWords } from "./live-map/ProviderBox";
 import { HEIGHT, type DrawnBand, type Thread } from "./live-map/shapes";
 import { Veil } from "./live-map/Veil";
 import "./live-map/bands.css";
@@ -52,7 +55,8 @@ interface RightRow extends Amount {
   key: string;
   name: string;
   under: string; // what follows the number
-  state?: { words: string; tone: "up" | "down" | "" }; // a provider's, beside its name
+  state?: StateWords; // a provider's, beside its name
+  provider?: LiveMap["providers"][number]["name"]; // a click on the row opens this provider's box
   bad?: boolean; // red
 }
 
@@ -119,13 +123,6 @@ function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Tra
   return rows;
 }
 
-function stateOf({ mode, state }: LiveMap["providers"][number]): RightRow["state"] {
-  const fake = mode && `Fake · ${MODE_WORDS[mode]}`;
-  if (state === "down") return { words: "Marked down", tone: "down" };
-  if (state === "failing") return { words: ["Failing", fake].filter(Boolean).join(" · "), tone: "down" };
-  return fake ? { words: fake, tone: "" } : { words: "Up", tone: "up" };
-}
-
 function rightRows({ gateway, providers, measure }: Traffic): RightRow[] {
   const splitsFailed = measure === "requests"; // money is each provider's in one band
   const rows: RightRow[] = providers.map((provider) => ({
@@ -135,6 +132,7 @@ function rightRows({ gateway, providers, measure }: Traffic): RightRow[] {
     // "answered" tells it from the same provider's row of failed ones.
     under: [splitsFailed && provider.failed > 0 && "answered", provider.models.join(", ")].filter(Boolean).join(" · "),
     state: stateOf(provider),
+    provider: provider.name,
   }));
   if (!splitsFailed) return rows;
   for (const { name, label, failed } of providers) {
@@ -255,7 +253,7 @@ const leftNumbers = ({ name, shown, unit, more, blocked }: LeftRow) =>
   `${name}: ${shown} ${unit}${more}${blocked ? `. Blocked: ${blocked}` : ""}`;
 const rightNumbers = ({ name, under, shown, unit }: RightRow) => `${name}, ${under}: ${shown} ${unit}`;
 
-export function LiveMapBands(traffic: Traffic) {
+export function LiveMapBands({ isAdmin, act, ...traffic }: Traffic & { isAdmin: boolean; act: Act }) {
   const { apps, more_blocked: moreBlocked, gateway, measure, provider } = traffic;
   // The letters keep their size, and the bands stretch.
   const [box, measured] = useWidth();
@@ -264,6 +262,7 @@ export function LiveMapBands(traffic: Traffic) {
   // over another row doesn't lose the focused one.
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [providerBox] = useState<BoxController>(createPopoverController);
   const pointed = hovered ?? focused;
   const id = useId();
 
@@ -353,12 +352,21 @@ export function LiveMapBands(traffic: Traffic) {
                 width={width}
                 events={flow(row.key)}
                 drawn={drawn}
+                box={providerBox}
+                wordsId={`${id}words${row.key}`}
               />
             ))}
           </svg>
           <MovingLight key={drawn} bands={bands} waist={waist} height={height} />
           <Veil boxId={`${id}box`} waist={waist} {...atBox} pointed={pointed} />
         </div>
+        <ProviderBox
+          controller={providerBox}
+          providers={traffic.providers}
+          wordsId={(name) => `${id}words${name}`}
+          isAdmin={isAdmin}
+          act={act}
+        />
       </div>
       {moreBlocked > 0 && <p className="map-more">and {counted(moreBlocked, "more blocked app")}</p>}
       <div className="map-say">{said ?? atRest()}</div>
@@ -440,21 +448,32 @@ function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow
   );
 }
 
-function RightBand({ row, place, x, band, width, events, drawn }: RowProps<RightRow> & { width: number }) {
+// A provider's row is also the button of its box.
+function RightBand({
+  row,
+  place,
+  x,
+  band,
+  width,
+  events,
+  drawn,
+  box,
+  wordsId,
+}: RowProps<RightRow> & { width: number; box: BoxController; wordsId: string }) {
   const { middle } = place;
   const second = `${row.shown} · ${row.under}`;
 
-  return (
+  const drawing = (
     <g
       tabIndex={0}
-      role="group"
+      role={row.provider ? "button" : "group"}
       {...events}
       aria-label={[rightNumbers(row), row.state?.words].filter(Boolean).join(". ")}
       style={toned(band.colour)}
     >
       <Sweeping key={drawn} band={band} />
       <foreignObject x={x.end + 14} y={middle - 16} width={width - x.end - 22} height={34}>
-        <div className="map-end">
+        <div className="map-end" id={wordsId}>
           <div>
             <span className={`map-name ${row.bad ? "bad" : ""}`} title={row.name}>
               {row.name}
@@ -468,4 +487,6 @@ function RightBand({ row, place, x, band, width, events, drawn }: RowProps<Right
       </foreignObject>
     </g>
   );
+
+  return row.provider ? <PopoverTrigger controller={box} payload={row.provider} render={drawing} /> : drawing;
 }

@@ -220,6 +220,29 @@
     }
   }
 
+  /* A provider's row opens its box. */
+  .flow[aria-haspopup] {
+    cursor: pointer;
+  }
+
+  .provider-box {
+    width: 240px;
+
+    & p {
+      margin: 4px 0 0;
+      font-size: 13px;
+    }
+
+    & .map-state {
+      font-size: 13px;
+    }
+
+    & button {
+      width: 100%;
+      margin-top: 12px;
+    }
+  }
+
   .map-state {
     flex: none;
     font-size: 12px;
