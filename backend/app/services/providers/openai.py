@@ -16,7 +16,8 @@ OUT_OF_MONEY_CODES = {
 
 
 def _is_about_money(error: dict) -> bool:
-    return error.get("type") == "insufficient_quota" or error.get("code") in OUT_OF_MONEY_CODES
+    # As text, because a code in another shape, such as a list, can't be looked up.
+    return error.get("type") == "insufficient_quota" or str(error.get("code")) in OUT_OF_MONEY_CODES
 
 
 class OpenAIProvider(HttpProvider):

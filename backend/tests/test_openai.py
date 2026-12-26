@@ -106,6 +106,14 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
     assert response.json()["choices"][0]["finish_reason"] == "length"
 
 
+class _BreaksOff(httpx.AsyncByteStream):
+    """A body of which nothing arrives: the connection breaks."""
+
+    async def __aiter__(self):
+        raise httpx.ReadError("connection reset")
+        yield
+
+
 @pytest.mark.parametrize(
     ("reply", "kind", "error"),
     [
@@ -135,6 +143,8 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
         (httpx.Response(502, text="<html>proxy</html>"), "hiccup", "502: Bad Gateway"),
         (httpx.Response(429, json={"error": "slow down"}), "too_fast", "429: Too Many Requests"),
         (httpx.Response(429, json=["slow down"]), "too_fast", "429: Too Many Requests"),
+        (_error(429, "Limit.", code=["a list"]), "too_fast", "429: Limit."),
+        (httpx.Response(429, stream=_BreaksOff()), "too_fast", "429: Too Many Requests"),
         (
             stream(piece("Hel"), {"error": {"message": "The server had an error."}}, done=False),
             "hiccup",
