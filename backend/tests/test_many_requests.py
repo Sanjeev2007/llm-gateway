@@ -16,8 +16,11 @@ async def test_it_adds_that_many_requests_across_apps_and_statuses_with_their_tr
     assert await query_rows(
         engine,
         "SELECT count(*) FROM requests r WHERE (r.status = 'refused')"
-        " = EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id)"
-        " OR r.reserved_amount IS NOT NULL OR r.budget_month_id IS NOT NULL",
+        " = EXISTS (SELECT 1 FROM request_attempts a WHERE a.request_id = r.id)",
+    ) == [(0,)]
+    assert await query_rows(
+        engine,
+        "SELECT count(*) FROM request_attempts WHERE reserved_amount IS NOT NULL OR budget_month_id IS NOT NULL",
     ) == [(0,)]
     # Where the backup was needed, the try that failed comes first.
     both = await query_rows(

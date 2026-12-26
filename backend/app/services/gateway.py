@@ -1,29 +1,68 @@
-"""One request, from arriving to the reply: key check, which provider, budget reserve, log, provider, log again."""
-from datetime import datetime
-from decimal import Decimal
+"""One request, from arriving to the reply: key check, limits, then its tries. Each try reserves its own money, is
+saved, calls a provider and is settled."""
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date, datetime
 import logging
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import State
 
-from app.core.errors import GatewayError, provider_failed
+from app.core.db import is_database_down
+from app.core.errors import GatewayError, bad_request, database_down, provider_failed
+from app.core.settings import ModelConfig
 from app.models import App
-from app.schemas.chat_format import format_reply, parse_chat_request
-from app.services.budgets import reserve_for_request, settle_request
+from app.schemas.chat_format import ChatRequest, format_reply, parse_chat_request
+from app.services.budgets import Reservation, lock_budgets, reserve_for_request, settle_request
 from app.services.key_check import KeyMatch, check_key, key_from_header
 from app.services.limits import check_limits
+from app.services.next_try import next_model
 from app.services.outages import choose_model
-from app.services.providers.base import ProviderError
+from app.services.providers.base import ProviderError, ProviderResult
 from app.services.request_attempts import fail_attempt, finish_attempt, start_attempt
 from app.services.request_log import finish_request, save_request
 
 log = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class RunningRequest:
+    """A request that was let through."""
+
+    id: int
+    code: str
+    app_id: int
+    chat: ChatRequest
+
+
+@dataclass(frozen=True)
+class Try:
+    """One try at a provider: the model that's called, its row in the log and the money it holds."""
+
+    model: ModelConfig
+    attempt_id: int
+    reservation: Reservation
+
+
+@contextmanager
+def _database_needed() -> Iterator[None]:
+    """For steps that can't be done without the database. If it can't be reached, the app is told that."""
+    try:
+        yield
+    except Exception as error:
+        if not is_database_down(error):
+            raise
+        log.error("The database can't be reached: %s", type(error).__name__)
+        raise database_down() from error
+
+
 async def _record_refusal(
-    app: FastAPI, key: KeyMatch | None, error: GatewayError, prompt: str, sent_at: datetime
+    state: State, key: KeyMatch | None, error: GatewayError, prompt: str, sent_at: datetime
 ) -> JSONResponse:
-    async with app.state.session_factory() as session, session.begin():
+    async with state.session_factory() as session, session.begin():
         request = await save_request(
             session,
             app_name=key.app_name if key else None,
@@ -36,9 +75,135 @@ async def _record_refusal(
     return error.to_response(request.request_code)
 
 
-async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
-    """`address` is where the connection comes from, not what the request says about that."""
-    state = app.state
+async def _start_try(
+    session: AsyncSession,
+    state: State,
+    request: RunningRequest,
+    model: ModelConfig,
+    today: date,
+    failed: frozenset[str] = frozenset(),
+) -> Try:
+    """Reserve the money of a try and save it as started, in the caller's transaction. `failed` are the providers
+    tried before it."""
+    reservation = await reserve_for_request(
+        session,
+        app_id=request.app_id,
+        model=model,
+        messages=request.chat.messages,
+        max_tokens=request.chat.max_tokens,
+        settings=state.settings,
+        today=today,
+        failed=failed,
+    )
+    attempt_id = await start_attempt(session, request.id, model, reservation, started_at=state.clock.now())
+    return Try(model, attempt_id, reservation)
+
+
+def _final_error(request: RunningRequest, failed: Try, failure: ProviderError) -> GatewayError:
+    """What the app is told when no try is left. `failed` is the last one."""
+    # Only the provider's own words say what to change. If it's the backup that can't read a request, the asked
+    # provider has failed or is marked down, and may answer the same request later.
+    if failure.kind == "written_wrong" and failed.model == request.chat.model:
+        return bad_request(failure.words)
+    return provider_failed()
+
+
+async def _next_try(state: State, request: RunningRequest, tries: list[Try], failure: ProviderError) -> Try:
+    """End the try that just failed, and start the one after it in the same transaction. Otherwise another request
+    could take a retry's money in between. If none can come after it, the request is saved as failed, and the app's
+    error raised."""
+    failed, failed_at = tries[-1], state.clock.now()
+    tried = [one.model for one in tries]
+    model = await next_model(
+        state.session_factory, request.chat.model, tried, failure.kind, state.settings, state.clock
+    )
+    async with state.session_factory() as session, session.begin():
+        await lock_budgets(session, request.app_id, {one.provider for one in (failed.model, model) if one})
+        cost = await fail_attempt(
+            session,
+            failed.attempt_id,
+            failed.model,
+            request.chat,
+            failure,
+            ended_at=failed_at,
+            price_list=state.settings.price_list,
+        )
+        await settle_request(session, failed.reservation, cost)
+        try:
+            if model is None:
+                raise _final_error(request, failed, failure)
+            # The limits aren't checked again: they count requests, and this one was let through.
+            providers = frozenset(one.provider for one in tried)
+            return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)
+        except GatewayError as error:
+            await finish_request(session, request.id, status="failed", reason=error.reason)
+            final_error = error
+    raise final_error
+
+
+async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple[Try, ProviderResult]:
+    """Try until a provider answers. Gives the try that was answered, still to be settled. Raises the app's error
+    when no try is left."""
+    tries = [first]
+    while True:
+        model = tries[-1].model
+        try:
+            result = await state.providers[model.provider].chat(
+                model=model.name,
+                messages=request.chat.messages,
+                max_tokens=request.chat.max_tokens,
+                timeouts=state.settings.reply_timeouts,
+            )
+            return tries[-1], result
+        except ProviderError as failure:
+            log.warning("%s: %s failed (%s): %s", request.code, model.provider, failure.kind, failure)
+            tries.append(await _next_try(state, request, tries, failure))
+
+
+async def _let_through(
+    state: State, key: KeyMatch | None, raw_body: bytes, prompt: str, sent_at: datetime
+) -> tuple[RunningRequest, Try]:
+    """Check the request, then reserve the money of its first try and save both as started. Raises a refusal."""
+    check_key(key)
+    chat = parse_chat_request(raw_body, state.settings)
+    # From here on only this model counts: its provider is called, and its budget pays.
+    model = await choose_model(state.session_factory, chat.model, state.settings, state.clock)
+
+    # Check, reserve and save as started in one transaction so reserved and requests never drift.
+    async with state.session_factory() as session, session.begin():
+        # One request of an app at a time from here. Whoever locks both takes the app first, then its budgets.
+        # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
+        await session.get(App, key.app_id, with_for_update={"key_share": True})
+        await check_limits(session, key.app_id, state.clock.now())
+        saved = await save_request(
+            session,
+            app_name=key.app_name,
+            gateway_key_id=key.key_id,
+            status="started",
+            prompt=prompt,
+            sent_at=sent_at,
+        )
+        request = RunningRequest(saved.id, saved.request_code, key.app_id, chat)
+        return request, await _start_try(session, state, request, model, today=sent_at.date())
+
+
+async def _save_reply(state: State, request: RunningRequest, answered: Try, result: ProviderResult) -> None:
+    """Settle the try that was answered and save the request as done."""
+    replied_at = state.clock.now()
+    async with state.session_factory() as session, session.begin():
+        charged_cost = await finish_attempt(
+            session,
+            answered.attempt_id,
+            answered.model,
+            result,
+            ended_at=replied_at,
+            price_list=state.settings.price_list,
+        )
+        await settle_request(session, answered.reservation, charged_cost)
+        await finish_request(session, request.id, status="done", reply=result.reply, replied_at=replied_at)
+
+
+async def _answer(state: State, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
     sent_at = state.clock.now()
     prompt = raw_body.decode("utf-8", "replace")
 
@@ -50,69 +215,31 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, 
         return error.to_response()
 
     try:
-        check_key(key)
-        chat = parse_chat_request(raw_body, state.settings)
-        # From here on only this model counts: its provider is called, and its budget pays.
-        model = await choose_model(state.session_factory, chat.model, state.settings, state.clock)
-        caller = state.providers[model.provider]
-
-        # Check, reserve and save as started in one transaction so reserved and requests never drift.
-        async with state.session_factory() as session, session.begin():
-            # One request of an app at a time from here. Whoever locks both takes the app first, then its budgets.
-            # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
-            await session.get(App, key.app_id, with_for_update={"key_share": True})
-            await check_limits(session, key.app_id, state.clock.now())
-            reservation = await reserve_for_request(
-                session,
-                app_id=key.app_id,
-                model=model,
-                messages=chat.messages,
-                max_tokens=chat.max_tokens,
-                settings=state.settings,
-                today=sent_at.date(),
-            )
-            request = await save_request(
-                session,
-                app_name=key.app_name,
-                gateway_key_id=key.key_id,
-                status="started",
-                prompt=prompt,
-                sent_at=sent_at,
-                reserved_amount=reservation.reserved_amount,
-                budget_month_id=reservation.budget_month_id,
-            )
-            attempt_id = await start_attempt(session, request.id, model, started_at=state.clock.now())
-    except GatewayError as error:
-        return await _record_refusal(app, key, error, prompt, sent_at)
+        request, first = await _let_through(state, key, raw_body, prompt, sent_at)
+    except GatewayError as refusal:
+        return await _record_refusal(state, key, refusal, prompt, sent_at)
 
     try:
-        result = await caller.chat(model=model.name, messages=chat.messages, max_tokens=chat.max_tokens)
-    except ProviderError as failure:
-        log.warning("%s: %s failed: %s", request.request_code, model.provider, failure)
-        error = provider_failed()
-        async with state.session_factory() as session, session.begin():
-            await fail_attempt(
-                session, attempt_id, failure, ended_at=state.clock.now(), price_list=state.settings.price_list
-            )
-            await settle_request(
-                session,
-                budget_month_id=reservation.budget_month_id,
-                reserved_amount=reservation.reserved_amount,
-                cost=Decimal(0),
-            )
-            await finish_request(session, request.id, status="failed", reason=error.reason)
-        return error.to_response(request.request_code)
+        with _database_needed():
+            answered, result = await _get_reply(state, request, first)
+    except GatewayError as error:
+        return error.to_response(request.code)
 
-    replied_at = state.clock.now()
-    async with state.session_factory() as session, session.begin():
-        charged_cost = await finish_attempt(
-            session, attempt_id, model, result, ended_at=replied_at, price_list=state.settings.price_list
-        )
-        await settle_request(
-            session,
-            budget_month_id=reservation.budget_month_id,
-            reserved_amount=reservation.reserved_amount,
-            cost=charged_cost,
-        )
-        await finish_request(session, request.id, status="done", reply=result.reply, replied_at=replied_at)
-    return JSONResponse(format_reply(request.request_code, sent_at, result))
+    try:
+        with _database_needed():
+            await _save_reply(state, request, answered, result)
+    except GatewayError:
+        # The app gets its reply all the same. The request stays "started" and its money reserved, until the next start
+        # of the gateway ends it, as after a crash. So what it really cost is only in the log.
+        tokens = result.tokens_in, result.tokens_out
+        log.error("%s: answered by %s with %s tokens in and %s out, but not saved", request.code, result.model, *tokens)
+    return JSONResponse(format_reply(request.code, sent_at, result))
+
+
+async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
+    """Answer an app's request. `address` is where the connection comes from, not what the request says about that."""
+    try:
+        with _database_needed():
+            return await _answer(app.state, raw_body, authorization, address)
+    except GatewayError as error:
+        return error.to_response()  # nothing was saved, so there's no request ID

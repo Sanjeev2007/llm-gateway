@@ -1,13 +1,12 @@
 """Crash recovery on startup: fail unfinished requests and release their reserved money (US-06c)."""
-from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import Request, RequestAttempt
-from app.services.budgets import settle_request
+from app.models import Budget, BudgetMonth, Request, RequestAttempt
+from app.services.budgets import Reservation, lock_budgets_where, settle_request
 
 CRASH_REASON = "gateway crashed"
 RETRY_SECONDS = 5.0
@@ -28,15 +27,33 @@ async def recover_crashed_requests(
         if not crashed:
             return 0
 
-        crashed_ids = [req.id for req in crashed]
         for req in crashed:
             req.status = "failed"
             req.status_reason = CRASH_REASON
 
+        # Each unfinished try still holds its money. The budgets are locked first, as requests do: a month that's
+        # changed twice in here (its own money, and what an older month carries over) makes PostgreSQL lock its budget.
+        unfinished = RequestAttempt.request_id.in_([req.id for req in crashed]), RequestAttempt.ended_at.is_(None)
+        holding = (
+            select(BudgetMonth.budget_id)
+            .join(RequestAttempt, RequestAttempt.budget_month_id == BudgetMonth.id)
+            .where(*unfinished)
+        )
+        await lock_budgets_where(session, Budget.id.in_(holding))
+        # Added up by month, so that a month with many is updated once.
+        held = await session.execute(
+            select(RequestAttempt.budget_month_id, func.sum(RequestAttempt.reserved_amount))
+            .where(*unfinished, RequestAttempt.budget_month_id.is_not(None))
+            .group_by(RequestAttempt.budget_month_id)
+            .order_by(RequestAttempt.budget_month_id)
+        )
+        for budget_month_id, reserved_amount in held.all():
+            await settle_request(session, Reservation(budget_month_id, reserved_amount), cost=Decimal(0))
+
         # Unfinished attempts stay with empty tokens and cost (unknown, not zero).
         await session.execute(
             update(RequestAttempt)
-            .where(RequestAttempt.request_id.in_(crashed_ids), RequestAttempt.ended_at.is_(None))
+            .where(*unfinished)
             .values(
                 ended_at=recovered_at,
                 is_failed=True,
@@ -47,17 +64,4 @@ async def recover_crashed_requests(
                 demo_cost=None,
             )
         )
-
-        # Sum by budget_month_id so many crashed requests in one month update it once, in id order.
-        totals_by_month: dict[int, Decimal] = defaultdict(Decimal)
-        for req in crashed:
-            if req.budget_month_id is not None and req.reserved_amount is not None:
-                totals_by_month[req.budget_month_id] += req.reserved_amount
-        for budget_month_id, total_reserved in sorted(totals_by_month.items()):
-            await settle_request(
-                session,
-                budget_month_id=budget_month_id,
-                reserved_amount=total_reserved,
-                cost=Decimal(0),
-            )
         return len(crashed)

@@ -258,10 +258,14 @@ export interface Amounts {
   demo: string | null;
 }
 
+// What kind of failure ended a try. Null on a try that didn't fail, and on older ones.
+export type FailureKind = "hiccup" | "too_fast" | "out_of_money" | "written_wrong" | "silent" | "key_refused";
+
 export interface RequestPart {
   provider: Provider;
   model: string | null; // null: it failed before any model answered
   failed: boolean;
+  failure_kind: FailureKind | null;
   error: string | null;
   running: boolean;
   input: Amounts;
@@ -274,7 +278,7 @@ export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "
   app: (AppName & { deleted: boolean }) | null;
   key_start: string | null;
   key_cancelled: boolean;
-  backup_reason: string | null; // like "OpenAI was marked down"
+  backup_reason: string | null; // like "OpenAI was marked down" or "OpenAI failed"
   messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
   prompt: string | null; // the saved text, only when `messages` is null
   reply: string | null;

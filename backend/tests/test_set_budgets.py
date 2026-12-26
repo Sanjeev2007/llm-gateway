@@ -392,9 +392,10 @@ async def test_a_change_and_crash_recovery_at_once_do_not_wait_for_each_other_fo
         await conn.execute(text("UPDATE budget_months SET reserved_amount = 1 WHERE id IN (2, 3)"))
         await conn.execute(
             text(
-                "INSERT INTO requests (request_code, gateway_key_id, status, prompt, reserved_amount, budget_month_id,"
-                " created_at) SELECT 'crashed_' || id, 1, 'started', '{}', 1, id, now() FROM budget_months"
-                " WHERE id IN (2, 3)"
+                "WITH crashed AS (INSERT INTO requests (request_code, gateway_key_id, status, prompt)"
+                " SELECT id::text, 1, 'started', '{}' FROM budget_months WHERE id IN (2, 3) RETURNING id, request_code)"
+                " INSERT INTO request_attempts (request_id, ai_provider_id, reserved_amount, budget_month_id)"
+                " SELECT id, 1, 1, request_code::int FROM crashed"
             )
         )
 

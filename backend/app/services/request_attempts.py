@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.settings import DEMO_PRICE_LIST, REAL_PRICE_LIST, ModelConfig
 from app.models import RequestAttempt, provider_id
+from app.schemas.chat_format import ChatRequest
+from app.services.budgets import Reservation, tokens_of_half_a_reply
 from app.services.providers.base import ProviderError, ProviderResult
 
 
@@ -19,7 +21,9 @@ def model_and_prices(model: ModelConfig) -> dict:
     }
 
 
-async def start_attempt(session: AsyncSession, request_id: int, model: ModelConfig, started_at: datetime) -> int:
+async def start_attempt(
+    session: AsyncSession, request_id: int, model: ModelConfig, reservation: Reservation, started_at: datetime
+) -> int:
     """Save the try before the provider is called. The prices are copied here, so a
     later price change in the settings file never changes an old request."""
     return await session.scalar(
@@ -27,11 +31,27 @@ async def start_attempt(session: AsyncSession, request_id: int, model: ModelConf
         .values(
             request_id=request_id,
             ai_provider_id=provider_id(model.provider),
+            budget_month_id=reservation.budget_month_id,
+            reserved_amount=reservation.reserved_amount,
             **model_and_prices(model),
             created_at=started_at,
         )
         .returning(RequestAttempt.id)
     )
+
+
+def _tokens_and_costs(
+    model: ModelConfig, tokens_in: int, tokens_out: int, price_list: str
+) -> tuple[dict, Decimal]:
+    """What's saved of a try that wrote something, and the cost that its budget pays."""
+    real_cost, demo_cost, charged_cost = model.attempt_costs(tokens_in, tokens_out, price_list)
+    values = {
+        "input_tokens": tokens_in,
+        "output_tokens": tokens_out,
+        "real_cost": real_cost,
+        "demo_cost": demo_cost,
+    }
+    return values, charged_cost
 
 
 async def finish_attempt(
@@ -42,17 +62,10 @@ async def finish_attempt(
     ended_at: datetime,
     price_list: str = REAL_PRICE_LIST,
 ) -> Decimal:
-    real_cost, demo_cost, charged_cost = model.attempt_costs(result.tokens_in, result.tokens_out, price_list)
+    """Save what the try took. Gives its cost, for its budget."""
+    values, charged_cost = _tokens_and_costs(model, result.tokens_in, result.tokens_out, price_list)
     await session.execute(
-        update(RequestAttempt)
-        .where(RequestAttempt.id == attempt_id)
-        .values(
-            ended_at=ended_at,
-            input_tokens=result.tokens_in,
-            output_tokens=result.tokens_out,
-            real_cost=real_cost,
-            demo_cost=demo_cost,
-        )
+        update(RequestAttempt).where(RequestAttempt.id == attempt_id).values(ended_at=ended_at, **values)
     )
     return charged_cost
 
@@ -73,13 +86,23 @@ def nothing_written(price_list: str) -> dict:
 async def fail_attempt(
     session: AsyncSession,
     attempt_id: int,
+    model: ModelConfig,
+    chat: ChatRequest,
     failure: ProviderError,
     ended_at: datetime,
     price_list: str = REAL_PRICE_LIST,
-) -> None:
-    values: dict = {"ended_at": ended_at, "is_failed": True, "error_message": str(failure)}
-    if not failure.words_received:
-        values |= nothing_written(price_list)
-    # With words received, tokens and cost stay empty (unknown). Charging an
-    # estimate for a half-written reply is task 73, in Phase 2.
+) -> Decimal:
+    """Save how the try failed. Gives its cost, for its budget: a half-written reply is paid for."""
+    if failure.words_received:
+        tokens_in, tokens_out = tokens_of_half_a_reply(chat.messages, chat.max_tokens, failure)
+        values, charged_cost = _tokens_and_costs(model, tokens_in, tokens_out, price_list)
+    else:
+        values, charged_cost = nothing_written(price_list), Decimal(0)
+    values |= {
+        "ended_at": ended_at,
+        "is_failed": True,
+        "failure_kind": failure.kind,
+        "error_message": str(failure),
+    }
     await session.execute(update(RequestAttempt).where(RequestAttempt.id == attempt_id).values(**values))
+    return charged_cost

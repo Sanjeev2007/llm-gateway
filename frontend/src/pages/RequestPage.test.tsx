@@ -31,6 +31,7 @@ function part(more: Partial<RequestPart> = {}): RequestPart {
     provider: "openai",
     model: "gpt-6-luna",
     failed: false,
+    failure_kind: null,
     error: null,
     running: false,
     input: amounts(994, "0.0000994", "0.0497"),
@@ -191,20 +192,37 @@ describe("A request's page", () => {
   });
 
   it("shows both parts of a request that has two", async () => {
-    const failed = part({ model: null, failed: true, error: "500 server error", total: amounts(0, "0.00", "0.00") });
+    const failed = part({
+      model: null,
+      failed: true,
+      failure_kind: "hiccup",
+      error: "500 server error",
+      total: amounts(0, "0.00", "0.00"),
+    });
     await openRequest({
       backup: true,
+      backup_reason: "OpenAI failed",
       parts: [failed, part({ provider: "anthropic", model: "claude-haiku-5-5" })],
     });
 
     expect(tableRows().map((cells) => cells[0])).toEqual([
-      "OpenAI500 server error: no tokens, nothing charged",
+      "OpenAISmall hiccup · 500 server error: no tokens, nothing chargedOpenAI failed, tried Anthropic",
       "Anthropic · claude-haiku-5-5reply complete",
       "Input",
       "Output",
       "Total",
     ]);
-    expect(reasons()).toEqual(["Answered by the backup. The request went to Anthropic."]);
+    expect(reasons()).toEqual(["Answered by the backup. OpenAI failed, so the request went to Anthropic."]);
+  });
+
+  it("says that a failed try was tried again", async () => {
+    const failed = part({ model: null, failed: true, failure_kind: "hiccup", error: "500", total: amounts(0, "0.00") });
+    await openRequest({ parts: [failed, part()] });
+
+    expect(tableRows()[0]).toEqual([
+      "OpenAISmall hiccup · 500: no tokens, nothing chargedOpenAI failed, tried it again",
+    ]);
+    expect(tableRows()[1]).toEqual(["OpenAI · gpt-6-lunareply complete"]);
   });
 
   it("shows why a request was refused, and that no tokens were used", async () => {
@@ -227,13 +245,13 @@ describe("A request's page", () => {
       took_ms: null,
       real_cost: "0.00",
       demo_cost: "0.00",
-      parts: [part({ model: null, failed: true, error: "500 server error", total: nothing })],
+      parts: [part({ model: null, failed: true, failure_kind: "hiccup", error: "500 server error", total: nothing })],
     });
 
     expect(reasons()).toEqual(["Failed: provider failed."]);
     expect(fact("Answered by")).toEqual(["Nobody", "OpenAI was tried"]);
     expect(fact("Cost (demo)")).toEqual(["$0.0000", "real $0.0000"]);
-    expect(tableRows()).toEqual([["OpenAI500 server error: no tokens, nothing charged"]]);
+    expect(tableRows()).toEqual([["OpenAISmall hiccup · 500 server error: no tokens, nothing charged"]]);
     expect(shownText(".codebox").at(-1)).toBe("No reply: provider failed");
   });
 

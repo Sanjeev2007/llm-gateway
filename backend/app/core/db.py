@@ -3,6 +3,8 @@ from typing import Annotated
 
 from pydantic import Field
 from sqlalchemy import Select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as NoFreeConnection
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 LARGEST_INTEGER = 2**31 - 1  # what the database's integer can hold, so also the largest id there can be
@@ -19,7 +21,10 @@ def create_engine_for_url(database_url: str) -> AsyncEngine:
         # Plan each statement for its own values. Otherwise, from about its 6th use on a connection, PostgreSQL
         # may keep one plan for any value: a search then reads the whole table by index, in one process, and
         # takes 3 times as long.
-        connect_args={"server_settings": {"plan_cache_mode": "force_custom_plan"}},
+        connect_args={
+            "server_settings": {"plan_cache_mode": "force_custom_plan"},
+            "timeout": 5,  # seconds to connect. The usual 60 are too long for an app that waits.
+        },
     )
 
 
@@ -30,6 +35,17 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 async def read_dict(session: AsyncSession, query: Select) -> dict:
     """What a query of two columns finds, as {first: second}."""
     return dict((await session.execute(query)).all())
+
+
+# What PostgreSQL answers when it takes nobody in: it's being stopped, starting up, or has too many connections.
+TAKES_NOBODY_IN = {"57P01", "57P02", "57P03", "53300"}
+
+
+def is_database_down(error: Exception) -> bool:
+    """Whether the database couldn't be reached. Its other errors, such as a rule that was broken, are bugs."""
+    if isinstance(error, DBAPIError):
+        return error.connection_invalidated or getattr(error.orig, "sqlstate", None) in TAKES_NOBODY_IN
+    return isinstance(error, OSError | NoFreeConnection)
 
 
 async def check_database(engine: AsyncEngine, timeout_seconds: float = 2.0) -> bool:

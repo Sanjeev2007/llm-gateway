@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
+import { getRequest, type Amounts, type FailureKind, type RequestDetails, type RequestPart } from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -242,7 +242,7 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
             </tr>
           )}
           {request.parts.map((part, index) => (
-            <Part key={index} part={part} demo={demo} columns={columns} />
+            <Part key={index} part={part} next={request.parts[index + 1]} demo={demo} columns={columns} />
           ))}
         </tbody>
       </TableBox>
@@ -250,8 +250,15 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
   );
 }
 
-// One try at a provider: what happened, then its tokens and costs if it used any.
-function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; columns: number }) {
+interface PartProps {
+  part: RequestPart;
+  next?: RequestPart; // the try after it
+  demo: boolean;
+  columns: number;
+}
+
+// One try at a provider: what happened and what came next, then its tokens and costs if it used any.
+function Part({ part, next, demo, columns }: PartProps) {
   const lines: [string, Amounts][] = [
     ["Input", part.input],
     ["Output", part.output],
@@ -266,6 +273,12 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
             {part.model && ` · ${part.model}`}
           </b>
           <span className="faint">{whatHappened(part)}</span>
+          {next && (
+            <span>
+              {PROVIDER_LABELS[part.provider]} failed, tried{" "}
+              {next.provider === part.provider ? "it again" : PROVIDER_LABELS[next.provider]}
+            </span>
+          )}
         </td>
       </tr>
       {!!part.total.tokens &&
@@ -281,9 +294,19 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
   );
 }
 
-function whatHappened({ running, error, total }: RequestPart) {
+const KIND_WORDS: Record<FailureKind, string> = {
+  hiccup: "Small hiccup",
+  too_fast: "Too many requests",
+  out_of_money: "Out of money",
+  written_wrong: "Written wrong",
+  silent: "Gone silent",
+  key_refused: "Our key was refused",
+};
+
+function whatHappened({ running, failure_kind, error, total }: RequestPart) {
   if (running) return "still running, cost not known yet";
-  const ending = error ?? "reply complete";
+  const kind = failure_kind ? `${KIND_WORDS[failure_kind]} · ` : "";
+  const ending = kind + (error ?? "reply complete");
   if (total.tokens === null) return `${ending}: tokens and cost not known`;
   return total.tokens ? ending : `${ending}: no tokens, nothing charged`;
 }
