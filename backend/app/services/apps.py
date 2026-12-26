@@ -14,6 +14,22 @@ from app.services.audit import add_audit_record
 from app.services.developers import add_developers, take_developers_off
 from app.services.keys import cancel_working_key
 
+# Each limit by the name the dashboard uses: the app's column, and how the audit says a value of it.
+LIMITS = {
+    "requests_per_minute": ("max_requests_per_minute", "{:,} request{s} a minute"),
+    "tokens_per_minute": ("max_tokens_per_minute", "{:,} token{s} a minute"),
+    "max_running": ("max_running_requests", "{:,} running at once"),
+}
+
+
+def _in_words(words: str, value: int) -> str:
+    return words.format(value, s="" if value == 1 else "s")
+
+
+def describe_limits(app: App) -> dict[str, int]:
+    """The app's three limits as the dashboard reads them."""
+    return {name: getattr(app, column) for name, (column, _) in LIMITS.items()}
+
 
 async def save_app(session: AsyncSession, name: str, now: datetime, **limits: int) -> App:
     """Save an app in the caller's transaction, if its name is free. Limits left out get the database's defaults."""
@@ -66,6 +82,30 @@ async def rename_app(
                 raise name_taken()
             await check_old_names(session, app.id)
     return app
+
+
+async def set_limits(
+    session_factory: async_sessionmaker[AsyncSession],
+    app_id: int,
+    changes: dict[str, int],
+    admin_id: int,
+    now: datetime,
+) -> dict[str, int]:
+    """Change these limits of an app, with one audit record for each new value. Gives all three as saved.
+
+    Only what's in `changes` is touched, so an old page can't undo another admin's change.
+    """
+    async with session_factory() as session, session.begin():
+        app = await lock_app(session, app_id)
+        for name, (column, words) in LIMITS.items():
+            old, new = getattr(app, column), changes.get(name)
+            if new is not None and new != old:
+                add_audit_record(
+                    session, done_by_id=admin_id, action="limit_changed", when=now, app_id=app_id,
+                    old_value=_in_words(words, old), new_value=_in_words(words, new),
+                )
+                setattr(app, column, new)
+    return describe_limits(app)
 
 
 async def delete_app(

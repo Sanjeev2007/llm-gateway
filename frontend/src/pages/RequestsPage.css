@@ -23,6 +23,13 @@
     vertical-align: middle;
   }
 
+  /* How many there are, at the end of the line with the search. */
+  & .found {
+    margin: 0 0 0 auto;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* The grouped list: a line per group, and under an open one its requests. */
   & .group {
     border-top: 1px solid var(--border);
