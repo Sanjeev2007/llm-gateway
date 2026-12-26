@@ -42,7 +42,7 @@
 **As an** app developer, **I want** to send the same request format whichever company answers, **so that** switching company doesn't mean rewriting my app.
 
 - **Given** a request that works with an OpenAI model, **when** I change only the model name to an Anthropic model, **then** I get a reply in the same format.
-- **Given** any request, **when** the gateway receives it, **then** the model name decides the company: an OpenAI model goes to OpenAI, an Anthropic model to Anthropic, `northwind-1` to the fake provider. The model is always required (US-01). *(Changed 20 Dec: was "a request that doesn't name a company goes to OpenAI".)*
+- **Given** any request, **when** the gateway receives it, **then** the model name decides the company: an OpenAI model goes to OpenAI, an Anthropic model to Anthropic, `northwind-1` to the fake provider. The model is always required (US-01). *(Changed 20 Dec: was "a request that doesn't name a company goes to OpenAI". From task 111 on, a request without a model uses the app's default model, US-33.)*
 - **Given** a request that asks for Anthropic, **when** that app has Anthropic budget left, **then** Anthropic answers.
 - **Given** a request that doesn't ask for a long reply, **when** the gateway sends it on, **then** it asks the company for a short reply.
 
@@ -328,11 +328,13 @@
 **As an** admin, **I want** a warning when an app's spending reaches a level I set, **so that** I can act before it's blocked.
 
 - **Given** I'm an admin, **when** I set an app's alert level for a company, as a dollar amount, **then** it's saved and goes in the audit. *(Dollar amount: decided 18 Dec.)*
-- **Given** I set App 1's OpenAI alert level to $10, **when** its money left, carry-over included, drops to $10 or less, **then** a warning shows on the dashboard and every admin gets one email. *(Changed 19 Dec: was "80% of its budget".)*
+- **Given** I set App 1's OpenAI alert level to $10, **when** its money left, carry-over included, drops to $10 or less, **then** a warning shows in the notification center *(26 Dec: was a bar on every page)* and every admin gets one email. *(Changed 19 Dec: was "80% of its budget".)*
 - **Given** that email has been sent, **when** more requests come in while the money left is still $10 or less, **then** no more emails are sent. *(Changed 19 Dec: was "once a day until the budget resets". One email per drop, decided 19 Dec.)*
 - **Given** a top-up lifts the money left back above $10, **when** it drops to $10 or less again, **then** every admin gets one more email.
 - **Given** the email has been sent, **when** the gateway restarts, **then** it isn't sent again.
 - **Given** I'm a viewer, **when** I try to change an alert level, **then** I'm refused.
+
+> **Added 26 Dec for Phase 2:** US-31 (nobody can guess their way in), US-32 (streaming), US-33 (an app's default model), US-34 (forgot password) and US-35 (the notification center). They're in the [design file](system/14-phase-2-tasks-67-113-168-172.md), section 3.
 
 ---
 

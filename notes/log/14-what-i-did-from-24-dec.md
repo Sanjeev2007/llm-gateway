@@ -94,6 +94,14 @@
 - Tried to add an app with a taken name: the message only came after Save. Had it changed, so that it shows while filling in the form. Decided that sign-up does the same.
 - Said to push and merge: tasks 114–167 went to `main` with PR 35.
 
+## Sat 26 Dec
+
+**Evening · Phase 2 begins**
+- Looked at the AI's product brief and postponed it: Phase 2 keeps the confirmed scope, and I build on the brief later.
+- Said what my mentor wants in Phase 2: the scope I proposed, plus the five things of 24 Dec (108–112).
+- Answered all open questions for Phase 2: how money is reserved for a second try, the limits against break-ins, emails through Gmail, what the notification center shows, and how the Live map moves.
+- Had the task list, the design file and the implementation plan written.
+
 ## What the AI built in that time
 
 | When | What | Tasks |

@@ -276,6 +276,17 @@ What the gateway does before asking a provider and after the reply, for the trac
 | ended_at | When it ended | Q84: "and ended" |
 | result | Passed or failed | Q85: "each check shows its result pass or failed" |
 
+**How it will look (26 Dec, not built yet):** the table `request_checks`, in the format of the other tables. A reserve and a settle belong to a try, so a request with a backup has two of each. That changes "one per check per request" (Q84).
+
+**Also planned for Phase 2, not in the database yet** (section 5 of the [design file](system/14-phase-2-tasks-67-113-168-172.md)):
+
+| Table | Change | Task |
+|---|---|---|
+| request_attempts | `reserved_amount` and `budget_month_id` come here from `requests`: each try reserves its own money (my pick, 26 Dec) | 68 |
+| request_attempts | `failure_kind`: hiccup, too fast, out of money, written wrong, silent or key refused | 67 |
+| apps | `default_model_name`: used when a request names no model. `gpt-6-luna` for all apps of today (my pick, 26 Dec) | 111 |
+| audit_records | Three new actions: a limit changed, a default model changed, a password set by email | 77, 111, 113 |
+
 ## Keys and DBMS topics (from my answers)
 Worked out on 19 Dec from the answers above. Where a choice follows from an answer, the answer is cited. The open points were answered on 19 Dec (Q127–131); the database product is picked with the stack.
 

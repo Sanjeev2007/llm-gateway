@@ -8,7 +8,7 @@
 > - No walkthrough after each round any more: one final walkthrough of all rounds once everything is built. It comes before the PR to `main`, and it isn't skipped. The quizzes stay, before my mentor's review.
 > - Reviews don't change: every task gets a separate `/code-review medium`, and each part one `/simplify`.
 >
-> **The rounds after round 5 are in `tasks.md`, under "Rounds" (24 Dec):** 6–9 for the Phase 1 feedback, then 10–13 for Phase 2. Phase 2 can't start before 6–9 are done. The rules here count for them too.
+> **The rounds after round 5 are in `tasks.md`, under "Rounds" (24 Dec):** 6–9 for the Phase 1 feedback, then 10–13 for Phase 2. Phase 2 can't start before 6–9 are done (they are, 25 Dec). Its plan is `implementation-plan-phase-2.md` (26 Dec). The rules here count for them too.
 >
 > It replaces the batches and modes in `tasks.md` and the hybrid loop in `working-with-ai-blueprint.md`.
 > It works in Claude Code or Antigravity (never both at once). Codex builds one task at a time, and never while a round is running.

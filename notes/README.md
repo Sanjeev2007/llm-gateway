@@ -17,7 +17,7 @@
 ## Files
 
 ### `design/`: what to build
-- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec). File 12 is what my test found, tasks 145–155 (25 Dec)
+- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec). File 12 is what my test found, tasks 145–155, and file 13 the ideas from my review, tasks 160–167 (25 Dec). File 14 is all of Phase 2, not built yet (26 Dec)
 - [[notes/design/01-scope|01-scope]]: what's in, later and out
 - [[notes/design/03-requirements|03-requirements]]: what each feature must do and how to test it (AI draft, I check it)
 - [[notes/design/04-user-stories|04-user-stories]]: user stories with "Given / When / Then" acceptance criteria for each feature (reviewed 18 Dec)
@@ -47,6 +47,7 @@
 - [[notes/work/implementation-plan-phase-1-feedback|implementation-plan-phase-1-feedback]]: the plan for the Phase 1 feedback, tasks 114–144: rounds 6 to 9, who changes which files, how the real database is changed in place, and what I do at the end (24 Dec)
 - [[notes/work/implementation-plan-review-ideas|implementation-plan-review-ideas]]: the plan for the ideas from my review, tasks 160–167: four lanes, who changes which files, the checks (25 Dec)
 - [[notes/work/implementation-plan-test-findings|implementation-plan-test-findings]]: the plan for what my test found, tasks 145–155: four lanes, who changes which files, the checks, and what I do after (25 Dec)
+- [[notes/work/implementation-plan-phase-2|implementation-plan-phase-2]]: the plan for Phase 2, tasks 67–113 and 168–172: rounds 10 to 13, who changes which files, the order of the table changes, what's cut first, and what I do. Not started (26 Dec)
 - [[notes/work/demo-checklist|demo-checklist]]: what to start just before the demo, what I do in it, and how to stop it (24 Dec)
 - [[notes/work/code-rules|code-rules]]: how the code has to be written: simple, readable, fast enough. With a check before each commit, and the sources (22 Dec)
 - [[notes/work/11-test-cases|11-test-cases]]: test cases

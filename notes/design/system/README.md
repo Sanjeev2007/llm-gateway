@@ -31,54 +31,15 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 
 The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 01 to 10 say at the top what these tasks change in them.
 
-## Phase 2 (tasks 67–113): files not written yet
+## Phase 2 (tasks 67–113 and 168–172)
 
-| File | Tasks |
-|---|---|
-| 13 Retry, backup, timeout and streaming | 67–73, 109 |
-| 14 Limits, floods, trace and search | 74–82, 108 |
-| 15 Usage, alerts, emails and live map | 83–95, 110, 113 |
-| 16 Choosing the model, final checks, demo and README | 96–99, 101, 104, 107, 111, 112 |
-
-### Kept for the Phase 2 files
-
-From the older design files. It moves into files 13–16 when they're written.
-
-**When a company fails**
-
-| What happened | Retry same company | Backup | Note |
+| File | Tasks | Status | Waits for |
 |---|---|---|---|
-| Quick temporary error | Once | Yes | |
-| Too many requests | No | Yes | |
-| Out of money | No | Yes | |
-| Request written wrong | No | No | The app is told |
-| No words within 10 s | No | Yes | |
-| Words stop for 10 s | No | Yes | The 10 s restarts with each new piece |
-| Still writing after 60 s | No | Yes | |
+| [14 Phase 2](14-phase-2-tasks-67-113-168-172.md) | 67–113, 168–172 | Written 26 Dec, not built | My "start round 10". A Gmail app password for the emails |
 
-- Money is reserved from the app's budget for the backup company first. Not enough: "over budget for …" and nothing is sent.
-- A half-written reply is charged to the first company's budget, estimated from the words received. The app gets one complete reply, never a mix.
-- Both fail: a clear error with the request ID, saved as "provider failed".
-- Limits are checked after the key and before the budget, so a flood is stopped before any money work.
-- Each check saves its start, end and passed or failed. The trace shows those, with the parts, in order.
-- Usage totals are added up from the request log, never stored.
+One file instead of the four that were planned (26 Dec). What was kept here for it, the table "When a company fails" and the gaps, is in it now.
 
-**Gaps to decide**
-
-| # | Question | Tasks |
-|---|---|---|
-| G1 | A switch after a failure needs a second reservation from another budget. A request has one `reserved_amount`, and Checks allows one "reserve" per request. How are two stored? | 69 |
-| G4 | Does the backup model also get one retry? | 68–70 |
-| G7 | How are tokens estimated from the words of a half-written reply? | 73 |
-| G8 | "Per minute": the last 60 seconds, or each clock minute? | 74, 75 |
-| G9 | Token limit: a request's tokens aren't known before the reply. What is counted at the check? | 75 |
-| G10 | Two requests checking the cap at once could both pass. What stops that? | 76 |
-| G12 | Error code for too many requests | 74 |
-| G13 | How are alert emails sent? (open Q7) | 90 |
-| G14 | Does a closed warning bar come back for an admin? (open Q8) | 89 |
-| G15 | Live map: how updates arrive, what "keeps failing" means, how long "blocked" shows (open Q9) | 91, 92 |
-
-G5 was answered on 22 Dec: `northwind-1`'s backup is `gpt-6-luna`. G2, G3, G6, G11 and the error codes for Phase 1 (G12) were answered the same day, in files 02, 03, 05 and 09. So was G16: each demo page calls the gateway through its own small server.
+**The gaps are all closed (26 Dec):** G1, G4, G8, G13, G14 and G15 by my picks, G7, G9, G10 and G12 by small choices of the AI. Both lists are in section 9 of the file. G2, G3, G5, G6, G11 and G16 were answered on 22 Dec, in files 02, 03, 05 and 09.
 
 ## Sources
 

@@ -6,6 +6,11 @@
 
 Each entry: what changed, from what to what, and why (if known).
 
+## 26 Dec 2026
+- **Phase 2 starts, with the scope as it was.** The product brief had ideas for a bigger product (teams, a Developer role, pausing an app). They come later. Before, it was open whether some of them go into Phase 2.
+- **Phase 2 is now 43 tasks to build.** Four of the 42 were already built with the feedback, five are new (168–172): the other alerts, by model, the real database, the dummies, and a last check. Rounds 10–13 stay. The first one starts only when I say so.
+- **One notification center instead of a warning bar and a list on the map.**
+
 ## 24 Dec 2026
 - **No tasks followed while the feedback is built.** In Phase 1 I followed 10 key tasks as they were built. Now I go through the finished code instead, flow by flow, before Phase 2 starts.
 - **The Phase 1 feedback is now 31 tasks (114–144), and the rest is built in lanes.** All open tasks are grouped by what subagents can build at the same time: rounds 6 to 9 for the feedback, 10 to 13 for Phase 2. Before, Phase 2 ran in stage order. Not started.

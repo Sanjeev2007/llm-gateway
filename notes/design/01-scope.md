@@ -56,6 +56,8 @@
 
 **Added 24 Dec** (tasks 108–113 in `notes/work/tasks.md`, not started. What runs side by side is under "Rounds" there): limits against floods and break-in attempts, streaming, an email to admins when someone waits for approval (only if free), changing the model in the dashboard (one default per app) and in Survey chat, and forgot password. The Usage page also shows numbers by model.
 
+**Confirmed 26 Dec:** this scope stays. The ideas in the product brief come later. Four of the tasks were already built with the Phase 1 feedback, and 168–172 are new: parts of this scope without a task of their own, the real database, and a last check. The alerts show in a notification center instead of a bar.
+
 28-29 Dec: testing, fixes and the report.
 
 ## Demo: Veridian Insights, a pharma research company (decided 20 Dec)
