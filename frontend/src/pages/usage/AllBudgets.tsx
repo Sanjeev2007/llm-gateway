@@ -30,9 +30,9 @@ export default function AllBudgets() {
     <section className="card all-budgets">
       <div className="card-h">
         <h2>Budget this month</h2>
+        <span className="sum">runs out first at the top</span>
         <span className="key toned" style={toned("band-ok")}>Left</span>
         <span className="alert-key">▏Alert</span>
-        <span className="total">runs out first at the top</span>
       </div>
       <TableBox>
         <thead>

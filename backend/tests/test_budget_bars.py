@@ -59,8 +59,8 @@ async def _bars(browser, **asked):
 
 async def test_a_bar_has_the_money_of_the_apps_budgets_section_and_the_day_it_runs_out(admin, engine):
     app_id = await _app(engine, "Pilot")
-    # 10 days ago, $20 spent: $2 a day, so the $30 left last 15 days.
-    await _budget(engine, app_id, alert=5, months=[(TEN_DAYS_AGO, 50, 20, 1)])
+    # $22 spent in 11 days, today counted: $2 a day, so the $30 left last 15 days.
+    await _budget(engine, app_id, alert=5, months=[(TEN_DAYS_AGO, 52, 22, 1)])
 
     [bar] = (await _bars(admin))["budgets"]
 
@@ -68,7 +68,7 @@ async def test_a_bar_has_the_money_of_the_apps_budgets_section_and_the_day_it_ru
         "app": {"id": app_id, "name": "Pilot"},
         "provider": "openai",
         "monthly_amount": "50.00",
-        "spent": "20.00",
+        "spent": "22.00",
         "reserved": "1.00",
         "left": "30.00",
         "alert_amount": "5.00",
@@ -80,23 +80,62 @@ async def test_a_bar_has_the_money_of_the_apps_budgets_section_and_the_day_it_ru
     assert (bar["left"], bar["reserved"], bar["spent"]) == on_its_page
 
 
-async def test_those_that_run_out_first_are_at_the_top(admin, engine):
+async def test_nothing_left_comes_first_then_the_run_out_day_then_the_smallest_share_left(admin, engine):
     for name, spent in [("Unused", 0), ("Slow", 1), ("Fast", 45), ("Middle", 30), ("Empty", 50)]:
         await _budget(engine, await _app(engine, name), months=[(TEN_DAYS_AGO, 50, spent, 0)])
+    # Its month began today, so there's no day to go by, and almost nothing is left.
+    await _budget(engine, await _app(engine, "Low"), months=[(TODAY, 50, 49, 0)])
     await _budget(engine, await _app(engine, "Gone", deleted=True), months=[(TEN_DAYS_AGO, 50, 49, 0)])
     await _budget(engine, await _app(engine, "No budget"), monthly=0, months=[(TEN_DAYS_AGO, 0, 0, 0)])
 
     bars = await _bars(admin)
 
-    # Slow's money outlasts its top-up, so it doesn't run out. Unused says nothing at all.
+    # Slow's money outlasts its top-up, so it doesn't run out.
     assert [(bar["app"]["name"], bar["runs_out_on"]) for bar in bars["budgets"]] == [
         ("Empty", "2026-12-21"),
         ("Fast", "2026-12-22"),
-        ("Middle", "2026-12-27"),
-        ("Slow", "2028-04-24"),
+        ("Middle", "2026-12-28"),
+        ("Low", None),
+        ("Slow", "2028-06-12"),
         ("Unused", None),
     ]
     assert bars["more"] is False
+
+
+async def test_from_a_months_second_day_both_days_count(admin, engine):
+    # $10 spent yesterday and $10 today, so $30 lasts 3 days.
+    await _budget(engine, await _app(engine, "Pilot"), months=[(date(2026, 12, 20), 50, 20, 0)])
+
+    [bar] = (await _bars(admin))["budgets"]
+
+    assert bar["runs_out_on"] == "2026-12-24"
+
+
+async def test_a_stopped_budget_with_nothing_left_is_first(admin, engine):
+    await _budget(engine, await _app(engine, "Aardvark"))
+    # Three months used up, and then no top-up: nothing was sent, so it stopped.
+    await _budget(engine, await _app(engine, "Stopped"), months=[(date(2026, month, 1), 50, 50, 0) for month in (8, 9, 10)])
+
+    bars = (await _bars(admin))["budgets"]
+
+    assert [(bar["app"]["name"], bar["next_top_up_on"]) for bar in bars] == [
+        ("Stopped", None),
+        ("Aardvark", "2027-01-11"),
+    ]
+
+
+async def test_a_0_budget_past_its_month_still_says_when_the_rest_runs_out(admin, engine):
+    # $20 spent in the 51 days since 1 November, and $30 left: 76 more days.
+    await _budget(engine, await _app(engine, "Pilot"), monthly=0, months=[(date(2026, 11, 1), 50, 20, 0)])
+
+    [bar] = (await _bars(admin))["budgets"]
+
+    assert (bar["left"], bar["spent"], bar["runs_out_on"], bar["next_top_up_on"]) == (
+        "30.00",
+        "0.00",
+        "2027-03-07",
+        None,
+    )
 
 
 async def test_a_month_that_began_today_has_no_day_yet(admin, engine):

@@ -171,14 +171,25 @@ def describe_amounts(provider: str, monthly_amount: Decimal, alert_amount: Decim
     }
 
 
-async def describe_budgets(session: AsyncSession, app_id: int, today: date, deleted: bool) -> list[dict]:
-    """The app's budgets as its page shows them. They must already be up to date.
+def money_now(months: list, today: date, deleted: bool = False) -> tuple[Decimal, Decimal, bool]:
+    """A budget's "left" and "reserved", and whether its newest month is over. `months` is all of them, oldest first.
 
     "left" is all the unspent money, so what's reserved is still in it. A request that was waiting at a top-up
     has its money held in the older month, which both numbers include.
 
-    A month has "ended" when a newer one exists, when its next top-up date has come (a stopped or $0 budget
-    gets no newer one), or when the app is `deleted`.
+    The newest month is over when its next top-up date has come (a stopped or $0 budget gets no newer one), or
+    when the app is `deleted`.
+    """
+    *older, current = months
+    held = sum(month.reserved_amount for month in older)
+    over = deleted or next_top_up_date(months) <= today
+    return month_left(current) + held, current.reserved_amount + held, over
+
+
+async def describe_budgets(session: AsyncSession, app_id: int, today: date, deleted: bool) -> list[dict]:
+    """The app's budgets as its page shows them. They must already be up to date.
+
+    A month has "ended" when a newer one exists, or when it's the newest and is over.
     """
     rows = await session.execute(
         select(AiProvider.name, Budget, BudgetMonth)
@@ -196,14 +207,13 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
     shown = []
     for provider in sorted(budgets, key=list(PROVIDER_LABELS).index):
         budget, months = budgets[provider], months_of[provider]
-        current, *older = months
-        held = sum(month.reserved_amount for month in older)
-        over = deleted or next_top_up_date(months[::-1]) <= today
+        current = months[0]  # newest first
+        left, reserved, over = money_now(months[::-1], today, deleted)
         shown.append(
             describe_amounts(provider, budget.monthly_amount, budget.alert_below_amount)
             | {
-                "left": money_text(month_left(current) + held),
-                "reserved": money_text(current.reserved_amount + held),
+                "left": money_text(left),
+                "reserved": money_text(reserved),
                 "months": [
                     {
                         "starts_on": month.month_starts_on,

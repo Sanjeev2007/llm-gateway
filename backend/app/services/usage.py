@@ -29,9 +29,10 @@ from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
 from app.models import AiProvider, App, Budget, BudgetMonth, GatewayKey, Request, RequestAttempt
 from app.models.providers import provider_id
+from app.services.app_budgets import money_now
 from app.services.app_lookup import find_app
 from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms, tried_at
-from app.services.top_ups import bring_due_budgets_up_to_date, month_left, next_top_up_date
+from app.services.top_ups import bring_due_budgets_up_to_date, next_top_up_date
 
 TOP_REASONS = 10
 
@@ -301,43 +302,42 @@ async def describe_usage(
 
 
 def _budget_bar(months: Sequence[Row], today: date) -> tuple[tuple, dict] | None:
-    """One budget's bar, with the numbers of the app's Budgets section, and what gives it its place: the budget
-    whose money is gone first comes first. None if it counts as no budget. `months` is all of them, oldest first.
+    """One budget's bar, with the numbers of the app's Budgets section, and what gives it its place in the list.
+    None if it counts as no budget. `months` is all of them, oldest first.
     """
     current = months[-1]
-    held = sum(month.reserved_amount for month in months[:-1])  # by requests still waiting from before a top-up
-    left = month_left(current) + held
+    left, reserved, month_is_over = money_now(months, today)
     if current.monthly_amount <= 0 and left <= 0:
         return None
 
-    top_up_on = next_top_up_date(months)
-    month_is_over = top_up_on <= today  # no new month was added: the budget has stopped, or is $0
     spent = Decimal(0) if month_is_over else current.spent_amount
-    # Spent per day since this month began, today not counted. A month that began today has no "per day" yet.
-    days = (today - current.month_starts_on).days
+    # A $0 budget gets no new month, so what's left goes on being spent from its last one.
+    spent_at_this_rate = current.spent_amount if current.monthly_amount <= 0 else spent
+    # Spent per day since this month began, both ends counted. The day it began says too little to go by.
+    days = (today - current.month_starts_on).days + 1
     days_left = None
-    if left <= 0 and not month_is_over:
+    if left <= 0:
         days_left = Decimal(0)
-    elif spent > 0 and days > 0:
-        days_left = left * days / spent
+    elif spent_at_this_rate > 0 and days > 1:
+        days_left = left * days / spent_at_this_rate
     # The cap keeps a tiny spend from giving a date past the last one there is.
     runs_out_on = None if days_left is None else today + timedelta(days=min(int(days_left), 36500))
-    next_top_up_on = None if month_is_over or current.monthly_amount <= 0 else top_up_on
+    next_top_up_on = None if month_is_over or current.monthly_amount <= 0 else next_top_up_date(months)
 
-    # Money that lasts until the top-up doesn't run out, so it comes behind all that does.
-    lasts = runs_out_on is None or (next_top_up_on is not None and runs_out_on >= next_top_up_on)
-    place = (
-        lasts,
-        Decimal("Infinity") if days_left is None else days_left,
-        current.name.lower(),
-        list(PROVIDER_LABELS).index(current.provider),
-    )
-    return place, {
+    # First those with nothing left, then those that run out, soonest first. Behind them those that don't (nothing
+    # to go by, or the top-up comes sooner), with the smallest share of their money left first.
+    if left <= 0:
+        place = (0, 0)
+    elif runs_out_on is not None and (next_top_up_on is None or runs_out_on < next_top_up_on):
+        place = (1, days_left)
+    else:
+        place = (2, left / max(current.monthly_amount, left + spent))  # the share of the bar's full length
+    return (*place, current.name.lower(), list(PROVIDER_LABELS).index(current.provider)), {
         "app": {"id": current.app_id, "name": current.name},
         "provider": current.provider,
         "monthly_amount": money_text(current.monthly_amount),
         "spent": money_text(spent),
-        "reserved": money_text(current.reserved_amount + held),
+        "reserved": money_text(reserved),
         "left": money_text(left),
         "alert_amount": money_text(current.alert_below_amount),
         "runs_out_on": runs_out_on,
