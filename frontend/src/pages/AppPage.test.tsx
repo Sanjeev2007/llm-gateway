@@ -1582,8 +1582,9 @@ describe("an app's page: the two tabs", () => {
     await pickTab("Settings");
 
     expect(heading("Details")).toBeInTheDocument();
-    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(page.queryByRole("button")).not.toBeInTheDocument();
+    for (const control of ["textbox", "button", "combobox", "slider"]) {
+      expect(page.queryByRole(control)).not.toBeInTheDocument();
+    }
   });
 
   it("has both tabs for a deleted app", async () => {
