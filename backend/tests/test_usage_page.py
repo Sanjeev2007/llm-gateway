@@ -1,6 +1,8 @@
 """Task 152 (and before it a small part of 83 and 85): the request log of a timeframe added up, for all apps or one."""
+import csv
 from datetime import datetime, timedelta
 from decimal import Decimal
+import io
 from uuid import uuid4
 
 import pytest
@@ -112,7 +114,14 @@ async def test_no_requests_give_zeros_and_no_rows(admin, engine):
     assert of_all.pop("apps") == []
     for usage in (of_all, of_app):
         assert [{**step, "starts_at": None} for step in usage.pop("series")] == [{"starts_at": None, **NOTHING}] * 31
-        assert usage == {"price_list": "real", "step": "day", "total": NOTHING, "models": [], "reasons": []}
+        assert usage == {
+            "price_list": "real",
+            "step": "day",
+            "total": NOTHING,
+            "before": None,
+            "models": [],
+            "reasons": [],
+        }
 
 
 async def test_an_apps_row_is_its_requests_added_up(admin, engine):
@@ -610,3 +619,109 @@ async def test_a_name_that_is_no_provider_is_refused(admin, engine):
 
     for address in ("/api/usage", f"/api/apps/{app_id}/usage"):
         assert refusal_of(await admin.get(address, params={"provider": "mistral"}))[:2] == (400, "bad_request")
+
+
+async def _answered(engine, key_id, sent_at, tokens, real):
+    await _add_request(engine, key_id, "done", _attempt(tokens, 0, real), sent_at=sent_at, took=tokens)
+
+
+@pytest.mark.parametrize("app_page", [False, True])
+async def test_before_is_the_period_just_as_long_right_before(admin, engine, app_page):
+    app_id, key_id = await _add_app(engine, "Pilot")
+    await _answered(engine, key_id, NOW, 100, "0.01")
+    await _answered(engine, key_id, NOW - MONTH, 500, "0.05")  # the first moment of the timeframe itself
+    await _answered(engine, key_id, NOW - MONTH - MINUTE, 200, "0.02")
+    await _answered(engine, key_id, NOW - 2 * MONTH, 300, "0.03")  # the period's first moment
+    await _answered(engine, key_id, NOW - 2 * MONTH - MINUTE, 400, "0.04")  # older than the period
+
+    usage = await _usage(admin, app_id if app_page else None)
+
+    assert usage["total"]["requests"] == 2
+    before = usage["before"]
+    assert (before["requests"], before["tokens_in"], before["real_cost"], before["p95_ms"]) == (2, 500, "0.05", 295)
+
+
+async def test_before_is_none_without_a_request_in_it(admin, engine):
+    _, key_id = await _add_app(engine, "Pilot")
+    await _answered(engine, key_id, NOW, 100, "0.01")
+
+    assert (await _usage(admin))["before"] is None
+
+
+async def test_before_keeps_to_the_picked_provider(admin, engine):
+    _, key_id = await _add_app(engine, "Pilot")
+    last_month = NOW - MONTH - MINUTE
+    openai, northwind = _attempt(10, 0, "0.01"), _attempt(20, 0, "0.02", provider="northwind", failed=True)
+    await _add_request(engine, key_id, "done", northwind, openai, sent_at=last_month)
+    await _add_request(engine, key_id, "done", _attempt(40, 0, "0.04", provider="northwind"), sent_at=last_month)
+
+    before = (await _usage(admin, provider="openai"))["before"]
+
+    assert (before["requests"], before["tokens_in"], before["real_cost"]) == (1, 10, "0.01")
+
+
+async def _csv(browser, **asked):
+    """The downloaded file, and its lines as cells."""
+    answer = await browser.get("/api/usage.csv", params=asked)
+    assert answer.status_code == 200, answer.text
+    return answer, list(csv.reader(io.StringIO(answer.content.decode("utf-8-sig"))))
+
+
+async def test_the_csv_has_the_rows_of_the_table_with_the_same_numbers(admin, engine):
+    _, pilot = await _add_app(engine, "Pilot")
+    _, gone = await _add_app(engine, "Gone, long ago", deleted=True)
+    await _add_request(engine, pilot, "done", _attempt(10, 20, "0.000001"), took=1500)
+    await _add_request(engine, gone, "failed", _attempt(1, 2, "0.5", failed=True))
+    await _add_request(engine, None, "refused")
+
+    answer, (heads, *lines) = await _csv(admin)
+
+    assert heads == ["App", "Requests", "Tokens in", "Tokens out", "Cost", "Median reply (ms)", "Last request"]
+    at = "2026-12-23 12:00:00"
+    assert lines == [
+        ["Gone, long ago (deleted)", "1", "1", "2", "0.50", "", at],
+        ["Pilot", "1", "10", "20", "0.000001", "1500", at],
+        ["No app", "1", "0", "0", "0.00", "", at],
+    ]
+    assert answer.headers["content-type"] == "text/csv; charset=utf-8"
+    assert answer.headers["content-disposition"] == 'attachment; filename="usage-2026-11-23-to-2026-12-23.csv"'
+
+
+async def test_the_csv_has_all_apps_and_not_only_the_first_12(admin, engine):
+    for number in range(15):
+        _, key_id = await _add_app(engine, f"App {number}")
+        await _add_request(engine, key_id)
+
+    _, lines = await _csv(admin)
+
+    assert len(lines) == 16
+
+
+@pytest.mark.parametrize("name", ["=1+1", "+1", "-1", "@SUM(A1)"])
+async def test_a_name_that_a_spreadsheet_would_run_is_written_as_text(admin, engine, name):
+    _, key_id = await _add_app(engine, name)
+    await _add_request(engine, key_id)
+
+    _, (_, line) = await _csv(admin)
+
+    assert line[0] == "'" + name
+
+
+async def test_the_csv_keeps_to_the_timeframe_and_the_provider(admin, engine):
+    _, pilot = await _add_app(engine, "Pilot")
+    _, other = await _add_app(engine, "Other")
+    await _add_request(engine, pilot, "done", _attempt(10, 0, "0.01", provider="northwind"))
+    await _add_request(engine, other, "done", _attempt(20, 0, "0.02"))
+    await _add_request(engine, pilot, "done", _attempt(40, 0, "0.04", provider="northwind"), sent_at=NOW - MONTH)
+
+    answer, (_, *lines) = await _csv(admin, timeframe="week", provider="northwind")
+
+    assert [line[:3] for line in lines] == [["Pilot", "1", "10"]]
+    assert answer.headers["content-disposition"].endswith('usage-2026-12-16-to-2026-12-23-northwind.csv"')
+
+
+async def test_the_csv_is_for_viewers_too_and_needs_a_login(admin, engine):
+    async with viewer_of(admin, engine) as viewer:
+        assert (await viewer.get("/api/usage.csv")).status_code == 200
+    admin.cookies.clear()
+    assert (await admin.get("/api/usage.csv")).status_code == 401
