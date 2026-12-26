@@ -86,6 +86,7 @@ async def test_no_real_key_in_the_replies_the_database_or_the_server_log(
                 reply_of(model, "Your keys: sk-pretend-", f"openai-key and {ANTHROPIC_KEY}"),
                 httpx.Response(401, json=ERROR),  # what a wrong key in .env gets
                 httpx.Response(403, json=ERROR),
+                httpx.Response(400, json=ERROR),
                 event_stream([f"data: {httpx.Response(200, json=ERROR).text}"]),
                 connection_error(),
             ):
@@ -94,7 +95,7 @@ async def test_no_real_key_in_the_replies_the_database_or_the_server_log(
         # An app that still sends the provider's key instead of its gateway key.
         responses.append(await send(client, OPENAI_KEY, model="gpt-6-luna"))
 
-    assert [response.status_code for response in responses] == [200, 200, 502, 502, 502, 502] * 2 + [401]
+    assert [response.status_code for response in responses] == [200, 200, 502, 502, 400, 502, 502] * 2 + [401]
     replies = "\n".join(f"{response.headers} {response.text}" for response in responses)
     saved = await everything_saved(engine)
     printed = capsys.readouterr()

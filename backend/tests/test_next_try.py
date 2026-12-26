@@ -10,6 +10,7 @@ from sqlalchemy import text
 from app.core.clock import Clock
 from app.services.budgets import max_request_cost
 from app.services.providers.base import ProviderChunk, ProviderError
+from app.services.providers.northwind import NorthwindProvider
 from tests.helpers import (
     ATTEMPTS,
     FakeProvider,
@@ -374,3 +375,53 @@ async def test_requests_going_opposite_ways_do_not_wait_for_each_other_forever(e
     assert [answer.json()["model"] for answer in answers] == ["claude-haiku-5-5", "gpt-6-luna"] * 4
     assert len(await tries_of(engine)) == 16
     assert await budget_money(engine, "openai") == await budget_money(engine, "anthropic") == (Decimal("0.00072"), 0)
+
+
+# --- Task 70: both fail, and "written wrong" ---
+
+
+async def test_both_fail_and_the_app_gets_the_request_id(engine, key):
+    providers = {"openai": fails(), "anthropic": fails()}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key, model="gpt-6-luna")
+
+    [(code,)] = await query_rows(engine, "SELECT request_code FROM requests")
+    error = {"type": "provider_failed", "message": "provider failed", "request_id": code}
+    assert (response.status_code, response.json()) == (502, {"error": error})
+    assert await only_request(engine) == ("failed", "provider failed", None)
+    # The backup's own hiccup isn't tried again.
+    assert [provider for provider, *_ in await tries_of(engine)] == ["openai", "openai", "anthropic"]
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_written_wrong_stops_and_tells_the_app(engine, key):
+    providers = {"openai": FakeProvider(), "northwind": NorthwindProvider()}
+    providers["northwind"].mode = "written_wrong"
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key)
+
+    message = "bad request: 400 written wrong: the provider can't read this request"
+    assert refusal_of(response) == (400, "bad_request", message)
+    assert providers["openai"].called is False
+    assert await only_request(engine) == ("failed", message, None)
+    assert await tries_of(engine) == [("northwind", "written_wrong", 0)]
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_written_wrong_at_the_retry_stops_too(engine, key):
+    providers = {"openai": TakesTurns(fails(), fails("written_wrong")), "anthropic": FakeProvider()}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (400, "bad_request", "bad request: it was written_wrong")
+    assert providers["anthropic"].called is False
+
+
+async def test_written_wrong_at_the_backup_is_a_failure_of_both(engine, key):
+    providers = {"openai": fails("too_fast"), "anthropic": fails("written_wrong")}
+    async with running_gateway(providers=providers) as client:
+        response = await send(client, key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (502, "provider_failed", "provider failed")
+    kinds = [kind for _, kind, _ in await tries_of(engine)]
+    assert kinds == ["too_fast", "written_wrong"]

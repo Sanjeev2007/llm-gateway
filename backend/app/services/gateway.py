@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import State
 
-from app.core.errors import GatewayError, provider_failed
+from app.core.errors import GatewayError, bad_request, provider_failed
 from app.core.settings import ModelConfig
 from app.models import App
 from app.schemas.chat_format import ChatRequest, format_reply, parse_chat_request
@@ -85,6 +85,15 @@ async def _start_try(
     return Try(model, attempt_id, reservation)
 
 
+def _final_error(tries: list[Try], failure: ProviderError) -> GatewayError:
+    """What the app is told when no try is left."""
+    # Only the provider's own words say what to change. If it's the backup that can't read a request, the asked
+    # provider has failed too, and may answer the same request later.
+    if failure.kind == "written_wrong" and tries[-1].model == tries[0].model:
+        return bad_request(failure.words)
+    return provider_failed()
+
+
 async def _next_try(state: State, request: RunningRequest, tries: list[Try], failure: ProviderError) -> Try:
     """End the try that just failed, and start the one after it in the same transaction. Otherwise another request
     could take a retry's money in between. If none can come after it, the request is saved as failed, and the app's
@@ -102,7 +111,7 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
         await settle_request(session, failed.reservation, cost=Decimal(0))
         try:
             if model is None:
-                raise provider_failed()
+                raise _final_error(tries, failure)
             # The limits aren't checked again: they count requests, and this one was let through.
             providers = frozenset(one.provider for one in tried)
             return await _start_try(session, state, request, model, today=state.clock.today(), failed=providers)

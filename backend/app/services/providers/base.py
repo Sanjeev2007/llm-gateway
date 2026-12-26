@@ -9,14 +9,16 @@ from app.core.text import clean_text
 class ProviderError(Exception):
     """A try at a provider failed. The text says how, and is saved on the attempt.
 
-    `kind` is one of FAILURE_KINDS in models/requests.py. A failure nobody knows is a hiccup."""
+    `kind` is one of FAILURE_KINDS in models/requests.py. A failure nobody knows is a hiccup. `words` are the
+    provider's own, for the app when it has to change its request."""
 
     # What had arrived before it failed. Empty means nothing was written.
     words_received: str = ""
 
-    def __init__(self, text: str, kind: str = "hiccup") -> None:
+    def __init__(self, text: str, kind: str = "hiccup", words: str | None = None) -> None:
         super().__init__(text)
         self.kind = kind
+        self.words = words or text
 
 
 @dataclass(frozen=True)
@@ -70,7 +72,9 @@ class Provider(ABC):
         except Exception as exc:  # noqa: BLE001 - every failure comes out as a ProviderError
             # Of an unexpected error only the kind: its text could hold anything.
             known = exc if isinstance(exc, ProviderError) else ProviderError(f"unexpected error: {type(exc).__name__}")
-            error = ProviderError(without_real_keys(str(known)), known.kind)
+            error = ProviderError(
+                without_real_keys(str(known)), known.kind, words=without_real_keys(known.words)
+            )
             error.words_received = "".join(pieces)
             # Not "from exc": a traceback printed later would show the first error's text, key and all.
             raise error from None

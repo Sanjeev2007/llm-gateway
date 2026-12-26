@@ -16,6 +16,7 @@ from tests.helpers import (
     failures,
     mark_down,
     only_attempt,
+    refusal_of,
     running_gateway,
     send,
 )
@@ -127,8 +128,6 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
             "429: You exceeded your current quota.",
         ),
         (_error(429, "Limit.", code="project_spend_limit_exceeded"), "out_of_money", "429: Limit."),
-        (_error(400, "Unknown role."), "written_wrong", "400: Unknown role."),
-        (_error(404, "No such model."), "written_wrong", "404: No such model."),
         (_error(408, "Too slow."), "hiccup", "408: Too slow."),
         (_error(500, "The server had an error."), "hiccup", "500: The server had an error."),
         (_error(418, "Never heard of it."), "hiccup", "418: Never heard of it."),
@@ -136,7 +135,6 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
         (httpx.Response(502, text="<html>proxy</html>"), "hiccup", "502: Bad Gateway"),
         (httpx.Response(429, json={"error": "slow down"}), "too_fast", "429: Too Many Requests"),
         (httpx.Response(429, json=["slow down"]), "too_fast", "429: Too Many Requests"),
-        (httpx.Response(400, json={"error": {"message": None}}), "written_wrong", "400: Bad Request"),
         (
             stream(piece("Hel"), {"error": {"message": "The server had an error."}}, done=False),
             "hiccup",
@@ -168,6 +166,27 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app
     tries = 2 if kind == "hiccup" else 1
     assert await failures(engine) == [(kind, error)] * tries
     assert len(openai.sent) == tries
+    assert await budget_money(engine, "openai") == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("reply", "error", "message"),
+    [
+        (_error(400, "Unknown role."), "400: Unknown role.", "bad request: Unknown role."),
+        (_error(404, "No such model."), "404: No such model.", "bad request: No such model."),
+        (httpx.Response(400, json={"error": {"message": None}}), "400: Bad Request", "bad request: Bad Request"),
+    ],
+)
+async def test_a_request_it_cannot_read_comes_back_with_its_words(
+    engine, openai_app_key, openai, reply, error, message
+):
+    openai.reply = reply
+    async with running_gateway() as client:
+        response = await send(client, openai_app_key, model="gpt-6-luna")
+
+    assert refusal_of(response) == (400, "bad_request", message)
+    assert await failures(engine) == [("written_wrong", error)]
+    assert len(openai.sent) == 1  # no retry, and nothing to the backup
     assert await budget_money(engine, "openai") == (0, 0)
 
 

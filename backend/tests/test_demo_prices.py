@@ -88,7 +88,7 @@ async def test_failed_try_before_writing_has_zero_demo_cost_on_demo_and_empty_on
     async with running_gateway(make_settings(price_list="real"), {"northwind": fails}) as client:
         real_res = await send(client, app_key, "Hi")
 
-    assert (demo_res.status_code, real_res.status_code) == (502, 502)
+    assert (demo_res.status_code, real_res.status_code) == (400, 400)
     async with engine.connect() as conn:
         demo_try, real_try = (
             await conn.execute(
@@ -111,7 +111,7 @@ async def test_failed_try_after_writing_words_leaves_both_costs_unknown_on_demo(
     async with running_gateway(make_settings(price_list="demo"), {"northwind": breaks_off}) as client:
         response = await send(client, app_key, "Hi")
 
-    assert response.status_code == 502
+    assert response.status_code == 400
     async with engine.connect() as conn:
         real_cost, demo_cost = (await conn.execute(text("SELECT real_cost, demo_cost FROM request_attempts"))).one()
 

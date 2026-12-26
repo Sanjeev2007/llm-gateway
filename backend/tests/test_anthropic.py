@@ -16,6 +16,7 @@ from tests.helpers import (
     mark_down,
     only_attempt,
     post_chat,
+    refusal_of,
     running_gateway,
     send,
 )
@@ -127,7 +128,7 @@ async def test_only_system_messages_are_left_to_anthropic_to_refuse(anthropic_ap
         )
 
     assert json.loads(anthropic.sent[0].content)["messages"] == []
-    assert response.status_code == 502
+    assert refusal_of(response) == (400, "bad_request", "bad request: messages: at least one is required")
 
 
 async def test_the_last_counts_reported_are_saved_and_not_added_up(engine, anthropic_app_key, anthropic):
@@ -183,8 +184,6 @@ def _stops_with(**error) -> httpx.Response:
             "429: Spend limit",
         ),
         (_error(429, "Too many tokens", "rate_limit_error", details=None), "too_fast", "429: Too many tokens"),
-        (_error(400, "Unknown role", "invalid_request_error"), "written_wrong", "400: Unknown role"),
-        (_error(413, "Too large", "request_too_large"), "written_wrong", "413: Too large"),
         (_error(529, "Overloaded", "overloaded_error"), "hiccup", "529: Overloaded"),
         (
             _stops_with(type="overloaded_error", message="Overloaded"),
@@ -214,6 +213,26 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(
     tries = 2 if kind == "hiccup" else 1
     assert await failures(engine) == [(kind, error)] * tries
     assert len(anthropic.sent) == tries
+    assert await budget_money(engine, "anthropic") == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("reply", "error", "message"),
+    [
+        (_error(400, "Unknown role", "invalid_request_error"), "400: Unknown role", "bad request: Unknown role"),
+        (_error(413, "Too large", "request_too_large"), "413: Too large", "bad request: Too large"),
+    ],
+)
+async def test_a_request_it_cannot_read_comes_back_with_its_words(
+    engine, anthropic_app_key, anthropic, reply, error, message
+):
+    anthropic.reply = reply
+    async with running_gateway() as client:
+        response = await send(client, anthropic_app_key, model=MODEL)
+
+    assert refusal_of(response) == (400, "bad_request", message)
+    assert await failures(engine) == [("written_wrong", error)]
+    assert len(anthropic.sent) == 1  # no retry, and nothing to the backup
     assert await budget_money(engine, "anthropic") == (0, 0)
 
 

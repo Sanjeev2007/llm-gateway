@@ -57,7 +57,8 @@ async def check_accepted(response: httpx.Response, provider_name: str, is_about_
     except ValueError:  # not JSON
         error = {}
     kind = "out_of_money" if is_about_money(error) else KINDS_BY_STATUS.get(response.status_code, "hiccup")
-    raise ProviderError(f"{response.status_code}: {_words_of(error, response.reason_phrase)}", kind)
+    words = _words_of(error, response.reason_phrase)
+    raise ProviderError(f"{response.status_code}: {words}", kind, words)
 
 
 async def event_data(response: httpx.Response) -> AsyncIterator[bytes]:

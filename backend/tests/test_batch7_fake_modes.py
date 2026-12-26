@@ -18,7 +18,6 @@ async def _set_mode(client, mode):
         ("error", "hiccup", "500 server error"),
         ("too_many_requests", "too_fast", "429 too many requests"),
         ("out_of_money", "out_of_money", "402 out of money"),
-        ("written_wrong", "written_wrong", "400 written wrong"),
     ],
 )
 async def test_modes_that_refuse(engine, app_key, mode, kind, error):
