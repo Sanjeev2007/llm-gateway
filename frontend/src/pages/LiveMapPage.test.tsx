@@ -329,7 +329,8 @@ describe("the Live map", () => {
   });
 
   it.each([
-    ["over budget for OpenAI", "over budget for OpenAI"],
+    ["over budget for OpenAI", "over budget: OpenAI"],
+    ["no budget for Northwind AI", "no budget: Northwind AI"],
     ["too many requests: requests per minute", "too many requests"],
     ["too many at once, try again", "too many at once"],
   ])("marks a blocked app in its row, and says why when it's pointed at: %s", async (blocked, short) => {
@@ -350,7 +351,7 @@ describe("the Live map", () => {
     });
     await open("/?also=7");
 
-    expect(words("Invoice bot:")).toEqual(["Invoice bot", "over budget for OpenAI", "3"]);
+    expect(words("Invoice bot:")).toEqual(["Invoice bot", "over budget: OpenAI", "3"]);
     expect(flow("Invoice bot:").getAttribute("aria-label")).toMatch(/Blocked: over budget for OpenAI\. Added$/);
   });
 
@@ -804,13 +805,14 @@ describe("the Live map", () => {
 
   // The bands animate with CSS when their elements appear, so a new element is what plays.
   it.each([
-    ["draws the bands anew for other numbers", 40, false],
-    ["keeps the bands when the same numbers come again", 3, true],
-  ])("%s, and keeps the rows", async (_, requests, kept) => {
+    ["draws the bands anew for other numbers", { requests: 40 }, "up", false],
+    ["keeps the bands when the same numbers come again", {}, "up", true],
+    ["keeps the bands when an app is blocked now and a provider fails", { blocked: "over budget for OpenAI" }, "failing", true],
+  ])("%s, and keeps the rows", async (_, changes, state, kept) => {
     gateway({
       "/api/me": [answer(ADMIN)],
       [MAP]: [traffic([app(1, "Pilot")])],
-      [DAY]: [traffic([app(1, "Pilot", { requests })])],
+      [DAY]: [traffic([app(1, "Pilot", changes)], [openai({ state }), anthropic(), northwind()])],
     });
     await open();
     const row = flow("Pilot:");
