@@ -16,11 +16,7 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
     app = await apps.add_app(
         state.session_factory,
         name=new.name,
-        limits={
-            "max_requests_per_minute": new.requests_per_minute,
-            "max_tokens_per_minute": new.tokens_per_minute,
-            "max_running_requests": new.max_running,
-        },
+        limits={column: getattr(new, name) for name, (column, _) in apps.LIMITS.items()},
         developers=[(developer.name, developer.email) for developer in new.developers],
         amounts={budget.provider: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
         admin_id=admin.id,

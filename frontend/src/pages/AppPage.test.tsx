@@ -1618,9 +1618,28 @@ describe("an app's page: limits", () => {
     await open(PAGE);
 
     type("Requests per minute", "30");
-    type("Requests per minute", "60");
+    type("Requests per minute", " 60 ");
 
+    expect(box("Requests per minute")).toHaveValue("60");
     expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("keeps an undo that was typed while the change was being saved", async () => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ limits: saved }))],
+      [LIMITS_PATH]: [saving.reply],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+    type("Requests per minute", "60");
+    await saving.release(answer(saved));
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(save("Limits")).toBeInTheDocument();
   });
 
   it.each([

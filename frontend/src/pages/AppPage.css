@@ -1,5 +1,5 @@
-/* The tabs Usage and Settings. Settings is v6's app page: details, key and developers on the left, budgets on the
-   right. */
+/* The tabs Usage and Settings. Settings is v6's app page: details, key and developers on the left, budgets and
+   limits on the right. */
 .app-page {
   /* As in notes/ui/app-page-usage.html: only the picked tab is underlined. */
   & [data-slot="tabs-list"] {

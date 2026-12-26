@@ -14,14 +14,17 @@ export default function Limits({ app, canChange, act }: PartProps) {
   const [typed, setTyped] = useState<Partial<Record<Limit, string>>>({});
   // What Save found wrong.
   const [refused, setRefused] = useState<Partial<Record<Limit, string>>>({});
+  const [saving, setSaving] = useState(false);
   const changed = LIMITS.map(([limit]) => limit).filter(
     (limit) => typed[limit] !== undefined && typed[limit].trim() !== String(app.limits[limit])
   );
 
   function edit(limit: Limit, text: string) {
     setRefused((now) => ({ ...now, [limit]: undefined }));
-    // A saved number typed back is forgotten, so that it follows another admin's change.
-    setTyped((now) => ({ ...now, [limit]: text === String(app.limits[limit]) ? undefined : text }));
+    // A saved number typed back is forgotten, so that it follows another admin's change. Not while saving: it's
+    // then an undo of what's being saved.
+    const forget = !saving && text.trim() === String(app.limits[limit]);
+    setTyped((now) => ({ ...now, [limit]: forget ? undefined : text }));
   }
 
   async function save() {
@@ -34,7 +37,10 @@ export default function Limits({ app, canChange, act }: PartProps) {
       return;
     }
     const values = Object.fromEntries(changed.map((limit) => [limit, Number(sent[limit])]));
-    if (await act(() => setLimits(app.id, values), "Limits saved · logged in the audit")) {
+    setSaving(true);
+    const worked = await act(() => setLimits(app.id, values), "Limits saved · logged in the audit");
+    setSaving(false);
+    if (worked) {
       // Something else may have been typed while these were being saved: that stays.
       setTyped((now) =>
         Object.fromEntries(Object.entries(now).filter(([limit, text]) => text !== sent[limit as Limit]))
