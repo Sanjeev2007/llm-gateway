@@ -474,9 +474,10 @@ export function forgotPassword(email: string) {
   return callGateway<void>("POST", "/api/forgot-password", { email });
 }
 
-// `token` is the secret part of the link in the email.
+// `token` is the secret part of the link in the email. `wait_minutes`: how long nobody can log in from here,
+// after too many wrong passwords. 0: they can.
 export function setNewPassword(token: string, password: string) {
-  return callGateway<void>("POST", "/api/new-password", { token, password });
+  return callGateway<{ wait_minutes: number }>("POST", "/api/new-password", { token, password });
 }
 
 export function logOut() {

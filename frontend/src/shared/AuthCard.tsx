@@ -52,7 +52,7 @@ interface AuthFormProps {
   button?: string; // the title, if not given
   message?: string;
   send: (typed: (field: string) => string) => Promise<unknown>;
-  onDone: () => void;
+  onDone?: () => void;
   children: ReactNode;
 }
 

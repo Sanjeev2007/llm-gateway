@@ -43,11 +43,14 @@ async def send_link(
         )
     if person is None:
         return
+    # Anyone can sign up with someone else's email and a sentence with a web address as their username. So it's only
+    # mailed once an admin has seen and approved it.
+    whose = person.username if person.status == "approved" else "your account"
     token = _make_token(person, int((now + LINK_WORKS_FOR).timestamp()))
     await emails.send(
         person.email,  # as they signed up with it, never as it was typed now
         "Set a new password",
-        f"Someone asked for a new password for {person.username} on the LLM Gateway dashboard.\n\n"
+        f"Someone asked for a new password for {whose} on the LLM Gateway dashboard.\n\n"
         # Behind a "#", which browsers don't send: so the token is in no server's log.
         f"Set it here: {dashboard_url}/new-password#{token}\n\n"
         "The link works once, for one hour. If it wasn't you who asked, do nothing: your password stays as it is.\n",

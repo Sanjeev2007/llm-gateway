@@ -6,7 +6,7 @@ They aren't under the role check, because people who aren't approved, or not log
 from fastapi import APIRouter, Request, Response
 from pydantic import TypeAdapter, ValidationError
 
-from app.core.dashboard_errors import too_many_tries
+from app.core.dashboard_errors import too_many_tries, whole_minutes
 from app.core.login_cookie import clear_login_cookie, read_login_cookie, set_login_cookie
 from app.models import DashboardUser
 from app.schemas.login import ForgotPassword, LogIn, PasswordByLink, SignUp, SignUpCheck, Username
@@ -62,11 +62,13 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
 
 @router.post("/forgot-password", status_code=204)
 async def forgot_password(typed: ForgotPassword, request: Request) -> None:
-    """Always the same answer, also after too many: it tells nobody who has an account."""
+    """The same answer whether or not the email has an account."""
     state = request.app.state
-    if state.password_emails.count_or_wait(
-        ("email", logins.without_capitals(typed.email)), ("address", request.client.host)
-    ):
+    # Said, or three made-up emails would silently end this for everyone at the same address.
+    if seconds := state.password_emails.count_or_wait(("address", request.client.host)):
+        raise too_many_tries(seconds)
+    # Not said: someone else at another address may have asked for this email.
+    if state.password_emails.count_or_wait(("email", logins.without_capitals(typed.email))):
         return
     # Looking the email up is in the background too, or how long the answer takes would tell what it found.
     state.emails.in_background(
@@ -77,13 +79,19 @@ async def forgot_password(typed: ForgotPassword, request: Request) -> None:
 
 
 # The link alone says whose password it is. Who is logged in on this browser doesn't matter and isn't looked at.
-@router.post("/new-password", status_code=204)
-async def set_new_password(change: PasswordByLink, request: Request) -> None:
+@router.post("/new-password")
+async def set_new_password(change: PasswordByLink, request: Request) -> dict[str, int]:
     state = request.app.state
+    # Before anything else: one good link sent a hundred times at once would otherwise be hashed for each.
+    if seconds := state.new_passwords.count_or_wait(request.client.host):
+        raise too_many_tries(seconds)
     username = await password_links.set_password(
         state.session_factory, change.token, change.password, state.clock.now()
     )
     logins.forget_wrong_passwords(state.wrong_passwords, username)
+    # The count of the address stays, so logging in from here may still be refused for a while.
+    seconds = logins.seconds_address_waits(state.wrong_passwords, request.client.host)
+    return {"wait_minutes": whole_minutes(seconds)}
 
 
 @router.post("/logout", status_code=204)

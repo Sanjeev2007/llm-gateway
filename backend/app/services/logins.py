@@ -32,9 +32,18 @@ def _username_count(username: str) -> tuple[str, str]:
     return "username", without_capitals(username)
 
 
+def _address_count(address: str) -> tuple[str, str]:
+    return "address", address
+
+
 def forget_wrong_passwords(wrong_passwords: TriesCount, username: str) -> None:
     """After the right password, or a new one, this username may be tried again. The count of an address stays."""
     wrong_passwords.clear(_username_count(username))
+
+
+def seconds_address_waits(wrong_passwords: TriesCount, address: str) -> int:
+    """How long nobody can log in from this address, whoever they are. 0: they can."""
+    return wrong_passwords.seconds_left(_address_count(address))
 
 
 def add_login(session: AsyncSession, user_id: int, now: datetime) -> str:
@@ -56,7 +65,7 @@ async def log_in(
 
     After too many wrong passwords for this username, or from this address, it's refused without checking any.
     """
-    names = (_username_count(username), ("address", address))
+    names = (_username_count(username), _address_count(address))
     if seconds := await wrong_passwords.start_check(*names):
         raise too_many_tries(seconds)
     is_wrong = False

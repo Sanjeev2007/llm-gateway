@@ -1,30 +1,29 @@
-import { Button } from "@ui-sdk/react/button";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { logOut, setNewPassword } from "../api";
-import { AuthCard, AuthForm, useGatewayAction } from "../shared/AuthCard";
+import { setNewPassword } from "../api";
+import { AuthCard, AuthForm } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
-import { ErrorMessage } from "../shared/ErrorMessage";
+import { LogInButton } from "../shared/LogInButton";
 
 // Where the link in the "forgot password" email leads. Its secret stands behind the "#".
 export default function NewPassword() {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const [token, setToken] = useState(hash.slice(1));
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<{ wait_minutes: number }>();
 
   // The secret leaves the address at once, so it isn't on the screen, in a bookmark or behind the Back button.
   // Another link opened in this same tab only changes what's behind the "#".
   useEffect(() => {
     if (hash) {
       setToken(hash.slice(1));
-      setSaved(false);
+      setSaved(undefined);
       navigate("/new-password", { replace: true });
     }
   }, [hash]);
 
   if (saved) {
-    return <Saved />;
+    return <Saved waitMinutes={saved.wait_minutes} />;
   }
   return (
     <AuthCard>
@@ -33,8 +32,7 @@ export default function NewPassword() {
           key={token} // another link starts afresh, without the last one's refusal
           title="Set a new password"
           button="Save password"
-          send={(typed) => setNewPassword(token, typed("password"))}
-          onDone={() => setSaved(true)}
+          send={async (typed) => setSaved(await setNewPassword(token, typed("password")))}
         >
           <PasswordField isNew />
         </AuthForm>
@@ -51,21 +49,19 @@ export default function NewPassword() {
   );
 }
 
-function Saved() {
-  const { busy, error, run } = useGatewayAction();
-  const navigate = useNavigate();
+function Saved({ waitMinutes }: { waitMinutes: number }) {
+  const wait = waitMinutes === 1 ? "1 minute" : `${waitMinutes} minutes`;
 
   return (
     <AuthCard>
       <h1>New password saved</h1>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
       <p className="auth-note" role="status">
-        You're logged out everywhere. Log in with your new password.
+        You're logged out everywhere.{" "}
+        {waitMinutes
+          ? `You can log in in ${wait}: too many wrong passwords from here.`
+          : "Log in with your new password."}
       </p>
-      {/* Someone else can be logged in on this browser, and then their dashboard would open instead of Login. */}
-      <Button data-variant="solid" autoFocus disabled={busy} onClick={() => run(logOut, () => navigate("/"))}>
-        Log in
-      </Button>
+      <LogInButton data-variant="solid" autoFocus />
     </AuthCard>
   );
 }

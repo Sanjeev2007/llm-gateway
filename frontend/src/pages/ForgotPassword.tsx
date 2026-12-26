@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { forgotPassword } from "../api";
 import { AuthCard, AuthForm } from "../shared/AuthCard";
 import { TextField } from "../shared/AuthFields";
 import { emailProblem } from "../shared/boxChecks";
+import { LogInButton } from "../shared/LogInButton";
 
 export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
@@ -21,9 +21,7 @@ export default function ForgotPassword() {
       >
         <TextField name="email" label="Email" type="email" check={emailProblem} />
       </AuthForm>
-      <p className="auth-alt">
-        <Link to="/">Log in</Link>
-      </p>
+      <LogInButton />
     </AuthCard>
   );
 }
