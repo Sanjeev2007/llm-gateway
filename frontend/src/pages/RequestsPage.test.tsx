@@ -102,7 +102,7 @@ describe("Requests page", () => {
     expect(rows()[0].slice(0, 2)).toEqual(["?unknown keya", "Refusedinvalid key"]);
     expect(rows()[1][0]).toBe("OOld pilot app (deleted)b");
     expect(rows()[2].slice(1, 5)).toEqual(["DoneBackup", "1.4k → 2.15M", "<$0.0001", "840 ms"]);
-    expect(rows()[3].slice(1, 5)).toEqual(["Started", "—", "—", "—"]);
+    expect(rows()[3].slice(1, 5)).toEqual(["Running", "—", "—", "—"]);
   });
 
   it("says the prices are demo, and marks a cost that only has its real one", async () => {

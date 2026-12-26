@@ -298,6 +298,18 @@ export interface RequestPart {
   total: Amounts;
 }
 
+// One thing that happened to a request: a check, or a try at a provider.
+export interface RequestStep {
+  kind: "check" | "try";
+  name: "key" | "limits" | "reserve" | "settle" | "try";
+  provider: Provider | null; // of a try, and of the reserve and settle for it
+  model: string | null;
+  started_at: string;
+  ms: number | null; // null: still running, or the gateway crashed during it
+  passed: boolean | null; // null: still running
+  why: string | null; // why it didn't pass, and what was tried next
+}
+
 // What the list's row has, with the app's id, and without the list's two token counts.
 export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "tokens_out"> {
   app: (AppName & { deleted: boolean }) | null;
@@ -308,6 +320,7 @@ export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "
   prompt: string | null; // the saved text, only when `messages` is null
   reply: string | null;
   parts: RequestPart[];
+  steps: RequestStep[]; // empty for a request from before the checks were saved
 }
 
 // Requests still running count in `requests` only. The reply times are of the answered ones, null without any.
