@@ -2,10 +2,9 @@
 import asyncio
 
 import pytest
-from sqlalchemy import text
 
 from app.services.providers import northwind
-from tests.helpers import running_gateway, send, sign_up
+from tests.helpers import only_attempt, running_gateway, send, sign_up
 
 
 async def _set_mode(client, mode):
@@ -14,22 +13,22 @@ async def _set_mode(client, mode):
 
 
 @pytest.mark.parametrize(
-    ("mode", "error"),
+    ("mode", "kind", "error"),
     [
-        ("error", "500 server error"),
-        ("too_many_requests", "429 too many requests"),
-        ("out_of_money", "402 out of money"),
-        ("written_wrong", "400 written wrong"),
+        ("error", "hiccup", "500 server error"),
+        ("too_many_requests", "too_fast", "429 too many requests"),
+        ("out_of_money", "out_of_money", "402 out of money"),
+        ("written_wrong", "written_wrong", "400 written wrong"),
     ],
 )
-async def test_modes_that_refuse(engine, app_key, mode, error):
+async def test_modes_that_refuse(engine, app_key, mode, kind, error):
     async with running_gateway() as client:
         assert (await _set_mode(client, mode)).status_code == 200
         response = await send(client, app_key)
     assert response.status_code == 502
-    async with engine.connect() as conn:
-        saved = await conn.scalar(text("SELECT error_message FROM request_attempts"))
-    assert saved.startswith(error)
+    attempt = await only_attempt(engine)
+    assert attempt.failure_kind == kind
+    assert attempt.error_message.startswith(error)
 
 
 async def test_slow_mode_still_gives_the_full_reply(app_key, monkeypatch):

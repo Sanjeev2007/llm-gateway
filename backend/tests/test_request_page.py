@@ -169,7 +169,7 @@ async def test_a_failed_request_shows_its_reason_and_the_try(client, app_key):
     assert (page["status"], page["reason"], page["reply"]) == ("failed", "provider failed", None)
     [only] = page["parts"]
     assert (only["provider"], only["model"], only["failed"], only["running"]) == ("northwind", None, True, False)
-    assert only["error"] == "500 server error"
+    assert (only["failure_kind"], only["error"]) == ("hiccup", "500 server error")
     assert only["total"] == {"tokens": 0, "real": "0.00", "demo": None}
 
 

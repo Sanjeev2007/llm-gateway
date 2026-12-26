@@ -1,34 +1,63 @@
 """What the real providers share: each is called over plain HTTP and replies with a stream of events.
 Their own libraries aren't used, because they retry by themselves and Phase 1 has no retry."""
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import httpx
 
 from app.core.text import clean_text
 from app.services.providers.base import Provider, ProviderError
 
+# What kind of failure a number is, unless the error says it's about money. Any other number is a hiccup.
+KINDS_BY_STATUS = {
+    400: "written_wrong",
+    401: "key_refused",
+    402: "out_of_money",
+    403: "key_refused",
+    404: "written_wrong",
+    413: "written_wrong",
+    422: "written_wrong",
+    429: "too_fast",
+}
+# Tells from a provider's error whether it's about money. Each provider says that in its own way.
+IsAboutMoney = Callable[[dict], bool]
 
-def _words_of(error_body: dict) -> str:
-    """The provider's own words from an error it sent, as text that can be saved."""
-    return clean_text(str(error_body["error"]["message"]))
+
+def _error_in(body: object) -> dict:
+    """The error a provider sent. Empty if it isn't in the shape they use, such as a proxy's error page."""
+    error = body.get("error") if isinstance(body, dict) else None
+    return error if isinstance(error, dict) else {}
 
 
-def stopped_midway(provider_name: str, event: dict) -> ProviderError:
-    return ProviderError(f"{provider_name} stopped in the middle of the reply: {_words_of(event)}")
+def _words_of(error: dict, otherwise: str) -> str:
+    """The provider's own words, as text that can be saved."""
+    return clean_text(str(error.get("message") or otherwise))
 
 
-async def check_accepted(response: httpx.Response, provider_name: str) -> None:
+def stopped_midway(provider_name: str, event: dict, is_about_money: IsAboutMoney) -> ProviderError:
+    """An error in the middle of a reply. It comes after a 200, so only its type says what kind it is."""
+    error = _error_in(event)
+    kind = "too_fast" if error.get("type") == "rate_limit_error" else "hiccup"
+    words = _words_of(error, "it gave no reason")
+    return ProviderError(
+        f"{provider_name} stopped in the middle of the reply: {words}",
+        "out_of_money" if is_about_money(error) else kind,
+    )
+
+
+async def check_accepted(response: httpx.Response, provider_name: str, is_about_money: IsAboutMoney) -> None:
     """Fail, saying how, if the provider turned the request down."""
     if response.status_code == 200:
         return
     if response.status_code == 401:
-        raise ProviderError(f"401: {provider_name} refused the key")  # not its own words: they can repeat the key
+        # Not its own words: they can repeat the key.
+        raise ProviderError(f"401: {provider_name} refused the key", "key_refused")
     await response.aread()
     try:
-        words = _words_of(response.json())
-    except (ValueError, KeyError, TypeError):  # not the provider's error shape, such as a proxy's error page
-        words = response.reason_phrase
-    raise ProviderError(f"{response.status_code}: {words}")
+        error = _error_in(response.json())
+    except ValueError:  # not JSON
+        error = {}
+    kind = "out_of_money" if is_about_money(error) else KINDS_BY_STATUS.get(response.status_code, "hiccup")
+    raise ProviderError(f"{response.status_code}: {_words_of(error, response.reason_phrase)}", kind)
 
 
 async def event_data(response: httpx.Response) -> AsyncIterator[bytes]:

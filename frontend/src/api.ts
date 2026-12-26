@@ -244,10 +244,14 @@ export interface Amounts {
   demo: string | null;
 }
 
+// What kind of failure ended a try. Null on a try that didn't fail, and on older ones.
+export type FailureKind = "hiccup" | "too_fast" | "out_of_money" | "written_wrong" | "silent" | "key_refused";
+
 export interface RequestPart {
   provider: Provider;
   model: string | null; // null: it failed before any model answered
   failed: boolean;
+  failure_kind: FailureKind | null;
   error: string | null;
   running: boolean;
   input: Amounts;

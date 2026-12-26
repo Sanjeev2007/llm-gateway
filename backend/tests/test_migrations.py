@@ -949,3 +949,60 @@ async def test_0019_every_row_stays(after_0019, conn):
 async def test_0019_a_record_can_have_a_new_action(after_0019, conn, action):
     await conn.execute(text(f"INSERT INTO audit_records (action) VALUES ('{action}')"))
     assert await _query(conn, f"SELECT count(*) FROM audit_records WHERE action = '{action}'") == [(1,)]
+
+
+# --- Task 67: request_attempts.failure_kind ---
+
+STEP_0020 = "0020_failure_kind"
+ATTEMPTS_AS_BEFORE = (
+    "SELECT ROW(id, request_id, ai_provider_id, model_name, input_tokens, output_tokens, input_price_per_million,"
+    " output_price_per_million, real_cost, demo_cost, error_message, ended_at, is_failed, created_at, modified_at)::text"
+    " FROM request_attempts ORDER BY id"
+)
+
+
+def test_0020_something_that_still_hangs_on_the_old_table_stops_it_and_changes_nothing(after_0019):
+    _check_that_a_view_on_an_old_table_stops_it("request_attempts", STEP_0020)
+
+
+@pytest.fixture(scope="module")
+def after_0020(after_0019):
+    """The filled database after the step. Gives the rows of every table before it, and the attempts."""
+    # One changed since it was made, so that its two dates differ.
+    _run(lambda conn: conn.execute(text("UPDATE request_attempts SET is_failed = true WHERE id = 3")))
+    before = _run(_rows_of_every_table), _run(lambda conn: _query(conn, ATTEMPTS_AS_BEFORE))
+    _migrate(STEP_0020)
+    return before
+
+
+async def test_0020_every_attempt_keeps_its_values_and_dates_and_has_no_kind(after_0020, conn):
+    assert len(after_0020[1]) == 4
+    assert await _query(conn, ATTEMPTS_AS_BEFORE) == after_0020[1]
+    assert await _query(conn, "SELECT id FROM request_attempts WHERE modified_at <> created_at") == [(3,)]
+    assert await _query(conn, "SELECT id FROM request_attempts WHERE failure_kind IS NOT NULL") == []
+
+
+async def test_0020_the_kind_stands_before_the_error(after_0020, conn):
+    rows = await conn.execute(text("SELECT * FROM request_attempts"))
+    assert list(rows.keys())[10:] == [
+        "failure_kind", "error_message", "ended_at", "is_failed", "created_at", "modified_at",
+    ]
+
+
+async def test_0020_the_other_tables_keep_every_row(after_0020, conn):
+    now, before = await _rows_of_every_table(conn), after_0020[0]
+    others = before.keys() - {"request_attempts", "alembic_version"}
+    assert now.keys() == before.keys()
+    assert {table: now[table] for table in others} == {table: before[table] for table in others}
+
+
+async def test_0020_a_new_attempt_gets_the_next_id_and_its_dates_are_still_set(after_0020, conn):
+    new_attempt = "INSERT INTO request_attempts (request_id, ai_provider_id, failure_kind) VALUES (1, 1, 'too_fast')"
+    assert await _query(conn, f"{new_attempt} RETURNING id, is_failed, modified_at = created_at") == [(9, False, True)]
+    changed = "UPDATE request_attempts SET is_failed = true WHERE id = 1 RETURNING modified_at > created_at"
+    assert await _query(conn, changed) == [(True,)]
+
+
+async def test_0020_a_kind_that_is_not_one_of_the_six_is_refused(after_0020, conn):
+    with pytest.raises(DBAPIError, match="request_attempt_failure_kind"):
+        await conn.execute(text("UPDATE request_attempts SET failure_kind = 'broken'"))

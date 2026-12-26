@@ -91,6 +91,10 @@ async def test_line_break_characters_inside_a_reply_do_not_break_it(openai_app_k
     assert response.json()["choices"][0]["message"]["content"] == words
 
 
+def _error(status: int, message: str, **fields) -> httpx.Response:
+    return httpx.Response(status, json={"error": {"message": message, "type": None, "code": None} | fields})
+
+
 async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
     openai.reply = stream(piece("Hello"), piece("", "length"), USAGE)
     async with running_gateway() as client:
@@ -100,27 +104,58 @@ async def test_a_reply_cut_at_the_limit_says_so(openai_app_key, openai):
 
 
 @pytest.mark.parametrize(
-    ("reply", "error"),
+    ("reply", "kind", "error"),
     [
         (
             httpx.Response(401, json={"error": {"message": "Incorrect API key provided: sk-pre***key."}}),
+            "key_refused",
             "401: OpenAI refused the key",
         ),
+        (_error(403, "Country not supported."), "key_refused", "403: Country not supported."),
+        (_error(429, "Rate limit reached.", code="rate_limit_exceeded"), "too_fast", "429: Rate limit reached."),
+        # Out of money, with the same number.
         (
-            httpx.Response(429, json={"error": {"message": "The balance is depleted."}}),
+            _error(429, "The balance is depleted.", type="billing_error", code="credit_balance_exhausted"),
+            "out_of_money",
             "429: The balance is depleted.",
         ),
-        (httpx.Response(502, text="<html>proxy</html>"), "502: Bad Gateway"),
+        (
+            _error(429, "You exceeded your current quota.", type="insufficient_quota", code="insufficient_quota"),
+            "out_of_money",
+            "429: You exceeded your current quota.",
+        ),
+        (_error(429, "Limit.", code="project_spend_limit_exceeded"), "out_of_money", "429: Limit."),
+        (_error(400, "Unknown role."), "written_wrong", "400: Unknown role."),
+        (_error(404, "No such model."), "written_wrong", "404: No such model."),
+        (_error(408, "Too slow."), "hiccup", "408: Too slow."),
+        (_error(500, "The server had an error."), "hiccup", "500: The server had an error."),
+        (_error(418, "Never heard of it."), "hiccup", "418: Never heard of it."),
+        # Not in OpenAI's own shape.
+        (httpx.Response(502, text="<html>proxy</html>"), "hiccup", "502: Bad Gateway"),
+        (httpx.Response(429, json={"error": "slow down"}), "too_fast", "429: Too Many Requests"),
+        (httpx.Response(429, json=["slow down"]), "too_fast", "429: Too Many Requests"),
+        (httpx.Response(400, json={"error": {"message": None}}), "written_wrong", "400: Bad Request"),
         (
             stream(piece("Hel"), {"error": {"message": "The server had an error."}}, done=False),
+            "hiccup",
             "OpenAI stopped in the middle of the reply: The server had an error.",
         ),
-        (stream(piece("Hel"), done=False), "OpenAI's reply was cut off before its end"),
-        (stream(piece("Hello", "stop"), USAGE, done=False), "OpenAI's reply was cut off before its end"),
-        (stream(piece("Hello", "stop")), "OpenAI's reply ended without token counts"),
+        (
+            stream(piece("Hel"), {"error": {"message": "Slow down.", "type": "rate_limit_error"}}, done=False),
+            "too_fast",
+            "OpenAI stopped in the middle of the reply: Slow down.",
+        ),
+        (
+            stream({"error": "no reason"}, done=False),
+            "hiccup",
+            "OpenAI stopped in the middle of the reply: it gave no reason",
+        ),
+        (stream(piece("Hel"), done=False), "hiccup", "OpenAI's reply was cut off before its end"),
+        (stream(piece("Hello", "stop"), USAGE, done=False), "hiccup", "OpenAI's reply was cut off before its end"),
+        (stream(piece("Hello", "stop")), "hiccup", "OpenAI's reply ended without token counts"),
     ],
 )
-async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app_key, openai, reply, error):
+async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app_key, openai, reply, kind, error):
     openai.reply = reply
     async with running_gateway() as client:
         response = await send(client, openai_app_key, model="gpt-6-luna")
@@ -128,7 +163,7 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(engine, openai_app
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
     attempt = await only_attempt(engine)
-    assert (attempt.is_failed, attempt.error_message) == (True, error)
+    assert (attempt.is_failed, attempt.failure_kind, attempt.error_message) == (True, kind, error)
     assert await budget_money(engine, "openai") == (0, 0)
     assert len(openai.sent) == 1  # no retry
 
@@ -145,8 +180,8 @@ async def test_without_a_key_the_gateway_starts_names_it_and_only_openai_fails(
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
     async with engine.connect() as conn:
-        errors = await conn.scalars(text("SELECT error_message FROM request_attempts WHERE is_failed"))
-        assert errors.all() == ["OPENAI_API_KEY is missing in .env"]
+        errors = await conn.execute(text("SELECT failure_kind, error_message FROM request_attempts WHERE is_failed"))
+        assert errors.all() == [("key_refused", "OPENAI_API_KEY is missing in .env")]
     assert openai.sent == []
 
 

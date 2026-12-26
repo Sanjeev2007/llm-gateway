@@ -157,26 +157,50 @@ async def test_why_the_reply_ended_is_said_in_openais_words(anthropic_app_key, a
     assert response.json()["choices"][0]["finish_reason"] == finish_reason
 
 
-def _error(status: int, message: str) -> httpx.Response:
-    return httpx.Response(status, json={"type": "error", "error": {"type": "some_error", "message": message}})
+def _error(status: int, message: str, kind: str = "some_error", **fields) -> httpx.Response:
+    return httpx.Response(status, json={"type": "error", "error": {"type": kind, "message": message} | fields})
+
+
+def _stops_with(**error) -> httpx.Response:
+    return event_stream([START, words("Hel"), event("error", error=error)])
 
 
 @pytest.mark.parametrize(
-    ("failing_reply", "error"),
+    ("failing_reply", "kind", "error"),
     [
-        (_error(401, "invalid x-api-key"), "401: Anthropic refused the key"),
-        (_error(529, "Overloaded"), "529: Overloaded"),
+        (_error(401, "invalid x-api-key"), "key_refused", "401: Anthropic refused the key"),
+        (_error(403, "No permission", "permission_error"), "key_refused", "403: No permission"),
+        (_error(429, "Too many tokens", "rate_limit_error"), "too_fast", "429: Too many tokens"),
+        # Out of money: its own number, or the one of "too fast".
+        (_error(402, "Check your billing", "billing_error"), "out_of_money", "402: Check your billing"),
         (
-            event_stream([START, words("Hel"), event("error", error={"message": "Overloaded"})]),
+            _error(
+                429, "Spend limit", "rate_limit_error", details={"error_code": "enforced_spend_limit_reached"}
+            ),
+            "out_of_money",
+            "429: Spend limit",
+        ),
+        (_error(429, "Too many tokens", "rate_limit_error", details=None), "too_fast", "429: Too many tokens"),
+        (_error(400, "Unknown role", "invalid_request_error"), "written_wrong", "400: Unknown role"),
+        (_error(413, "Too large", "request_too_large"), "written_wrong", "413: Too large"),
+        (_error(529, "Overloaded", "overloaded_error"), "hiccup", "529: Overloaded"),
+        (
+            _stops_with(type="overloaded_error", message="Overloaded"),
+            "hiccup",
             "Anthropic stopped in the middle of the reply: Overloaded",
         ),
-        (event_stream([START, words("Hello"), ending()]), "Anthropic's reply was cut off before its end"),
-        (event_stream([START, words("Hello"), STOP]), "Anthropic's reply ended without token counts"),
-        (event_stream([words("Hello"), ending(), STOP]), "Anthropic's reply ended without token counts"),
+        (
+            _stops_with(type="rate_limit_error", message="Slow down"),
+            "too_fast",
+            "Anthropic stopped in the middle of the reply: Slow down",
+        ),
+        (event_stream([START, words("Hello"), ending()]), "hiccup", "Anthropic's reply was cut off before its end"),
+        (event_stream([START, words("Hello"), STOP]), "hiccup", "Anthropic's reply ended without token counts"),
+        (event_stream([words("Hello"), ending(), STOP]), "hiccup", "Anthropic's reply ended without token counts"),
     ],
 )
 async def test_a_failure_is_provider_failed_and_costs_nothing(
-    engine, anthropic_app_key, anthropic, failing_reply, error
+    engine, anthropic_app_key, anthropic, failing_reply, kind, error
 ):
     anthropic.reply = failing_reply
     async with running_gateway() as client:
@@ -185,7 +209,7 @@ async def test_a_failure_is_provider_failed_and_costs_nothing(
     assert response.status_code == 502
     assert response.json()["error"]["message"] == "provider failed"
     attempt = await only_attempt(engine)
-    assert (attempt.is_failed, attempt.error_message) == (True, error)
+    assert (attempt.is_failed, attempt.failure_kind, attempt.error_message) == (True, kind, error)
     assert await budget_money(engine, "anthropic") == (0, 0)
     assert len(anthropic.sent) == 1  # no retry
 

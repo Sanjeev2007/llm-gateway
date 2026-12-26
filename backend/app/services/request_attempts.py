@@ -77,7 +77,12 @@ async def fail_attempt(
     ended_at: datetime,
     price_list: str = REAL_PRICE_LIST,
 ) -> None:
-    values: dict = {"ended_at": ended_at, "is_failed": True, "error_message": str(failure)}
+    values: dict = {
+        "ended_at": ended_at,
+        "is_failed": True,
+        "failure_kind": failure.kind,
+        "error_message": str(failure),
+    }
     if not failure.words_received:
         values |= nothing_written(price_list)
     # With words received, tokens and cost stay empty (unknown). Charging an

@@ -5,6 +5,19 @@ import json
 from app.services.providers.base import ProviderChunk, ProviderError
 from app.services.providers.http_provider import HttpProvider, check_accepted, event_data, stopped_midway
 
+# OpenAI says "out of money" with a 429, the same number as "too fast". Only these tell them apart.
+OUT_OF_MONEY_CODES = {
+    "credit_balance_exhausted",
+    "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+}
+
+
+def _is_about_money(error: dict) -> bool:
+    return error.get("type") == "insufficient_quota" or error.get("code") in OUT_OF_MONEY_CODES
+
 
 class OpenAIProvider(HttpProvider):
     def __init__(self, api_key: str) -> None:
@@ -14,7 +27,7 @@ class OpenAIProvider(HttpProvider):
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> AsyncIterator[ProviderChunk]:
         if not self.api_key:
-            raise ProviderError("OPENAI_API_KEY is missing in .env")
+            raise ProviderError("OPENAI_API_KEY is missing in .env", "key_refused")
         body = {
             "model": model,
             "messages": messages,
@@ -26,14 +39,14 @@ class OpenAIProvider(HttpProvider):
         headers = {"Authorization": f"Bearer {self.api_key}"}
         finished = counted = False
         async with self.client.stream("POST", "/chat/completions", json=body, headers=headers) as response:
-            await check_accepted(response, "OpenAI")
+            await check_accepted(response, "OpenAI", _is_about_money)
             async for data in event_data(response):
                 if data == b"[DONE]":
                     finished = True  # read on to the very end, so the connection can be used again
                     continue
                 event = json.loads(data)
                 if event.get("error"):
-                    raise stopped_midway("OpenAI", event)
+                    raise stopped_midway("OpenAI", event, _is_about_money)
                 for choice in event["choices"]:
                     text = choice["delta"].get("content") or ""
                     yield ProviderChunk(text=text, finish_reason=choice.get("finish_reason"))

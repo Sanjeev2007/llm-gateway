@@ -17,6 +17,13 @@ FINISH_REASONS = {
 INSTRUCTION_ROLES = ("system", "developer")
 
 
+def _is_about_money(error: dict) -> bool:
+    """A spend limit I set myself comes as a 400 with no code of its own, so it can't be told apart here."""
+    details = error.get("details")
+    code = details.get("error_code") if isinstance(details, dict) else None
+    return error.get("type") == "billing_error" or code == "enforced_spend_limit_reached"
+
+
 class AnthropicProvider(HttpProvider):
     def __init__(self, api_key: str) -> None:
         super().__init__(api_key, "https://api.anthropic.com/v1")
@@ -25,7 +32,7 @@ class AnthropicProvider(HttpProvider):
         self, model: str, messages: list[dict[str, str]], max_tokens: int = 500
     ) -> AsyncIterator[ProviderChunk]:
         if not self.api_key:
-            raise ProviderError("ANTHROPIC_API_KEY is missing in .env")
+            raise ProviderError("ANTHROPIC_API_KEY is missing in .env", "key_refused")
         # Nothing else is changed. A chat with only instructions, or one that ends with an assistant message,
         # can't be put in Anthropic's format without changing what the app asked.
         instructions = [message for message in messages if message["role"] in INSTRUCTION_ROLES]
@@ -42,11 +49,11 @@ class AnthropicProvider(HttpProvider):
         counts: dict = {}  # Anthropic's counts are totals so far, so a later one replaces an earlier one
         finished = False
         async with self.client.stream("POST", "/messages", json=body, headers=headers) as response:
-            await check_accepted(response, "Anthropic")
+            await check_accepted(response, "Anthropic", _is_about_money)
             async for data in event_data(response):
                 event = json.loads(data)
                 if event["type"] == "error":
-                    raise stopped_midway("Anthropic", event)
+                    raise stopped_midway("Anthropic", event, _is_about_money)
                 if event["type"] == "message_start":
                     # Only the input: the output count here is a first figure, not what was written.
                     counts["input_tokens"] = event["message"]["usage"]["input_tokens"]

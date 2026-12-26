@@ -177,6 +177,7 @@ def _attempt(attempt: RequestAttempt, provider: str, settings: Settings) -> dict
         "provider": provider,
         "model": attempt.model_name,
         "failed": attempt.is_failed,
+        "failure_kind": attempt.failure_kind,
         "error": attempt.error_message,
         "running": attempt.ended_at is None,
         "input": _amounts(attempt.input_tokens, real_in, demo_in),

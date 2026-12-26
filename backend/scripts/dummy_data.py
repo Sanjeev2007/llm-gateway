@@ -348,13 +348,15 @@ async def _describe_request(
     request["reserved_amount"] = max_request_cost(model, messages, settings.short_reply_limit, settings.price_list)
     ended_at = sent_at + timedelta(seconds=rng.uniform(0.3, 4))
     attempt = model_and_prices(model) | {
+        "failure_kind": None,
         "error_message": None,
         "created_at": sent_at + timedelta(milliseconds=8),
         "ended_at": ended_at,
         "is_failed": outcome == "failed",
     }
     if outcome == "failed":
-        attempt |= nothing_written(settings.price_list) | {"error_message": rng.choice(PROVIDER_ERRORS)}
+        error, kind = rng.choice(PROVIDER_ERRORS)
+        attempt |= nothing_written(settings.price_list) | {"failure_kind": kind, "error_message": error}
         request["status_reason"] = provider_failed().reason
         return {"request": request, "attempt": attempt, "cost": Decimal(0)}
 
