@@ -1918,12 +1918,13 @@ describe("the Live map's box of a provider", () => {
 
   it("shows a viewer the box without a button, and asks for nothing more", async () => {
     const fetch = await openWith(marked(), VIEWER);
+    const before = callsTo(fetch, LIST).length; // the provider pick has read the models
 
     const shown = await openBox();
 
     expect(shown).toHaveTextContent("Marked down");
     expect(within(shown).queryByRole("button", { name: /Mark/ })).not.toBeInTheDocument();
-    expect(callsTo(fetch, LIST)).toHaveLength(0);
+    expect(callsTo(fetch, LIST)).toHaveLength(before);
   });
 
   it("shows only the mode for Northwind AI", async () => {

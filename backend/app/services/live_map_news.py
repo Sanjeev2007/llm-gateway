@@ -29,9 +29,11 @@ async def _awaited(session: AsyncSession, last: int) -> list[int]:
     return [*await session.scalars(running), *await session.scalars(missing)]
 
 
-async def _requests_over(session: AsyncSession, is_new: ColumnElement[bool], provider: str | None) -> list[dict]:
+async def _requests_over(
+    session: AsyncSession, is_new: ColumnElement[bool], provider: str | None, model: str | None
+) -> list[dict]:
     """The newest of these requests that are over, the oldest first. "providers" are those it went to, in order: one
-    that was tried again straight away is there once. With a provider only requests that went there."""
+    that was tried again straight away is there once. With a provider or a model only requests that went there."""
     tried = (
         select(array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id)))
         .join(RequestAttempt, RequestAttempt.ai_provider_id == AiProvider.id)
@@ -41,7 +43,7 @@ async def _requests_over(session: AsyncSession, is_new: ColumnElement[bool], pro
     newest = (
         select(Request.request_code, Request.status, GatewayKey.app_id, tried.label("tried"))
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
-        .where(is_new, Request.status != "started", *([tried_at(provider)] if provider else []))
+        .where(is_new, Request.status != "started", *([tried_at(provider, model)] if provider or model else []))
         .order_by(Request.id.desc())
         .limit(SHOWN)
     )
@@ -62,6 +64,7 @@ async def describe_news(
     after: int | None,
     awaited: list[int],
     provider: str | None,
+    model: str | None,
 ) -> dict:
     """What's new since the answer whose "last" and "awaited" these are. Without them only where to start from."""
     async with session_factory() as session:
@@ -76,7 +79,7 @@ async def describe_news(
         now = clock.now()
         blocked = await session.execute(blocked_apps(now, provider))
         return news | {
-            "requests": await _requests_over(session, is_new, provider),
+            "requests": await _requests_over(session, is_new, provider, model),
             "blocked": [{"app_id": app.app_id, "reason": app.reason} for app in blocked],
             "providers": await provider_states(session, now),
         }

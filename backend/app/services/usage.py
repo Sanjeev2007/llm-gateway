@@ -28,10 +28,9 @@ from app.core.errors import PROVIDER_LABELS
 from app.core.settings import DEMO_PRICE_LIST
 from app.core.text import money_text
 from app.models import AiProvider, App, Budget, BudgetMonth, GatewayKey, Request, RequestAttempt
-from app.models.providers import provider_id
 from app.services.app_budgets import money_now
 from app.services.app_lookup import find_app
-from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms, tried_at
+from app.services.request_queries import ATTEMPT_SUMS, TOOK, counted, took_ms, tried_at, tries_at
 from app.services.top_ups import bring_due_budgets_up_to_date, next_top_up_date
 
 TOP_REASONS = 10
@@ -169,7 +168,7 @@ async def _before(
 
 
 async def _models(
-    session: AsyncSession, sent: list[ColumnElement[bool]], provider: str | None, cost: str
+    session: AsyncSession, sent: list[ColumnElement[bool]], counted_tries: list[ColumnElement[bool]], cost: str
 ) -> list[dict]:
     """The models that were tried, highest cost first. A try that failed before any model answered has none."""
     # Per request first, so that a request with two tries at one model counts there once.
@@ -184,7 +183,7 @@ async def _models(
         )
         .join(RequestAttempt, RequestAttempt.request_id == Request.id)
         .join(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
-        .where(*sent, RequestAttempt.model_name.is_not(None), *([AiProvider.name == provider] if provider else []))
+        .where(*sent, RequestAttempt.model_name.is_not(None), *counted_tries)
         .group_by(Request.id, AiProvider.name, RequestAttempt.model_name)
         .subquery()
     )
@@ -219,12 +218,14 @@ async def _reasons(session: AsyncSession, sent: list[ColumnElement[bool]], unans
     return reasons + ([{"status": None, "reason": None, "requests": rest}] if rest else [])
 
 
-def _kept_to(provider: str | None) -> tuple[list[ColumnElement[bool]], list[ColumnElement[bool]]]:
-    """Which requests, and which of their tries, count with this provider picked (none: all of them)."""
-    if provider is None:
+def _kept_to(
+    provider: str | None, model: str | None
+) -> tuple[list[ColumnElement[bool]], list[ColumnElement[bool]]]:
+    """Which requests, and which of their tries, count with this provider or model picked (neither: all of them)."""
+    if not (provider or model):
         return [], []
     # A request can have tries at two providers, and the other one's tokens and cost mustn't come along.
-    return [tried_at(provider)], [RequestAttempt.ai_provider_id == provider_id(provider)]
+    return [tried_at(provider, model)], tries_at(RequestAttempt, provider, model)
 
 
 def _cost_name(price_list: str) -> str:
@@ -238,9 +239,10 @@ async def describe_usage_csv(
     start: datetime,
     end: datetime,
     provider: str | None = None,
+    model: str | None = None,
 ) -> str:
     """The Usage page's "By app" as a CSV file: the same rows in the same order, all of them."""
-    sent, counted_tries = _kept_to(provider)
+    sent, counted_tries = _kept_to(provider, model)
     sent.append(Request.created_at.between(start, end))
     cost = _cost_name(price_list)
     async with session_factory() as session:
@@ -282,15 +284,16 @@ async def describe_usage(
     end: datetime,
     app_id: int | None = None,
     provider: str | None = None,
+    model: str | None = None,
 ) -> dict:
     """What arrived from `start` to `end`, both moments included, added up. With an app: only what that app sent,
-    and without "apps". With a provider: only the requests tried there, and of their tries only those.
+    and without "apps". With a provider or a model: only the requests tried there, and of their tries only those.
     "before" is the same for the period right before, as long as this one."""
     async with session_factory() as session:
         # All queries see the database as it is at the first one. Otherwise a request that ends in between would be
         # in one part of the answer and not in another.
         await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-        sent, counted_tries = _kept_to(provider)  # which requests, whenever they arrived
+        sent, counted_tries = _kept_to(provider, model)  # which requests, whenever they arrived
         if app_id is not None:
             await find_app(session, app_id)
             sent.append(Request.gateway_key_id.in_(select(GatewayKey.id).where(GatewayKey.app_id == app_id)))
@@ -306,7 +309,7 @@ async def describe_usage(
             "total": total,
             "before": before,
             "series": series,
-            "models": await _models(session, sent, provider, cost),
+            "models": await _models(session, sent, counted_tries, cost),
             "reasons": await _reasons(session, sent, total["refused"] + total["failed"]),
         }
         if app_id is None:

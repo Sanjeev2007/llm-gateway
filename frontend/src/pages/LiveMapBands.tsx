@@ -99,7 +99,7 @@ function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Tra
     key: `app ${app.id}`,
     name: app.name,
     ...numbers(app),
-    to: appUsageLink(app.id, view.timeframe, view.provider),
+    to: appUsageLink(app.id, view.timeframe, view.provider, view.model),
     added: app.id === view.also,
     blocked: app.blocked,
   }));
@@ -331,7 +331,7 @@ export function LiveMapBands({ dots, onArrived, isAdmin, act, ...traffic }: Traf
   // the focus. Where a row leads to is no number, and it changes with the timeframe. Nor is an app's block or a
   // provider's state. A map that's only up to date again keeps its key, so its bands just change.
   const noNumbers = ["to", "blocked", "state"];
-  const view = JSON.stringify([traffic.timeframe, measure, traffic.also, provider]);
+  const view = JSON.stringify([traffic.timeframe, measure, traffic.also, provider, traffic.model]);
   const numbers = JSON.stringify([left, right], (field, value) => (noNumbers.includes(field) ? undefined : value));
   const [opened, setOpened] = useState({ view, drawn: numbers });
   if (opened.view !== view) setOpened({ view, drawn: numbers });
@@ -357,7 +357,7 @@ export function LiveMapBands({ dots, onArrived, isAdmin, act, ...traffic }: Traf
   ]).get(pointed ?? "");
 
   function atRest() {
-    if (!total.value) return MEASURES[measure].none(provider && PROVIDER_LABELS[provider]);
+    if (!total.value) return MEASURES[measure].none(traffic.model ?? (provider && PROVIDER_LABELS[provider]));
     if (!own.length) return "Point at a band for its numbers.";
     const share = (sum(own.map((app) => app.value)) / total.value) * 100;
     return (

@@ -29,18 +29,19 @@ interface UsageOfTimeframeProps<Report> {
   timeframe: Timeframe;
   onPick: (timeframe: Timeframe) => void;
   provider?: Provider; // none: all of them
-  onPickProvider: (provider?: Provider) => void;
-  ask: (timeframe: Timeframe, provider?: Provider) => Promise<Report>; // the same function between drawings
+  model?: string; // one of the provider's
+  onPickProvider: (provider?: Provider, model?: string) => void;
+  ask: (timeframe: Timeframe, provider?: Provider, model?: string) => Promise<Report>; // the same function between drawings
   // What a page shows of the report besides, with the picks that the report is of: not yet the ones just picked.
-  children?: (report: Report, shown: { timeframe: Timeframe; provider?: Provider }) => ReactNode;
+  children?: (report: Report, shown: { timeframe: Timeframe; provider?: Provider; model?: string }) => ReactNode;
 }
 
 export default function UsageOfTimeframe<Report extends UsageReport>(props: UsageOfTimeframeProps<Report>) {
-  const { page: name, timeframe, onPick, provider, onPickProvider, ask, children } = props;
+  const { page: name, timeframe, onPick, provider, model, onPickProvider, ask, children } = props;
   // The picks come back with their numbers, so the words are always those of the numbers shown.
   const load = useCallback(
-    () => ask(timeframe, provider).then((report) => ({ report, timeframe, provider })),
-    [ask, timeframe, provider]
+    () => ask(timeframe, provider, model).then((report) => ({ report, timeframe, provider, model })),
+    [ask, timeframe, provider, model]
   );
   // As for a searched list: another pick keeps the numbers until its own are there.
   const { list: page, reload } = useList(load);
@@ -72,7 +73,11 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
             <h2>No usage in this timeframe</h2>
           </div>
         )}
-        {children?.(report, { timeframe: page.data.timeframe, provider: page.data.provider })}
+        {children?.(report, {
+          timeframe: page.data.timeframe,
+          provider: page.data.provider,
+          model: page.data.model,
+        })}
       </>
     );
   }
@@ -82,7 +87,7 @@ export default function UsageOfTimeframe<Report extends UsageReport>(props: Usag
       {/* Always the first row, so it stays where it is, with what's typed in it, whatever is under it. */}
       <div className="page-picks">
         <TimeframePicker value={timeframe} onPick={onPick} />
-        <ProviderPicker value={provider} onPick={onPickProvider} />
+        <ProviderPicker value={provider} model={model} onPick={onPickProvider} />
       </div>
       {numbers()}
     </>

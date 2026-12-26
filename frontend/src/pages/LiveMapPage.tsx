@@ -74,22 +74,22 @@ interface LiveMapProps {
 
 export default function LiveMapPage({ role, alerts, onOpenAlerts }: LiveMapProps) {
   const [timeframe, setTimeframe] = useTimeframe("live map", "3-days");
-  const [provider, setProvider] = useProvider("live map");
+  const [provider, model, setProvider] = useProvider("live map");
   const [measure, setMeasure] = useMeasure();
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
   // They come back with their numbers, so the words and marks on the page are always those of the map shown.
   const load = useCallback(async () => {
-    const view = { timeframe, provider, measure, also };
+    const view = { timeframe, provider, model, measure, also };
     const map = await getLiveMap(view);
     // The map of one provider can have no app while there are some, so then the list of apps says it.
     const noApps = !map.apps.length && !(provider && (await hasApps()));
     return { ...map, ...view, noApps };
-  }, [timeframe, provider, measure, also]);
+  }, [timeframe, provider, model, measure, also]);
   // As for a searched list: another pick keeps the map until its answer comes, and a late one is dropped.
   const list = useList(load);
   const { list: page, reload } = list;
-  const { dots, arrived } = useNews(list, load, { timeframe, provider });
+  const { dots, arrived } = useNews(list, load, { timeframe, provider, model });
   const act = useAct(reload);
   const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
   // The search box names the added app: from the map, or as it was picked while that map is on its way. A map that
@@ -111,7 +111,7 @@ export default function LiveMapPage({ role, alerts, onOpenAlerts }: LiveMapProps
       />
       <div className="page-picks">
         <TimeframePicker value={timeframe} onPick={setTimeframe} />
-        <ProviderPicker value={provider} onPick={setProvider} />
+        <ProviderPicker value={provider} model={model} onPick={setProvider} />
       </div>
       {/* Under the picks, which stay the first row, but it's about now whatever they say. */}
       <StatusLine alerts={alerts} onOpen={onOpenAlerts} />

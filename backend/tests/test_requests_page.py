@@ -591,7 +591,7 @@ async def test_an_app_that_moves_up_before_load_more_is_not_left_out(client, eng
         "/api/requests?app=0",
         "/api/requests?app=surveys",
         "/api/requests/groups",
-        "/api/requests/groups?by=model",
+        "/api/requests/groups?by=team",
         "/api/requests/groups?by=app&show=0",
     ],
 )

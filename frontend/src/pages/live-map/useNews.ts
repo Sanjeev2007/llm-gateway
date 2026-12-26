@@ -54,7 +54,7 @@ function withNews<Shown extends LiveMap>(map: Shown, { blocked, providers }: Map
 export function useNews<Shown extends LiveMap>(
   list: ReturnType<typeof useList<Shown>>,
   load: () => Promise<Shown>,
-  { timeframe, provider }: Pick<MapView, "timeframe" | "provider">
+  { timeframe, provider, model }: Pick<MapView, "timeframe" | "provider" | "model">
 ) {
   const [dots, setDots] = useState<Dot[]>([]);
   const newest = useRef(list);
@@ -103,7 +103,7 @@ export function useNews<Shown extends LiveMap>(
       if (from.answer && Date.now() - askedAt > LONGEST_SILENCE_MS) startAnew();
       const mine = from;
       const now = Date.now();
-      const news = await (mine.answer ? getMapNews(mine.answer, provider) : getNewsStart()).catch(() => undefined);
+      const news = await (mine.answer ? getMapNews(mine.answer, provider, model) : getNewsStart()).catch(() => undefined);
       // Only the first answer to a question counts: a later one to the same would bring the same requests again.
       if (!news || left || mine !== from) return;
       from = { answer: news };
