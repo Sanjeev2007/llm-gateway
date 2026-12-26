@@ -284,8 +284,9 @@ export function LiveMapBands(traffic: Traffic) {
   const waist = waistOf(x.gateway, height, atBox.left, atBox.right);
   const bands = [...atBox.left, ...atBox.right];
   // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus. Where a row
-  // leads to is no number, and it changes with the timeframe.
-  const drawn = JSON.stringify([left, right], (field, value) => (field === "to" ? undefined : value));
+  // leads to is no number, and it changes with the timeframe. Nor is an app's block or a provider's state.
+  const noNumbers = ["to", "blocked", "state"];
+  const drawn = JSON.stringify([left, right], (field, value) => (noNumbers.includes(field) ? undefined : value));
 
   const now = `, ${formatCount(gateway.refused)} refused, ${formatCount(gateway.running)} running now`;
   const gatewayNumbers = `Gateway: ${total.shown} ${total.unit}${measure === "requests" ? now : ""}`;
@@ -386,8 +387,9 @@ function Sweeping({ band }: { band: DrawnBand }) {
   );
 }
 
-// A row has no room for all of "too many requests: requests per minute" or "too many at once, try again".
-const shortly = (reason: string) => reason.split(/[:,]/)[0];
+// A row has no room for all of "too many requests: requests per minute" or "too many at once, try again", and
+// "over budget: OpenAI" leaves more of it to the app's name than "over budget for OpenAI".
+const shortly = (reason: string) => reason.split(/[:,]/)[0].replace(" for ", ": ");
 
 // `size`: the square root of the row's amount beside the biggest app's, from 0 to 1. With the square root, a
 // small app's name stays easy to read beside a big one's. The other apps together and the unknown keys don't

@@ -1067,10 +1067,14 @@ async def test_every_refusal_for_a_budget_or_a_limit_blocks(admin, engine, error
     "error", [errors.key_cancelled(), errors.bad_request("over budget for OpenAI"), errors.both_providers_down()],
     ids=lambda error: error.reason,
 )
-async def test_no_other_refusal_blocks(admin, engine, error):
+async def test_no_other_refusal_blocks_or_ends_a_block(admin, engine, error):
     await _refused_app(engine, "Pilot", error.reason)
-
     assert await _blocked(admin) == {}
+
+    app_id = await _refused_app(engine, "Bot", OVER_OPENAI, ago=2 * MINUTE)
+    other_key = await add_unusable_key(engine, app_id, cancelled=True)
+    await _add_request(engine, other_key, "refused", reason=error.reason)
+    assert await _blocked(admin) == {"Bot": OVER_OPENAI}
 
 
 @pytest.mark.parametrize("status", ["done", "failed", "started"])
@@ -1135,13 +1139,14 @@ async def test_at_most_10_join_the_newest_first_and_the_rest_are_counted(admin, 
     for name in ("busy 01", "busy 22"):
         key = await add_unusable_key(engine, ids[name], cancelled=True)
         await _add_request(engine, key, "refused", ago=timedelta(0), reason=OVER_OPENAI)
+    # The last by name is the newest.
     for number in range(14):
-        await _refused_app(engine, f"over {number:02}", OVER_OPENAI, ago=timedelta(seconds=number + 1))
+        await _refused_app(engine, f"over {number:02}", OVER_OPENAI, ago=timedelta(seconds=14 - number))
 
     shown = await _map(admin, also=ids["busy 22"])
 
     joined = [app["name"] for app in shown["apps"]][21:]
-    assert joined == [f"over {number:02}" for number in range(10)]
+    assert joined == [f"over {number:02}" for number in range(4, 14)]
     assert shown["more_blocked"] == 4
     assert len(shown["other_apps"]) == 5  # busy 21, and those 4: they sent something
 
