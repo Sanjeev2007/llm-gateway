@@ -628,6 +628,7 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
   alert_amount: "10.00",
   left: "72.15",
   reserved: "1.10",
+  in_warning: false,
   months: [
     { starts_on: "2026-12-23", added: "50.00", spent: "3.50", ended: false },
     { starts_on: "2026-11-23", added: "50.00", spent: "24.35", ended: true },

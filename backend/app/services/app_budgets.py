@@ -171,14 +171,16 @@ def describe_amounts(provider: str, monthly_amount: Decimal, alert_amount: Decim
     }
 
 
-async def describe_budgets(session: AsyncSession, app_id: int, today: date, deleted: bool) -> list[dict]:
+async def describe_budgets(
+    session: AsyncSession, app_id: int, today: date, deleted: bool, in_warning: set[int]
+) -> list[dict]:
     """The app's budgets as its page shows them. They must already be up to date.
 
     "left" is all the unspent money, so what's reserved is still in it. A request that was waiting at a top-up
     has its money held in the older month, which both numbers include.
 
     A month has "ended" when a newer one exists, when its next top-up date has come (a stopped or $0 budget
-    gets no newer one), or when the app is `deleted`.
+    gets no newer one), or when the app is `deleted`. `in_warning` is the ids of the budgets that have an alert.
     """
     rows = await session.execute(
         select(AiProvider.name, Budget, BudgetMonth)
@@ -204,6 +206,7 @@ async def describe_budgets(session: AsyncSession, app_id: int, today: date, dele
             | {
                 "left": money_text(month_left(current) + held),
                 "reserved": money_text(current.reserved_amount + held),
+                "in_warning": budget.id in in_warning,
                 "months": [
                     {
                         "starts_on": month.month_starts_on,

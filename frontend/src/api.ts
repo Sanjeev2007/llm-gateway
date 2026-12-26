@@ -117,6 +117,7 @@ interface AppList {
 export interface AppBudget extends Budget {
   left: string; // all unspent money, so what's reserved is still in it
   reserved: string; // held by waiting requests
+  in_warning: boolean; // left is at the alert amount or below, or its top-ups have stopped
   // Newest first. "ended": the month is over, so it's one of the past ones.
   months: { starts_on: string; added: string; spent: string; ended: boolean }[];
 }

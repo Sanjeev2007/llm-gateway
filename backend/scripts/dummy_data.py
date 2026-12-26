@@ -537,7 +537,7 @@ def _usage_times(rng: random.Random, senders: list[dict], now: datetime) -> list
 
 async def _make_due_months(session: AsyncSession, app_ids: list[int], today: date) -> None:
     """Add the months these apps' budgets are due but don't have yet, as the gateway does."""
-    due = await _find_due_budgets(session, today, app_ids)  # usually none, or few
+    due, _ = await _find_due_budgets(session, today, app_ids)  # usually none, or few
     for budget in await session.scalars(select(Budget).where(Budget.id.in_(due)).order_by(Budget.id)):
         await bring_budget_up_to_date(session, budget, today, app_deleted=False)
 

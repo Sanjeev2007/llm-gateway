@@ -803,13 +803,15 @@ async def _add_case(engine, name, months, use, *, monthly="50", deleted=False, l
     return app_id, await run_sql(engine, "SELECT id FROM budgets WHERE app_id = :a", a=app_id)
 
 
-async def _topped_up_by_the_rule(session_factory, today):
-    """Asks bring_budget_up_to_date about every budget, and saves nothing."""
+async def _by_the_rule(session_factory, today):
+    """Asks bring_budget_up_to_date about every budget, and saves nothing. Gives those that got a month, and those
+    that got none because they have stopped."""
     async with session_factory() as session:
         budgets = (await session.scalars(select(Budget))).all()
-        found = {budget.id for budget in budgets if (await bring_budget_up_to_date(session, budget, today)).months_added}
+        states = {budget.id: await bring_budget_up_to_date(session, budget, today) for budget in budgets}
         await session.rollback()
-    return found
+    topped_up = {budget_id for budget_id, state in states.items() if state.months_added}
+    return topped_up, {budget_id for budget_id, state in states.items() if state.stopped} - topped_up
 
 
 async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(admin, engine):
@@ -836,12 +838,14 @@ async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(ad
         was_zero.add(budget_id)
 
     for today in CHECK_DAYS:
-        by_the_rule = await _topped_up_by_the_rule(sessions, today)
+        by_the_rule, stopped_by_the_rule = await _by_the_rule(sessions, today)
         async with sessions() as session:
-            found = await _find_due_budgets(session, today)
+            found, stopped = await _find_due_budgets(session, today)
 
         assert [cases[i] for i in sorted(set(found) ^ by_the_rule)] == [], today
         assert len(found) == len(by_the_rule)
+        assert [cases[i] for i in sorted(stopped ^ stopped_by_the_rule)] == [], today
+        assert stopped, today
         # Both answers come up, also among those that were $0.
         assert by_the_rule & was_zero and was_zero - by_the_rule, today
 
