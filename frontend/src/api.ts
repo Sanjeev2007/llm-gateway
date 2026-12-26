@@ -442,6 +442,16 @@ export function logIn(username: string, password: string) {
   return callGateway<Person>("POST", "/api/login", { username, password });
 }
 
+// Always answered the same way, so it doesn't tell whether the email has an account.
+export function forgotPassword(email: string) {
+  return callGateway<void>("POST", "/api/forgot-password", { email });
+}
+
+// `token` is the secret part of the link in the email.
+export function setNewPassword(token: string, password: string) {
+  return callGateway<void>("POST", "/api/new-password", { token, password });
+}
+
 export function logOut() {
   return callGateway<void>("POST", "/api/logout");
 }

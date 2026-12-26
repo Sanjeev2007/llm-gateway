@@ -1,4 +1,4 @@
-"""Dashboard addresses for getting in: sign-up, login, log out and who am I.
+"""Dashboard addresses for getting in: sign-up, login, forgot password, log out and who am I.
 
 They aren't under the role check, because people who aren't approved, or not logged in, need them too.
 """
@@ -9,8 +9,8 @@ from pydantic import TypeAdapter, ValidationError
 from app.core.dashboard_errors import too_many_tries
 from app.core.login_cookie import clear_login_cookie, read_login_cookie, set_login_cookie
 from app.models import DashboardUser
-from app.schemas.login import LogIn, SignUp, SignUpCheck, Username
-from app.services import logins, people
+from app.schemas.login import ForgotPassword, LogIn, PasswordByLink, SignUp, SignUpCheck, Username
+from app.services import logins, password_links, people
 from app.services.role_check import LoggedIn
 
 router = APIRouter(prefix="/api")
@@ -58,6 +58,32 @@ async def log_in(details: LogIn, request: Request, response: Response) -> dict[s
     )
     set_login_cookie(request, response, cookie_secret)
     return _describe(person)
+
+
+@router.post("/forgot-password", status_code=204)
+async def forgot_password(typed: ForgotPassword, request: Request) -> None:
+    """Always the same answer, also after too many: it tells nobody who has an account."""
+    state = request.app.state
+    if state.password_emails.count_or_wait(
+        ("email", logins.without_capitals(typed.email)), ("address", request.client.host)
+    ):
+        return
+    # Looking the email up is in the background too, or how long the answer takes would tell what it found.
+    state.emails.in_background(
+        password_links.send_link(
+            state.emails, state.session_factory, typed.email, state.settings.dashboard_url, state.clock.now()
+        )
+    )
+
+
+# The link alone says whose password it is. Who is logged in on this browser doesn't matter and isn't looked at.
+@router.post("/new-password", status_code=204)
+async def set_new_password(change: PasswordByLink, request: Request) -> None:
+    state = request.app.state
+    username = await password_links.set_password(
+        state.session_factory, change.token, change.password, state.clock.now()
+    )
+    logins.forget_wrong_passwords(state.wrong_passwords, username)
 
 
 @router.post("/logout", status_code=204)

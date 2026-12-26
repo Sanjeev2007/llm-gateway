@@ -5,7 +5,7 @@ import "./auth.css";
 import { ErrorMessage } from "./ErrorMessage";
 import { Logo } from "./Logo";
 
-// The centred card that Login, Sign-up and Waiting share.
+// The centred card that Login, Sign-up, Waiting and the two pages for a forgotten password share.
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <main className="auth">
@@ -49,6 +49,7 @@ export const Sending = createContext(false);
 
 interface AuthFormProps {
   title: string;
+  button?: string; // the title, if not given
   message?: string;
   send: (typed: (field: string) => string) => Promise<unknown>;
   onDone: () => void;
@@ -56,7 +57,7 @@ interface AuthFormProps {
 }
 
 // The inputs keep their own text, so what was typed stays after an error.
-export function AuthForm({ title, message, send, onDone, children }: AuthFormProps) {
+export function AuthForm({ title, button = title, message, send, onDone, children }: AuthFormProps) {
   const { busy, error, run } = useGatewayAction();
 
   return (
@@ -79,7 +80,7 @@ export function AuthForm({ title, message, send, onDone, children }: AuthFormPro
       )}
       <Sending value={busy}>{children}</Sending>
       <Button type="submit" data-variant="solid" disabled={busy}>
-        {title}
+        {button}
       </Button>
     </form>
   );

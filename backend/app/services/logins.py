@@ -21,10 +21,15 @@ from app.models import DashboardUser, Login
 UNUSED_TIME_ALLOWED = timedelta(days=1)
 
 
+def without_capitals(name: str) -> str:
+    """A username or email for counting its tries, where capitals don't count."""
+    # As in the database, which makes one letter of each. Python's lower() makes two of "İ", and "İrma" would be
+    # a second count for irma's password.
+    return "".join(letter.lower()[0] for letter in name)
+
+
 def _username_count(username: str) -> tuple[str, str]:
-    # Capitals don't count, as in the database, which makes one letter of each. Python's lower() makes two of "İ",
-    # and "İrma" would be a second count for irma's password.
-    return "username", "".join(letter.lower()[0] for letter in username)
+    return "username", without_capitals(username)
 
 
 def forget_wrong_passwords(wrong_passwords: TriesCount, username: str) -> None:

@@ -2,7 +2,9 @@ import { OverlayHost } from "@ui-sdk/react/overlays";
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { GatewayError, logOut, onLoginEnded, whoAmI, type Me } from "./api";
+import ForgotPassword from "./pages/ForgotPassword";
 import Login from "./pages/Login";
+import NewPassword from "./pages/NewPassword";
 import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
 import Waiting from "./pages/Waiting";
@@ -185,6 +187,9 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {import.meta.env.DEV && <Route path="/test-page" element={<TestPage />} />}
+        {/* Outside the dashboard, so that they work for anyone, also while someone else is logged in here. */}
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/new-password" element={<NewPassword />} />
         <Route path="*" element={<Dashboard />} />
       </Routes>
       {/* Where pop-up messages and the "Are you sure?" box show. */}
