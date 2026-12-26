@@ -356,6 +356,12 @@ async def test_it_stays_for_5_minutes_after_the_last_refusal_also_when_one_gets_
     assert await _kinds(admin) == []
 
 
+async def test_after_the_clock_is_put_back_a_refusal_from_later_doesnt_count(admin, engine):
+    await _add_refused(engine, "Flood")
+    admin.app.state.clock.time = NOW - timedelta(seconds=1)
+    assert await _kinds(admin) == []
+
+
 async def test_it_names_the_newest_limit(admin, engine, app_key):
     await _limit(engine, "max_requests_per_minute", 1)
     await send(admin, app_key)

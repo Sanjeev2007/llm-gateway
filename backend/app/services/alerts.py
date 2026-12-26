@@ -123,6 +123,8 @@ async def _limited_app_alerts(session: AsyncSession, now: datetime) -> list[dict
         .join(Request, Request.gateway_key_id == GatewayKey.id)
         .where(
             Request.created_at >= now - AT_LIMIT_FOR,
+            # If the clock was put back, refusals from "later" would keep the alert until then.
+            Request.created_at <= now,
             Request.status == "refused",
             Request.status_reason.in_(LIMIT_REASONS),
         )
