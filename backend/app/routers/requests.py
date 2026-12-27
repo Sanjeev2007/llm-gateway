@@ -276,9 +276,14 @@ def _steps(checks: Sequence[RequestCheck], attempts: Sequence[Row], reason: str 
         for (attempt, provider), next_provider in zip(attempts, providers[1:] + [None])
     }
     steps = []
-    for check in checks:
+    for index, check in enumerate(checks):
         attempt, provider, next_provider = tries.get(check.request_attempt_id, (None, None, None))
         why = None if check.is_passed else reason
+        # A reserve that failed with another after it is always a retry that couldn't be paid, so the backup was next.
+        unpaid = check.name == "reserve" and not check.is_passed
+        if unpaid and any(later.name == "reserve" for later in checks[index + 1 :]):
+            provider = steps[-1]["provider"]  # of the settle before it: the try that failed
+            why = f"not enough left to try {provider_label(provider)} again"
         ran = check.created_at, check.ended_at, check.is_passed
         steps.append(_step("check", check.name, *ran, provider=provider, why=why))
         if check.name == "reserve" and attempt:

@@ -29,6 +29,8 @@ def upgrade() -> None:
         sa.Column("is_passed", sa.Boolean(), nullable=False),
     )
     op.create_index("request_checks_request", "request_checks", ["request_id"])
+    # Or every deleted try makes PostgreSQL read all the checks, to see that none still points at it.
+    op.create_index("request_checks_request_attempt", "request_checks", ["request_attempt_id"])
 
 
 def downgrade() -> None:

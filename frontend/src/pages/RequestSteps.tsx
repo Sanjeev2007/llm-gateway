@@ -13,6 +13,8 @@ const NAMES: Record<RequestStep["name"], string> = {
 };
 // The order they come in, to say what a stopped request never reached.
 const ORDER = ["key", "limits", "reserve", "try", "settle"] as const;
+// The gateway waits half a second before it tries a provider again. A little less, for rounding.
+const WAITED_MS = 450;
 
 // Each row's icon, and the word a screen reader gets for it.
 const STATES = {
@@ -48,8 +50,9 @@ export function RequestSteps({ request }: { request: RequestDetails }) {
   }
 
   const rows = rowsOf(request);
-  // The scale of the bars: up to the last thing that ended.
-  const total = Math.max(1, request.took_ms ?? 0, ...rows.map((row) => (row.from ?? 0) + (row.ms ?? 0)));
+  // The scale of the bars: up to the last thing that ended, or to now while the request runs.
+  const soFar = status === "started" ? Date.now() - Date.parse(request.sent_at) : 0;
+  const total = Math.max(1, soFar, request.took_ms ?? 0, ...rows.map((row) => (row.from ?? 0) + (row.ms ?? 0)));
   return (
     <div className="card section">
       <div className="card-h">
@@ -67,10 +70,11 @@ export function RequestSteps({ request }: { request: RequestDetails }) {
 
 function Step({ row: { state, name, note, from, ms }, total }: { row: Row; total: number }) {
   const [word, shape] = STATES[state];
-  // At most 99%, so that the shortest bar at the very end stays inside. A running one reaches the end, and is long
-  // enough to be seen.
-  const left = from === undefined ? 0 : Math.min((from / total) * 100, state === "run" ? 90 : 99);
-  const width = state === "run" ? 100 - left : ((ms ?? 0) / total) * 100;
+  // A bar stays inside its track, also when the clock jumped. At most 99%, so that the shortest one at the very end
+  // is still seen. A running one reaches the end, and is long enough to be seen.
+  const inside = (share: number, most: number) => Math.max(0, Math.min(share * 100, most));
+  const left = inside((from ?? 0) / total, state === "run" ? 90 : 99);
+  const width = state === "run" ? 100 - left : inside((ms ?? 0) / total, 100 - left);
   return (
     <li className={state}>
       <Icon>{shape}</Icon>
@@ -90,24 +94,26 @@ function Step({ row: { state, name, note, from, ms }, total }: { row: Row; total
 /** Most checks take less than a millisecond. */
 const duration = (ms: number | null) => (ms === 0 ? "<1 ms" : formatTook(ms));
 
-function rowsOf({ app, sent_at, status, took_ms, steps }: RequestDetails): Row[] {
+function rowsOf({ app, sent_at, status, reason, took_ms, steps }: RequestDetails): Row[] {
   const arrived = Date.parse(sent_at);
   const after = (step: RequestStep) => Date.parse(step.started_at) - arrived;
   const rows: Row[] = [{ state: "ok", name: "Received", note: `from ${app?.name ?? "an unknown app"}` }];
 
   steps.forEach((step, index) => {
     rows.push(rowOf(step, after(step)));
-    // The same provider again: the gateway waited a moment first, up to the next step.
-    const nextTry = steps.slice(index + 1).find((later) => later.kind === "try");
-    if (step.kind === "try" && step.ms !== null && nextTry?.provider === step.provider) {
+    // A failed try is settled at once, unless the gateway waited to try that provider again. It may not have, after
+    // the wait: the provider was marked down meanwhile, or there was no money left.
+    const next = steps[index + 1];
+    if (step.kind === "try" && step.passed === false && step.ms !== null && next) {
       const from = after(step) + step.ms;
-      const ms = Math.max(0, after(steps[index + 1]) - from);
-      rows.push({ state: "wait", name: "Wait before trying again", from, ms });
+      const ms = after(next) - from;
+      if (ms >= WAITED_MS) rows.push({ state: "wait", name: "Wait before trying again", from, ms });
     }
   });
 
   const last = steps[steps.length - 1];
-  if (status === "refused" || (last.kind === "check" && !last.passed)) {
+  // Stopped: refused, or ended at something that failed, such as a try that a crash cut off.
+  if (status === "refused" || last.passed === false) {
     for (const name of ORDER.slice(ORDER.indexOf(last.name) + 1)) {
       rows.push({ state: "skip", name: NAMES[name], note: "not reached" });
     }
@@ -118,7 +124,9 @@ function rowsOf({ app, sent_at, status, took_ms, steps }: RequestDetails): Row[]
   } else if (status === "started") {
     rows.push({ state: "run", name: "Reply", note: "not there yet" });
   } else {
-    rows.push({ state: "bad", name: "Reply", note: "no reply" });
+    // A refusal with no failed check, such as a bad request, has no other row that says why.
+    const unsaid = status === "refused" && steps.every((step) => step.passed !== false);
+    rows.push({ state: "bad", name: "Reply", note: unsaid ? `no reply: ${reason}` : "no reply" });
   }
   return rows;
 }
