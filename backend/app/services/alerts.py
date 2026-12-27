@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import LIMIT_REASONS, PROVIDER_LABELS
 from app.core.text import money_text
 from app.models import AiProvider, App, Budget, BudgetMonth, GatewayKey, Request
+from app.services.app_list import newest_months
 from app.services.budgets import has_no_budget
 from app.services.people import count_waiting
 from app.services.provider_health import provider_states
@@ -22,11 +23,7 @@ AT_LIMIT_FOR = timedelta(minutes=5)
 # Which of the app's limits a refusal was for, by the reason that's saved on the request.
 LIMIT_REFUSED_FOR = dict(zip(LIMIT_REASONS, ("requests_per_minute", "tokens_per_minute", "max_running"), strict=True))
 # The id of each budget's newest month.
-NEWEST_MONTHS = (
-    select(BudgetMonth.id)
-    .ext(distinct_on(BudgetMonth.budget_id))
-    .order_by(BudgetMonth.budget_id, BudgetMonth.month_starts_on.desc(), BudgetMonth.id.desc())
-)
+NEWEST_MONTHS = newest_months().with_only_columns(BudgetMonth.id)
 
 
 @dataclass(frozen=True)

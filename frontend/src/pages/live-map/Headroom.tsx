@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getHeadroom, type Headroom as Answer } from "../../api";
+import { askWhileShown } from "../../shared/askWhileShown";
 import { formatCount } from "../../shared/formatCount";
 
 const ASK_EVERY_MS = 3_000; // like the map's news
@@ -12,29 +13,13 @@ const NEARLY_FULL = 0.95;
 function useHeadroom() {
   const [last, setLast] = useState<{ apps?: Answer["apps"]; old?: boolean }>({});
 
-  useEffect(() => {
-    let asked = 0;
-    let heard = 0; // the newest question that has been answered
-    let left = false;
-
-    async function ask() {
-      if (document.hidden) return;
-      const mine = ++asked;
-      const next = await getHeadroom().catch(() => undefined);
-      if (left || mine < heard) return;
-      heard = mine;
-      setLast((last) => (next ? { apps: next.apps } : { ...last, old: true }));
-    }
-
-    ask();
-    const timer = setInterval(ask, ASK_EVERY_MS);
-    document.addEventListener("visibilitychange", ask);
-    return () => {
-      left = true;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", ask);
-    };
-  }, []);
+  useEffect(
+    () =>
+      askWhileShown(getHeadroom, ASK_EVERY_MS, (next) =>
+        setLast((last) => (next ? { apps: next.apps } : { ...last, old: true }))
+      ).stop,
+    []
+  );
 
   return last;
 }

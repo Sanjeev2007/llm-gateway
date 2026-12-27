@@ -1,7 +1,7 @@
 // How things are, in one line above the Live map: "All fine", or what's wrong, the worst first. It's made from the
 // bell's alerts, so it asks nothing itself, and a click opens the bell's panel.
 import type { Alert, AlertList } from "../../api";
-import { counted, formatCount } from "../../shared/formatCount";
+import { counted, formatCount, peopleWaiting } from "../../shared/formatCount";
 import type { AlertsNow } from "../../shared/NotificationCenter";
 import { PROVIDER_LABELS } from "../../shared/providers";
 
@@ -22,13 +22,8 @@ const KINDS: { [Kind in Alert["kind"]]: { say: Says; isBad?: boolean } } = {
   },
   low_budget: { say: ({ length }) => [counted(length, "low budget")] },
   top_ups_stopped: { say: ({ length }) => [`Top-ups stopped for ${counted(length, "budget")}`] },
-  waiting: {
-    // One alert, with how many.
-    say: ([alert]) => {
-      const { waiting } = alert as Alert & { kind: "waiting" };
-      return [waiting === 1 ? "1 person is waiting" : `${formatCount(waiting)} people are waiting`];
-    },
-  },
+  // One alert, with how many.
+  waiting: { say: ([alert]) => [peopleWaiting((alert as Alert & { kind: "waiting" }).waiting)] },
 };
 
 function said({ alerts, more }: AlertList) {

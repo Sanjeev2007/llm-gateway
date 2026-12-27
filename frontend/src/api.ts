@@ -389,7 +389,7 @@ export type Alert = { key: string } & (
   | { kind: "low_budget"; app: AppName; provider: Provider; left: string; alert_amount: string }
   | { kind: "top_ups_stopped"; app: AppName; provider: Provider }
   | { kind: "provider_down" | "provider_failing"; provider: Provider }
-  | { kind: "app_limited"; app: AppName; limit: keyof AppDetails["limits"] }
+  | { kind: "app_limited"; app: AppName; limit: keyof AppLimits }
   | { kind: "waiting"; waiting: number } // people waiting for approval, for admins only
 );
 
@@ -399,14 +399,11 @@ export interface AlertList {
 }
 
 // One app's budget at one provider, in this budget month.
-export interface BudgetBarOfApp {
+export interface BudgetBarOfApp extends Budget {
   app: AppName;
-  provider: Provider;
-  monthly_amount: string;
   spent: string;
   reserved: string;
   left: string; // with what's reserved
-  alert_amount: string | null;
   runs_out_on: string | null; // at this month's rate. null: nothing to say
   next_top_up_on: string | null;
 }

@@ -145,7 +145,8 @@ async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, date
 
 
 def newest_months() -> Select:
-    """Each budget's newest month, whose spending is "Spent this month" on the Apps page and on the Live map."""
+    """Each budget's newest month, whose spending is "Spent this month" on the Apps page and on the Live map, and
+    whose alert is the one that counts."""
     return (
         select(Budget.app_id, Budget.monthly_amount, BudgetMonth.spent_amount)
         .join(Budget, Budget.id == BudgetMonth.budget_id)
