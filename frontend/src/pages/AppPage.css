@@ -151,6 +151,19 @@
   }
 }
 
+.app-page .default-model {
+  /* The list takes the whole row: its title is the section's. */
+  & .frow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  & .gone {
+    margin: 0;
+    color: var(--amber);
+  }
+}
+
 .app-page .budgets {
   /* The provider's name above its boxes. */
   & .frow {
@@ -176,8 +189,8 @@
   }
 }
 
-/* The boxes and the foot of the budgets and of the limits. */
-.app-page :is(.budgets, .limits) {
+/* The boxes and the foot of the budgets, of the limits and of the default model. */
+.app-page :is(.budgets, .limits, .default-model) {
   & .amounts {
     display: grid;
     /* One under the other when there's no room for both. */

@@ -16,6 +16,7 @@ import { useLoad } from "../shared/useLoad";
 import { useOnScreen } from "../shared/useOnScreen";
 import Budgets from "./app/Budgets";
 import BudgetThisMonth from "./app/BudgetThisMonth";
+import DefaultModel from "./app/DefaultModel";
 import Details from "./app/Details";
 import Developers from "./app/Developers";
 import GatewayKey from "./app/GatewayKey";
@@ -146,6 +147,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
             <div>
               <Budgets {...part} />
               <Limits {...part} />
+              <DefaultModel {...part} />
             </div>
           </div>
         </TabsPanel>

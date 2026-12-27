@@ -23,6 +23,9 @@ class App(HasDates, Base):
     max_tokens_per_minute: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("60000"))
     # How many of its requests can run at once.
     max_running_requests: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("5"))
+    # The model of a request that names none. A new app gets the settings file's default_model: the database's own
+    # is for a row added without one.
+    default_model_name: Mapped[str] = mapped_column(Text, nullable=False, server_default="gpt-6-luna")
     # A deleted app is kept, so old requests still show its name.
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 

@@ -36,4 +36,5 @@ async def app_page(app_id: AppId, asker: LoggedIn, request: Request) -> dict:
                 session, app_id, today, app.is_deleted, in_warning={warning.month.budget_id for warning in warnings}
             ),
             "limits": describe_limits(app),
+            "default_model": app.default_model_name,
         }

@@ -1,0 +1,38 @@
+.model-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  & .provider-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  & .pill {
+    margin: 0;
+  }
+}
+
+/* As wide as its box, with the model on the left and the arrow on the right. */
+[data-slot="combobox-trigger"].model-pick {
+  justify-content: space-between;
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+[data-slot="combobox-content"].model-list {
+  & [data-slot="combobox-input"] {
+    margin-bottom: 4px;
+  }
+
+  & [data-slot="combobox-item"] {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+}

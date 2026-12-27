@@ -16,6 +16,7 @@ DEMO_PRICE_LIST = "demo"
 VALID_PRICE_LISTS = (REAL_PRICE_LIST, DEMO_PRICE_LIST)
 FAKE_PROVIDER = "northwind"
 DEFAULT_DASHBOARD_URL = "http://localhost:5173"
+DEFAULT_MODEL = "gpt-6-luna"
 
 
 class SettingsError(Exception):
@@ -75,6 +76,7 @@ class Settings:
     # Where emails link to. Never taken from a request, or someone could have a link to their own site sent.
     dashboard_url: str = DEFAULT_DASHBOARD_URL
     models: dict[str, ModelConfig] = field(default_factory=dict)
+    default_model: str = DEFAULT_MODEL  # a new app's
     test_today: date | None = None
 
 
@@ -158,6 +160,15 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
             )
 
     return models
+
+
+def _parse_default_model(raw_value: object, models: dict[str, ModelConfig], settings_path: Path) -> str:
+    if raw_value is None:
+        return DEFAULT_MODEL  # an older file, which may not have this model: then the apps' pages mark it
+    name = str(raw_value).strip()
+    if name not in models:
+        raise SettingsError(f"Settings file {settings_path}: default_model '{name}' is not in the models list.")
+    return name
 
 
 def _parse_reply_limit(raw_value: object, name: str, settings_path: Path) -> int:
@@ -271,6 +282,7 @@ def load_settings(path: Path | None = None) -> Settings:
         long_reply_limit=long_reply_limit,
         reply_timeouts=_parse_reply_timeouts(raw.get("reply_timeouts"), settings_path),
         models=models,
+        default_model=_parse_default_model(raw.get("default_model"), models, settings_path),
         test_today=test_today,
         dashboard_url=dashboard_url,
     )

@@ -41,6 +41,16 @@ const NOTHING_NEW = answer({ last: 0, awaited: [], requests: [], blocked: [], pr
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
   "/api/alerts": [answer({ alerts: [], more: 0 })],
+  "/api/models": [
+    answer({
+      models: [
+        { name: "gpt-6-luna", provider: "openai" },
+        { name: "claude-haiku-5-5", provider: "anthropic" },
+        { name: "northwind-1", provider: "northwind" },
+      ],
+      default: "gpt-6-luna",
+    }),
+  ],
   "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
   "/api/providers": [answer({ providers: [] })],
   "/api/live-map/headroom": [answer({ apps: [] })],
