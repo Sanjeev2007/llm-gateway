@@ -58,11 +58,11 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
   const [address, changeAddress] = useAddress();
   const tab = address.get("tab") === "settings" ? "settings" : "usage";
   const askUsage = useCallback(
-    (timeframe: Timeframe, provider?: Provider) => getAppUsage(app.id, timeframe, provider),
+    (timeframe: Timeframe, provider?: Provider, model?: string) => getAppUsage(app.id, timeframe, provider, model),
     [app.id]
   );
   const [timeframe, setTimeframe] = useUsageTimeframe("app usage");
-  const [provider, setProvider] = useProvider("app usage");
+  const [provider, model, setProvider] = useProvider("app usage");
   // Counts the removals that replaced the key. The key section then starts again, without any key it held.
   const [newKeys, setNewKeys] = useState(0);
 
@@ -129,6 +129,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
               timeframe={timeframe}
               onPick={setTimeframe}
               provider={provider}
+              model={model}
               onPickProvider={setProvider}
               ask={askUsage}
             />

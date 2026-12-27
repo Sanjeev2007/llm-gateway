@@ -13,6 +13,7 @@ from scripts.seed import seed
 from tests.helpers import (
     FakeProvider,
     StoppedClock,
+    add_unusable_key,
     answers_with,
     budget_money,
     make_settings,
@@ -22,6 +23,8 @@ from tests.helpers import (
     running_gateway,
     save_key,
     send,
+    sign_up,
+    viewer_of,
     wait_for_blocked,
 )
 
@@ -318,3 +321,83 @@ async def test_with_longer_timeouts_it_takes_that_place_for_longer(engine, app_k
         await run_sql(engine, "UPDATE requests SET status = 'started'")
 
         assert refusal_of(await _send_at(client, app_key, 1800)) == AT_ONCE
+
+
+# --- Task 94: the Live map's headroom ---
+
+
+async def _headroom(client):
+    return (await client.get("/api/live-map/headroom")).json()["apps"]
+
+
+@pytest.fixture
+async def signed_in(client):
+    await sign_up(client)
+    return client
+
+
+async def _app_that_sent(engine, name, requests, *, limit=60, sent_at=NOON, status="done") -> int:
+    """A new app with this many requests, saved as they are."""
+    app_id = await run_sql(
+        engine, "INSERT INTO apps (name, max_requests_per_minute) VALUES (:n, :l) RETURNING id", n=name, l=limit
+    )
+    key_id = await add_unusable_key(engine, app_id)
+    await run_sql(
+        engine,
+        "INSERT INTO requests (request_code, gateway_key_id, status, prompt, created_at)"
+        " SELECT gen_random_uuid()::text, :k, :st, 'Hi', :s FROM generate_series(1, :n)",
+        k=key_id,
+        st=status,
+        s=sent_at,
+        n=requests,
+    )
+    return app_id
+
+
+async def test_headroom_of_30_of_60_requests(signed_in, engine):
+    app_id = await _app_that_sent(engine, "Reports", 30)
+    assert await _headroom(signed_in) == [{"id": app_id, "name": "Reports", "requests": 30, "limit": 60}]
+
+
+async def test_headroom_names_the_5_closest_to_their_limit_the_closest_first(signed_in, engine):
+    for name, requests, limit in [("a", 9, 10), ("b", 50, 100), ("c", 4, 4), ("d", 1, 100), ("e", 3, 6), ("f", 2, 3)]:
+        await _app_that_sent(engine, name, requests, limit=limit)
+    # "b" and "e" are both half way, so the busier one is first. "d" is 6th.
+    assert [app["name"] for app in await _headroom(signed_in)] == ["c", "a", "f", "b", "e"]
+
+
+@pytest.mark.parametrize(
+    "sent_at, status, is_counted",
+    [
+        (NOON - timedelta(seconds=59), "done", True),
+        (NOON - timedelta(seconds=60), "done", False),
+        (NOON + timedelta(seconds=1), "done", False),
+        (NOON, "failed", True),
+        (NOON, "started", True),
+        (NOON, "refused", False),
+    ],
+)
+async def test_headroom_counts_what_the_limit_counts(signed_in, engine, sent_at, status, is_counted):
+    await _app_that_sent(engine, "Reports", 1, sent_at=sent_at, status=status)
+    assert [app["requests"] for app in await _headroom(signed_in)] == ([1] if is_counted else [])
+
+
+async def test_headroom_is_full_when_the_app_is_refused(signed_in, engine, app_key):
+    await _set_limits(engine, max_requests_per_minute=3)
+    assert (await _send_at(signed_in, app_key, 0, 1, 2, 3)).status_code == 429
+    assert [(app["requests"], app["limit"]) for app in await _headroom(signed_in)] == [(3, 3)]
+
+
+async def test_headroom_leaves_out_deleted_apps(signed_in, engine):
+    await _app_that_sent(engine, "Gone", 1)
+    await run_sql(engine, "UPDATE apps SET is_deleted = true")
+    assert await _headroom(signed_in) == []
+
+
+async def test_a_viewer_may_ask_for_headroom_and_it_isnt_using_the_dashboard(signed_in, engine):
+    last_used = "SELECT last_used_at FROM logins ORDER BY id"
+    async with viewer_of(signed_in, engine) as viewer:
+        before = await query_rows(engine, last_used)
+        _wait_until(signed_in, 3600)
+        assert (await viewer.get("/api/live-map/headroom")).status_code == 200
+        assert await query_rows(engine, last_used) == before

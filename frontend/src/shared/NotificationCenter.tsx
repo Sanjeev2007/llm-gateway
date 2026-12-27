@@ -3,7 +3,7 @@
 import { createOverlays } from "@ui-sdk/react/overlays";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createToaster, Toast, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Link } from "react-router";
 import { getAlerts, onChangeMade, type Alert, type AlertList } from "../api";
 import Icon from "../Icon";
@@ -80,6 +80,12 @@ function newAlerts(next: AlertList, last: AlertList) {
   return next.more || last.more ? fresh.slice(0, Math.max(0, totalOf(next) - totalOf(last))) : fresh;
 }
 
+/** What the last ask found. `list` is the last one that came, and `failed` says that the newest ask didn't. */
+export interface AlertsNow {
+  list?: AlertList;
+  failed: boolean;
+}
+
 type Toaster = ReturnType<typeof createToaster<ReactNode>>;
 
 function popUpNew(toaster: Toaster, fresh: Alert[]) {
@@ -97,9 +103,7 @@ function popUpNew(toaster: Toaster, fresh: Alert[]) {
  * What's wrong now: asked every 30 seconds while the tab is shown, when it's shown again, and after a change made
  * in it. A failed ask keeps the last answer. What the last answer didn't have pops up.
  */
-function useAlerts(toaster: Toaster) {
-  const [answer, setAnswer] = useState<AlertList>();
-  const [failed, setFailed] = useState(false);
+function useAlerts(toaster: Toaster, onHeard: Dispatch<SetStateAction<AlertsNow | undefined>>) {
   const [popped, setPopped] = useState(false); // whether anything has popped up yet
 
   useEffect(() => {
@@ -116,11 +120,10 @@ function useAlerts(toaster: Toaster) {
         return;
       }
       heard = mine;
-      setFailed(!next);
+      onHeard((before) => ({ list: next ?? before?.list, failed: !next }));
       if (!next) {
         return;
       }
-      setAnswer(next);
       const fresh = last ? newAlerts(next, last) : [];
       if (fresh.length) {
         setPopped(true);
@@ -144,23 +147,33 @@ function useAlerts(toaster: Toaster) {
       document.removeEventListener("visibilitychange", askIfShown);
       onChangeMade(undefined);
       toaster.dismiss();
+      onHeard(undefined); // or the next person would see them until their own come
     };
-  }, [toaster]);
+  }, [toaster, onHeard]);
 
-  return { answer, failed, popped };
+  return popped;
 }
 
-export function NotificationCenter() {
+interface CenterProps {
+  // Both are the Shell's, because the Live map's status line says what the alerts are and opens the panel.
+  alerts?: AlertsNow;
+  onHeard: Dispatch<SetStateAction<AlertsNow | undefined>>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+export function NotificationCenter({ alerts, onHeard, open, onOpenChange }: CenterProps) {
   // A toaster of its own, so that alerts and "saved" messages don't replace each other. Its own overlays too, or the
   // pop-ups would show where those do, until the region below is on the page.
   const [toaster] = useState(() => createToaster<ReactNode>({ overlays: createOverlays() }));
-  const { answer, failed, popped } = useAlerts(toaster);
-  const [open, setOpen] = useState(false);
+  const popped = useAlerts(toaster, onHeard);
+  const answer = alerts?.list;
+  const failed = alerts?.failed;
   const total = answer ? totalOf(answer) : 0;
 
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger
           className="bell"
           aria-label={total ? `Notifications, ${counted(total, "alert")}` : "Notifications"}
@@ -194,7 +207,7 @@ export function NotificationCenter() {
             <ul>
               {answer!.alerts.map((alert) => (
                 <li key={alert.key}>
-                  <AlertLink alert={alert} onFollow={() => setOpen(false)} />
+                  <AlertLink alert={alert} onFollow={() => onOpenChange(false)} />
                 </li>
               ))}
             </ul>

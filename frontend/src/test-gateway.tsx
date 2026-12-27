@@ -42,6 +42,8 @@ const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
   "/api/alerts": [answer({ alerts: [], more: 0 })],
   "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
+  "/api/providers": [answer({ providers: [] })],
+  "/api/live-map/headroom": [answer({ apps: [] })],
   "/api/live-map/news": [NOTHING_NEW],
   "/api/live-map/news?after=0": [NOTHING_NEW],
   "/api/live-map?measure=budget&timeframe=3-days": [

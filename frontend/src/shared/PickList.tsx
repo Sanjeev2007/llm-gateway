@@ -2,7 +2,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 interface PickListProps<Value extends string> {
   label: string; // what screen readers call the list
-  items: { value: Value; label: string }[];
+  items: { value: Value; label: string; inner?: boolean }[]; // `inner`: one of those under the item before it
   value: Value;
   onPick: (value: Value) => void;
 }
@@ -16,7 +16,7 @@ export function PickList<Value extends string>({ label, items, value, onPick }: 
       </SelectTrigger>
       <SelectContent>
         {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
+          <SelectItem key={item.value} value={item.value} className={item.inner ? "inner" : undefined}>
             {item.label}
           </SelectItem>
         ))}

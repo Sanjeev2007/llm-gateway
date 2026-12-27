@@ -18,7 +18,7 @@ from app.services.ai_providers import describe_providers
 from app.services.app_list import REQUEST_COUNTS, newest_months
 from app.services.provider_health import provider_states, states_since
 from app.services.providers.base import Provider
-from app.services.request_queries import TOOK, counted, took_ms, tried_at
+from app.services.request_queries import TOOK, counted, took_ms, tried_at, tries_at
 
 BIGGEST = 20  # how many apps the map draws, so that it stays readable with 1,000 of them
 BLOCKED_WITHIN = timedelta(minutes=5)
@@ -41,11 +41,12 @@ class MapView:
     also: int | None  # an app to draw beside the 20 biggest
     provider: str | None  # none: all of them
     now: datetime  # the timeframe may have ended long ago, and "blocked" is about now
+    model: str | None = None  # one of the provider's. Budgets and blocks are the provider's: a model has none
 
 
 def _went_there(view: MapView) -> list[ColumnElement[bool]]:
-    """With a provider only the requests that went there. Refused ones mostly went to none."""
-    return [tried_at(view.provider)] if view.provider else []
+    """With a provider or a model only the requests that went there. Refused ones mostly went to none."""
+    return [tried_at(view.provider, view.model)] if view.provider or view.model else []
 
 
 def _money(view: MapView) -> Subquery | None:
@@ -58,7 +59,8 @@ def _money(view: MapView) -> Subquery | None:
             .join(models.App, models.App.id == models.Budget.app_id)
             .where(~models.App.is_deleted)
         )
-        provider = models.Budget.ai_provider_id
+        if view.provider:
+            money = money.where(models.Budget.ai_provider_id == models.provider_id(view.provider))
     elif view.measure == "spent":
         tries = models.RequestAttempt
         cost = tries.demo_cost if view.price_list == DEMO_PRICE_LIST else tries.real_cost
@@ -66,13 +68,14 @@ def _money(view: MapView) -> Subquery | None:
             select(models.GatewayKey.app_id, tries.ai_provider_id, cost.label("amount"))
             .join(models.Request, models.Request.id == tries.request_id)
             .outerjoin(models.GatewayKey, models.GatewayKey.id == models.Request.gateway_key_id)
-            .where(models.Request.created_at.between(view.start, view.end), cost.is_not(None))
+            .where(
+                models.Request.created_at.between(view.start, view.end),
+                cost.is_not(None),
+                *tries_at(tries, view.provider, view.model),
+            )
         )
-        provider = tries.ai_provider_id
     else:
         return None
-    if view.provider:
-        money = money.where(provider == models.provider_id(view.provider))
     return money.subquery()
 
 
@@ -145,7 +148,7 @@ def _ranked(view: MapView) -> tuple[CTE, ColumnElement[bool]]:
         .cte("ranked")  # read twice, and worked out once
     )
     drawn = ranked.c.place <= BIGGEST
-    if view.provider:
+    if view.provider:  # a model is always picked with its provider
         drawn = and_(drawn, ranked.c.size > 0)
     if view.also is not None:
         drawn = or_(drawn, ranked.c.id == view.also)
@@ -337,7 +340,7 @@ async def _tries(session: AsyncSession, view: MapView) -> dict[str, dict]:
         )
         .join(models.RequestAttempt, models.RequestAttempt.ai_provider_id == models.AiProvider.id)
         .join(models.Request, models.Request.id == models.RequestAttempt.request_id)
-        .where(models.Request.created_at.between(view.start, view.end))
+        .where(models.Request.created_at.between(view.start, view.end), *tries_at(models.RequestAttempt, None, view.model))
         .group_by(models.AiProvider.name)
     )
     return {provider: {"answered": answered, "failed": failed} for provider, answered, failed in tries}
@@ -365,6 +368,8 @@ async def describe_live_map(
             | nothing
             | tries.get(provider["name"], {})
             | by_provider.get(provider["name"], {})
+            # A budget is the provider's, so on its map the models under it stay all of them.
+            | ({"models": [view.model]} if view.model and view.measure != "budget" else {})
             for provider in await describe_providers(session, settings, providers)
             if view.provider in (None, provider["name"])
         ],
