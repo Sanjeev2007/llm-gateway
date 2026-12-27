@@ -6,3 +6,6 @@ import "./shared.css";
 export function areYouSure(title: string, description: string) {
   return confirm({ title, description, confirmLabel: "Confirm" });
 }
+
+/** Takes it away unanswered, which counts as Cancel. */
+export const closeConfirmBox = () => confirm.controller.close();

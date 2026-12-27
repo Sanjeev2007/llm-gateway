@@ -35,6 +35,7 @@ const PAGE = "/apps/1?tab=settings"; // what an app's page is opened on for ever
 const FULL_KEY = "gw_8f3kQ2mZ7xVbN4tRcW9a";
 const KEY = { id: 4, start: "gw_8f3k…", last_looked_at: null, last_looked_by: null };
 const HIDDEN = `gw_8f3k${"•".repeat(16)}`;
+const DOWN = { key: "provider_down:openai", kind: "provider_down", provider: "openai" };
 const CANCELLED = { id: 3, start: "gw_old1…", cancelled_by: "asha", cancelled_at: "2026-12-20T09:10:00Z" };
 
 const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
@@ -173,6 +174,28 @@ describe("an app's page: details", () => {
     expect(callsTo(fetch, `${APP}/delete`)).toHaveLength(1);
     expect(popUps()).toHaveTextContent("App deleted · logged in the audit");
     expect(window.location.pathname).toBe("/apps");
+  });
+
+  it.each([
+    ["a new alert's link leads to another page", answer({ alerts: [DOWN], more: 0 }), "/providers"],
+    ["the login ended", loggedOut, "/"],
+  ])("closes the question unanswered when %s", async (_, nextAlerts, path) => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      "/api/alerts": [answer({ alerts: [], more: 0 }), nextAlerts],
+    });
+    await open(PAGE);
+    await press("Delete app");
+
+    await pass(30_000);
+    const alert = screen.queryByRole("link", { name: /OpenAI is marked down/ });
+    if (alert) fireEvent.click(alert);
+    await pass(500);
+
+    expect(window.location.pathname).toBe(path);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(callsTo(fetch, `${APP}/delete`)).toHaveLength(0);
   });
 
   it("keeps what's typed when the page loads again after another action", async () => {
