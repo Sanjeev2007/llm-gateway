@@ -1388,14 +1388,14 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 25 Dec ("by model" waits for Phase 2, with 82, 111 and 112)
 - Model: Sonnet · Effort: medium
 
-**170. Change the real database for Phase 2**
+**170. Change the real database for Phase 2** ✔ done 27 Dec. Not checked by the AI: logging in with my password
 - Build: `llm_gateway_phase1` gets Phase 2's table changes in place, the way 124 did it: a rehearsal on a copy, a backup, then the real one, then the checks.
 - **Only the orchestrator does this, and only when I say so.**
 - Done when: all counts and money sums are the same before and after, for every table. My login, my apps and their keys still work. The backup can be read back.
 - From: 26 Dec, like 124 (24 Dec)
 - Model: Opus · Effort: high
 
-**171. Take the dummy data out of the real database**
+**171. Take the dummy data out of the real database** ✔ done 27 Dec
 - Build: `scripts/dummy_data.py remove` on the real database, after a backup. 50 of the dummies are admins, so they'd get every email.
 - **Only the orchestrator does this, and only when I say so. Before the Gmail app password goes into the real `.env`.**
 - Done when: no dummy person, app or request is left, and my own are all still there, with the same numbers.

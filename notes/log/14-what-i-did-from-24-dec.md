@@ -117,6 +117,7 @@
 - Made a Gmail app password and tried the "forgot password" email with it: it came and the link worked. Found that my old password was accepted as the new one, and had that refused.
 - Put a login code for admins off until after Phase 2.
 - Had Phase 2 merged into `main` with my own message, and with proof in the pull request (PR 36).
+- Had my real database changed: dummies out, Phase 2's tables in.
 
 ## What the AI built in that time
 
