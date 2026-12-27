@@ -1,13 +1,14 @@
 """What the Apps page lists: 50 apps at a time, in the same few queries however many apps there are."""
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
+from typing import Literal
 
-from sqlalchemy import ColumnElement, Select, and_, false, func, or_, select, tuple_
+from sqlalchemy import CTE, ColumnElement, Select, and_, false, func, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from sqlalchemy.orm import aliased
 
 from app.core.clock import day_start
 from app.core.db import read_dict
@@ -20,6 +21,14 @@ from app.services.top_ups import UNUSED_MONTHS_BEFORE_STOP, add_months, bring_du
 
 # By name, deleted ones last. No two apps have the same name in small letters.
 ORDER = (App.is_deleted, func.lower(App.name))
+
+
+@dataclass(frozen=True)
+class SortedBy:
+    """The column that the list is sorted by, and which way."""
+
+    sort: Literal["name", "developers", "requests", "spent", "last_used"] = "name"
+    order: Literal["asc", "desc"] = "asc"
 
 
 def _in_use_since(today: date) -> datetime:
@@ -135,13 +144,16 @@ def _why_found(search: str) -> list[ColumnElement[bool]]:
     return field_conditions(search, fields, beside_the_apps_name)
 
 
+# When each app was last used, through all of its keys, cancelled ones too.
+LAST_USES = select(GatewayKey.app_id, func.max(NEWEST_USE).label("last_use")).group_by(GatewayKey.app_id)
+
+
 async def last_uses(session: AsyncSession, app_ids: list[int]) -> dict[int, datetime | None]:
     """When each of these apps was last used: a request passed the budget check, so a refused one doesn't count.
 
-    Through all of an app's keys, cancelled ones too. An app that never had a key isn't in it.
+    An app that never had a key isn't in it.
     """
-    query = select(GatewayKey.app_id, func.max(NEWEST_USE)).where(GatewayKey.app_id.in_(app_ids))
-    return await read_dict(session, query.group_by(GatewayKey.app_id))
+    return await read_dict(session, LAST_USES.where(GatewayKey.app_id.in_(app_ids)))
 
 
 def newest_months() -> Select:
@@ -155,6 +167,37 @@ def newest_months() -> Select:
     )
 
 
+def _in_last_week(now: datetime) -> Select:
+    """"Requests (7 d)" of each app that sent any."""
+    return REQUEST_COUNTS.where(Request.created_at >= now - timedelta(days=7))
+
+
+def _spent(*only: ColumnElement[bool]) -> Select:
+    """"Spent this month" of each app that has a budget, at all providers together."""
+    months = newest_months().where(*only).subquery()
+    return select(months.c.app_id, func.sum(months.c.spent_amount).label("spent")).group_by(months.c.app_id)
+
+
+def _places(by: SortedBy, now: datetime) -> CTE:
+    """Each app's place in the list, of all apps there are: deleted ones last, and equal ones by name."""
+    places = select(App.id)
+    if by.sort == "name":
+        value = func.lower(App.name)
+    else:
+        values = {
+            "developers": DEVELOPER_COUNTS,
+            "requests": _in_last_week(now),
+            "spent": _spent(),
+            "last_used": LAST_USES,
+        }[by.sort].subquery()
+        app_id, value = values.c
+        places = places.outerjoin(values, app_id == App.id)
+        # An app that isn't in there has none of it. Never used counts as the oldest.
+        value = func.coalesce(value, literal_column("'-infinity'::timestamptz") if by.sort == "last_used" else 0)
+    order = (App.is_deleted, value.desc() if by.order == "desc" else value, func.lower(App.name))
+    return places.add_columns(func.row_number().over(order_by=order).label("place")).cte("places")
+
+
 async def list_apps(
     session_factory: async_sessionmaker[AsyncSession],
     now: datetime,
@@ -162,19 +205,23 @@ async def list_apps(
     search: str,
     after: int | None,
     only: ColumnElement[bool] | None = None,
+    by: SortedBy = SortedBy(),
 ) -> dict:
     """50 apps, and whether there are more behind these. `after` is the id of the last app shown.
 
     `only` keeps the list to some of the apps, and then "of" says how many those are, whatever is searched.
     """
     kept_to = [] if only is None else [only]
-    query = select(App).where(*kept_to, *_matches(search, today)).order_by(*ORDER).limit(ROWS_TO_READ)
+    places = _places(by, now)
+    query = select(App).join(places, places.c.id == App.id).where(*kept_to, *_matches(search, today))
     if after is not None:
         # Behind where that app is now, also if it was renamed or deleted and no longer matches.
-        last = aliased(App)
-        query = query.where(last.id == after, tuple_(*ORDER) > tuple_(last.is_deleted, func.lower(last.name)))
+        query = query.where(places.c.place > select(places.c.place).where(places.c.id == after).scalar_subquery())
+    if by.sort == "spent":
+        # Before the sort, or an app whose month is over would have the place of what it spent in that one.
+        await bring_due_budgets_up_to_date(session_factory, today)
     async with session_factory() as session:
-        apps, more = first_page((await session.scalars(query)).all())
+        apps, more = first_page((await session.scalars(query.order_by(places.c.place).limit(ROWS_TO_READ))).all())
         total = {}
         if only is not None:
             total = {"of": await session.scalar(select(func.count()).select_from(App).where(only))}
@@ -212,16 +259,9 @@ async def _rows(
         keys = {key.app_id: key for key in await session.scalars(one_per_app)}
         # This and the last use both go through all of an app's keys, cancelled ones too, and both through the
         # index on a key's requests by time, so that a page doesn't read the whole request log.
-        in_last_week = await read_dict(
-            session,
-            REQUEST_COUNTS.where(GatewayKey.app_id.in_(app_ids), Request.created_at >= now - timedelta(days=7)),
-        )
+        in_last_week = await read_dict(session, _in_last_week(now).where(GatewayKey.app_id.in_(app_ids)))
         last_use = await last_uses(session, app_ids)
-        months = newest_months().where(Budget.app_id.in_(app_ids)).subquery()
-        spent = await read_dict(
-            session,
-            select(months.c.app_id, func.sum(months.c.spent_amount)).group_by(months.c.app_id),
-        )
+        spent = await read_dict(session, _spent(Budget.app_id.in_(app_ids)))
         found_by = {}
         if search:
             matched = (

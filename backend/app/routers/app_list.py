@@ -11,6 +11,7 @@ from app.schemas.apps import AppSearch
 from app.schemas.keys import KeySearch
 from app.schemas.providers import Model, Provider
 from app.services import app_list, keys
+from app.services.app_list import SortedBy
 from app.services.live_map import MapView, Measure, is_other_app
 from app.services.role_check import Admin
 
@@ -34,25 +35,28 @@ def _other_apps(
 
 
 Only = Annotated[ColumnElement[bool] | None, Depends(_other_apps)]
+Sorted = Annotated[SortedBy, Depends()]
 
 
-async def _page(request: Request, only: ColumnElement[bool] | None, search: str = "", after: int | None = None) -> dict:
+async def _page(
+    request: Request, only: ColumnElement[bool] | None, by: SortedBy, search: str = "", after: int | None = None
+) -> dict:
     state = request.app.state
     now, today = state.clock.now(), state.clock.today()
-    page = await app_list.list_apps(state.session_factory, now, today, search, after, only)
+    page = await app_list.list_apps(state.session_factory, now, today, search, after, only, by)
     return {"price_list": state.settings.price_list, **page}
 
 
 # Never a search here: what's typed may be a part of a key, and an address is kept, as in a browser's history.
 @router.get("/apps")
-async def list_apps(request: Request, only: Only, after: PositiveInteger | None = None) -> dict:
-    return await _page(request, only, after=after)
+async def list_apps(request: Request, only: Only, by: Sorted, after: PositiveInteger | None = None) -> dict:
+    return await _page(request, only, by, after=after)
 
 
 # A POST for the same reason, though it only looks: everyone approved may (role_check.py).
 @router.post("/apps/search")
-async def search_apps(asked: AppSearch, request: Request, only: Only) -> dict:
-    return await _page(request, only, asked.search, asked.after)
+async def search_apps(asked: AppSearch, request: Request, only: Only, by: Sorted) -> dict:
+    return await _page(request, only, by, asked.search, asked.after)
 
 
 # A POST, because each match is saved as a look, and so that no part of a key ends up in an address.

@@ -101,7 +101,7 @@ function App({ app, isAdmin, reload }: { app: AppDetails; isAdmin: boolean; relo
       <PageHead
         inner
         title={app.name}
-        mark={app.deleted && <span className="pill">Deleted</span>}
+        mark={app.deleted && <span className="pill bad">Deleted</span>}
         description={
           app.last_used ? (
             <>

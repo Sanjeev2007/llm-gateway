@@ -72,6 +72,27 @@ describe("Audit page", () => {
     expect(screen.getByText("2 entries")).toBeInTheDocument();
   });
 
+  it("gives each kind of change its own colour, and one it doesn't know none", async () => {
+    const tones = {
+      Budget: "ok",
+      "Key looked at": "warn",
+      "Outage switch": "bad",
+      Person: "blue",
+      App: "violet",
+      Developer: "teal",
+      Key: "pink",
+      "Fake provider": "",
+      "Something new": "",
+    };
+    const records = Object.keys(tones).map((kind, i) => record(99 - i, { kind }));
+    audit({ [WEEK]: [answer({ records, total: records.length, more: false })] });
+
+    await open("/audit");
+
+    const tags = [...document.querySelectorAll("td .pill")].map((tag) => [tag.textContent, tag.className]);
+    expect(tags).toEqual(Object.entries(tones).map(([kind, tone]) => [kind, `pill ${tone}`]));
+  });
+
   it("shows a change that has only a new value, or only an old one", async () => {
     const records = [record(2, { from: null, to: "$30.00" }), record(1, { from: "$50.00", to: null })];
     audit({ [WEEK]: [answer({ records, total: 2, more: false })] });
