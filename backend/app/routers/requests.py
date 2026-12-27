@@ -1,4 +1,6 @@
 """Dashboard addresses for the Requests pages."""
+from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 import json
 from typing import Annotated, Literal
@@ -14,11 +16,12 @@ from app.core.paging import PAGE_SIZE, ROWS_TO_READ, first_page
 from app.core.search import Search
 from app.core.settings import ModelPrice, Settings
 from app.core.text import clean_text, money_text
-from app.models import AiProvider, GatewayKey, RequestAttempt
+from app.models import AiProvider, GatewayKey, RequestAttempt, RequestCheck
 from app.models import Request as SavedRequest
 from app.schemas.budgets import PROVIDERS
 from app.schemas.chat_format import text_of
 from app.schemas.providers import Model
+from app.services.crash_recovery import CRASH_REASON
 from app.services.keys import key_start
 from app.services.request_queries import (
     COUNT_LIMIT,
@@ -36,6 +39,16 @@ from app.services.request_queries import (
 router = APIRouter(prefix="/requests")
 
 Status = Literal["done", "failed", "refused", "started"]
+
+# Why a try didn't answer, after the provider's name. One per failure kind.
+WHAT_HAPPENED = {
+    "hiccup": "had a small hiccup",
+    "too_fast": "had too many requests",
+    "out_of_money": "is out of money",
+    "written_wrong": "couldn't read the request",
+    "silent": "went silent",
+    "key_refused": "refused our key",
+}
 
 
 def _sent_body(prompt: str) -> object:
@@ -208,6 +221,76 @@ def _attempt(attempt: RequestAttempt, provider: str, settings: Settings) -> dict
     }
 
 
+def _why_it_went_on(attempt: RequestAttempt, provider: str, next_provider: str | None) -> str:
+    """What happened to a failed try, and what was tried after it, if anything."""
+    # Old failed tries have no kind.
+    why = f"{provider_label(provider)} {WHAT_HAPPENED.get(attempt.failure_kind, 'failed')}"
+    if next_provider is None:
+        return why
+    return f"{why}, tried {'it again' if next_provider == provider else provider_label(next_provider)}"
+
+
+def _step(
+    kind: str,
+    name: str,
+    started_at: datetime,
+    ended_at: datetime | None,
+    passed: bool | None,
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+    why: str | None = None,
+) -> dict:
+    return {
+        "kind": kind,
+        "name": name,
+        "provider": provider,
+        "model": model,
+        "started_at": started_at,
+        "ms": None if ended_at is None else took_ms(ended_at - started_at),
+        "passed": passed,
+        "why": why,
+    }
+
+
+def _try_step(attempt: RequestAttempt, provider: str, next_provider: str | None) -> dict:
+    ended_at, why = attempt.ended_at, None
+    passed = None if ended_at is None else not attempt.is_failed
+    if attempt.error_message == CRASH_REASON:
+        # It was ended at the gateway's next start, so how long it really took isn't known.
+        ended_at, why = None, "the gateway crashed during it"
+    elif attempt.is_failed:
+        why = _why_it_went_on(attempt, provider, next_provider)
+    return _step(
+        "try", "try", attempt.created_at, ended_at, passed, provider=provider, model=attempt.model_name, why=why
+    )
+
+
+def _steps(checks: Sequence[RequestCheck], attempts: Sequence[Row], reason: str | None) -> list[dict]:
+    """What happened to a request, in order: its checks, and each try right after the reserve for it. Empty for a
+    request from before the checks were saved."""
+    # Each try by its id, with the provider of the try after it.
+    providers = [provider for _, provider in attempts]
+    tries = {
+        attempt.id: (attempt, provider, next_provider)
+        for (attempt, provider), next_provider in zip(attempts, providers[1:] + [None])
+    }
+    steps = []
+    for index, check in enumerate(checks):
+        attempt, provider, next_provider = tries.get(check.request_attempt_id, (None, None, None))
+        why = None if check.is_passed else reason
+        # A reserve that failed with another after it is always a retry that couldn't be paid, so the backup was next.
+        unpaid = check.name == "reserve" and not check.is_passed
+        if unpaid and any(later.name == "reserve" for later in checks[index + 1 :]):
+            provider = steps[-1]["provider"]  # of the settle before it: the try that failed
+            why = f"not enough left to try {provider_label(provider)} again"
+        ran = check.created_at, check.ended_at, check.is_passed
+        steps.append(_step("check", check.name, *ran, provider=provider, why=why))
+        if check.name == "reserve" and attempt:
+            steps.append(_try_step(attempt, provider, next_provider))
+    return steps
+
+
 @router.get("/{request_code}")
 async def open_request(request_code: str, request: Request) -> dict:
     settings = request.app.state.settings
@@ -227,6 +310,8 @@ async def open_request(request_code: str, request: Request) -> dict:
             .order_by(RequestAttempt.id)
         )
         attempts = (await session.execute(tries)).all()
+        of_this = select(RequestCheck).where(RequestCheck.request_id == row.id).order_by(RequestCheck.id)
+        checks = (await session.scalars(of_this)).all()
         summary = _summary(row, settings)
         backup_reason = None
         if summary["backup"]:
@@ -248,4 +333,5 @@ async def open_request(request_code: str, request: Request) -> dict:
         "prompt": row.prompt if messages is None else None,
         "reply": row.reply,
         "parts": [_attempt(attempt, provider, settings) for attempt, provider in attempts],
+        "steps": _steps(checks, attempts, row.status_reason),
     }

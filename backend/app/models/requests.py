@@ -1,4 +1,4 @@
-"""The request log: each request, and each try at a provider."""
+"""The request log: each request, each try at a provider and each check it went through."""
 from datetime import datetime
 from decimal import Decimal
 
@@ -79,4 +79,28 @@ class RequestAttempt(HasDates, Base):
         Index("request_attempts_created_at", "created_at"),
         # For when a budget was last used. With the request, so that this is read from the index alone.
         Index("request_attempts_budget_month", "budget_month_id", "request_id"),
+    )
+
+
+# What a request is checked for. Key and limits belong to the request, reserve and settle to a try.
+CHECK_NAMES = ("key", "limits", "reserve", "settle")
+
+
+class RequestCheck(HasDates, Base):
+    """One check of a request, from `created_at` to `ended_at`."""
+
+    __tablename__ = "request_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("requests.id"), nullable=False)
+    # Which try a reserve or a settle was for. Empty for key and limits, and for a reserve that failed: then no try
+    # was started.
+    request_attempt_id: Mapped[int | None] = mapped_column(ForeignKey("request_attempts.id"))
+    name: Mapped[str] = mapped_column(Enum(*CHECK_NAMES, name="request_check_name"), nullable=False)
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+    __table_args__ = (
+        Index("request_checks_request", "request_id"),
+        Index("request_checks_request_attempt", "request_attempt_id"),  # for deleting tries
     )
