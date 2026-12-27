@@ -1,8 +1,8 @@
 """Check times (task 97): how long the gateway's own checks take, from the times it saves with each request.
 
-It sends 20 requests one after the other and 20 at once, three times each, from the five apps of scripts/many_requests.py
-in turn. First with the request log as it is, then with that script's 100,000 requests in it. It runs a gateway of its
-own that has only Northwind AI, the made-up provider. That takes about half a minute.
+It sends 20 requests one after the other, 20 at once and 20 streamed ones, three times each, from the five apps of
+scripts/many_requests.py in turn. First with the request log as it is, then with that script's 100,000 requests in it.
+It runs a gateway of its own that has only Northwind AI, the made-up provider. That takes about half a minute.
 
 Like many_requests, it works only on a database with "test" in its name. Build a new one, to start with an empty log,
 and copy settings.yaml with that database's address in it.
@@ -71,12 +71,15 @@ async def _check_times(session: AsyncSession, after_id: int) -> list[dict[str, f
     return list(by_request.values())
 
 
-async def _measure(app: FastAPI, client: httpx.AsyncClient, keys: list[str], how: str, at_once: int) -> str:
+async def _measure(
+    app: FastAPI, client: httpx.AsyncClient, keys: list[str], how: str, at_once: int, stream: bool
+) -> str:
     """Send the requests, this many at once, each app in turn. Gives the line to print."""
     async with app.state.session_factory() as session:
         in_log = await session.scalar(select(func.count()).select_from(Request))
         last_id = await session.scalar(select(func.coalesce(func.max(Request.id), 0)))
-    body = {"model": MODEL, "messages": [{"role": "user", "content": "Summarise this week's comments."}]}
+    messages = [{"role": "user", "content": "Summarise this week's comments."}]
+    body = {"model": MODEL, "messages": messages, "stream": stream}
     senders = [{"Authorization": f"Bearer {keys[number % len(keys)]}"} for number in range(REQUESTS)]
     for start in range(0, REQUESTS, at_once):
         now = senders[start : start + at_once]
@@ -94,9 +97,9 @@ async def _measure(app: FastAPI, client: httpx.AsyncClient, keys: list[str], how
 
 
 async def _measure_all(app: FastAPI, client: httpx.AsyncClient, keys: list[str]) -> None:
-    for how, at_once in (("one by one", 1), ("all at once", REQUESTS)):
+    for how, at_once, stream in (("one by one", 1, False), ("all at once", REQUESTS, False), ("streamed", 1, True)):
         for _ in range(ROUNDS):
-            print(await _measure(app, client, keys, how, at_once), flush=True)
+            print(await _measure(app, client, keys, how, at_once, stream), flush=True)
 
 
 async def check_times(app: FastAPI, count: int = COUNT) -> None:

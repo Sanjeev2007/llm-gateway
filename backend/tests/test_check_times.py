@@ -19,11 +19,12 @@ MOST_QUERIES = 18
 WHOLE_LOG_READ = re.compile(r"Seq Scan on (requests|request_attempts|request_checks)")
 
 
-async def test_a_normal_request_takes_few_queries_also_after_others(engine, app_key):
+@pytest.mark.parametrize("stream", [False, True])
+async def test_a_normal_request_takes_few_queries_also_after_others(engine, app_key, stream):
     async with running_gateway() as client:
         await send(client, app_key)
         for _ in range(3):
-            assert len(await queries_of(client, lambda browser: send(browser, app_key))) <= MOST_QUERIES
+            assert len(await queries_of(client, lambda browser: send(browser, app_key, stream=stream))) <= MOST_QUERIES
 
 
 async def test_no_query_of_a_request_has_to_read_the_whole_log(engine, app_key):
@@ -44,9 +45,9 @@ async def test_the_script_measures_with_the_log_as_it_is_and_with_many_requests(
     await check_times(app, count=50)
 
     lines = capsys.readouterr().out.splitlines()
-    measured = [line.split()[0] for line in lines if re.search("one by one|all at once", line)]
-    assert measured == ["0", "20", "90", "110"]
-    assert await query_rows(engine, "SELECT count(*) FROM request_checks") == [(4 * 80,)]
+    measured = [line.split()[0] for line in lines if re.search("one by one|all at once|streamed", line)]
+    assert measured == ["0", "20", "40", "110", "130", "150"]
+    assert await query_rows(engine, "SELECT count(*) FROM request_checks") == [(4 * 120,)]
 
 
 async def test_the_script_refuses_a_database_without_test_in_its_name():
