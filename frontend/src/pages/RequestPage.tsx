@@ -133,7 +133,7 @@ function Facts({ request, isAdmin, act }: DetailsProps) {
         ) : (
           <span className="faint">unknown key</span>
         )}
-        {app?.deleted && <span className="pill">Deleted</span>}
+        {app?.deleted && <span className="pill bad">Deleted</span>}
       </Fact>
       <Key request={request} isAdmin={isAdmin} act={act} />
       <Fact label="Time" note={formatAgo(request.sent_at)}>
