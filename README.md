@@ -9,7 +9,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 
 <sub>The Live map with sample data and demo prices.</sub>
 
-> **Status:** Phase 1 and Phase 2 are built, and were tried with the real OpenAI and Anthropic (for Phase 2 on 27 Dec: a reply, a stream and a switch to the backup). Sending through a real Gmail account is not tried. A fake provider, Northwind AI, works without any key.
+> **Status:** Phase 1 and Phase 2 are built, and were tried with the real OpenAI and Anthropic (for Phase 2 on 27 Dec: a reply, a stream and a switch to the backup). The "forgot password" email was tried with a real Gmail account. A fake provider, Northwind AI, works without any key.
 
 ## What it does
 
