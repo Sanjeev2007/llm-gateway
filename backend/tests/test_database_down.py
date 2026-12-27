@@ -4,7 +4,7 @@ from decimal import Decimal
 import time
 
 import pytest
-from sqlalchemy import make_url, text
+from sqlalchemy import event, make_url, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.core.db import is_database_down
@@ -109,6 +109,24 @@ async def test_nothing_is_sent_while_it_is_down_and_the_next_request_after_it_wo
         await database.start()
         assert (await send(client, app_key)).status_code == 200
     assert await query_rows(engine, "SELECT status::text FROM requests") == [("done",), ("done",)]
+
+
+async def test_a_real_app_is_answered_in_a_flood_and_no_burst_connects_anew(engine, app_key):
+    """A new connection can't be opened in time while the event loop is busy with thousands of requests. So the gateway
+    keeps the ones it has opened."""
+    limits = "max_requests_per_minute = 1000, max_tokens_per_minute = 10000000, max_running_requests = 1000"
+    await run_sql(engine, f"UPDATE apps SET {limits}")
+    opened = []
+    async with running_gateway() as client:
+        event.listen(client.app.state.engine.sync_engine, "connect", lambda *_: opened.append(1))
+        for burst in (1, 2):
+            # 20 requests of the app among 2,000 made-up keys, all at once.
+            keys = [app_key if number % 101 == 0 else f"gw_made_up_{burst}_{number}" for number in range(2020)]
+            before = len(opened)
+            answers = await asyncio.gather(*[send(client, key) for key in keys])
+            assert [answer.status_code for key, answer in zip(keys, answers) if key == app_key] == [200] * 20
+
+    assert len(opened) == before
 
 
 async def test_nothing_is_sent_if_it_goes_away_while_the_request_is_saved(engine, app_key, database, monkeypatch):

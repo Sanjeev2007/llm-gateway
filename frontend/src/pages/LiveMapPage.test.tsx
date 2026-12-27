@@ -708,13 +708,13 @@ describe("the Live map", () => {
   });
 
   it.each([
-    [ADMIN, 1],
-    [VIEWER, 0],
-  ])("says there are no apps yet, and only an admin can add one", async (me, buttons) => {
+    [ADMIN, 1, "Add an app to give it a key, limits and a budget."],
+    [VIEWER, 0, "Apps show up here once an admin adds them."],
+  ])("says there are no apps yet, and only an admin can add one", async (me, buttons, words) => {
     await openMap(traffic([]), me);
 
     expect(heading("No apps yet")).toBeInTheDocument();
-    expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
     expect(theMap()).toBeNull();
   });
