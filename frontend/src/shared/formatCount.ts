@@ -5,3 +5,7 @@ export const formatCount = (count: number) => count.toLocaleString("en-US");
 export function counted(count: number, word: string) {
   return `${formatCount(count)} ${word}${count === 1 ? "" : "s"}`;
 }
+
+/** How many wait for approval, as the bell and the Live map's status line say it. */
+export const peopleWaiting = (count: number) =>
+  count === 1 ? "1 person is waiting" : `${formatCount(count)} people are waiting`;

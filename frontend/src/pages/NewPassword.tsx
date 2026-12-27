@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { setNewPassword } from "../api";
 import { AuthCard, AuthForm } from "../shared/AuthCard";
 import { PasswordField } from "../shared/AuthFields";
+import { counted } from "../shared/formatCount";
 import { LogInButton } from "../shared/LogInButton";
 
 // Where the link in the "forgot password" email leads. Its secret stands behind the "#".
@@ -50,15 +51,13 @@ export default function NewPassword() {
 }
 
 function Saved({ waitMinutes }: { waitMinutes: number }) {
-  const wait = waitMinutes === 1 ? "1 minute" : `${waitMinutes} minutes`;
-
   return (
     <AuthCard>
       <h1>New password saved</h1>
       <p className="auth-note" role="status">
         You're logged out everywhere.{" "}
         {waitMinutes
-          ? `You can log in in ${wait}: too many wrong passwords from here.`
+          ? `You can log in in ${counted(waitMinutes, "minute")}: too many wrong passwords from here.`
           : "Log in with your new password."}
       </p>
       <LogInButton data-variant="solid" autoFocus />

@@ -7,7 +7,8 @@ import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction
 import { Link } from "react-router";
 import { getAlerts, onChangeMade, type Alert, type AlertList } from "../api";
 import Icon from "../Icon";
-import { counted, formatCount } from "./formatCount";
+import { askWhileShown } from "./askWhileShown";
+import { counted, formatCount, peopleWaiting } from "./formatCount";
 import { formatMoney } from "./formatMoney";
 import { LIMITS } from "./limits";
 import { PROVIDER_LABELS } from "./providers";
@@ -52,7 +53,7 @@ const KINDS: { [Kind in Alert["kind"]]: (alert: Alert & { kind: Kind }) => Said 
     to: `/apps/${app.id}?tab=settings#budgets`,
   }),
   waiting: ({ waiting }) => ({
-    title: waiting === 1 ? "1 person is waiting" : `${formatCount(waiting)} people are waiting`,
+    title: peopleWaiting(waiting),
     detail: "For your approval.",
     to: "/people",
   }),
@@ -107,19 +108,9 @@ function useAlerts(toaster: Toaster, onHeard: Dispatch<SetStateAction<AlertsNow 
   const [popped, setPopped] = useState(false); // whether anything has popped up yet
 
   useEffect(() => {
-    let asked = 0;
-    let heard = 0; // the newest question that has been answered
-    let left = false;
     // None before the first answer, so that nothing pops up after a login or a reload.
     let last: AlertList | undefined;
-
-    async function ask() {
-      const mine = ++asked;
-      const next = await getAlerts().catch(() => undefined);
-      if (left || mine < heard) {
-        return;
-      }
-      heard = mine;
+    const asking = askWhileShown(getAlerts, ASK_EVERY_MS, (next) => {
       onHeard((before) => ({ list: next ?? before?.list, failed: !next }));
       if (!next) {
         return;
@@ -130,21 +121,10 @@ function useAlerts(toaster: Toaster, onHeard: Dispatch<SetStateAction<AlertsNow 
         popUpNew(toaster, fresh);
       }
       last = next;
-    }
-
-    const askIfShown = () => {
-      if (!document.hidden) {
-        ask();
-      }
-    };
-    askIfShown();
-    const timer = setInterval(askIfShown, ASK_EVERY_MS);
-    document.addEventListener("visibilitychange", askIfShown);
-    onChangeMade(ask);
+    });
+    onChangeMade(asking.ask);
     return () => {
-      left = true;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", askIfShown);
+      asking.stop();
       onChangeMade(undefined);
       toaster.dismiss();
       onHeard(undefined); // or the next person would see them until their own come

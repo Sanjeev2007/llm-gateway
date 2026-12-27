@@ -1,6 +1,5 @@
 """Tasks 68 to 70: what comes after a try that failed, and the money of every try (US-13, US-14)."""
 import asyncio
-from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -26,6 +25,7 @@ from tests.helpers import (
     run_sql,
     running_gateway,
     send,
+    slow_changes,
     spend_all,
     wait_for_blocked,
 )
@@ -69,24 +69,9 @@ async def assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine) -> Non
         assert (reserved, spent) == (0, cost_of_tries)
 
 
-@asynccontextmanager
-async def months_change_slowly(engine):
+def months_change_slowly(engine):
     """Every change of a budget month takes a while, so that steps at the same moment really overlap."""
-    async with engine.begin() as conn:
-        await conn.execute(
-            text(
-                "CREATE FUNCTION slow_month() RETURNS trigger LANGUAGE plpgsql "
-                "AS 'BEGIN PERFORM pg_sleep(0.05); RETURN NEW; END'"
-            )
-        )
-        await conn.execute(
-            text("CREATE TRIGGER slow_month BEFORE UPDATE ON budget_months FOR EACH ROW EXECUTE FUNCTION slow_month()")
-        )
-    try:
-        yield
-    finally:
-        async with engine.begin() as conn:
-            await conn.execute(text("DROP FUNCTION slow_month CASCADE"))
+    return slow_changes(engine, "UPDATE ON budget_months", 0.05)
 
 
 # --- Task 68: one retry after a small hiccup ---

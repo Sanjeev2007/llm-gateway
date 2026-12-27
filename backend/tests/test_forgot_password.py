@@ -6,7 +6,6 @@ import http.client
 import json
 import re
 
-import httpx
 import pytest
 
 from app.core import passwords
@@ -148,8 +147,7 @@ async def test_something_that_is_no_email_is_refused(client):
 
 @pytest.fixture
 async def elsewhere(client):
-    transport = httpx.ASGITransport(app=client.app, client=("10.0.0.2", 1234))
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as browser:
+    async with another_browser(client, "10.0.0.2") as browser:
         browser.app = client.app
         yield browser
 

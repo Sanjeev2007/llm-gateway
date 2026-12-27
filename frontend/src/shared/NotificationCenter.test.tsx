@@ -24,6 +24,7 @@ import {
   pass,
   popUps,
   press,
+  setHidden,
   type,
   unreachable,
   type Reply,
@@ -81,12 +82,6 @@ const popped = () => [...document.querySelectorAll('.alert-pops [data-slot="toas
 async function openPanel() {
   fireEvent.click(bell());
   await pass(50);
-}
-
-async function setHidden(hidden: boolean) {
-  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
-  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-  await pass();
 }
 
 describe("the bell", () => {

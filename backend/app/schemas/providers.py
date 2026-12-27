@@ -11,6 +11,7 @@ from app.services.providers.northwind import MODES
 # In an address. Left out: all providers. A name that's none of them is refused.
 Provider = Literal[PROVIDERS] | None
 
+
 def _beside_its_provider(
     request: Request,
     # Without a NUL, which the database can't compare.

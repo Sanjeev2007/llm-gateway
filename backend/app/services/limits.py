@@ -53,7 +53,7 @@ async def _check_requests(session: AsyncSession, app: App, now: datetime) -> Non
 
 async def _check_tokens(session: AsyncSession, app: App, now: datetime, longest: timedelta) -> None:
     # Of the tries that ended in the last minute, each with the tokens of all that ended after it and its own.
-    # Tokens nobody knows, of a try cut off halfway, count as none.
+    # A try that the gateway crashed during has no tokens: it counts as none.
     tokens = func.coalesce(RequestAttempt.input_tokens, 0) + func.coalesce(RequestAttempt.output_tokens, 0)
     tries = (
         select(RequestAttempt.ended_at, func.sum(tokens).over(order_by=RequestAttempt.ended_at.desc()).label("tokens"))
