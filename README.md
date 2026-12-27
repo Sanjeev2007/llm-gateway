@@ -9,13 +9,13 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 
 <sub>The Live map with sample data and demo prices.</sub>
 
-> **Status:** Phase 1 and Phase 2 are built. Phase 1 was tried with the real OpenAI and Anthropic. Phase 2 is tested with stand-ins only, not yet with the real providers or a real Gmail account. A fake provider, Northwind AI, works without any key.
+> **Status:** Phase 1 and Phase 2 are built, and were tried with the real OpenAI and Anthropic (for Phase 2 on 27 Dec: a reply, a stream and a switch to the backup). Sending through a real Gmail account is not tried. A fake provider, Northwind AI, works without any key.
 
 ## What it does
 
 - **One endpoint** for every app, in OpenAI's chat format, with OpenAI, Anthropic and the fake provider behind it. Replies can come word by word (streaming).
 - **Keys:** provider keys stay on the server. Each app gets its own gateway key, stored encrypted. An admin can see it again, and each look is recorded.
-- **Failures:** a small hiccup is tried once more. If a provider is too fast, out of money, silent or refuses the gateway's key, the backup model is asked.
+- **Failures:** a small hiccup is tried once more. If a provider says it gets too many requests, is out of money, goes silent or refuses the gateway's key, the backup model is asked.
 - **Outage switch:** an admin marks a provider as down, and its requests go to the backup model.
 - **Budgets:** a monthly amount for each app and provider. A request that may not fit is refused. Unspent money carries over. Top-ups stop after 3 unused months.
 - **Limits** for each app: requests a minute, tokens a minute and requests at once. Made-up keys and wrong passwords are stopped after a few tries.

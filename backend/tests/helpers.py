@@ -75,12 +75,13 @@ async def running_gateway(settings: Settings | None = None, providers=None):
 
 
 @contextmanager
-def started_gateway(folder: Path):
-    """Start a real gateway on the test database, as the README says. Gives its port and its process, for the output."""
+def started_gateway(folder: Path, **changes):
+    """Start a real gateway on the test database, as the README says. Gives its port and its process, for the output.
+    `changes` are fields of the settings file that the test relies on."""
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    settings = write_settings_file(folder, port=port, database_url=TEST_DATABASE_URL)
+    settings = write_settings_file(folder, port=port, database_url=TEST_DATABASE_URL, **changes)
     with subprocess.Popen(
         [sys.executable, "-m", "app.main"],
         cwd=BACKEND_DIR,
