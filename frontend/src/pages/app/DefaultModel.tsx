@@ -1,4 +1,5 @@
 import { Button } from "@ui-sdk/react/button";
+import { useState } from "react";
 import { getModels, setDefaultModel } from "../../api";
 import { ModelName, ModelPicker } from "../../shared/ModelPicker";
 import { useDraft } from "../../shared/useDraft";
@@ -9,14 +10,23 @@ import type { PartProps } from "../AppPage";
 export default function DefaultModel({ app, canChange, act }: PartProps) {
   const [loaded, reload] = useLoad(getModels);
   const [picked, setPicked, forget] = useDraft(app.default_model);
+  const [saving, setSaving] = useState(false);
   // None until they're loaded: then only the saved name shows.
   const models = loaded.state === "loaded" ? loaded.data.models : undefined;
   const saved = models?.find((model) => model.name === app.default_model);
 
+  function pick(model: string) {
+    // The saved model picked again is forgotten, so that it follows another admin's change. Not while saving: it's
+    // then an undo of what's being saved.
+    if (!saving && model === app.default_model) forget(picked);
+    else setPicked(model);
+  }
+
   async function save() {
-    if (await act(() => setDefaultModel(app.id, picked), "Saved · logged in the audit")) {
-      forget(picked);
-    }
+    setSaving(true);
+    const worked = await act(() => setDefaultModel(app.id, picked), "Saved · logged in the audit");
+    setSaving(false);
+    if (worked) forget(picked);
   }
 
   return (
@@ -25,7 +35,7 @@ export default function DefaultModel({ app, canChange, act }: PartProps) {
       <form className="card section default-model" noValidate onSubmit={(event) => event.preventDefault()}>
         <div className="frow">
           {canChange && models ? (
-            <ModelPicker label="Default model" models={models} value={picked} onPick={setPicked} />
+            <ModelPicker label="Default model" models={models} value={picked} onPick={pick} />
           ) : (
             <ModelName name={app.default_model} provider={saved?.provider} />
           )}

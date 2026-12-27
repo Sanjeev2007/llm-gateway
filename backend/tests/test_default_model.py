@@ -1,5 +1,9 @@
 """Task 111: a request that names no model gets the app's default, which an admin picks."""
+import asyncio
+from datetime import datetime
+
 import pytest
+from sqlalchemy import text
 
 from app.core.settings import SettingsError, load_settings
 from app.services.providers import build_providers
@@ -44,6 +48,19 @@ async def _pick(browser, model, app_id=1):
 
 async def _ask(browser, **body):
     return await post_chat(browser, browser.key, json=NO_MODEL | body)
+
+
+async def test_the_audit_has_the_time_the_change_was_made_not_asked_for(admin, engine):
+    async with engine.connect() as holder:
+        await holder.execute(text("SELECT 1 FROM apps FOR UPDATE"))
+        change = asyncio.create_task(_pick(admin, "northwind-1"))
+        await asyncio.sleep(0.3)  # the change now waits for the app
+        freed_at = datetime.now().astimezone()
+        await holder.rollback()
+    await change
+
+    [(changed_at,)] = await query_rows(engine, "SELECT created_at FROM audit_records")
+    assert changed_at >= freed_at
 
 
 async def test_an_app_starts_with_luna(admin):

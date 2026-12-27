@@ -99,7 +99,8 @@ def _summary(row: Row, settings: Settings, body: object) -> dict:
         "reason": row.status_reason,
         # The provider that answered isn't the one the app asked for.
         "backup": row.provider is not None and _provider_of(asked, settings) not in (None, row.provider),
-        # Only for a request that named no model: the one that answered or was tried last, or else the default.
+        # Only for a request that named no model: the model of its last try, or else the default. A try that wrote
+        # nothing has no model saved, so then it's the default too.
         "default_model": (row.model or asked) if by_default else None,
         "real_cost": money_text(row.real_cost),
         "demo_cost": money_text(row.demo_cost),

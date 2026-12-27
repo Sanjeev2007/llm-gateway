@@ -1828,6 +1828,45 @@ describe("an app's page: default model", () => {
     expect(save("Default model")).not.toBeInTheDocument();
   });
 
+  async function pickModel(name: RegExp) {
+    Element.prototype.scrollTo = () => {}; // jsdom can't, and the list does it when it opens again
+    await openList();
+    fireEvent.click(screen.getByRole("option", { name }));
+    await pass(50);
+  }
+
+  it("follows another admin's change once the saved model is picked again", async () => {
+    await opened(app(), ADMIN, {
+      [APP]: [answer(app()), answer(app({ default_model: "northwind-1" }))],
+      [`${APP}/limits`]: [answer({})],
+    });
+    await pickModel(/claude/);
+    await pickModel(/luna/);
+
+    type("Requests per minute", "70");
+    await pressSave("Limits"); // which loads the page again
+
+    expect(picker()).toHaveTextContent("northwind-1");
+    expect(save("Default model")).not.toBeInTheDocument();
+  });
+
+  it("keeps the old model picked again while another is being saved", async () => {
+    const saving = held();
+    await opened(app(), ADMIN, {
+      [APP]: [answer(app()), answer(app({ default_model: "claude-haiku-5-5" }))],
+      [`${APP}/default-model`]: [saving.reply],
+    });
+    await pickModel(/claude/);
+    await pressSave("Default model");
+
+    await pickModel(/luna/);
+    await saving.release(answer({ default_model: "claude-haiku-5-5" }));
+    await pass();
+
+    expect(picker()).toHaveTextContent("gpt-6-luna");
+    expect(save("Default model")).toBeInTheDocument();
+  });
+
   it("marks a default that has left the gateway's settings, and lets another be picked", async () => {
     await opened(app({ default_model: "gpt-old" }));
 

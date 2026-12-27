@@ -78,7 +78,7 @@ async def set_default_model(app_id: AppId, new: NewDefaultModel, admin: Admin, r
     state = request.app.state
     if new.model not in state.settings.models:
         raise bad_request("There is no such model")
-    model = await apps.set_default_model(state.session_factory, app_id, new.model, admin.id, state.clock.now())
+    model = await apps.set_default_model(state.session_factory, app_id, new.model, admin.id, state.clock)
     return {"default_model": model}
 
 

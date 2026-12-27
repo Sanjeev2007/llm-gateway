@@ -110,6 +110,15 @@ describe("A request's page", () => {
     expect(fact("Answered by")).toEqual(["OpenAI", "default · gpt-6-luna"]);
   });
 
+  it.each([
+    ["refused", [], "No provider", "stopped before one was called"],
+    ["failed", [part()], "Nobody", "OpenAI was tried"],
+  ] as const)("keeps what happened to a %s request that named no model", async (status, parts, who, what) => {
+    await openRequest(details({ default_model: "gpt-6-luna", status, parts: [...parts] }));
+
+    expect(fact("Answered by")).toEqual([who, `default · gpt-6-luna · ${what}`]);
+  });
+
   it("opens with a click on its row in the list", async () => {
     const { demo_cost, real_cost, took_ms, sent_at, status, reason, backup } = details();
     const row = { request_id: ID, app: { name: "Survey chat", deleted: false }, tokens_in: 994, tokens_out: 426 };

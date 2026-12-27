@@ -132,7 +132,7 @@ function Facts({ request }: { request: RequestDetails }) {
       <Fact label="Status">
         <StatusPills status={status} backup={request.backup} />
       </Fact>
-      <Fact label="Answered by" note={request.default_model ? `default · ${request.default_model}` : model}>
+      <Fact label="Answered by" note={model}>
         {answeredBy}
       </Fact>
       <Fact label="Took" note={status === "started" ? "still running" : undefined}>
@@ -156,16 +156,19 @@ function Fact({ label, note, children }: { label: string; note?: string | null; 
   );
 }
 
-/** The provider and, under it, the model that answered. */
-function whoAnswered({ parts, status }: RequestDetails): [string, string?] {
+/** The provider and, under it, the model that answered. A request that named no model says so there. */
+function whoAnswered({ parts, status, default_model }: RequestDetails): [string, string?] {
+  const byDefault = default_model ? `default · ${default_model}` : undefined;
+  // What happened when nobody answered, after the default if the request got it.
+  const nobody = (what: string) => (byDefault ? `${byDefault} · ${what}` : what);
   const last = parts[parts.length - 1];
-  if (!last) return ["No provider", "stopped before one was called"];
+  if (!last) return ["No provider", nobody("stopped before one was called")];
   if (status === "failed") {
     const tried = [...new Set(parts.map((part) => PROVIDER_LABELS[part.provider]))];
-    return ["Nobody", `${tried.join(" and ")} ${tried.length > 1 ? "were" : "was"} tried`];
+    return ["Nobody", nobody(`${tried.join(" and ")} ${tried.length > 1 ? "were" : "was"} tried`)];
   }
   const provider = PROVIDER_LABELS[last.provider];
-  return [status === "started" ? `Waiting for ${provider}` : provider, last.model ?? undefined];
+  return [status === "started" ? `Waiting for ${provider}` : provider, byDefault ?? last.model ?? undefined];
 }
 
 // Why it was refused or failed, and why the backup was used.

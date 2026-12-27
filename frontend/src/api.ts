@@ -247,7 +247,8 @@ export interface RequestRow {
   status: RequestStatus;
   reason: string | null;
   backup: boolean;
-  // Only for a request that named no model: the one that answered or was tried last, or else the app's default then.
+  // Only for a request that named no model: the model of its last try, or else the app's default then (also when
+  // that try wrote nothing: it has no model).
   default_model: string | null;
   tokens_in: number | null;
   tokens_out: number | null;

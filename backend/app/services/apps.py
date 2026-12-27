@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.clock import Clock
 from app.models import App
 from app.services.app_budgets import add_budgets
 from app.services.app_lookup import lock_app
@@ -110,14 +111,15 @@ async def set_limits(
 
 
 async def set_default_model(
-    session_factory: async_sessionmaker[AsyncSession], app_id: int, model: str, admin_id: int, now: datetime
+    session_factory: async_sessionmaker[AsyncSession], app_id: int, model: str, admin_id: int, clock: Clock
 ) -> str:
     """Change the model that the app's requests get when they name none."""
     async with session_factory() as session, session.begin():
         app = await lock_app(session, app_id)
         if app.default_model_name != model:
+            # The time is taken now that the app is locked: a request's page reads from it which default it had.
             add_audit_record(
-                session, done_by_id=admin_id, action="default_model_changed", when=now, app_id=app_id,
+                session, done_by_id=admin_id, action="default_model_changed", when=clock.now(), app_id=app_id,
                 old_value=app.default_model_name, new_value=model,
             )
             app.default_model_name = model
