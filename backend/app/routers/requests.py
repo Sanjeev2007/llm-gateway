@@ -22,7 +22,7 @@ from app.schemas.budgets import PROVIDERS
 from app.schemas.chat_format import text_of
 from app.schemas.providers import Model
 from app.services.crash_recovery import CRASH_REASON
-from app.services.keys import key_start
+from app.services.keys import key_start, show_request_key
 from app.services.request_queries import (
     COUNT_LIMIT,
     app_groups,
@@ -35,6 +35,7 @@ from app.services.request_queries import (
     took_ms,
     was_marked_down,
 )
+from app.services.role_check import Admin
 
 router = APIRouter(prefix="/requests")
 
@@ -356,3 +357,12 @@ async def open_request(request_code: str, request: Request) -> dict:
         "parts": [_attempt(attempt, provider, settings) for attempt, provider in attempts],
         "steps": _steps(checks, attempts, row.status_reason),
     }
+
+
+# A POST, because each look is saved.
+@router.post("/{request_code}/key/show")
+async def show_key(request_code: str, admin: Admin, request: Request) -> dict[str, str]:
+    if not _could_exist(request_code):
+        raise not_found("There is no such request")
+    state = request.app.state
+    return {"key": await show_request_key(state.session_factory, request_code, admin.id, state.clock.now())}

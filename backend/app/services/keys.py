@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.dashboard_errors import DashboardError, bad_request, key_unreadable, not_found, out_of_date
 from app.core.key_lock import KEY_PREFIX, KeySecretError, lock_key, make_key, unlock_key
-from app.models import AuditRecord, DashboardUser, GatewayKey
-from app.services.app_lookup import lock_app
+from app.models import AuditRecord, DashboardUser, GatewayKey, Request
+from app.services.app_lookup import find_app, lock_app
 from app.services.audit import add_audit_record
 
 log = logging.getLogger(__name__)
@@ -63,6 +63,17 @@ def _unlock(key: GatewayKey) -> str | None:
         return None
 
 
+def _look_at(session: AsyncSession, key: GatewayKey, admin_id: int, now: datetime) -> str:
+    """The key in full. Its look is saved in the caller's transaction, which has locked the app."""
+    plain_key = _unlock(key)
+    if plain_key is None:
+        raise key_unreadable()
+    add_audit_record(
+        session, done_by_id=admin_id, action="key_looked_at", when=now, app_id=key.app_id, gateway_key_id=key.id,
+    )
+    return plain_key
+
+
 async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: int, admin_id: int, now: datetime) -> str:
     """The app's working key in full. The look is saved first: a key whose look can't be saved isn't shown."""
     async with session_factory() as session, session.begin():
@@ -70,12 +81,31 @@ async def show_key(session_factory: async_sessionmaker[AsyncSession], app_id: in
         key = await _working_key(session, app_id)
         if key is None:
             raise _no_working_key()
-        plain_key = _unlock(key)
-        if plain_key is None:
-            raise key_unreadable()
-        add_audit_record(
-            session, done_by_id=admin_id, action="key_looked_at", when=now, app_id=app_id, gateway_key_id=key.id,
+        plain_key = _look_at(session, key, admin_id, now)
+    return plain_key
+
+
+async def show_request_key(
+    session_factory: async_sessionmaker[AsyncSession], request_code: str, admin_id: int, now: datetime
+) -> str:
+    """The key a request was sent with, in full, also if it was cancelled or its app was deleted since.
+
+    The look is saved first, as for an app's working key.
+    """
+    async with session_factory() as session, session.begin():
+        sent = await session.execute(
+            select(Request.id, GatewayKey)
+            .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
+            .where(Request.request_code == request_code)
         )
+        row = sent.one_or_none()
+        if row is None:
+            raise not_found("There is no such request")
+        key = row.GatewayKey
+        if key is None:
+            raise not_found("This request came with an unknown key")
+        await find_app(session, key.app_id, lock=True)  # not lock_app, which refuses a deleted app
+        plain_key = _look_at(session, key, admin_id, now)
     return plain_key
 
 

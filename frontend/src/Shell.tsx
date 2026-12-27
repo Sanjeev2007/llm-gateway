@@ -195,7 +195,7 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
                 />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="requests" element={<RequestsPage />} />
-                <Route path="requests/:requestId" element={<RequestPage />} />
+                <Route path="requests/:requestId" element={<RequestPage role={me.role} />} />
                 <Route path="apps" element={<AppsPage role={me.role} />} />
                 <Route path="apps/:appId" element={<AppPage role={me.role} />} />
                 <Route path="providers" element={<ProvidersPage role={me.role} />} />

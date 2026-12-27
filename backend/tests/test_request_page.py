@@ -1,19 +1,22 @@
 """Task 66: one request's page: what was asked, what came back and what each attempt cost.
-Task 80: its steps, in order."""
+Task 80: its steps, in order. Task 177: the key it was sent with, in full."""
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
 import json
 
+from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
 from app.services.crash_recovery import recover_crashed_requests
 from app.services.providers.base import ProviderChunk, ProviderError
 from tests.helpers import (
+    AUDIT,
     FakeProvider,
     TakesTurns,
     add_budget,
@@ -21,11 +24,14 @@ from tests.helpers import (
     make_settings,
     mark_down,
     post_chat,
+    query_rows,
+    refusal_of,
     run_sql,
     running_gateway,
     save_provider,
     send,
     sign_up,
+    viewer_of,
 )
 from tests.test_budget_reserve import HoldingProvider
 from tests.test_next_try import fails, leaves_no_money_for_a_retry, reserve_of
@@ -308,6 +314,80 @@ async def test_only_someone_logged_in_can_open_a_request(client, engine):
     await add_request(engine, "a")
     client.cookies.clear()
     assert (await client.get("/api/requests/a")).status_code == 401
+
+
+# --- Task 177: the key it was sent with ---
+
+
+async def key_of(browser, request_id):
+    return await browser.post(f"/api/requests/{request_id}/key/show")
+
+
+async def looks(engine):
+    """Each look in the audit: who, at which app's key, and when."""
+    return await query_rows(
+        engine,
+        "SELECT done_by, app_id, gateway_key_id, created_at"
+        f" FROM {AUDIT} WHERE action = 'key_looked_at' ORDER BY id",
+    )
+
+
+@pytest.fixture
+async def sent(client, app_key):
+    """The ID of a request sent with the app's first key."""
+    return (await send(client, app_key)).json()["id"]
+
+
+async def test_the_key_is_the_one_it_was_sent_with_and_each_look_is_saved(client, engine, app_key, sent):
+    await client.post("/api/apps/1/key/cancel", json={"key_id": 1})
+    new_key = (await client.post("/api/apps/1/key/create")).json()["key"]
+    sent_later = (await send(client, new_key)).json()["id"]
+    now = datetime.now().astimezone()
+    client.app.state.clock.now = lambda: now
+
+    answers = [await key_of(client, request_id) for request_id in (sent, sent_later, sent)]
+
+    assert [(answer.status_code, answer.json()) for answer in answers] == [
+        (200, {"key": key}) for key in (app_key, new_key, app_key)
+    ]
+    assert await looks(engine) == [("Raj", 1, key_id, now) for key_id in (1, 2, 1)]
+
+
+async def test_the_key_of_a_deleted_apps_request_can_still_be_seen(client, engine, app_key, sent):
+    assert (await client.post("/api/apps/1/delete")).status_code < 300
+    assert (await key_of(client, sent)).json() == {"key": app_key}
+    assert len(await looks(engine)) == 1
+
+
+async def test_a_viewer_is_refused_the_key_and_no_look_is_saved(client, engine, sent):
+    async with viewer_of(client, engine) as viewer:
+        assert refusal_of(await key_of(viewer, sent)) == (403, "not_allowed", "Only admins can do this")
+    assert await looks(engine) == []
+
+
+async def test_a_made_up_key_cannot_be_shown(client, engine, app_key):
+    await send(client, "gw_made_up")
+    [row] = (await listed(client))["requests"]
+    assert refusal_of(await key_of(client, row["request_id"])) == (
+        404, "not_found", "This request came with an unknown key"
+    )
+    assert await looks(engine) == []
+
+
+@pytest.mark.parametrize("request_id", ["nothing", "%00"])
+async def test_a_request_that_does_not_exist_has_no_key_to_show(client, request_id):
+    assert refusal_of(await key_of(client, request_id)) == (404, "not_found", "There is no such request")
+
+
+async def test_a_requests_key_is_not_given_when_the_look_cannot_be_saved(client, sent, audit_fails):
+    with pytest.raises(IntegrityError):
+        await key_of(client, sent)
+
+
+async def test_a_requests_key_locked_with_another_secret_is_refused_plainly(client, engine, sent, monkeypatch):
+    monkeypatch.setenv("GATEWAY_KEY_SECRET", Fernet.generate_key().decode())
+    assert refusal_of(await key_of(client, sent)) == (500, "key_unreadable", "This key can't be shown")
+    assert await looks(engine) == []
 
 
 # --- Task 80: the steps ---
