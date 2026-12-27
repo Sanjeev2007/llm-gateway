@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 import json
 
 from app.services.providers.base import ProviderChunk, ProviderError
-from app.services.providers.http_provider import HttpProvider, check_accepted, event_data, stopped_midway
+from app.services.providers.http_provider import HttpProvider, check_accepted, event_data, read_rest, stopped_midway
 
 # OpenAI says "out of money" with a 429, the same number as "too fast". Only these tell them apart.
 OUT_OF_MONEY_CODES = {
@@ -41,10 +41,11 @@ class OpenAIProvider(HttpProvider):
         finished = counted = False
         async with self.client.stream("POST", "/chat/completions", json=body, headers=headers) as response:
             await check_accepted(response, "OpenAI", _is_about_money)
-            async for data in event_data(response):
+            events = event_data(response)
+            async for data in events:
                 if data == b"[DONE]":
-                    finished = True  # read on to the very end, so the connection can be used again
-                    continue
+                    finished = True
+                    break
                 event = json.loads(data)
                 if event.get("error"):
                     raise stopped_midway("OpenAI", event, _is_about_money)
@@ -54,6 +55,9 @@ class OpenAIProvider(HttpProvider):
                 if usage := event.get("usage"):
                     counted = True
                     yield ProviderChunk(tokens_in=usage["prompt_tokens"], tokens_out=usage["completion_tokens"])
+            if finished and counted:
+                yield ProviderChunk(is_last=True)
+                await read_rest(events)
         if not finished:
             raise ProviderError("OpenAI's reply was cut off before its end")
         if not counted:

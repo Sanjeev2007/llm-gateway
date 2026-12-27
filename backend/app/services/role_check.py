@@ -13,6 +13,9 @@ A router that is for admins only, looking included, has `admin_only` on all of i
 What the dashboard asks for by itself, again and again, mustn't count as using it, or an open tab would never be
 logged out. Such an address has `approved_without_using`, or `admin_only_without_using` if only admins may look, on a
 router that main.py doesn't put `check_role` on.
+
+An address that is asked both ways, by a person and by an open page itself, stays as it is: the page then sends the
+header BY_ITSELF. A browser that sends it when it shouldn't only makes its own login end sooner.
 """
 from typing import Annotated
 
@@ -25,11 +28,17 @@ from app.services import logins
 
 # A POST that only looks, so everyone approved may: it's a POST to keep what's typed out of the address.
 LOOKS_BY_POST = ("/api/apps/search",)
+BY_ITSELF = "Asked-By-Itself"
 
 
 async def _logged_in(request: Request) -> DashboardUser:
     state = request.app.state
-    return await logins.use_login(state.session_factory, read_login_cookie(request), state.clock.now())
+    return await logins.use_login(
+        state.session_factory,
+        read_login_cookie(request),
+        state.clock.now(),
+        mark_used=BY_ITSELF not in request.headers,
+    )
 
 
 # FastAPI works each of these out once per request, so asking for the person costs no second lookup.

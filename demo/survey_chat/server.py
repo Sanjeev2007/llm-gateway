@@ -20,8 +20,9 @@ INDEX_HTML = (HERE / "index.html").read_text(encoding="utf-8")
 PORT = 8101
 MAX_ANSWERS = 4
 MAX_ANSWER_LENGTH = 2000
-# Slightly longer than the gateway's own 60-second ceiling in Phase 2, so the gateway's error wins first.
-GATEWAY_TIMEOUT_SECONDS = 75.0
+# Longer than the gateway can take, so that its own error comes first: 3 tries of at most 60 seconds each, and the
+# short waits around them.
+GATEWAY_TIMEOUT_SECONDS = 190.0
 REQUIRED_SETTINGS = ("GATEWAY_URL", "GATEWAY_KEY")
 # The icon before a model in the page's list, by how its name starts: a letter and the provider. A name that fits none
 # has no icon, as a made-up model that's listed to show the gateway's refusal.

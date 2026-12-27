@@ -298,6 +298,5 @@ Open http://127.0.0.1:8101. The list under the answer box picks the model. It st
 - Streaming replies
 - A step-by-step trace of each request, and request filters by status
 - Budget warnings and emails. An alert level can be set, but nothing is sent.
-- A Live map that updates by itself. Today it shows the moment it was loaded.
 - More on the Usage page, such as CSV download
 - Forgot password

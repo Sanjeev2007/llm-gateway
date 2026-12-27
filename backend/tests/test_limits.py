@@ -8,12 +8,14 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.errors import too_many_requests
 from app.core.key_lock import make_key
+from app.core.settings import ReplyTimeouts
 from scripts.seed import seed
 from tests.helpers import (
     FakeProvider,
     StoppedClock,
     answers_with,
     budget_money,
+    make_settings,
     query_rows,
     refusal_of,
     run_sql,
@@ -38,7 +40,7 @@ async def _is_locked(engine, query) -> bool:
 async def test_the_limits_are_checked_with_the_app_locked_and_its_budget_not_yet(engine, app_key, monkeypatch):
     seen = {}
 
-    async def look(session, app_id, now):
+    async def look(session, app_id, *_):
         seen["app_id"] = app_id
         seen["app_locked"] = await _is_locked(engine, "SELECT id FROM apps FOR NO KEY UPDATE")
         # What saving a row that points at the app takes, such as an audit record.
@@ -54,7 +56,7 @@ async def test_the_limits_are_checked_with_the_app_locked_and_its_budget_not_yet
 
 
 async def test_a_request_over_a_limit_is_refused_and_nothing_is_reserved(engine, app_key, monkeypatch):
-    async def refuse(session, app_id, now):
+    async def refuse(*_):
         raise too_many_requests("requests", 12)
 
     monkeypatch.setattr("app.services.gateway.check_limits", refuse)
@@ -305,3 +307,14 @@ async def test_a_request_that_could_not_be_saved_at_its_end_takes_a_place_for_5_
 
     assert refusal_of(await _send_at(client, app_key, 299)) == AT_ONCE
     assert (await _send_at(client, app_key, 300)).status_code == 200
+
+
+async def test_with_longer_timeouts_it_takes_that_place_for_longer(engine, app_key):
+    """Or requests that are still running wouldn't count any more."""
+    await _set_limits(engine, max_running_requests=1)
+    async with running_gateway(make_settings(reply_timeouts=ReplyTimeouts(total=600))) as client:
+        client.app.state.clock = StoppedClock(NOON)
+        await _send_at(client, app_key, 0)
+        await run_sql(engine, "UPDATE requests SET status = 'started'")
+
+        assert refusal_of(await _send_at(client, app_key, 1800)) == AT_ONCE

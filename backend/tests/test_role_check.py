@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.core.dashboard_errors import logged_out, not_allowed, not_from_the_dashboard, not_logged_in, still_waiting
 from app.models import Base
-from app.services.role_check import Admin, check_role
+from app.services.role_check import BY_ITSELF, Admin, check_role
 from tests.helpers import (
     PASSWORD,
     add_record,
@@ -52,12 +52,14 @@ LOOKS_FOR_ADMINS = {
 }
 
 
-@pytest.fixture
-async def client(engine):
+# The same rules hold for what a person asks for and for what an open page asks by itself (task 92).
+@pytest.fixture(params=[{}, {BY_ITSELF: "1"}], ids=["asked_by_a_person", "asked_by_itself"])
+async def client(engine, request):
     """A browser in which nobody is logged in. Raj, the admin, has an account."""
     async with running_gateway() as running:
         await sign_up(running)
         running.cookies.clear()
+        running.headers.update(request.param)
         yield running
 
 

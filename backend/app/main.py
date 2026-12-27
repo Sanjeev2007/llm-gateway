@@ -9,7 +9,7 @@ import uvicorn
 
 from app.core import dashboard_errors
 from app.core.clock import Clock
-from app.core.db import check_database, create_engine_for_url, create_session_factory
+from app.core.db import STATEMENT_SECONDS, check_database, create_engine_for_url, create_session_factory
 from app.core.key_lock import KeySecretError, check_secret
 from app.core.settings import Settings, SettingsError, load_settings
 from app.core.tries_count import TriesCount
@@ -104,7 +104,7 @@ def create_app(
     providers: dict[str, Provider] | None = None,
 ) -> FastAPI:
     loaded_settings = settings if settings is not None else load_settings()
-    engine = create_engine_for_url(loaded_settings.database_url)
+    engine = create_engine_for_url(loaded_settings.database_url, STATEMENT_SECONDS)
     session_factory = create_session_factory(engine)
     provider_registry = providers if providers is not None else build_providers()
 
@@ -178,9 +178,10 @@ def create_app(
 
     dashboard_errors.add_error_answers(app)
     app.include_router(login.router)
-    # These two have their own role check, which doesn't count as using the dashboard.
+    # These have their own role check, which doesn't count as using the dashboard.
     app.include_router(people.menu_router)
     app.include_router(alerts.router)
+    app.include_router(live_map.news_router)
     # All other dashboard addresses go in here, so that none can forget the role check.
     dashboard = APIRouter(prefix="/api", dependencies=[Depends(check_role)])
     for pages in (

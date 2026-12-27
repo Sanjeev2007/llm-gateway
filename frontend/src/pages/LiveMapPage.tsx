@@ -13,14 +13,12 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
   getApps,
   getLiveMap,
   type AppName,
   type AppRow,
-  type LiveMap,
-  type MapView,
   type Me,
   type Measure,
 } from "../api";
@@ -34,7 +32,7 @@ import { MEASURES, measureOf } from "../shared/measures";
 import { periodWords } from "../shared/periodWords";
 import PageHead from "../shared/PageHead";
 import { DemoTag } from "../shared/DemoTag";
-import { useAct, type Act } from "../shared/useAct";
+import { useAct } from "../shared/useAct";
 import { SEARCH_MAX_LENGTH, SEARCH_PAUSE_MS } from "../shared/SearchBox";
 import { APP_FIELDS } from "../shared/searchFields";
 import { NotCounted, ProviderPicker, useProvider } from "../shared/ProviderPicker";
@@ -44,6 +42,7 @@ import { useKeptAddress } from "../shared/useKept";
 import { useList } from "../shared/useList";
 import { LiveMapBands } from "./LiveMapBands";
 import { Tiles } from "./LiveMapTiles";
+import { useNews } from "./live-map/useNews";
 import { NoApps } from "./NoApps";
 import "../shared/tables.css";
 import "./LiveMapPage.css";
@@ -71,15 +70,17 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
   const [also, setAlso] = useAddedApp();
   const [picked, setPicked] = useState<AppName | null>(null);
   // They come back with their numbers, so the words and marks on the page are always those of the map shown.
-  const load = useCallback(async () => {
+  const load = useCallback(async (byItself?: boolean) => {
     const view = { timeframe, provider, measure, also };
-    const map = await getLiveMap(view);
+    const map = await getLiveMap(view, byItself);
     // The map of one provider can have no app while there are some, so then the list of apps says it.
-    const noApps = !map.apps.length && !(provider && (await hasApps()));
+    const noApps = !map.apps.length && !(provider && (await hasApps(byItself)));
     return { ...map, ...view, noApps };
   }, [timeframe, provider, measure, also]);
   // As for a searched list: another pick keeps the map until its answer comes, and a late one is dropped.
-  const { list: page, reload } = useList(load);
+  const list = useList(load);
+  const { list: page, reload } = list;
+  const { dots, arrived, hold } = useNews(list, load, { timeframe, provider });
   const act = useAct(reload);
   const words = periodWords(page.state === "loaded" ? page.data.timeframe : timeframe);
   // The search box names the added app: from the map, or as it was picked while that map is on its way. A map that
@@ -97,7 +98,7 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
     <div className="live-map">
       <PageHead
         title="Live map"
-        description="Which apps are calling, and which provider is answering, as of when it was loaded."
+        description="Which apps are calling, and which provider is answering."
       />
       <div className="page-picks">
         <TimeframePicker value={timeframe} onPick={setTimeframe} />
@@ -113,7 +114,15 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
             {page.data.provider && <NotCounted />}
             {page.data.price_list === "demo" && <DemoTag />}
             <Tiles tiles={page.data.tiles} before={words.before} />
-            <Traffic {...page.data} words={words} isAdmin={role === "admin"} act={act}>
+            <Traffic
+              {...page.data}
+              words={words}
+              dots={dots}
+              onArrived={arrived}
+              onHold={hold}
+              isAdmin={role === "admin"}
+              act={act}
+            >
               <AppSearch added={added} onPick={add} />
               <MeasurePick value={measure} onPick={setMeasure} />
             </Traffic>
@@ -124,11 +133,10 @@ export default function LiveMapPage({ role }: { role: Me["role"] }) {
 }
 
 type Words = ReturnType<typeof periodWords>;
-type Shown = LiveMap & MapView & { words: Words };
 
 // Whether there's an app that isn't deleted. Deleted ones come last, so the first one tells.
-async function hasApps() {
-  const [first] = (await getApps()).apps;
+async function hasApps(byItself?: boolean) {
+  const [first] = (await getApps("", undefined, "", byItself)).apps;
   return first !== undefined && first.status !== "deleted";
 }
 
@@ -243,12 +251,12 @@ function MeasurePick({ value, onPick }: { value: Measure; onPick: (measure: Meas
   );
 }
 
-// `children`: what's picked in the card's head. `isAdmin` and `act`: for a provider's box.
+// `children`: what's picked in the card's head. The rest is what's drawn.
 function Traffic({
   children,
   words,
   ...traffic
-}: Shown & { children: ReactNode; isAdmin: boolean; act: Act }) {
+}: ComponentProps<typeof LiveMapBands> & { children: ReactNode; words: Words }) {
   const { heading, followsTimeframe, thicker } = MEASURES[traffic.measure];
   return (
     <section className="card traffic">

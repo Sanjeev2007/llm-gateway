@@ -98,7 +98,10 @@ const reasons = () => [...document.querySelectorAll(".reason")].map((box) => box
 const shownText = (selector: string) => [...document.querySelectorAll(selector)].map((box) => box.textContent);
 
 fakeTimersForEachTest(NOW);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("A request's page", () => {
   it("says that the app's default answered a request that named no model", async () => {
@@ -482,6 +485,73 @@ describe("A request's steps", () => {
     expect(stepRows().filter(([what]) => what!.startsWith("Waited"))).toHaveLength(1);
   });
 
+  it.each([
+    ["the provider was marked down meanwhile", [step("reserve", 613, 2, { provider: "anthropic" })]],
+    [
+      "there was no money for the retry",
+      [
+        step("reserve", 613, 2, { passed: false, why: "not enough left to try OpenAI again" }),
+        step("reserve", 615, 2, { provider: "anthropic" }),
+      ],
+    ],
+  ])("show the wait also when %s", async (_, after) => {
+    await openRequest({
+      status: "failed",
+      reason: "no budget",
+      steps: [
+        ...LET_THROUGH,
+        step("reserve", 3, 4),
+        step("try", 8, 100, { passed: false, why: "OpenAI had a small hiccup" }),
+        step("settle", 610, 3),
+        ...after,
+      ],
+    });
+
+    expect(stepRows()[5]).toEqual(["Waited: Wait before trying again", "502 ms"]);
+  });
+
+  it("of a request a crash cut off show that its cost was never settled", async () => {
+    await openRequest({
+      status: "failed",
+      reason: "gateway crashed",
+      reply: null,
+      took_ms: null,
+      steps: [
+        ...LET_THROUGH,
+        step("reserve", 3, 4),
+        step("try", 8, null, { passed: false, why: "the gateway crashed during it" }),
+      ],
+    });
+
+    expect(stepRows().slice(4)).toEqual([
+      ["Failed: OpenAI · gpt-6-lunathe gateway crashed during it", "—"],
+      ["Not reached: Settle costnot reached", ""],
+      ["Failed: Replyno reply", ""],
+    ]);
+  });
+
+  it("keep their bars inside the scale when the clock jumped", async () => {
+    await openRequest({
+      took_ms: 1000,
+      steps: [...LET_THROUGH, step("try", -3_600_000, 500), step("settle", 7_200_000, -3_600_000)],
+    });
+
+    for (const bar of bars().filter(Boolean) as HTMLElement[]) {
+      const [left, width] = [parseFloat(bar.style.left), parseFloat(bar.style.width)];
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(width).toBeGreaterThanOrEqual(0);
+      expect(left + width).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("of a running request have a scale that goes to now", async () => {
+    // It arrived 2 minutes ago, so a check of 1 second is a sliver of the scale.
+    vi.spyOn(Date, "now").mockReturnValue(NOW.getTime());
+    await openRequest({ status: "started", reply: null, took_ms: null, steps: [step("key", 0, 1000)] });
+
+    expect(parseFloat((bars()[1] as HTMLElement).style.width)).toBeCloseTo(100 / 120);
+  });
+
   it("end at the check that blocked it, and say what was never reached", async () => {
     const why = "too many requests: requests per minute";
     await openRequest({
@@ -512,6 +582,7 @@ describe("A request's steps", () => {
       "Not reached: Providernot reached",
       "Not reached: Settle costnot reached",
     ]);
+    expect(stepRows().at(-1)).toEqual(["Failed: Replyno reply: bad request", ""]);
   });
 
   it("end at a backup's reserve that failed", async () => {

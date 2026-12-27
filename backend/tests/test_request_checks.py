@@ -18,7 +18,7 @@ from tests.helpers import (
     send,
     spend_all,
 )
-from tests.test_next_try import fails
+from tests.test_next_try import fails, leaves_no_money_for_a_retry, reserve_of
 
 # What a try reserves for and settles.
 TRIED = [("reserve", True, "northwind"), ("settle", True, "northwind")]
@@ -33,6 +33,10 @@ async def checks_of(engine) -> list[tuple]:
         " LEFT JOIN ai_providers p ON p.id = a.ai_provider_id ORDER BY c.id"
     )
     return await query_rows(engine, query)
+
+
+async def leave_room_for_one_try(engine):
+    await run_sql(engine, "UPDATE budget_months SET added_amount = :one", one=reserve_of("northwind-1"))
 
 
 async def test_a_fine_request_has_all_four_passed_with_their_times(engine, app_key):
@@ -52,9 +56,9 @@ async def test_a_fine_request_has_all_four_passed_with_their_times(engine, app_k
 
 
 async def test_a_check_takes_as_long_as_it_really_did(engine, app_key, monkeypatch):
-    async def slow(session, app_id, now):
+    async def slow(session, app_id, now, timeouts):
         await asyncio.sleep(0.05)
-        await check_limits(session, app_id, now)
+        await check_limits(session, app_id, now, timeouts)
 
     monkeypatch.setattr("app.services.gateway.check_limits", slow)
     async with running_gateway() as client:
@@ -149,6 +153,27 @@ async def test_a_backup_without_budget_ends_at_its_reserve(engine, app_key):
         assert (await send(client, app_key)).status_code == 402
 
     assert await checks_of(engine) == ASKED + TRIED + [("reserve", False, None)]
+
+
+async def test_a_retry_without_money_has_a_failed_reserve_and_the_backup_its_own(engine, app_key):
+    await leave_room_for_one_try(engine)
+    await add_budget(engine, "openai")
+    providers = {"northwind": leaves_no_money_for_a_retry(engine, "half a reply"), "openai": answers_with(1, 1)}
+    async with running_gateway(providers=providers) as client:
+        assert (await send(client, app_key)).status_code == 200
+
+    unpaid_retry = [("reserve", False, None)]
+    backup = [("reserve", True, "openai"), ("settle", True, "openai")]
+    assert await checks_of(engine) == ASKED + TRIED + unpaid_retry + backup
+
+
+async def test_without_money_for_the_retry_or_the_backup_both_reserves_failed(engine, app_key):
+    await leave_room_for_one_try(engine)
+    providers = {"northwind": leaves_no_money_for_a_retry(engine, "half a reply")}
+    async with running_gateway(providers=providers) as client:
+        assert (await send(client, app_key)).status_code == 402
+
+    assert await checks_of(engine) == ASKED + TRIED + [("reserve", False, None)] * 2
 
 
 async def test_the_21st_made_up_key_is_not_saved_and_has_no_checks(engine, app_key):

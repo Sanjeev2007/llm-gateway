@@ -1155,6 +1155,14 @@ async def test_0022_the_columns_are_in_the_picked_order(after_0022, conn):
     ]
 
 
+async def test_0022_checks_are_looked_up_by_their_request_and_by_their_try(after_0022, conn):
+    """Without the second, deleting tries reads every check for each of them."""
+    names = "SELECT indexname FROM pg_indexes WHERE tablename = 'request_checks' ORDER BY 1"
+    assert await _query(conn, names) == [
+        ("request_checks_pkey",), ("request_checks_request",), ("request_checks_request_attempt",),
+    ]
+
+
 async def test_0022_a_new_check_gets_its_id_and_dates(after_0022, conn):
     assert await _query(conn, f"{NEW_CHECK} RETURNING id, request_attempt_id, modified_at = created_at") == [
         (1, None, True)
