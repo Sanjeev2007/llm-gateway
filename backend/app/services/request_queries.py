@@ -202,19 +202,27 @@ async def provider_groups(
 def _default_model_then() -> ColumnElement[str]:
     """The app's default model when the request arrived, going by the audit: the request doesn't save it. Empty for
     a made-up key."""
-    changes = AuditRecord.app_id == App.id, AuditRecord.action == "default_model_changed"
+    # The changes are few, and read once for all the rows. Looked up row by row, PostgreSQL goes through the whole
+    # audit for an app that never changed its default.
+    changes = (
+        select(AuditRecord.id, AuditRecord.app_id, AuditRecord.old_value, AuditRecord.new_value, AuditRecord.created_at)
+        .where(AuditRecord.action == "default_model_changed")
+        .cte("default_changes")
+        .prefix_with("MATERIALIZED")
+    )
+    of_app_then = changes.c.app_id == App.id
     # By id and not by time: see was_marked_down.
     set_before = (
-        select(AuditRecord.new_value)
-        .where(*changes, AuditRecord.created_at <= Request.created_at)
-        .order_by(AuditRecord.id.desc())
+        select(changes.c.new_value)
+        .where(of_app_then, changes.c.created_at <= Request.created_at)
+        .order_by(changes.c.id.desc())
         .limit(1)
     )
     # Before the first change it was what that one changed from, and with no change at all it's still today's.
     changed_later = (
-        select(AuditRecord.old_value)
-        .where(*changes, AuditRecord.created_at > Request.created_at)
-        .order_by(AuditRecord.id)
+        select(changes.c.old_value)
+        .where(of_app_then, changes.c.created_at > Request.created_at)
+        .order_by(changes.c.id)
         .limit(1)
     )
     return func.coalesce(set_before.scalar_subquery(), changed_later.scalar_subquery(), App.default_model_name)
