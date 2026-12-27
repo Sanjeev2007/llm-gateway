@@ -24,3 +24,11 @@
     }
   }
 }
+
+/* In a narrower window the day the money runs out takes two lines, or it'd be cut off. */
+@media (max-width: 1240px) {
+  .all-budgets td.muted {
+    min-width: 180px;
+    white-space: normal;
+  }
+}
