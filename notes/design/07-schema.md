@@ -5,7 +5,7 @@
 > Each answer is also logged in [[notes/log/02-decisions-log|02-decisions-log]].
 > Features covered so far: 4 (gateway key per app), plus the key search and developers that came out of it; 5 (cost); 6 (budgets); 7 (request log); 8 (fake provider, outage switch); 9 (sign up and login); 10 (roles); 11 (audit); 12 (early timeout); 13 (retries); 14 (backup); 15 (limits); 16 (trace); 17 (usage page: nothing stored, totals are added up from the request log, Q88); 18 (search: ID and status are on the request, app is read through the key); 19 (cap on running requests); 20 (budget alerts); 1, 2, 3 (nothing in the database, see below).
 > Costs and prices keep all their decimals (decided 17 Dec), so $0.0002 is never saved as $0.
-> **Table and column names are exactly as in the database** (`llm_gateway_phase1`, 25 Dec), in the same order. The rules behind the names, and the old names, are in [[notes/design/07-schema-table-format|07-schema-table-format]]. Rules that changed on 24 Dec are marked.
+> **Table and column names are exactly as in the database** (`llm_gateway_phase1`, 27 Dec, with Phase 2's changes), in the same order. The rules behind the names, and the old names, are in [[notes/design/07-schema-table-format|07-schema-table-format]]. Rules that changed on 24 Dec are marked, and so is what Phase 2 changed.
 > The picture: [[notes/design/07-schema-diagram.svg|07-schema-diagram]], the same as the [whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs).
 
 ## Reading order
@@ -24,7 +24,8 @@ A table comes after every table it points to, so nothing is used before it's exp
 | 9 | budget_months | What's left of it this month |
 | 10 | requests | The app sends a request with its key |
 | 11 | request_attempts | Each try at a provider, with its tokens and cost |
-| 12 | audit_records | Who changed or looked at what, and when |
+| 12 | request_checks | What the gateway checked for it, and when |
+| 13 | audit_records | Who changed or looked at what, and when |
 
 ## dashboard_users
 Everyone with a dashboard account.
@@ -73,6 +74,7 @@ One row per app, deleted or not.
 | max_requests_per_minute | Saved with the app from task 44, used from task 74, like the two below (22 Dec). How many requests the app may send per minute. Set by an admin; a change applies straight away | Q80: "admin sets them per app, new limits apply straight away" |
 | max_tokens_per_minute | How many tokens the app may use per minute. Same rules | Q80 |
 | max_running_requests | Most requests the app may have running at once. On restart after a crash, requests still "started" are marked failed with reason "gateway crashed" (Q90), and the money reserved for them goes back to the budget (Q91). Set by an admin. How many are running = its requests with status "started", counted, not stored | Q89: "admin sets it per app, counts requests with status started" |
+| default_model_name | The model used when a request names none. Never empty. `gpt-6-luna` for the apps from before Phase 2. An admin can change it | 26 Dec (Phase 2, task 111) |
 | is_deleted | Yes or no. A deleted app is kept, so old requests still show its name and that it was deleted | Q110: "the app name and that it was deleted" |
 | created_at | When the app was added | 24 Dec |
 | modified_at | When the row last changed. The database sets it itself | 24 Dec |
@@ -171,7 +173,7 @@ One per budget per month, so past months stay visible. A "month" starts on the t
 | added_amount | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
 | carried_over_amount | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
 | spent_amount | What was spent that month | Q22 follow-up |
-| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the requests (from Phase 2 on: of the tries) that haven't ended, added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
+| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the tries (before Phase 2: of the requests) that haven't ended, added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
 | is_alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
 | created_at | When that month began | 24 Dec |
 | modified_at | When the row last changed. The database sets it itself | 24 Dec |
@@ -195,20 +197,20 @@ One row per request an app sends, whatever happened to it.
 |---|---|---|
 | id | The row's number, only for links inside the database. Apps and the dashboard know a request by its `request_code` | 24 Dec: every table has one |
 | gateway_key_id | Which key sent it. Empty for a made-up key | Q1–2 |
-| budget_month_id | **Phase 2: moves to request_attempts (task 68).** Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
 | request_code | `app1_20261217_163045_8f3k`: app, date, time, random part. For a made-up key: the word `invalid` where the app goes, e.g. `invalid_20261217_163045_8f3k` (Q114) | Q14–16 |
 | prompt | The full request the app sent | 17 Dec decision: keep the full prompt and reply |
 | reply | The full reply sent back | 17 Dec decision |
-| reserved_amount | **Phase 2: moves to request_attempts (task 68).** How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
 | replied_at | When the reply came back. Empty when no reply came back, e.g. refused (Q36). Time taken = replied_at − created_at, worked out, not stored | Q35: "time received"; follow-up: time taken is the difference |
 | status | started, done, failed (HLD, 17 Dec) or refused | Q32: "see it was refused" |
 | status_reason | Why it was refused or failed, in plain words, e.g. "out of money", "invalid key", "provider failed" | Q32: "just out of money or something should be stored"; Q33: invalid key is another reason; Q34: "provider failed"; Q82: "too many requests, and which limit was hit" (e.g. "too many requests: tokens per minute") |
 | created_at | When the app sent the request (when it reached the gateway) | Q35: "time sent" |
 | modified_at | When the row last changed. The database sets it itself | 24 Dec |
 
+**Moved in Phase 2 (task 68):** `budget_month_id` and `reserved_amount` were here. They're on each attempt now, because each try reserves its own money.
+
 Which app sent a request isn't stored on it: it's read from the key (Q116, Q117: "only on the key").
 
-Deliberate copies (Q86): `status` and `status_reason` are kept on the request even though they could be worked out from the checks (planned) and the attempts. It's clearer to read and faster to show and search. Both are written once, when the request ends, and never change after, so the copy can't drift.
+Deliberate copies (Q86): `status` and `status_reason` are kept on the request even though they could be worked out from the checks and the attempts. It's clearer to read and faster to show and search. Both are written once, when the request ends, and never change after, so the copy can't drift.
 
 Model, tokens, prices and cost are not on the request: they're on each attempt, below (Q71). Nor is the provider it switched to: that's read from the attempts and shown (Q72: "only in the part, drop it"). Nor is why it switched (Q78–80): for a normal switch it's the `error_message` on the failed attempt before the backup; for an outage switch it's worked out from the audit (provider marked down at that time).
 
@@ -220,13 +222,16 @@ One attempt per try at a provider. A normal request has one; one that switched t
 | id | The row's number, and its primary key | 24 Dec: every table has one |
 | request_id | Which request it's an attempt of | Q69 |
 | ai_provider_id | Which provider this attempt went to (e.g. OpenAI) | Q69: "openai how much used and claude how much used" |
+| budget_month_id | Which budget month holds this try's reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision; on the attempt since Phase 2 (26 Dec) |
 | model_name | The model this provider used | Q19: "model input price"; Q70 |
 | input_tokens | Tokens sent | Q19 |
 | output_tokens | Tokens received | Q19 |
 | input_price_per_million | The model's real input price per million tokens when the request was sent | Q20: "show that this was the price then" |
 | output_price_per_million | The model's real output price per million tokens when the request was sent | Q20 |
+| reserved_amount | How much money this try reserved from the budget. Used to release it when the try ends or after a crash | Q124: "on the request, reserved amount"; on the attempt since Phase 2 (26 Dec) |
 | real_cost | Cost at the real price list, at the time it was sent. Never worked out again. Charged to this provider's budget | Q17: "what was available at that time", plus requirement 5 (a request shows both costs); Q69 |
 | demo_cost | Cost of this attempt at the demo price list, at the time. Empty when the real price list is in use. The request's demo total is these added up, not stored | Q17, Q18, requirement 5; Q113: "each part shows its own demo cost, request adds them up" |
+| failure_kind | What kind of failure ended this try: `hiccup`, `too_fast`, `out_of_money`, `written_wrong`, `silent` or `key_refused`. Empty if it didn't fail, and for failures from before Phase 2 | Phase 2 (task 67) |
 | error_message | The error this try got. Empty if it didn't fail | Q74: "the error" |
 | ended_at | When this try ended. Time taken = ended_at − created_at, worked out, not stored | Q87: "when it ended, time taken is calculated" |
 | is_failed | Whether this try failed | Q74: "that it failed" |
@@ -241,6 +246,22 @@ Rules from my answers (backup):
 - If the gateway crashes while a reply is coming in, that attempt is marked failed with error "gateway crashed", and its tokens and cost are left empty (unknown, not zero). Nothing is counted while the reply arrives. The real number is on the provider's own usage page. Known limit: in a crash the budget comes out very slightly under what was really spent (Q92).
 - A try that failed straight away, before writing anything: model empty, prices empty (no model, so no prices), tokens zero, cost zero (Q76, Q77).
 
+## request_checks
+What the gateway does before asking a provider and after the reply, for the trace (feature 16). New in Phase 2 (task 78).
+
+| Attribute | What it holds | From my answer |
+|---|---|---|
+| id | The row's number, and its primary key | 24 Dec: every table has one |
+| request_id | Which request it was for | Q84 |
+| request_attempt_id | Which try it was for: a reserve and a settle belong to one. Empty for `key` and `limits`, and for a reserve that failed, because then no try was started | Phase 2 (task 78) |
+| name | Which check: `key`, `limits`, `reserve` (money) or `settle` (the cost) | Q84: "each check" |
+| ended_at | When it ended | Q84: "and ended" |
+| is_passed | Yes or no: whether it passed | Q85: "each check shows its result pass or failed" |
+| created_at | When it started | Q84: "when it started" |
+| modified_at | When the row last changed. The database sets it itself | 24 Dec |
+
+A request with a backup has two reserves and two settles. That changes "one per check per request" (Q84).
+
 ## audit_records
 Who did what and when (requirement 11). It only points at people, developers, apps, providers and keys, which are never deleted, so it shows their names as they are now (24 Dec, tasks 117 and 123).
 
@@ -253,7 +274,7 @@ Who did what and when (requirement 11). It only points at people, developers, ap
 | app_id | Which app it was about (e.g. App 1) | Q59: "the app and company too" |
 | ai_provider_id | Which provider it was about (e.g. OpenAI) | Q59 |
 | gateway_key_id | For anything about a key (created, cancelled, looked at): which key, by its id. Never the key itself. When the key was made is the key's own `created_at` | Q130: "store the key id in the audit record"; Q131 |
-| action | What was done, one of a fixed list, e.g. `key_created` | Requirement 11 |
+| action | What was done, one of a fixed list, e.g. `key_created`. New in Phase 2: `limit_changed`, `default_model_changed` and `password_reset` | Requirement 11 |
 | old_value | The value before the change (e.g. $50) | Q58: "changed from x to y" |
 | new_value | The value after the change (e.g. $20) | Q58 |
 | created_at | When | Requirement 11 |
@@ -262,30 +283,6 @@ Who did what and when (requirement 11). It only points at people, developers, ap
 Rules from my answers:
 - Audit records can't be edited or deleted, by anyone (Q61), and are kept forever, never cleaned up (Q66).
 - Every time an admin looks at a key, it's an audit record (Q62). There's no separate key looks list; "last looked at, and by whom" is read from the audit (Q63: "only in the audit, drop the key looks list").
-
-## request_checks: new in Phase 2
-**Built on 27 Dec (task 78, migration `0022`), on the branch `phase-2`.** My real database gets it with task 170. It's not in the drawing yet. The names below are from my answers; the real columns are in [07-schema-table-format](07-schema-table-format.md).
-
-What the gateway does before asking a provider and after the reply, for the trace (feature 16). One per check per request.
-
-| Attribute | What it holds | From my answer |
-|---|---|---|
-| request | Which request it was for | Q84 |
-| check | Which check: key, limits, reserve money, settle the cost | Q84: "each check" |
-| started_at | When it started | Q84: "when it started" |
-| ended_at | When it ended | Q84: "and ended" |
-| result | Passed or failed | Q85: "each check shows its result pass or failed" |
-
-**How it's built:** the table `request_checks`, in the format of the other tables. A reserve and a settle belong to a try, so a request with a backup has two of each. That changes "one per check per request" (Q84).
-
-**Also built on 27 Dec, in my real database with task 170** (section 5 of the [design file](system/14-phase-2-tasks-67-113-168-172.md)):
-
-| Table | Change | Task |
-|---|---|---|
-| request_attempts | `reserved_amount` and `budget_month_id` come here from `requests`: each try reserves its own money (my pick, 26 Dec) | 68 |
-| request_attempts | `failure_kind`: hiccup, too fast, out of money, written wrong, silent or key refused | 67 |
-| apps | `default_model_name`: used when a request names no model. `gpt-6-luna` for all apps of today (my pick, 26 Dec) | 111 |
-| audit_records | Three new actions: a limit changed, a default model changed, a password set by email | 77, 111, 113 |
 
 ## Keys and DBMS topics (from my answers)
 Worked out on 19 Dec from the answers above. Where a choice follows from an answer, the answer is cited. The open points were answered on 19 Dec (Q127–131); the database product is picked with the stack.
@@ -315,11 +312,10 @@ Every table's primary key is `id` (24 Dec, tasks 118–123). What was unique bef
 | ai_providers | name | none | Providers come from the settings file (features 1–3); `is_down` is kept per provider (Q37) |
 | budgets | (app_id, ai_provider_id) | app_id → apps, ai_provider_id → ai_providers | One budget per app per provider (17 Dec) |
 | budget_months | (budget_id, month_starts_on) | budget_id → budgets | One per budget per top-up (Q27) |
-| requests | request_code | gateway_key_id → gateway_keys (empty for a made-up key, Q13), budget_month_id → budget_months (empty if nothing was reserved, 22 Dec) | request_code is unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
-| request_attempts | none | request_id → requests, ai_provider_id → ai_providers | Several attempts per request (Q69, Q75); nothing answered makes one unique by itself |
+| requests | request_code | gateway_key_id → gateway_keys (empty for a made-up key, Q13) | request_code is unique by design (Q14–16, Q114). It holds the app name as it was then (Q118) |
+| request_attempts | none | request_id → requests, ai_provider_id → ai_providers, budget_month_id → budget_months (empty if nothing was reserved, 22 Dec) | Several attempts per request (Q69, Q75); nothing answered makes one unique by itself |
+| request_checks | none | request_id → requests, request_attempt_id → request_attempts (empty when it's not about a try) | A request with a backup has two reserves and two settles (task 78) |
 | audit_records | none | done_by_id and done_to_id → dashboard_users, developer_id → developers, app_id → apps, ai_provider_id → ai_providers, gateway_key_id → gateway_keys (Q130) | Never edited or deleted (Q61). Everything is a foreign key, because nobody is deleted any more (24 Dec, tasks 117, 123) |
-
-`request_checks` (task 78): foreign keys `request_id` → requests and `request_attempt_id` → request_attempts. No alternate key: a request with a backup has two reserves and two settles.
 
 Super keys: any primary or candidate key plus more columns (e.g. request_code + status). They're not used on their own.
 
@@ -361,8 +357,6 @@ erDiagram
     ai_providers |o--o{ audit_records : about
 ```
 
-This is how it is from Phase 2 on. The [picture](07-schema-diagram.svg) still shows Phase 1.
-
 Requests with a made-up key have no key, so `gateway_key_id` can be empty. An audit record only fills in the links it's about.
 
 ### 6. Normalization: 3NF
@@ -381,6 +375,8 @@ On what my answers search or join often:
 | requests | created_at | Usage by day (Q88), the Requests list, the Live map |
 | request_attempts | request_id | Trace and total cost read a request's attempts (Q69, Q73) |
 | request_attempts | created_at | Live map: requests per provider (24 Dec) |
+| request_attempts | (budget_month_id, request_id) | When a budget was last used (Phase 2) |
+| request_checks | request_id; request_attempt_id | A request's steps, and deleting tries (Phase 2) |
 | audit_records | created_at; app_id; action | Last key look (Q63), old app names (Q120), outage records (Q39–42) |
 | audit_records | done_to_id | A person's history on their page (24 Dec) |
 
@@ -390,9 +386,9 @@ Primary keys are indexed automatically. Key search by any part of the key (Q12) 
 
 ### 8. Transactions and ACID
 Each of these succeeds or fails as one:
-- **Request starts:** check money left minus reserved, then reserve and set reserved_amount on the request (Q28–29, Q124–125). Two requests together, money for one: exactly one passes (requirement 6).
-- **From Phase 2 on, each try does this** (task 68): it reserves, and is settled at its end. If another try follows, settling the old one and reserving for the new one is one transaction.
-- **Request ends:** settle the real cost into spent_amount, take the request's reserved_amount off the month's reserved_amount, write status and status_reason (Q86, Q125). If a new month started while it waited, what it didn't use is added to the new month's carried_over_amount in the same transaction (22 Dec).
+- **Request starts:** check money left minus reserved, then reserve and set reserved_amount on the attempt (Q28–29, Q124–125; on the request before Phase 2). Two requests together, money for one: exactly one passes (requirement 6).
+- **Since Phase 2, each try does this** (task 68): it reserves, and is settled at its end. If another try follows, settling the old one and reserving for the new one is one transaction.
+- **Try ends:** settle the real cost into spent_amount, take the try's reserved_amount off the month's reserved_amount. If it was the last try, write the request's status and status_reason (Q86, Q125). If a new month started while it waited, what it didn't use is added to the new month's carried_over_amount in the same transaction (22 Dec).
 - **Crash recovery:** requests still "started" → failed with "gateway crashed", and their reserved money released (Q90–91).
 - **Any admin change and its audit record** save together or not at all (requirement 11).
 - **Removing a developer:** remove the link, cancel the key, make the new key, write the audit records (Q6, Q103).

@@ -17,13 +17,13 @@
 ## Files
 
 ### `design/`: what to build
-- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec). File 12 is what my test found, tasks 145–155, and file 13 the ideas from my review, tasks 160–167 (25 Dec). File 14 is all of Phase 2, not built yet (26 Dec)
+- [[notes/design/system/README|system/]]: the design files, one per group of tasks, each complete on its own. Phase 1 (tasks 1–66 and 102) is written: files 01 to 10, and the Phase 1 feedback (tasks 114–144): file 11. The index also lists what's still undecided (22 Dec). File 12 is what my test found, tasks 145–155, and file 13 the ideas from my review, tasks 160–167 (25 Dec). File 14 is all of Phase 2, and file 15 what my Phase 2 test found, tasks 173–182 (both built 27 Dec)
 - [[notes/design/01-scope|01-scope]]: what's in, later and out
 - [[notes/design/03-requirements|03-requirements]]: what each feature must do and how to test it (AI draft, I check it)
 - [[notes/design/04-user-stories|04-user-stories]]: user stories with "Given / When / Then" acceptance criteria for each feature (reviewed 18 Dec)
 - [[notes/design/07-schema|07-schema]]: the tables, written by AI only from my answers to its questions, with what's still open
-- [[notes/design/07-schema-diagram.svg|07-schema-diagram]]: the schema as a picture, the same as the [schema whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs), with the exact names from the database (25 Dec)
-- [[notes/design/07-schema-table-format|07-schema-table-format]]: one format for every table, with the old and new names (24 Dec). Built 25 Dec
+- [[notes/design/07-schema-diagram.svg|07-schema-diagram]]: the schema as a picture, the same as the [schema whiteboard](https://claude.ai/artifact/DBaGzwJjfqcMcrFTqDsrKs), with the exact names from the database (27 Dec, all 13 tables)
+- [[notes/design/07-schema-table-format|07-schema-table-format]]: one format for every table, with the old and new names (24 Dec). Built 25 Dec, with Phase 2's changes since 27 Dec
 - [[notes/design/hld/hld.canvas|hld.canvas]]: an early, unfinished HLD try. The finished HLD is on the [HLD whiteboard](https://claude.ai/artifact/CA5rjGTLysfuG5FhaEUzaZ)
 - `07-…` and `08-…questions-and-answers.pdf`: my answers on the schema and UI flows
 

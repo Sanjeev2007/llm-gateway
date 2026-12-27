@@ -18,26 +18,26 @@
 
 To get this order, the migration rebuilds each table inside the same database and copies the rows over. PostgreSQL can only add new columns at the end.
 
-> **Phase 2 (27 Dec, on the branch `phase-2`, in the real database with task 170):** a 13th table, `request_checks`; `apps` gets `default_model_name`; `request_attempts` gets `failure_kind`, and takes over `budget_month_id` and `reserved_amount` from `requests`.
+> **Phase 2 (in `llm_gateway_phase1` since 27 Dec, task 170):** a 13th table, `request_checks`; `apps` gets `default_model_name`; `request_attempts` gets `failure_kind`, and takes over `budget_month_id` and `reserved_amount` from `requests`.
 
-## The 12 tables
+## The 13 tables
 In reading order: a table comes after every table it points to. Old names are in brackets.
 
 | Table | Columns, in order (each ends with `created_at`, `modified_at`) |
 |---|---|
 | `dashboard_users` (people) | `id`, `username`, `email`, `password_hash` (password), `role`, `status` |
 | `logins` | `id`, `dashboard_user_id` (person), `cookie_secret` (id), `last_used_at` |
-| `apps` | `id`, `name`, `max_requests_per_minute` (requests_per_minute), `max_tokens_per_minute` (tokens_per_minute), `max_running_requests` (max_running), `is_deleted` (deleted) |
+| `apps` | `id`, `name`, `max_requests_per_minute` (requests_per_minute), `max_tokens_per_minute` (tokens_per_minute), `max_running_requests` (max_running), `default_model_name` (Phase 2), `is_deleted` (deleted) |
 | `developers` | `id`, `name`, `email` |
 | `app_developers` (developer_app) | `id`, `app_id`, `developer_id` |
 | `gateway_keys` (keys) | `id`, `app_id`, `encrypted_key` (key), `key_fingerprint` (new, from B1), `is_cancelled` (cancelled) |
 | `ai_providers` (companies) | `id`, `name`, `is_down` |
 | `budgets` | `id`, `app_id`, `ai_provider_id` (company), `monthly_amount`, `alert_below_amount` (alert_amount) |
 | `budget_months` | `id`, `budget_id`, `month_starts_on` (starts_on), `added_amount` (added), `carried_over_amount` (carried_over), `spent_amount` (spent), `reserved_amount` (reserved), `is_alert_sent` (alert_sent) |
-| `requests` | `id`, `gateway_key_id` (key_id), `budget_month_id`, `request_code` (request_id), `prompt`, `reply`, `reserved_amount`, `replied_at` (received_at), `status`, `status_reason` (reason) |
-| `request_attempts` (parts) | `id`, `request_id`, `ai_provider_id` (company), `model_name` (model), `input_tokens` (tokens_in), `output_tokens` (tokens_out), `input_price_per_million` (input_price), `output_price_per_million` (output_price), `real_cost`, `demo_cost`, `error_message` (error), `ended_at`, `is_failed` (failed) |
-| `audit_records` | `id`, `done_by_id` (who), `done_to_id` (person), `developer_id` (developer_name, developer_email), `app_id`, `ai_provider_id` (company), `gateway_key_id` (key_id), `action` (what), `old_value` (from), `new_value` (to) |
+| `requests` | `id`, `gateway_key_id` (key_id), `request_code` (request_id), `prompt`, `reply`, `replied_at` (received_at), `status`, `status_reason` (reason) |
+| `request_attempts` (parts) | `id`, `request_id`, `ai_provider_id` (company), `budget_month_id` (on requests before Phase 2), `model_name` (model), `input_tokens` (tokens_in), `output_tokens` (tokens_out), `input_price_per_million` (input_price), `output_price_per_million` (output_price), `reserved_amount` (on requests before Phase 2), `real_cost`, `demo_cost`, `failure_kind` (Phase 2), `error_message` (error), `ended_at`, `is_failed` (failed) |
 | `request_checks` (Phase 2) | `id`, `request_id`, `request_attempt_id`, `name`, `ended_at`, `is_passed` |
+| `audit_records` | `id`, `done_by_id` (who), `done_to_id` (person), `developer_id` (developer_name, developer_email), `app_id`, `ai_provider_id` (company), `gateway_key_id` (key_id), `action` (what), `old_value` (from), `new_value` (to) |
 
 - `created_at` replaces `signed_up_at`, `sent_at`, `logged_in_at`, `started_at` and the audit's `when`.
 - `request_code` is the text ID apps see. `request_id` now always means the number that links to a request.

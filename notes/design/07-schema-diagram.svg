@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -235 2400 1825" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1a1a1a">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -235 2430 1825" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#1a1a1a">
 <title>LLM Gateway database schema: tables, keys and relationships</title>
-<rect x="-70" y="-235" width="2400" height="1825" fill="#fff"/>
+<rect x="-70" y="-235" width="2430" height="1825" fill="#fff"/>
 <g><title>dashboard_users</title><rect x="0" y="0" width="270" height="318.6" fill="#fff"/><rect x="0" y="0" width="270" height="35.4" fill="#e4e4e0"/>
 <text x="80" y="22.7" font-size="14" font-weight="700">dashboard_users</text>
 <text x="10" y="22.7" font-size="14" font-weight="700">1</text>
@@ -43,7 +43,7 @@
 <path d="M400 212.4h270" stroke="#c9c9c4"/>
 <text x="480" y="235.1" font-size="14">modified_at</text>
 <path d="M470 0v247.8" stroke="#c9c9c4"/><rect x="400" y="0" width="270" height="247.8" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>apps</title><rect x="0" y="440" width="270" height="318.6" fill="#fff"/><rect x="0" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<g><title>apps</title><rect x="0" y="440" width="270" height="354.0" fill="#fff"/><rect x="0" y="440" width="270" height="35.4" fill="#e4e4e0"/>
 <text x="80" y="462.7" font-size="14" font-weight="700">apps</text>
 <text x="10" y="462.7" font-size="14" font-weight="700">3</text>
 <path d="M0 475.4h270" stroke="#c9c9c4"/>
@@ -59,12 +59,14 @@
 <path d="M0 617.0h270" stroke="#c9c9c4"/>
 <text x="80" y="639.7" font-size="14">max_running_requests</text>
 <path d="M0 652.4h270" stroke="#c9c9c4"/>
-<text x="80" y="675.1" font-size="14">is_deleted</text>
+<text x="80" y="675.1" font-size="14">default_model_name</text>
 <path d="M0 687.8h270" stroke="#c9c9c4"/>
-<text x="80" y="710.5" font-size="14">created_at</text>
+<text x="80" y="710.5" font-size="14">is_deleted</text>
 <path d="M0 723.2h270" stroke="#c9c9c4"/>
-<text x="80" y="745.9" font-size="14">modified_at</text>
-<path d="M70 440v318.6" stroke="#c9c9c4"/><rect x="0" y="440" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<text x="80" y="745.9" font-size="14">created_at</text>
+<path d="M0 758.6h270" stroke="#c9c9c4"/>
+<text x="80" y="781.3" font-size="14">modified_at</text>
+<path d="M70 440v354.0" stroke="#c9c9c4"/><rect x="0" y="440" width="270" height="354.0" fill="none" stroke="#333" stroke-width="1.5"/></g>
 <g><title>developers</title><rect x="0" y="830" width="270" height="212.4" fill="#fff"/><rect x="0" y="830" width="270" height="35.4" fill="#e4e4e0"/>
 <text x="80" y="852.7" font-size="14" font-weight="700">developers</text>
 <text x="10" y="852.7" font-size="14" font-weight="700">4</text>
@@ -183,7 +185,7 @@
 <path d="M800 1464.0h270" stroke="#c9c9c4"/>
 <text x="880" y="1486.7" font-size="14">modified_at</text>
 <path d="M870 1110v389.4" stroke="#c9c9c4"/><rect x="800" y="1110" width="270" height="389.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>requests</title><rect x="1200" y="440" width="270" height="460.2" fill="#fff"/><rect x="1200" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<g><title>requests</title><rect x="1200" y="440" width="270" height="389.4" fill="#fff"/><rect x="1200" y="440" width="270" height="35.4" fill="#e4e4e0"/>
 <text x="1280" y="462.7" font-size="14" font-weight="700">requests</text>
 <text x="1210" y="462.7" font-size="14" font-weight="700">10</text>
 <path d="M1200 475.4h270" stroke="#c9c9c4"/>
@@ -193,29 +195,24 @@
 <text x="1210" y="533.5" font-size="13" fill="#555">FK</text>
 <text x="1280" y="533.5" font-size="14">gateway_key_id</text>
 <path d="M1200 546.2h270" stroke="#c9c9c4"/>
-<text x="1210" y="568.9" font-size="13" fill="#555">FK</text>
-<text x="1280" y="568.9" font-size="14">budget_month_id</text>
+<text x="1210" y="568.9" font-size="13" fill="#555">AK</text>
+<text x="1280" y="568.9" font-size="14">request_code</text>
 <path d="M1200 581.6h270" stroke="#c9c9c4"/>
-<text x="1210" y="604.3" font-size="13" fill="#555">AK</text>
-<text x="1280" y="604.3" font-size="14">request_code</text>
+<text x="1280" y="604.3" font-size="14">prompt</text>
 <path d="M1200 617.0h270" stroke="#c9c9c4"/>
-<text x="1280" y="639.7" font-size="14">prompt</text>
+<text x="1280" y="639.7" font-size="14">reply</text>
 <path d="M1200 652.4h270" stroke="#c9c9c4"/>
-<text x="1280" y="675.1" font-size="14">reply</text>
+<text x="1280" y="675.1" font-size="14">replied_at</text>
 <path d="M1200 687.8h270" stroke="#c9c9c4"/>
-<text x="1280" y="710.5" font-size="14">reserved_amount</text>
+<text x="1280" y="710.5" font-size="14">status</text>
 <path d="M1200 723.2h270" stroke="#c9c9c4"/>
-<text x="1280" y="745.9" font-size="14">replied_at</text>
+<text x="1280" y="745.9" font-size="14">status_reason</text>
 <path d="M1200 758.6h270" stroke="#c9c9c4"/>
-<text x="1280" y="781.3" font-size="14">status</text>
+<text x="1280" y="781.3" font-size="14">created_at</text>
 <path d="M1200 794.0h270" stroke="#c9c9c4"/>
-<text x="1280" y="816.7" font-size="14">status_reason</text>
-<path d="M1200 829.4h270" stroke="#c9c9c4"/>
-<text x="1280" y="852.1" font-size="14">created_at</text>
-<path d="M1200 864.8h270" stroke="#c9c9c4"/>
-<text x="1280" y="887.5" font-size="14">modified_at</text>
-<path d="M1270 440v460.2" stroke="#c9c9c4"/><rect x="1200" y="440" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<g><title>request_attempts</title><rect x="1600" y="440" width="270" height="566.4" fill="#fff"/><rect x="1600" y="440" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="1280" y="816.7" font-size="14">modified_at</text>
+<path d="M1270 440v389.4" stroke="#c9c9c4"/><rect x="1200" y="440" width="270" height="389.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>request_attempts</title><rect x="1600" y="440" width="270" height="672.6" fill="#fff"/><rect x="1600" y="440" width="270" height="35.4" fill="#e4e4e0"/>
 <text x="1680" y="462.7" font-size="14" font-weight="700">request_attempts</text>
 <text x="1610" y="462.7" font-size="14" font-weight="700">11</text>
 <path d="M1600 475.4h270" stroke="#c9c9c4"/>
@@ -228,33 +225,63 @@
 <text x="1610" y="568.9" font-size="13" fill="#555">FK</text>
 <text x="1680" y="568.9" font-size="14">ai_provider_id</text>
 <path d="M1600 581.6h270" stroke="#c9c9c4"/>
-<text x="1680" y="604.3" font-size="14">model_name</text>
+<text x="1610" y="604.3" font-size="13" fill="#555">FK</text>
+<text x="1680" y="604.3" font-size="14">budget_month_id</text>
 <path d="M1600 617.0h270" stroke="#c9c9c4"/>
-<text x="1680" y="639.7" font-size="14">input_tokens</text>
+<text x="1680" y="639.7" font-size="14">model_name</text>
 <path d="M1600 652.4h270" stroke="#c9c9c4"/>
-<text x="1680" y="675.1" font-size="14">output_tokens</text>
+<text x="1680" y="675.1" font-size="14">input_tokens</text>
 <path d="M1600 687.8h270" stroke="#c9c9c4"/>
-<text x="1680" y="710.5" font-size="14">input_price_per_million</text>
+<text x="1680" y="710.5" font-size="14">output_tokens</text>
 <path d="M1600 723.2h270" stroke="#c9c9c4"/>
-<text x="1680" y="745.9" font-size="14">output_price_per_million</text>
+<text x="1680" y="745.9" font-size="14">input_price_per_million</text>
 <path d="M1600 758.6h270" stroke="#c9c9c4"/>
-<text x="1680" y="781.3" font-size="14">real_cost</text>
+<text x="1680" y="781.3" font-size="14">output_price_per_million</text>
 <path d="M1600 794.0h270" stroke="#c9c9c4"/>
-<text x="1680" y="816.7" font-size="14">demo_cost</text>
+<text x="1680" y="816.7" font-size="14">reserved_amount</text>
 <path d="M1600 829.4h270" stroke="#c9c9c4"/>
-<text x="1680" y="852.1" font-size="14">error_message</text>
+<text x="1680" y="852.1" font-size="14">real_cost</text>
 <path d="M1600 864.8h270" stroke="#c9c9c4"/>
-<text x="1680" y="887.5" font-size="14">ended_at</text>
+<text x="1680" y="887.5" font-size="14">demo_cost</text>
 <path d="M1600 900.2h270" stroke="#c9c9c4"/>
-<text x="1680" y="922.9" font-size="14">is_failed</text>
+<text x="1680" y="922.9" font-size="14">failure_kind</text>
 <path d="M1600 935.6h270" stroke="#c9c9c4"/>
-<text x="1680" y="958.3" font-size="14">created_at</text>
+<text x="1680" y="958.3" font-size="14">error_message</text>
 <path d="M1600 971.0h270" stroke="#c9c9c4"/>
-<text x="1680" y="993.7" font-size="14">modified_at</text>
-<path d="M1670 440v566.4" stroke="#c9c9c4"/><rect x="1600" y="440" width="270" height="566.4" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<text x="1680" y="993.7" font-size="14">ended_at</text>
+<path d="M1600 1006.4h270" stroke="#c9c9c4"/>
+<text x="1680" y="1029.1" font-size="14">is_failed</text>
+<path d="M1600 1041.8h270" stroke="#c9c9c4"/>
+<text x="1680" y="1064.5" font-size="14">created_at</text>
+<path d="M1600 1077.2h270" stroke="#c9c9c4"/>
+<text x="1680" y="1099.9" font-size="14">modified_at</text>
+<path d="M1670 440v672.6" stroke="#c9c9c4"/><rect x="1600" y="440" width="270" height="672.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
+<g><title>request_checks</title><rect x="2000" y="560" width="270" height="318.6" fill="#fff"/><rect x="2000" y="560" width="270" height="35.4" fill="#e4e4e0"/>
+<text x="2080" y="582.7" font-size="14" font-weight="700">request_checks</text>
+<text x="2010" y="582.7" font-size="14" font-weight="700">12</text>
+<path d="M2000 595.4h270" stroke="#c9c9c4"/>
+<text x="2010" y="618.1" font-size="13" fill="#555">PK</text>
+<text x="2080" y="618.1" font-size="14">id</text>
+<path d="M2000 630.8h270" stroke="#c9c9c4"/>
+<text x="2010" y="653.5" font-size="13" fill="#555">FK</text>
+<text x="2080" y="653.5" font-size="14">request_id</text>
+<path d="M2000 666.2h270" stroke="#c9c9c4"/>
+<text x="2010" y="688.9" font-size="13" fill="#555">FK</text>
+<text x="2080" y="688.9" font-size="14">request_attempt_id</text>
+<path d="M2000 701.6h270" stroke="#c9c9c4"/>
+<text x="2080" y="724.3" font-size="14">name</text>
+<path d="M2000 737.0h270" stroke="#c9c9c4"/>
+<text x="2080" y="759.7" font-size="14">ended_at</text>
+<path d="M2000 772.4h270" stroke="#c9c9c4"/>
+<text x="2080" y="795.1" font-size="14">is_passed</text>
+<path d="M2000 807.8h270" stroke="#c9c9c4"/>
+<text x="2080" y="830.5" font-size="14">created_at</text>
+<path d="M2000 843.2h270" stroke="#c9c9c4"/>
+<text x="2080" y="865.9" font-size="14">modified_at</text>
+<path d="M2070 560v318.6" stroke="#c9c9c4"/><rect x="2000" y="560" width="270" height="318.6" fill="none" stroke="#333" stroke-width="1.5"/></g>
 <g><title>audit_records</title><rect x="2000" y="0" width="270" height="460.2" fill="#fff"/><rect x="2000" y="0" width="270" height="35.4" fill="#e4e4e0"/>
 <text x="2080" y="22.7" font-size="14" font-weight="700">audit_records</text>
-<text x="2010" y="22.7" font-size="14" font-weight="700">12</text>
+<text x="2010" y="22.7" font-size="14" font-weight="700">13</text>
 <path d="M2000 35.4h270" stroke="#c9c9c4"/>
 <text x="2010" y="58.1" font-size="13" fill="#555">PK</text>
 <text x="2080" y="58.1" font-size="14">id</text>
@@ -287,25 +314,27 @@
 <path d="M2000 424.8h270" stroke="#c9c9c4"/>
 <text x="2080" y="447.5" font-size="14">modified_at</text>
 <path d="M2070 0v460.2" stroke="#c9c9c4"/><rect x="2000" y="0" width="270" height="460.2" fill="none" stroke="#333" stroke-width="1.5"/></g>
-<polyline points="270,53.1 282,53.1 282,62.1 282,44.1 282,53.1 335,53.1 335,88.5 384,88.5 400,97.5 384,88.5 400,88.5 384,88.5 400,79.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="270,493.1 282,493.1 282,502.1 282,484.1 282,493.1 335,493.1 335,528.5 384,528.5 400,537.5 384,528.5 400,528.5 384,528.5 400,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="270,670 282,670 282,679 282,661 282,670 360,670 360,918.5 384,918.5 400,927.5 384,918.5 400,918.5 384,918.5 400,909.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="270,715 282,715 282,724 282,706 282,715 330,715 330,1198.5 384,1198.5 400,1207.5 384,1198.5 400,1198.5 384,1198.5 400,1189.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="270,883.1 282,883.1 282,892.1 282,874.1 282,883.1 300,883.1 300,953.9 384,953.9 400,962.9 384,953.9 400,953.9 384,953.9 400,944.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,740.9 282,740.9 282,749.9 282,731.9 282,740.9 360,740.9 360,918.5 384,918.5 400,927.5 384,918.5 400,918.5 384,918.5 400,909.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,493.1 282,493.1 282,502.1 282,484.1 282,493.1 335,493.1 335,528.5 384,528.5 400,537.5 384,528.5 400,528.5 384,528.5 400,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="670,493.1 682,493.1 682,502.1 682,484.1 682,493.1 688,493.1 693,498.1 698,493.1 693,488.1 688,493.1 693,498.1 698,493.1 1105,493.1 1105,528.5 1184,528.5 1200,537.5 1184,528.5 1200,528.5 1184,528.5 1200,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1470,493.1 1482,493.1 1482,502.1 1482,484.1 1482,493.1 1535,493.1 1535,528.5 1584,528.5 1600,537.5 1584,528.5 1600,528.5 1584,528.5 1600,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,776.3 282,776.3 282,785.3 282,767.3 282,776.3 330,776.3 330,1198.5 384,1198.5 400,1207.5 384,1198.5 400,1198.5 384,1198.5 400,1189.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="270,1163.1 282,1163.1 282,1172.1 282,1154.1 282,1163.1 300,1163.1 300,1233.9 384,1233.9 400,1242.9 384,1233.9 400,1233.9 384,1233.9 400,1224.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="670,1163.1 682,1163.1 682,1172.1 682,1154.1 682,1163.1 735,1163.1 735,1198.5 784,1198.5 800,1207.5 784,1198.5 800,1198.5 784,1198.5 800,1189.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="670,493.1 682,493.1 682,502.1 682,484.1 682,493.1 688,493.1 693,498.1 698,493.1 693,488.1 688,493.1 693,498.1 698,493.1 1105,493.1 1105,528.5 1184,528.5 1200,537.5 1184,528.5 1200,528.5 1184,528.5 1200,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1070,1163.1 1082,1163.1 1082,1172.1 1082,1154.1 1082,1163.1 1088,1163.1 1093,1168.1 1098,1163.1 1093,1158.1 1088,1163.1 1093,1168.1 1098,1163.1 1135,1163.1 1135,563.9 1184,563.9 1200,572.9 1184,563.9 1200,563.9 1184,563.9 1200,554.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="1470,493.1 1482,493.1 1482,502.1 1482,484.1 1482,493.1 1535,493.1 1535,528.5 1584,528.5 1600,537.5 1584,528.5 1600,528.5 1584,528.5 1600,519.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="135,440 135,428 144,428 126,428 135,428 135,422 140,417 135,412 130,417 135,422 140,417 135,412 135,375 1930,375 1930,194.7 1984,194.7 2000,203.7 1984,194.7 2000,194.7 1984,194.7 2000,185.7" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="90,1322.4 90,1334.4 81,1334.4 99,1334.4 90,1334.4 90,1340.4 85,1345.4 90,1350.4 95,1345.4 90,1340.4 85,1345.4 90,1350.4 90,1565 2310,1565 2310,230.1 2286,230.1 2270,221.1 2286,230.1 2270,230.1 2286,230.1 2270,239.1" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="535,440 535,428 544,428 526,428 535,428 535,422 540,417 535,412 530,417 535,422 540,417 535,412 535,405 1955,405 1955,265.5 1984,265.5 2000,274.5 1984,265.5 2000,265.5 1984,265.5 2000,256.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="180,1322.4 180,1334.4 171,1334.4 189,1334.4 180,1334.4 180,1535 1560,1535 1560,563.9 1584,563.9 1600,572.9 1584,563.9 1600,563.9 1584,563.9 1600,554.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="270,53.1 282,53.1 282,62.1 282,44.1 282,53.1 335,53.1 335,88.5 384,88.5 400,97.5 384,88.5 400,88.5 384,88.5 400,79.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1070,1163.1 1082,1163.1 1082,1172.1 1082,1154.1 1082,1163.1 1088,1163.1 1093,1168.1 1098,1163.1 1093,1158.1 1088,1163.1 1093,1168.1 1098,1163.1 1535,1163.1 1535,599.3 1584,599.3 1600,608.3 1584,599.3 1600,599.3 1584,599.3 1600,590.3" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="0,883.1 -12,883.1 -12,874.1 -12,892.1 -12,883.1 -18,883.1 -23,878.1 -28,883.1 -23,888.1 -18,883.1 -23,878.1 -28,883.1 -40,883.1 -40,345 1905,345 1905,159.3 1984,159.3 2000,168.3 1984,159.3 2000,159.3 1984,159.3 2000,150.3" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="90,0 90,-12 99,-12 81,-12 90,-12 90,-18 95,-23 90,-28 85,-23 90,-18 95,-23 90,-28 90,-70 2180,-70 2180,-16 2171,0 2180,-16 2180,0 2180,-16 2189,0" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="180,0 180,-12 189,-12 171,-12 180,-12 180,-18 185,-23 180,-28 175,-23 180,-18 185,-23 180,-28 180,-45 2080,-45 2080,-16 2071,0 2080,-16 2080,0 2080,-16 2089,0" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="0,883.1 -12,883.1 -12,874.1 -12,892.1 -12,883.1 -18,883.1 -23,878.1 -28,883.1 -23,888.1 -18,883.1 -23,878.1 -28,883.1 -40,883.1 -40,345 1905,345 1905,159.3 1984,159.3 2000,168.3 1984,159.3 2000,159.3 1984,159.3 2000,150.3" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="135,440 135,428 144,428 126,428 135,428 135,422 140,417 135,412 130,417 135,422 140,417 135,412 135,375 1930,375 1930,194.7 1984,194.7 2000,203.7 1984,194.7 2000,194.7 1984,194.7 2000,185.7" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="535,440 535,428 544,428 526,428 535,428 535,422 540,417 535,412 530,417 535,422 540,417 535,412 535,405 1955,405 1955,265.5 1984,265.5 2000,274.5 1984,265.5 2000,265.5 1984,265.5 2000,256.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="90,1322.4 90,1334.4 81,1334.4 99,1334.4 90,1334.4 90,1340.4 85,1345.4 90,1350.4 95,1345.4 90,1340.4 85,1345.4 90,1350.4 90,1565 2135,1565 2135,476.2 2144,460.2 2135,476.2 2135,460.2 2135,476.2 2126,460.2" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
-<text x="2192" y="-25" font-size="14">done_by_id</text>
-<text x="2092" y="-25" font-size="14">done_to_id</text>
+<polyline points="1335,829.4 1335,841.4 1326,841.4 1344,841.4 1335,841.4 1335,1138 1920,1138 1920,648.5 1984,648.5 2000,657.5 1984,648.5 2000,648.5 1984,648.5 2000,639.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1870,493.1 1882,493.1 1882,502.1 1882,484.1 1882,493.1 1888,493.1 1893,498.1 1898,493.1 1893,488.1 1888,493.1 1893,498.1 1898,493.1 1960,493.1 1960,683.9 1984,683.9 2000,692.9 1984,683.9 2000,683.9 1984,683.9 2000,674.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <text x="0" y="-149" font-size="48" font-weight="700">Schema from my answers</text>
 <text x="0" y="-104" font-size="18">PK = primary key · FK = foreign key · AK = alternate (candidate) key. Bar = one, crow’s foot = many, circle = optional. Read in the order of the numbers: a table comes after every table it points to. Names are exactly as in the database. Full notes: notes/design/07-schema.md</text>
+<text x="2192" y="-25" font-size="14">done_by_id</text>
+<text x="2092" y="-25" font-size="14">done_to_id</text>
 </svg>

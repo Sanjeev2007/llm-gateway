@@ -118,6 +118,7 @@
 - Put a login code for admins off until after Phase 2.
 - Had Phase 2 merged into `main` with my own message, and with proof in the pull request (PR 36).
 - Had my real database changed: dummies out, Phase 2's tables in.
+- Had the README, the schema notes and both whiteboards brought in line with the 13 tables, with the exact names.
 
 ## What the AI built in that time
 

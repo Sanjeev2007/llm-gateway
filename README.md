@@ -14,19 +14,19 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 ## What it does
 
 - **One endpoint** for every app, in OpenAI's chat format, with OpenAI, Anthropic and the fake provider behind it. Replies can come word by word (streaming).
-- **Keys:** provider keys stay on the server. Each app gets its own gateway key, stored encrypted. An admin can see it again, and each look is recorded.
+- **Keys:** provider keys stay on the server. Each app gets its own gateway key, stored encrypted. An admin can see it again, on the app's page or on one of its requests, and each look is recorded.
 - **Failures:** a small hiccup is tried once more. If a provider says it gets too many requests, is out of money, goes silent or refuses the gateway's key, the backup model is asked.
 - **Outage switch:** an admin marks a provider as down, and its requests go to the backup model.
 - **Budgets:** a monthly amount for each app and provider. A request that may not fit is refused. Unspent money carries over. Top-ups stop after 3 unused months.
 - **Limits** for each app: requests a minute, tokens a minute and requests at once. Made-up keys and wrong passwords are stopped after a few tries.
 - **Default model:** a request that names no model gets the app's default.
 - **Request log:** every request, also refused and failed ones, with prompt, reply, tokens, cost, time and each step on the way.
-- **Alerts:** a bell lists low and stopped budgets, providers that are down or failing, apps at their limit and people waiting. Admins get an email about budgets.
+- **Alerts:** a bell lists low and stopped budgets, providers that are down or failing, apps at their limit and people waiting. A new one plays a short sound. Admins get an email about low budgets and about sign-ups.
 - **Fake provider** that can be slow, stay silent, stop halfway or return errors on command.
 - **Dashboard:** Live map, Usage, Requests, Apps, Providers, People and Audit, in dark and light.
 - **Live map:** bands show each app's monthly budget, money spent or requests. Each finished request runs across as a dot, blocked apps are marked, and a status line says what's wrong.
 - **Usage:** cost, tokens, requests and reply times, compared with the time before, by provider or model. Every budget with when it runs out, and a CSV download.
-- **Search:** Apps and People take fields like `status:unused` or `role:admin`. Requests takes `App:`, `Developer:` and `Provider:`, can be filtered by status, and grouped by app, provider or model.
+- **Search and sort:** Apps can be sorted by developers, requests, spending and last use. Apps and People take fields like `status:unused` or `role:admin`. Requests takes `App:`, `Developer:` and `Provider:`, can be filtered by status, and grouped by app, provider or model.
 - **Forms:** a box says what's wrong about a second after typing stops, before Save. That includes a name or email that's already taken.
 - **People:** the first account is the admin. Others wait for approval. Admins change things, viewers only look. A forgotten password is set again by a link in an email.
 - **Audit:** who changed what and when. The database refuses to change or delete an entry.
@@ -34,7 +34,7 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 <p><img src="docs/images/usage.webp" width="100%" alt="Usage page: cost, tokens, requests and reply time compared with the period before, with graphs per day"></p>
 
 <p>
-  <img src="docs/images/apps.webp" width="49%" alt="Apps page: each app with its key's first letters, requests and spending">
+  <img src="docs/images/apps.webp" width="49%" alt="Apps page: each app with its key's first letters, status, developers, requests and spending">
   <img src="docs/images/app-settings.webp" width="49%" alt="One app's settings: its key, developers and a budget for each provider">
 </p>
 <p>
@@ -112,8 +112,31 @@ erDiagram
     requests ||--o{ request_checks : "checked by"
     request_attempts o|--o{ request_checks : "for a try"
     dashboard_users ||--o{ logins : has
-    dashboard_users o|--o{ audit_records : "did or received"
+    dashboard_users o|--o{ audit_records : "done_by_id"
+    dashboard_users o|--o{ audit_records : "done_to_id"
+    apps o|--o{ audit_records : about
+    developers o|--o{ audit_records : about
+    gateway_keys o|--o{ audit_records : about
+    ai_providers o|--o{ audit_records : about
 
+    dashboard_users {
+        int id PK
+        text username
+        text email
+        text password_hash
+        enum role
+        enum status
+        timestamptz created_at
+        timestamptz modified_at
+    }
+    logins {
+        int id PK
+        int dashboard_user_id FK
+        text cookie_secret
+        timestamptz last_used_at
+        timestamptz created_at
+        timestamptz modified_at
+    }
     apps {
         int id PK
         text name
@@ -122,16 +145,22 @@ erDiagram
         int max_running_requests
         text default_model_name
         bool is_deleted
+        timestamptz created_at
+        timestamptz modified_at
     }
     developers {
         int id PK
         text name
         text email
+        timestamptz created_at
+        timestamptz modified_at
     }
     app_developers {
         int id PK
         int app_id FK
         int developer_id FK
+        timestamptz created_at
+        timestamptz modified_at
     }
     gateway_keys {
         int id PK
@@ -139,11 +168,15 @@ erDiagram
         text encrypted_key
         text key_fingerprint
         bool is_cancelled
+        timestamptz created_at
+        timestamptz modified_at
     }
     ai_providers {
         int id PK
         text name
         bool is_down
+        timestamptz created_at
+        timestamptz modified_at
     }
     budgets {
         int id PK
@@ -151,6 +184,8 @@ erDiagram
         int ai_provider_id FK
         numeric monthly_amount
         numeric alert_below_amount
+        timestamptz created_at
+        timestamptz modified_at
     }
     budget_months {
         int id PK
@@ -161,6 +196,8 @@ erDiagram
         numeric spent_amount
         numeric reserved_amount
         bool is_alert_sent
+        timestamptz created_at
+        timestamptz modified_at
     }
     requests {
         int id PK
@@ -168,8 +205,11 @@ erDiagram
         text request_code
         text prompt
         text reply
+        timestamptz replied_at
         enum status
         text status_reason
+        timestamptz created_at
+        timestamptz modified_at
     }
     request_attempts {
         int id PK
@@ -179,11 +219,17 @@ erDiagram
         text model_name
         int input_tokens
         int output_tokens
+        numeric input_price_per_million
+        numeric output_price_per_million
         numeric reserved_amount
         numeric real_cost
         numeric demo_cost
         enum failure_kind
+        text error_message
+        timestamptz ended_at
         bool is_failed
+        timestamptz created_at
+        timestamptz modified_at
     }
     request_checks {
         int id PK
@@ -192,20 +238,8 @@ erDiagram
         enum name
         timestamptz ended_at
         bool is_passed
-    }
-    dashboard_users {
-        int id PK
-        text username
-        text email
-        text password_hash
-        enum role
-        enum status
-    }
-    logins {
-        int id PK
-        int dashboard_user_id FK
-        text cookie_secret
-        timestamptz last_used_at
+        timestamptz created_at
+        timestamptz modified_at
     }
     audit_records {
         int id PK
@@ -218,10 +252,12 @@ erDiagram
         enum action
         text old_value
         text new_value
+        timestamptz created_at
+        timestamptz modified_at
     }
 ```
 
-The main columns are shown. All of them, and why they're there: [07-schema](notes/design/07-schema.md) ([as a picture](notes/design/07-schema-diagram.svg)). The models are in [`backend/app/models/`](backend/app/models/).
+All 13 tables with every column, named and ordered as in the database. Why each one is there: [07-schema](notes/design/07-schema.md) ([as a picture](notes/design/07-schema-diagram.svg)). The models are in [`backend/app/models/`](backend/app/models/).
 
 ## Set it up
 
@@ -341,7 +377,7 @@ Put a gateway key after `GATEWAY_KEY=` in this new `.env` (the one from step 6 w
 uv run python server.py
 ```
 
-Open http://127.0.0.1:8101. The words come as they're written. The list under the answer box picks the model, from `MODELS` in its `.env`. It starts on "Gateway's default", with the model beside it that's set on the app's page in the dashboard (`gpt-6-luna` for a new app). That one needs an OpenAI budget and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back. `made-up-model` shows how the gateway refuses a model it doesn't have.
+Open http://127.0.0.1:8101. The words come as they're written. The list under the answer box picks the model, from `MODELS` in its `.env`, also in the middle of a survey. It starts on "Gateway's default", with the model beside it that's set on the app's page in the dashboard (`gpt-6-luna` for a new app). That one needs an OpenAI budget and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back. `made-up-model` shows how the gateway refuses a model it doesn't have.
 
 ## Folders
 
