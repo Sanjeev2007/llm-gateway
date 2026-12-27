@@ -5,8 +5,11 @@ import type { RequestDetails, RequestPart, RequestStep } from "../api";
 import {
   ADMIN,
   answer,
+  callsTo,
   columns,
   fakeTimersForEachTest,
+  follow,
+  followInMenu,
   gateway,
   heading,
   held,
@@ -14,6 +17,7 @@ import {
   pass,
   press,
   refused,
+  unreachable,
   VIEWER,
   type Reply,
   whereAmI,
@@ -321,6 +325,45 @@ describe("A request's page", () => {
     await openRequest();
 
     expect(screen.getByRole("link", { name: "Survey chat" })).toHaveAttribute("href", "/apps/1");
+  });
+
+  it("links the provider that answered to all of its usage, also when one of its models was picked there", async () => {
+    const { demo_cost, real_cost, took_ms, sent_at, status, reason, backup, app } = details();
+    const row = { request_id: ID, app, tokens_in: 994, tokens_out: 426, demo_cost, real_cost, took_ms };
+    const usage = "/api/usage?timeframe=month&provider=openai";
+    const fetch = request({
+      "/api/requests": [
+        answer({ price_list: "demo", more: false, requests: [{ ...row, sent_at, status, reason, backup }] }),
+      ],
+      [`/api/requests/${ID}`]: [answer(details())],
+      [`${usage}&model=gpt-6-luna`]: [unreachable],
+      [usage]: [unreachable],
+    });
+    await open("/usage?provider=openai&model=gpt-6-luna");
+    await followInMenu("Requests");
+    fireEvent.click(screen.getByRole("cell", { name: "994 → 426" }));
+    await pass();
+
+    await follow("OpenAI");
+
+    expect(window.location.pathname + window.location.search).toBe("/usage?provider=openai");
+    expect(callsTo(fetch, usage)).toHaveLength(1);
+  });
+
+  it("links to the backup's usage when the backup answered", async () => {
+    await openRequest({ backup: true, parts: [part({ failed: true }), part({ provider: "anthropic" })] });
+
+    expect(screen.getByRole("link", { name: "Anthropic" })).toHaveAttribute("href", "/usage?provider=anthropic");
+  });
+
+  it.each([
+    ["refused", []],
+    ["failed", [part({ failed: true })]],
+    ["started", [part({ running: true })]],
+  ] as const)("has no link to a provider for a %s request, which nobody answered", async (status, parts) => {
+    await openRequest({ status, parts: [...parts] });
+
+    expect(document.querySelector('.facts a[href^="/usage"]')).toBeNull();
   });
 
   it("shows an unknown key", async () => {

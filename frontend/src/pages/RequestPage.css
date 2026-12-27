@@ -43,8 +43,8 @@
       margin: 0;
     }
 
-    /* The app's name opens its page. The arrow follows the name's last word, also when it wraps. */
-    & .to-app {
+    /* The app's name and the provider's open a page. The arrow follows the name's last word, also when it wraps. */
+    & .to-page {
       color: inherit;
       text-decoration: none;
 

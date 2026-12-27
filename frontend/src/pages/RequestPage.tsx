@@ -78,6 +78,7 @@ function Details({ request }: { request: RequestDetails }) {
 function Facts({ request }: { request: RequestDetails }) {
   const { request_id: id, app, status, demo_cost, real_cost, parts } = request;
   const [answeredBy, model] = whoAnswered(request);
+  const last = parts[parts.length - 1];
 
   async function copy() {
     try {
@@ -112,12 +113,7 @@ function Facts({ request }: { request: RequestDetails }) {
       </Fact>
       <Fact label="App">
         {app ? (
-          <Link className="to-app" to={`/apps/${app.id}`}>
-            <span>{app.name}</span>
-            <Icon>
-              <path d="M7 17 17 7M8 7h9v9" />
-            </Icon>
-          </Link>
+          <PageLink to={`/apps/${app.id}`}>{app.name}</PageLink>
         ) : (
           <span className="faint">unknown key</span>
         )}
@@ -133,7 +129,12 @@ function Facts({ request }: { request: RequestDetails }) {
         <StatusPills status={status} backup={request.backup} />
       </Fact>
       <Fact label="Answered by" note={model}>
-        {answeredBy}
+        {/* To all of the provider, not only its model. */}
+        {status === "done" && last ? (
+          <PageLink to={`/usage?provider=${last.provider}`}>{answeredBy}</PageLink>
+        ) : (
+          answeredBy
+        )}
       </Fact>
       <Fact label="Took" note={status === "started" ? "still running" : undefined}>
         {formatTook(request.took_ms)}
@@ -153,6 +154,18 @@ function Fact({ label, note, children }: { label: string; note?: string | null; 
       <div className="v">{children}</div>
       {note && <div className="s">{note}</div>}
     </div>
+  );
+}
+
+/** A fact's value that opens the page it's about. */
+function PageLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link className="to-page" to={to}>
+      <span>{children}</span>
+      <Icon>
+        <path d="M7 17 17 7M8 7h9v9" />
+      </Icon>
+    </Link>
   );
 }
 
