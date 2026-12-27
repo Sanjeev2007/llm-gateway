@@ -173,6 +173,7 @@ export function NotificationCenter({ alerts, onHeard, open, onOpenChange }: Cent
           className="notifications"
           container={document.body}
           side={window.innerWidth < NARROW ? "bottom" : "right"}
+          sideOffset={12} // or it covers the bell's number
           align="start"
         >
           <PopoverTitle>Notifications</PopoverTitle>

@@ -81,10 +81,6 @@
       white-space: nowrap;
     }
 
-    & span {
-      font-variant-numeric: tabular-nums;
-    }
-
     & .thicker {
       margin-left: auto;
     }
@@ -286,6 +282,12 @@
     font-size: 12px;
     font-weight: 500;
     font-stretch: 100%; /* narrower than the rest, for more of the name */
+  }
+
+  /* Before the name is cut, the count's column gives up what it leaves empty. */
+  .map-blocked + .map-count {
+    flex: 0 99999 62px;
+    min-width: max-content;
   }
 
   .map-end {

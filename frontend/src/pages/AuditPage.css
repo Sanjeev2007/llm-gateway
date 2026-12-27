@@ -29,3 +29,15 @@
   min-width: 220px;
   white-space: normal;
 }
+
+/* In a narrower window the change does too ("60 requests a minute → 30 requests a minute"), and a long email breaks. */
+@media (max-width: 1300px) {
+  .audit .tbl td:nth-child(n + 4) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .audit .tbl td:nth-child(5) {
+    min-width: 160px;
+  }
+}

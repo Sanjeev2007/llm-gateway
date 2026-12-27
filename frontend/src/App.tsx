@@ -9,6 +9,7 @@ import SignUp from "./pages/SignUp";
 import TestPage from "./pages/TestPage";
 import Waiting from "./pages/Waiting";
 import { AuthCard } from "./shared/AuthCard";
+import { closeConfirmBox } from "./shared/ConfirmBox";
 import { LoopLight } from "./shared/LoopLight";
 import { popUpRefusal } from "./shared/PopUp";
 import { Unreachable } from "./shared/Unreachable";
@@ -182,6 +183,18 @@ function Dashboard() {
   }
 }
 
+// Where pop-up messages and the "Are you sure?" box show. The box asks about the page it was opened on, so it closes
+// when that's left: by a new alert's link, which can be clicked beside it, or because the login ended.
+function Overlays() {
+  const { key } = useLocation();
+
+  useEffect(() => {
+    closeConfirmBox();
+  }, [key]);
+
+  return <OverlayHost />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -192,8 +205,7 @@ export default function App() {
         <Route path="/new-password" element={<NewPassword />} />
         <Route path="*" element={<Dashboard />} />
       </Routes>
-      {/* Where pop-up messages and the "Are you sure?" box show. */}
-      <OverlayHost />
+      <Overlays />
       <LoopLight />
     </BrowserRouter>
   );
