@@ -85,13 +85,15 @@ def _attempt(rng: random.Random, model: ModelConfig, price_list: str, status: st
         "output_tokens": None,
         "real_cost": None,
         "demo_cost": None,
+        "failure_kind": None,
         "error_message": None,
         "is_failed": status == "failed",
         "created_at": started_at,
         "ended_at": None if status == "started" else started_at + timedelta(seconds=rng.uniform(0.3, 4)),
     }
     if status == "failed":
-        attempt |= nothing_written(price_list) | {"error_message": "the provider answered with an error"}
+        failure = {"failure_kind": "hiccup", "error_message": "the provider answered with an error"}
+        attempt |= nothing_written(price_list) | failure
     elif status == "done":
         tokens_in, tokens_out = rng.randint(20, 2000), rng.randint(5, 500)
         real_cost, demo_cost, _ = model.attempt_costs(tokens_in, tokens_out, price_list)
@@ -109,7 +111,7 @@ def _made_up_request(
 ) -> tuple[dict, list[tuple[str, dict]]]:
     """One request and its tries, each with its provider's name. A refused one has none.
 
-    Its reserved money stays empty: no budget paid for it."""
+    Its tries hold no reserved money: no budget paid for it."""
     status = rng.choices(list(OUTCOMES), list(OUTCOMES.values()))[0]
     age = timedelta(minutes=1) if status == "started" else SPREAD
     sent_at = now - age * rng.random()

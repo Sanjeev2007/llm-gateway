@@ -823,6 +823,27 @@ describe("an app's page: budgets", () => {
     expect(save("Budgets")).not.toBeInTheDocument();
   });
 
+  // "50.00" is forgotten as it's typed, and "50" only as the box is left.
+  it.each(["50.00", "50"])("keeps an undo typed as %s while a new amount was being saved", async (undo) => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: [budget()] })), answer(app({ budgets: [budget({ monthly_amount: "60.00" })] }))],
+      [`${APP}/budgets`]: [saving.reply],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "60");
+    await pressSave("Budgets");
+
+    type("OpenAI monthly amount", undo);
+    fireEvent.blur(box("OpenAI monthly amount"));
+    await saving.release(answer({ budgets: [] }));
+    await pass();
+
+    expect(box("OpenAI monthly amount")).toHaveValue(undo);
+    expect(save("Budgets")).toBeInTheDocument();
+  });
+
   it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
     gateway({
       "/api/me": [answer(ADMIN)],

@@ -41,6 +41,13 @@ async def test_it_adds_that_many_requests_across_apps_and_statuses_with_their_tr
     assert 85 <= days.days <= 90
 
 
+async def test_every_failed_try_says_how_it_failed_and_no_other_try_does(engine, key_secret):
+    await add_many_requests(engine, make_settings(), 200)
+
+    query = "SELECT DISTINCT is_failed, failure_kind::text FROM request_attempts ORDER BY is_failed"
+    assert await query_rows(engine, query) == [(False, None), (True, "hiccup")]
+
+
 async def test_a_second_run_adds_as_many_again_to_the_same_apps(engine, key_secret):
     await add_many_requests(engine, make_settings(), 200)
     await add_many_requests(engine, make_settings(), 200)
