@@ -134,6 +134,13 @@ export interface AppDetails extends AppName {
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
   limits: AppLimits;
+  default_model: string; // for a request that names none. It may have left the settings file since
+}
+
+// A model of the gateway's settings file.
+export interface GatewayModel {
+  name: string;
+  provider: Provider;
 }
 
 export interface AppLimits {
@@ -240,6 +247,9 @@ export interface RequestRow {
   status: RequestStatus;
   reason: string | null;
   backup: boolean;
+  // Only for a request that named no model: the model of its last try, or else the app's default then (also when
+  // that try wrote nothing: it has no model).
+  default_model: string | null;
   tokens_in: number | null;
   tokens_out: number | null;
   real_cost: string | null;
@@ -721,6 +731,14 @@ export type BudgetChange = Partial<Budget> & Pick<Budget, "provider">;
 
 export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return changeApp<{ budgets: Budget[] }>(`${appPath(appId)}/budgets`, { budgets });
+}
+
+export function getModels() {
+  return callGateway<{ models: GatewayModel[]; default: string }>("GET", "/api/models");
+}
+
+export function setDefaultModel(appId: AppId, model: string) {
+  return changeApp<{ default_model: string }>(`${appPath(appId)}/default-model`, { model });
 }
 
 // Only the limits that changed: one that's left out keeps its saved value.

@@ -37,7 +37,7 @@ from app.services.providers import build_providers
 from app.services.providers.base import Provider
 from app.services.role_check import check_role
 from app.services.streaming import finish_replies
-from app.services.top_ups import bring_all_budgets_up_to_date
+from app.services.top_ups import bring_due_budgets_up_to_date
 
 
 def format_loaded_models(settings: Settings) -> str:
@@ -132,7 +132,7 @@ def create_app(
             ),
             (
                 "budgets brought up to date",
-                lambda: bring_all_budgets_up_to_date(session_factory, app.state.clock.today()),
+                lambda: bring_due_budgets_up_to_date(session_factory, app.state.clock.today()),
                 lambda: ai_providers.RETRY_SECONDS,
             ),
         ]

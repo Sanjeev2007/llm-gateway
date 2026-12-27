@@ -65,7 +65,7 @@ async def test_an_empty_copy_gets_both_apps_and_demo_prices(engine, admin, files
 
     # Both keys work, and neither is in what's printed.
     env = dotenv_values(env_path)
-    assert env["GATEWAY_URL"] and env["MODEL"]  # the rest of .env.example came along
+    assert env["GATEWAY_URL"] and env["MODELS"]  # the rest of .env.example came along
     for name in ("GATEWAY_KEY", "REPORT_BUILDER_KEY"):
         assert (await send(admin, env[name])).status_code == 200
         assert env[name] not in "\n".join(done)

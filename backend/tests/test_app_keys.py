@@ -134,6 +134,7 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
         "key": {"id": 1, "start": start, "last_looked_at": None, "last_looked_by": None},
         "cancelled_keys": [],
         "price_list": "real",
+        "default_model": "gpt-6-luna",
         "developers": [],
         "budgets": [
             {

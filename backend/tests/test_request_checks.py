@@ -56,9 +56,9 @@ async def test_a_fine_request_has_all_four_passed_with_their_times(engine, app_k
 
 
 async def test_a_check_takes_as_long_as_it_really_did(engine, app_key, monkeypatch):
-    async def slow(session, app_id, now, timeouts):
+    async def slow(session, app, now, timeouts):
         await asyncio.sleep(0.05)
-        await check_limits(session, app_id, now, timeouts)
+        await check_limits(session, app, now, timeouts)
 
     monkeypatch.setattr("app.services.gateway.check_limits", slow)
     async with running_gateway() as client:

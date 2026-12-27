@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.core.errors import PROVIDER_LABELS
+from app.core.errors import LIMIT_REASONS, PROVIDER_LABELS, bad_request, both_providers_down, budget_reasons
 from app.core.search import contains, field_conditions
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
 from app.services.app_list import has_developer
@@ -19,6 +19,15 @@ ATTEMPT_SUMS = (
     func.sum(RequestAttempt.output_tokens).label("tokens_out"),
     func.sum(RequestAttempt.real_cost).label("real_cost"),
     func.sum(RequestAttempt.demo_cost).label("demo_cost"),
+)
+
+
+# The refusals that come after the gateway has read what was sent, so their prompts are known to be a request. Any
+# other refused one may be any text.
+READ_BEFORE_REFUSED = (
+    *LIMIT_REASONS,
+    both_providers_down().reason,
+    *(reason for provider in PROVIDER_LABELS for reason in budget_reasons(provider)),
 )
 
 
@@ -118,6 +127,7 @@ def _tries(*columns) -> Select:
 
 # The provider tried last: the one that answered, or the one being waited for. None without a try.
 LAST_PROVIDER = array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id.desc()))[1]
+LAST_MODEL = array_agg(aggregate_order_by(RequestAttempt.model_name, RequestAttempt.id.desc()))[1]
 
 
 def _is_last(attempt) -> ColumnElement[bool]:
@@ -189,20 +199,57 @@ async def provider_groups(
     return (await session.execute(query)).all()
 
 
+def _default_model_then() -> ColumnElement[str]:
+    """The app's default model when the request arrived, going by the audit: the request doesn't save it. Empty for
+    a made-up key."""
+    # The changes are few, and read once for all the rows. Looked up row by row, PostgreSQL goes through the whole
+    # audit for an app that never changed its default.
+    changes = (
+        select(AuditRecord.id, AuditRecord.app_id, AuditRecord.old_value, AuditRecord.new_value, AuditRecord.created_at)
+        .where(AuditRecord.action == "default_model_changed")
+        .cte("default_changes")
+        .prefix_with("MATERIALIZED")
+    )
+    of_app_then = changes.c.app_id == App.id
+    # By id and not by time: see was_marked_down.
+    set_before = (
+        select(changes.c.new_value)
+        .where(of_app_then, changes.c.created_at <= Request.created_at)
+        .order_by(changes.c.id.desc())
+        .limit(1)
+    )
+    # Before the first change it was what that one changed from, and with no change at all it's still today's.
+    changed_later = (
+        select(changes.c.old_value)
+        .where(of_app_then, changes.c.created_at > Request.created_at)
+        .order_by(changes.c.id)
+        .limit(1)
+    )
+    return func.coalesce(set_before.scalar_subquery(), changed_later.scalar_subquery(), App.default_model_name)
+
+
 def request_rows() -> Select:
-    """One row per request: its app (none for a made-up key), its attempts added up and the model it asked for.
+    """One row per request: its app (none for a made-up key), its attempts added up, the model it asked for and the
+    app's default model of then.
 
     The model is `asked_model`, unless PostgreSQL can't read the prompt: then the prompt comes as `unread_prompt`."""
-    attempts = _tries(*ATTEMPT_SUMS, LAST_PROVIDER.label("provider")).lateral()
-    # The model the app asked for is only in the saved prompt. It's read only for a request that reached a provider,
-    # whose prompt the gateway could read. A refused one may be any text, and PostgreSQL stops with an error on text
+    attempts = _tries(*ATTEMPT_SUMS, LAST_PROVIDER.label("provider"), LAST_MODEL.label("model")).lateral()
+    # The model the app asked for is only in the saved prompt. It's read only for a request whose prompt the gateway
+    # could read: one that reached a provider, or was refused after that. PostgreSQL stops with an error on text
     # nested deeply enough.
-    no_provider = attempts.c.provider.is_(None)
+    was_read = func.coalesce(
+        or_(
+            attempts.c.provider.is_not(None),
+            Request.status_reason.in_(READ_BEFORE_REFUSED),
+            Request.status_reason.startswith(bad_request("unknown model ").reason),
+        ),
+        false(),
+    )
     readable = func.pg_input_is_valid(Request.prompt, "jsonb")
-    asked_model = case((no_provider, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
+    asked_model = case((~was_read, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
     # The gateway takes some JSON that PostgreSQL doesn't (NaN, \u0000, half an emoji, a BOM in front). Only then is
     # the prompt itself read, so that the list normally carries none.
-    unread_prompt = case((no_provider, None), (~readable, Request.prompt))
+    unread_prompt = case((~was_read, None), (~readable, Request.prompt))
     return (
         select(
             Request.request_code,
@@ -214,8 +261,10 @@ def request_rows() -> Select:
             App.name.label("app_name"),
             App.is_deleted.label("app_deleted"),
             *attempts.c,
+            was_read.label("was_read"),
             asked_model.label("asked_model"),
             unread_prompt.label("unread_prompt"),
+            _default_model_then().label("default_then"),
         )
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
         .outerjoin(App, App.id == GatewayKey.app_id)

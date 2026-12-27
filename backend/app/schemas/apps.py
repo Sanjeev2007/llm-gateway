@@ -26,6 +26,10 @@ class ChangedLimits(BaseModel):
     max_running: PositiveInteger | None = None
 
 
+class NewDefaultModel(BaseModel):
+    model: str
+
+
 class NewDeveloper(BaseModel):
     name: CleanName
     email: Email

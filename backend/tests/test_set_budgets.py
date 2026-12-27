@@ -10,7 +10,7 @@ from app.core.clock import Clock
 from app.services import app_budgets
 from app.services.crash_recovery import recover_crashed_requests
 from app.services.providers.base import ProviderChunk
-from app.services.top_ups import bring_all_budgets_up_to_date
+from app.services.top_ups import bring_due_budgets_up_to_date
 from tests.helpers import (
     AUDIT,
     FakeProvider,
@@ -76,7 +76,7 @@ async def _spend_all(engine):
 async def _top_up(admin, day):
     """The gateway's day becomes this one, and the budgets are brought up to date."""
     admin.app.state.clock = Clock(day)
-    await bring_all_budgets_up_to_date(admin.app.state.session_factory, day)
+    await bring_due_budgets_up_to_date(admin.app.state.session_factory, day)
 
 
 async def _months(engine, provider="northwind"):
@@ -361,7 +361,7 @@ async def test_a_change_a_request_and_a_top_up_at_once_add_the_due_month_once(
         "SELECT 1 FROM budgets FOR UPDATE",
         _set(admin, _budget(monthly_amount=new_amount)),
         send(admin, app_key),
-        bring_all_budgets_up_to_date(admin.app.state.session_factory, TODAY),
+        bring_due_budgets_up_to_date(admin.app.state.session_factory, TODAY),
     )
     assert (changed.status_code, sent.status_code) == (200, 200)
     assert await _months(engine) == [(date(2026, 11, 1), 50, 35), (date(2026, 12, 1), added, 35 + added)]

@@ -186,28 +186,11 @@ async def bring_budget_up_to_date(
     return BudgetState(current_month=latest, months_added=added_count)
 
 
-async def bring_all_budgets_up_to_date(
-    session_factory: async_sessionmaker[AsyncSession],
-    today: date,
-) -> None:
-    """Bring every active budget up to date on startup, one short transaction per budget."""
-    async with session_factory() as session:
-        budget_ids = (
-            await session.scalars(
-                select(Budget.id)
-                .join(App, App.id == Budget.app_id)
-                .where(GETS_TOP_UPS)
-                .order_by(Budget.id.asc())
-            )
-        ).all()
-    await _bring_up_to_date(session_factory, budget_ids, today)
-
-
 async def bring_due_budgets_up_to_date(
     session_factory: async_sessionmaker[AsyncSession], today: date, app_ids: list[int] | None = None
 ) -> set[int]:
-    """For the dashboard's pages, of the apps they show (None: every app): only budgets that get a month are locked.
-    Gives the budgets whose top-ups have stopped.
+    """For the gateway's start, and for the dashboard's pages, of the apps they show (None: every app): only budgets
+    that get a month are locked. Gives the budgets whose top-ups have stopped.
 
     Normally no budget gets one, and finding that out takes one query, or two when some budgets have stopped.
     """

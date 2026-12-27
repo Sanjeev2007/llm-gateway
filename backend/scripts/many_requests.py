@@ -60,7 +60,14 @@ class ManyRequestsError(Exception):
     """The command can't run. Nothing was changed."""
 
 
-async def _load_apps(session: AsyncSession, now: datetime) -> dict[str, int]:
+def check_test_database(engine: AsyncEngine) -> None:
+    """Raise if the engine's database isn't a test one: made-up requests must not get into real data."""
+    database = engine.url.database or ""
+    if "test" not in database:
+        raise ManyRequestsError(f"'{database}' is not a test database, so nothing was added.")
+
+
+async def load_apps(session: AsyncSession, now: datetime) -> dict[str, int]:
     """Each load app's key id, in the order of APPS. The apps are made on the first run and used again after."""
     query = select(App.name, GatewayKey.id).join(GatewayKey, GatewayKey.app_id == App.id)
     keys = await read_dict(session, query.where(App.name.in_(APPS), ~GatewayKey.is_cancelled))
@@ -153,16 +160,14 @@ def _made_up_request(
 
 async def add_many_requests(engine: AsyncEngine, settings: Settings, count: int = COUNT) -> None:
     """Add this many requests with their tries, in one transaction: all of them or none."""
-    database = engine.url.database or ""
-    if "test" not in database:
-        raise ManyRequestsError(f"'{database}' is not a test database, so nothing was added.")
+    check_test_database(engine)
     now = Clock(settings.test_today).now()
     rng = random.Random(79)  # the same spread every time
     await fill_providers(engine, settings, now)  # the gateway may not have started yet
     # One model of each provider the settings have.
     models = list({model.provider: model for model in settings.models.values()}.values())
     async with create_session_factory(engine)() as session, session.begin():
-        keys = await _load_apps(session, now)
+        keys = await load_apps(session, now)
         provider_ids = await read_dict(session, select(AiProvider.name, AiProvider.id))
         made = [_made_up_request(rng, keys, models, settings, now) for _ in range(count)]
         # All rows in a few statements. An empty value is written too, so that no row needs a statement of its own.

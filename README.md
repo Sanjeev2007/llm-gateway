@@ -244,7 +244,7 @@ curl http://127.0.0.1:8000/v1/chat/completions \
   -d '{"model": "northwind-1", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
-The answer is in OpenAI's format, and the request is at the top of the Requests page. Your own apps connect the same way: they swap OpenAI's address and key for the gateway's. Streaming isn't supported yet.
+The answer is in OpenAI's format, and the request is at the top of the Requests page. A request without `model` gets the app's default model, set on the app's page. Your own apps connect the same way: they swap OpenAI's address and key for the gateway's. Streaming isn't supported yet.
 
 **Real providers:** add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env`, restart the gateway, and give the app a budget for them in the dashboard. To see costs fill budgets quickly, set `price_list: demo` in `settings.yaml`.
 
@@ -274,7 +274,7 @@ Put a gateway key after `GATEWAY_KEY=` in this new `.env` (the one from step 6 w
 uv run python server.py
 ```
 
-Open http://127.0.0.1:8101. It uses the fake provider, so its "questions" repeat your answer back. For real questions, set `MODEL` to a real model and give its app a budget for that provider.
+Open http://127.0.0.1:8101. The list under the answer box picks the model. It starts on "Gateway's default", the one set on the app's page in the dashboard (`gpt-6-luna` for a new app), which needs a budget for that provider and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back. With only the old `MODEL` set in `.env`, the page starts with that model picked.
 
 ## Folders
 
@@ -299,5 +299,4 @@ Open http://127.0.0.1:8101. It uses the fake provider, so its "questions" repeat
 - A step-by-step trace of each request, and request filters by status
 - Budget warnings and emails. An alert level can be set, but nothing is sent.
 - More on the Usage page, such as CSV download
-- Choosing an app's model in the dashboard or in Survey chat
 - Forgot password

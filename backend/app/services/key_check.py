@@ -28,6 +28,7 @@ class KeyMatch:
     app_name: str
     app_deleted: bool
     cancelled: bool
+    default_model: str  # the app's, read here so that a request that names no model costs no second lookup
 
 
 def key_from_header(authorization: str | None) -> str | None:
@@ -48,7 +49,9 @@ async def find_key(session: AsyncSession, plain_key: str | None) -> KeyMatch | N
         return None
     found = await session.execute(
         # In the order of KeyMatch.
-        select(GatewayKey.id, GatewayKey.app_id, App.name, App.is_deleted, GatewayKey.is_cancelled)
+        select(
+            GatewayKey.id, GatewayKey.app_id, App.name, App.is_deleted, GatewayKey.is_cancelled, App.default_model_name
+        )
         .join(App)
         .where(GatewayKey.key_fingerprint == fingerprint_of(plain_key))
     )

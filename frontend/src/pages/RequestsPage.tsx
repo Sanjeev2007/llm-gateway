@@ -296,6 +296,7 @@ function Requests({ requests, priceList, noMatch }: RequestsProps) {
           >
             <td>
               <StatusPills status={request.status} backup={request.backup} />
+              {request.default_model && <span className="why">default · {request.default_model}</span>}
               {request.reason && <span className="why">{request.reason}</span>}
             </td>
             <td className="num">

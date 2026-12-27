@@ -43,8 +43,8 @@ async def _is_locked(engine, query) -> bool:
 async def test_the_limits_are_checked_with_the_app_locked_and_its_budget_not_yet(engine, app_key, monkeypatch):
     seen = {}
 
-    async def look(session, app_id, *_):
-        seen["app_id"] = app_id
+    async def look(session, app, *_):
+        seen["app_id"] = app.id
         seen["app_locked"] = await _is_locked(engine, "SELECT id FROM apps FOR NO KEY UPDATE")
         # What saving a row that points at the app takes, such as an audit record.
         seen["rows_can_point_at_the_app"] = not await _is_locked(engine, "SELECT id FROM apps FOR KEY SHARE")

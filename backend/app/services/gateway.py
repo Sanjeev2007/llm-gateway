@@ -204,7 +204,7 @@ async def _let_through(
     """Check the request, then reserve the money of its first try and save both as started. Raises a refusal."""
     with checks.noting("key", since_arrival=True):  # the lookup of the key was its first part
         check_key(key)
-    chat = parse_chat_request(raw_body, state.settings)
+    chat = parse_chat_request(raw_body, state.settings, key.default_model)
     # From here on only this model counts: its provider is called, and its budget pays.
     model = await choose_model(state.session_factory, chat.model, state.settings, state.clock)
 
@@ -213,8 +213,8 @@ async def _let_through(
         # One request of an app at a time from here. Whoever locks both takes the app first, then its budgets.
         # With "key_share", rows that point at the app, such as audit records, can still be saved meanwhile.
         with checks.noting("limits"):
-            await session.get(App, key.app_id, with_for_update={"key_share": True})
-            await check_limits(session, key.app_id, state.clock.now(), state.settings.reply_timeouts)
+            app = await session.get_one(App, key.app_id, with_for_update={"key_share": True})
+            await check_limits(session, app, state.clock.now(), state.settings.reply_timeouts)
         saved = await save_request(
             session,
             app_name=key.app_name,
