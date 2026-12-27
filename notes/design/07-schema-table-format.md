@@ -18,6 +18,8 @@
 
 To get this order, the migration rebuilds each table inside the same database and copies the rows over. PostgreSQL can only add new columns at the end.
 
+> **Phase 2 (27 Dec, on the branch `phase-2`, in the real database with task 170):** a 13th table, `request_checks`; `apps` gets `default_model_name`; `request_attempts` gets `failure_kind`, and takes over `budget_month_id` and `reserved_amount` from `requests`.
+
 ## The 12 tables
 In reading order: a table comes after every table it points to. Old names are in brackets.
 
@@ -35,6 +37,7 @@ In reading order: a table comes after every table it points to. Old names are in
 | `requests` | `id`, `gateway_key_id` (key_id), `budget_month_id`, `request_code` (request_id), `prompt`, `reply`, `reserved_amount`, `replied_at` (received_at), `status`, `status_reason` (reason) |
 | `request_attempts` (parts) | `id`, `request_id`, `ai_provider_id` (company), `model_name` (model), `input_tokens` (tokens_in), `output_tokens` (tokens_out), `input_price_per_million` (input_price), `output_price_per_million` (output_price), `real_cost`, `demo_cost`, `error_message` (error), `ended_at`, `is_failed` (failed) |
 | `audit_records` | `id`, `done_by_id` (who), `done_to_id` (person), `developer_id` (developer_name, developer_email), `app_id`, `ai_provider_id` (company), `gateway_key_id` (key_id), `action` (what), `old_value` (from), `new_value` (to) |
+| `request_checks` (Phase 2) | `id`, `request_id`, `request_attempt_id`, `name`, `ended_at`, `is_passed` |
 
 - `created_at` replaces `signed_up_at`, `sent_at`, `logged_in_at`, `started_at` and the audit's `when`.
 - `request_code` is the text ID apps see. `request_id` now always means the number that links to a request.
@@ -67,6 +70,8 @@ Picked 24 Dec, built 25 Dec. Timed on made-up data: 100,000 requests, 100,000 au
 | `audit_records.created_at` | Audit timeframe (D4) | 7 ms | 0.05 ms |
 | `audit_records.app_id` | An app's history | 2 ms | 0.1 ms |
 | `audit_records.action` | Finding one kind of change | not timed | not timed |
+| `request_attempts (budget_month_id, request_id)` (Phase 2) | When a budget was last used | 100–370 ms | 2–49 ms |
+| `request_checks.request_id` and `.request_attempt_id` (Phase 2) | A request's steps, and deleting tries | not timed | not timed |
 
 - Primary keys and the "must be unique" rules create their own indexes. `key_fingerprint` gets a unique one, which finds a key in 0.01 ms (B1).
 - **No index for searching messages (B2).** Without one it took about 0.24 s, under the 1-second target. A text index (`pg_trgm`) took 0.001–0.007 s, but needed 365 MB for a 161 MB table. Add it if the search nears 1 second, roughly 400,000 requests of this size (an estimate). No table has to change for it.

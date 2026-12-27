@@ -171,7 +171,7 @@ One per budget per month, so past months stay visible. A "month" starts on the t
 | added_amount | What was added that month, e.g. $50. Stays even if the monthly amount changes later | Q31: "50" |
 | carried_over_amount | Money carried in from the month before, e.g. $20. A deliberate copy: it could be worked out, but that means going back through every month, so it's stored at the top-up. Changed 22 Dec (was "never changed"): only the money that isn't reserved carries over at the top-up, and what the waiting requests don't use is added when they're done | Q121, Q122: "store it on each budget month" |
 | spent_amount | What was spent that month | Q22 follow-up |
-| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the requests still "started", added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
+| reserved_amount | Money held right now by requests still waiting for a reply. Stored here and changed as requests start and finish (Q123: "stored on the budget month"). A deliberate copy: it equals the `reserved_amount` of the requests (from Phase 2 on: of the tries) that haven't ended, added up. Every start and finish updates both in the same transaction, so they can't drift (Q125) | Q28: "they should be able to see that 2 is reserved" |
 | is_alert_sent | Yes or no: whether the budget alert email went out this budget month | Q99: "on the budget month, alert sent yes or no" |
 | created_at | When that month began | 24 Dec |
 | modified_at | When the row last changed. The database sets it itself | 24 Dec |
@@ -195,11 +195,11 @@ One row per request an app sends, whatever happened to it.
 |---|---|---|
 | id | The row's number, only for links inside the database. Apps and the dashboard know a request by its `request_code` | 24 Dec: every table has one |
 | gateway_key_id | Which key sent it. Empty for a made-up key | Q1–2 |
-| budget_month_id | Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
+| budget_month_id | **Phase 2: moves to request_attempts (task 68).** Which budget month holds the reserved money. Empty if nothing was reserved. Needed because when a stopped top-up starts again, the old and new month can both be today, so the date can't tell them apart | 22 Dec decision |
 | request_code | `app1_20261217_163045_8f3k`: app, date, time, random part. For a made-up key: the word `invalid` where the app goes, e.g. `invalid_20261217_163045_8f3k` (Q114) | Q14–16 |
 | prompt | The full request the app sent | 17 Dec decision: keep the full prompt and reply |
 | reply | The full reply sent back | 17 Dec decision |
-| reserved_amount | How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
+| reserved_amount | **Phase 2: moves to request_attempts (task 68).** How much money this request reserved from the budget. Used to release it when the request finishes or after a crash | Q124: "on the request, reserved amount" |
 | replied_at | When the reply came back. Empty when no reply came back, e.g. refused (Q36). Time taken = replied_at − created_at, worked out, not stored | Q35: "time received"; follow-up: time taken is the difference |
 | status | started, done, failed (HLD, 17 Dec) or refused | Q32: "see it was refused" |
 | status_reason | Why it was refused or failed, in plain words, e.g. "out of money", "invalid key", "provider failed" | Q32: "just out of money or something should be stored"; Q33: invalid key is another reason; Q34: "provider failed"; Q82: "too many requests, and which limit was hit" (e.g. "too many requests: tokens per minute") |
@@ -263,8 +263,8 @@ Rules from my answers:
 - Audit records can't be edited or deleted, by anyone (Q61), and are kept forever, never cleaned up (Q66).
 - Every time an admin looks at a key, it's an audit record (Q62). There's no separate key looks list; "last looked at, and by whom" is read from the audit (Q63: "only in the audit, drop the key looks list").
 
-## checks: not in the database yet
-**Planned for Phase 2 (task 78).** So it's not in the drawing either. It gets the same format as the other tables when it's built; the names below are from my answers.
+## request_checks: new in Phase 2
+**Built on 27 Dec (task 78, migration `0022`), on the branch `phase-2`.** My real database gets it with task 170. It's not in the drawing yet. The names below are from my answers; the real columns are in [07-schema-table-format](07-schema-table-format.md).
 
 What the gateway does before asking a provider and after the reply, for the trace (feature 16). One per check per request.
 
@@ -276,9 +276,9 @@ What the gateway does before asking a provider and after the reply, for the trac
 | ended_at | When it ended | Q84: "and ended" |
 | result | Passed or failed | Q85: "each check shows its result pass or failed" |
 
-**How it will look (26 Dec, not built yet):** the table `request_checks`, in the format of the other tables. A reserve and a settle belong to a try, so a request with a backup has two of each. That changes "one per check per request" (Q84).
+**How it's built:** the table `request_checks`, in the format of the other tables. A reserve and a settle belong to a try, so a request with a backup has two of each. That changes "one per check per request" (Q84).
 
-**Also planned for Phase 2, not in the database yet** (section 5 of the [design file](system/14-phase-2-tasks-67-113-168-172.md)):
+**Also built on 27 Dec, in my real database with task 170** (section 5 of the [design file](system/14-phase-2-tasks-67-113-168-172.md)):
 
 | Table | Change | Task |
 |---|---|---|
@@ -319,7 +319,7 @@ Every table's primary key is `id` (24 Dec, tasks 118–123). What was unique bef
 | request_attempts | none | request_id → requests, ai_provider_id → ai_providers | Several attempts per request (Q69, Q75); nothing answered makes one unique by itself |
 | audit_records | none | done_by_id and done_to_id → dashboard_users, developer_id → developers, app_id → apps, ai_provider_id → ai_providers, gateway_key_id → gateway_keys (Q130) | Never edited or deleted (Q61). Everything is a foreign key, because nobody is deleted any more (24 Dec, tasks 117, 123) |
 
-`checks` (planned, task 78): each check happens once per request (Q84), so (request, check) is unique.
+`request_checks` (task 78): foreign keys `request_id` → requests and `request_attempt_id` → request_attempts. No alternate key: a request with a backup has two reserves and two settles.
 
 Super keys: any primary or candidate key plus more columns (e.g. request_code + status). They're not used on their own.
 
@@ -348,9 +348,11 @@ erDiagram
     ai_providers ||--o{ budgets : "budget at"
     budgets ||--o{ budget_months : "one per top-up"
     gateway_keys |o--o{ requests : sends
-    budget_months |o--o{ requests : "holds money for"
+    budget_months |o--o{ request_attempts : "holds money for"
     ai_providers ||--o{ request_attempts : answers
     requests ||--o{ request_attempts : "one per try"
+    requests ||--o{ request_checks : "checked by"
+    request_attempts |o--o{ request_checks : "for a try"
     dashboard_users |o--o{ audit_records : "done_by_id"
     dashboard_users |o--o{ audit_records : "done_to_id"
     apps |o--o{ audit_records : about
@@ -358,6 +360,8 @@ erDiagram
     gateway_keys |o--o{ audit_records : about
     ai_providers |o--o{ audit_records : about
 ```
+
+This is how it is from Phase 2 on. The [picture](07-schema-diagram.svg) still shows Phase 1.
 
 Requests with a made-up key have no key, so `gateway_key_id` can be empty. An audit record only fills in the links it's about.
 
@@ -387,6 +391,7 @@ Primary keys are indexed automatically. Key search by any part of the key (Q12) 
 ### 8. Transactions and ACID
 Each of these succeeds or fails as one:
 - **Request starts:** check money left minus reserved, then reserve and set reserved_amount on the request (Q28–29, Q124–125). Two requests together, money for one: exactly one passes (requirement 6).
+- **From Phase 2 on, each try does this** (task 68): it reserves, and is settled at its end. If another try follows, settling the old one and reserving for the new one is one transaction.
 - **Request ends:** settle the real cost into spent_amount, take the request's reserved_amount off the month's reserved_amount, write status and status_reason (Q86, Q125). If a new month started while it waited, what it didn't use is added to the new month's carried_over_amount in the same transaction (22 Dec).
 - **Crash recovery:** requests still "started" → failed with "gateway crashed", and their reserved money released (Q90–91).
 - **Any admin change and its audit record** save together or not at all (requirement 11).

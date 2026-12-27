@@ -6,6 +6,9 @@
 
 Each entry: what changed, from what to what, and why (if known).
 
+## 27 Dec 2026
+- **All of Phase 2 is built in one go,** instead of round by round with a stop after each. I said it at night, to test everything together afterwards. Only the changes to the real database (171, 170) still wait for me.
+
 ## 26 Dec 2026
 - **Phase 2 starts, with the scope as it was.** The product brief had ideas for a bigger product (teams, a Developer role, pausing an app). They come later. Before, it was open whether some of them go into Phase 2.
 - **Phase 2 is now 43 tasks to build.** Four of the 42 were already built with the feedback, five are new (168–172): the other alerts, by model, the real database, the dummies, and a last check. Rounds 10–13 stay. The first one starts only when I say so.

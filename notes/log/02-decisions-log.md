@@ -654,3 +654,17 @@ For the mentor report. Each entry: what I decided, why, what I rejected, and whe
 | 26 Dec | Reserve and settle are saved once per try, key and limits once per request. Changes my schema answer Q84 (once per check per request) | Each try reserves for itself now |  | AI, follows from G1 |
 | 26 Dec | Alert emails come from a check once a minute, not from the request that crossed the level | Simpler, doesn't slow a request down, and also finds a stopped top-up | Send it while settling a request | AI, small choice for 90 |
 | 26 Dec | One design file for all of Phase 2 instead of four. The other small choices are in its section 9 | Its parts lean on each other | Files 13–16, as planned on 22 Dec | AI |
+| 27 Dec | The backup is asked when a retry no longer fits the budget. Before: that ended as "over budget" | The other provider may still have money | End it there | AI, from the review of 71–73 |
+| 27 Dec | A request counts as running for at most 5 minutes | One that couldn't be saved would block a place until the next restart | Until the restart | AI, small choice for 76 |
+| 27 Dec | Alert emails: first the mark that it was sent, then the email. Changes the design, which had it the other way round | A restart in between never sends a second one. A crash in just that moment loses one | Send first | AI, small choice for 90 |
+| 27 Dec | A budget that goes from low to "top-ups stopped" gives one alert and no second email | It's the same budget that needs a look | Two alerts | AI, small choice for 88, 90 |
+| 27 Dec | The app hangs up before the first word: it's charged for the tokens the provider already told. Known gap: OpenAI tells them only at the end, so there it's $0 | The provider charges for them | Free, or an estimate | AI, small choice for 109. **To be checked by me** |
+| 27 Dec | Survey chat always streams and opens on "Gateway's default". Known: that's OpenAI and costs money | "Gateway's default" first was in the design | Open on Northwind | AI, small choice for 109, 112. **To be checked by me** |
+| 27 Dec | An app that takes no piece of its reply for 60 seconds counts as gone | Otherwise it would hold a place for good | No limit | AI, small choice for 109 |
+| 27 Dec | Forgotten password: more than 3 from one address is refused with the minutes left. More than 3 for one email stays silent | The first says nothing about who has an account, the second would | Silent for both | AI, small choice for 113 |
+| 27 Dec | After 5 wrong passwords, the 15 minutes run from the fifth one | | From the first | AI, small choice for 108 |
+| 27 Dec | A frozen database: the gateway gives up on a statement after 10 seconds and says 503 | An app shouldn't wait for ever | No limit | AI, small choice for 96 |
+| 27 Dec | "Keeps failing" links to all of the provider's requests, not only failed ones | A failed try mostly ends as a request that the backup answered | Only failed ones | AI, small choice for 89 |
+| 27 Dec | By model: budgets, blocked apps and a provider's state stay the provider's, and the page says so | They don't exist per model | Leave them out | AI, small choice for 169 |
+| 27 Dec | "Under 100 ms" is measured one request after the other: about 5 ms | 20 at the same moment also wait for each other, up to 300 ms on a busy computer | 20 at once | AI, small choice for 97 |
+| 27 Dec | Report builder, the flood script's app, may send 5 requests a minute | With 20, the newest of the 50 could be one that got through, and the Live map then didn't show the app as blocked | 20 | AI, found in the last check (172) |

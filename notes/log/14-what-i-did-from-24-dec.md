@@ -102,6 +102,15 @@
 - Answered all open questions for Phase 2: how money is reserved for a second try, the limits against break-ins, emails through Gmail, what the notification center shows, and how the Live map moves.
 - Had the task list, the design file and the implementation plan written.
 
+## Sun 27 Dec
+
+**Night · Phase 2 is built**
+- Said that all of Phase 2 is built in one go, without questions, while I sleep. Nothing is merged before I've tested it.
+
+**Morning, from 09:27**
+- Asked if it's done. It wasn't: the Mac had been asleep on battery from 04:45 to 08:48. Had it finished.
+- Checked that nothing from Phase 2 is on `main`.
+
 ## What the AI built in that time
 
 | When | What | Tasks |
@@ -111,6 +120,7 @@
 | 25 Dec, afternoon | What my first test found | 145–155 |
 | 25 Dec, evening | What my second test found, the new look, the README | 156–159 |
 | 25 Dec, from 21:34 | The ideas from my review | 160–167 |
+| 27 Dec, night and morning | Phase 2 on the branch `phase-2`, tried with the real providers on a copy of my data | 67–113, 168, 169, 172 |
 
 ## Still mine to do
 

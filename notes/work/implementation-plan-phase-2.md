@@ -1,6 +1,6 @@
 # Implementation plan: Phase 2 (tasks 67–113, 168–172)
 
-> Written 26 Dec 2026 by AI from the task list, the design file and the code on `main`. **Nothing is started. Round 10 starts only when I say "start round 10".**
+> Written 26 Dec 2026 by AI from the task list, the design file and the code on `main`. **Built in the night and morning of 27 Dec, in one go, because I said so. Rounds 10–12 and 107 are on the branch `phase-2`, not merged. 171 and 170 still wait for my word.**
 > It says **in what order, by whom and in which files**. How each part works is in the [design file](../design/system/14-phase-2-tasks-67-113-168-172.md). The "Build" and "Done when" lines are in [tasks](tasks.md). How rounds run is in [building-workflow](building-workflow.md).
 > The rules of [implementation-plan-phase-1-feedback](implementation-plan-phase-1-feedback.md), section 3, stay. What's different is in section 3 here.
 > If this plan and the [decisions log](../log/02-decisions-log.md) disagree, the log wins.

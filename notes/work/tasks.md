@@ -1078,44 +1078,44 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage H: Retry, backup, early timeout
 
-**67. Sort a provider's errors into kinds**
+**67. Sort a provider's errors into kinds** ✔ built 27 Dec, on `phase-2`
 - Build: every failed try is one of these kinds: small hiccup, too fast, out of money, written wrong, gone silent, our key refused. The kind and the error text are saved on the attempt.
 - OpenAI and Anthropic both send "out of money" with the same number as "too fast" (429), so the code inside the error decides, not only the number *(26 Dec)*.
 - Done when: with the fake provider in each error mode, the failed attempt shows the right kind and the error text. A real "out of money" answer of each provider, played back in a test, isn't taken for "too fast".
 - From: US-13, 18 Dec (a failed try keeps its error)
 - Model: Opus · Effort: medium
 
-**68. One retry after a small hiccup, and each try reserves its own money**
+**68. One retry after a small hiccup, and each try reserves its own money** ✔ built 27 Dec, on `phase-2`
 - Build: a small hiccup is tried once more at the same provider. Each try is its own attempt. The reserved money and the budget month move from the request to the attempt (my pick, 26 Dec), so that a second try can reserve from another budget.
 - Done when: fake provider on "error" → the request has two failed attempts at the same provider before anything else happens. "Too many requests" and "out of money" → one attempt only, no retry. After each of them nothing is left reserved. A crash in the middle gives back exactly what the unfinished try had reserved.
 - From: US-13, 18 Dec (an attempt is one try), 26 Dec
 - Model: Opus · Effort: high
 
-**69. Switch to the backup when a provider fails**
+**69. Switch to the backup when a provider fails** ✔ built 27 Dec, on `phase-2`
 - Build: after a failed retry, "too fast", "out of money" or "our key refused", the request goes to the backup model, reserving from that provider's budget first. **The backup gets one try, no retry** (my pick, 26 Dec), so a request has at most 3 tries. A provider that's marked down is never called, also not as a backup.
 - Done when: the first provider fails → the backup answers and its attempt is charged to its own budget. Not enough backup budget → "over budget for …" and nothing is sent there. The request page shows which provider it switched to and the failed attempt's error.
 - From: US-14, 18 Dec, 26 Dec
 - Model: Opus · Effort: high
 
-**70. Both fail, and "written wrong"**
+**70. Both fail, and "written wrong"** ✔ built 27 Dec, on `phase-2`
 - Build: if the backup fails too, the app gets a clear error with the request ID. If the provider says the request itself is wrong, the gateway stops: no retry, no backup.
 - Done when: both fail → the app's error has the request ID, and the request is saved as failed with "provider failed". Fake provider on "written wrong" → one attempt, an error to the app that says so, nothing sent to the backup.
 - From: US-13, US-14, 18 Dec
 - Model: Opus · Effort: high
 
-**71. Early timeout: the reply never starts**
+**71. Early timeout: the reply never starts** ✔ built 27 Dec, on `phase-2`
 - Build: if no words arrive within 10 seconds, give up on this try and go to the backup, with no retry.
 - Done when: fake provider on "never starts" → the backup takes over after about 10 seconds, and the first attempt shows a timeout.
 - From: US-12, US-13
 - Model: Opus · Effort: high
 
-**72. Early timeout: the reply stops, or runs too long**
+**72. Early timeout: the reply stops, or runs too long** ✔ built 27 Dec, on `phase-2`
 - Build: if the words stop for 10 seconds, or the reply is still being written after 60 seconds, give up and go to the backup. The 10 seconds start again with each new piece.
 - Done when: fake provider on "stops halfway" → the backup takes over about 10 seconds after the last words. A slow reply that keeps sending pieces isn't cut off before 60 seconds, and is at 60.
 - From: US-12, 17 Dec (the timer restarts)
 - Model: Opus · Effort: xhigh
 
-**73. A half-written reply is paid for**
+**73. A half-written reply is paid for** ✔ built 27 Dec, on `phase-2`
 - Build: a reply that was given up on is charged at an estimate from the words received, to the first provider's budget. The app gets one complete reply from the backup, never a mix.
 - Done when: after "stops halfway", the first attempt has an estimated cost above $0 charged to its own budget, and never more than it had reserved. The second attempt is charged to the backup's budget, the request's total is the two added, and the app's reply contains only the backup's words.
 - From: US-06c, US-12, 18 Dec
@@ -1123,25 +1123,25 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage I: Limits
 
-**74. Requests per minute**
+**74. Requests per minute** ✔ built 27 Dec, on `phase-2`
 - Build: each app's requests-per-minute limit is checked after the key and before the budget. Going over is refused with "too many requests", which limit was hit, and when to try again. **"Per minute" is the last 60 seconds** (my pick, 26 Dec), not a clock minute.
 - Done when: an app set to 3 a minute → the 4th within a minute is refused with the reason "too many requests: requests per minute" and a time to try again. After that time it's accepted. Nothing is reserved for a refused one. Another app still works.
 - From: US-15, 18 Dec, 26 Dec
 - Model: Opus · Effort: high
 
-**75. Tokens per minute**
+**75. Tokens per minute** ✔ built 27 Dec, on `phase-2`
 - Build: the same for the tokens the app used in the last 60 seconds.
 - Done when: an app over its tokens for the minute → refused with "too many requests: tokens per minute". A minute later it's accepted.
 - From: US-15
 - Model: Opus · Effort: high
 
-**76. Cap on requests running at once**
+**76. Cap on requests running at once** ✔ built 27 Dec, on `phase-2`
 - Build: the app's requests still "started" are counted. Over the cap, the next is refused with "too many at once, try again".
 - Done when: cap 5, fake provider slow, 6 sent together → exactly one refused. When one finishes, the next is accepted.
 - From: US-19
 - Model: Opus · Effort: high
 
-**77. App page: Limits**
+**77. App page: Limits** ✔ built 27 Dec, on `phase-2`
 - Build: the three values with Save, on the app page's Settings tab. A change works from the next request and goes in the audit. (New app already has the three fields.)
 - Done when: I lower a limit and the very next request over it is refused. The audit shows the old and new value. Viewers see values only.
 - From: US-15, US-19, 19 Dec
@@ -1149,33 +1149,33 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage J: Trace and search
 
-**78. Save each check**
+**78. Save each check** ✔ built 27 Dec, on `phase-2`
 - Build: the checks table: for each request the key check, the limits check, each reserve and each settle, with its start, end and passed or failed. Because every try reserves for itself (68), reserve and settle can be there more than once.
 - Done when: a fine request has all four, passed, with times. A refused one has checks only up to the one that failed. One that used the backup has two reserves and two settles.
 - From: US-16, schema (checks)
 - Model: Sonnet · Effort: high
 
-**79. Seed 100,000 requests (test helper)**
+**79. Seed 100,000 requests (test helper)** ✔ built 27 Dec, on `phase-2`
 - Build: a script that fills the request log with 100,000 made-up requests across a few apps and statuses. **Only in a test database.** It refuses any database without "test" in its name.
 - Done when: the script finishes and the Requests table has 100,000 more rows with attempts. Pointed at the real database, it stops and changes nothing.
 - From: US-18 [DBMS indexing]
 - Model: Sonnet · Effort: medium
 
-**80. Request page: the steps**
+**80. Request page: the steps** ✔ built 27 Dec, on `phase-2`
 - Build: on the request page, every step in order as a waterfall: received, key check, limits, reserve, each try at a provider, settle. Each shows passed or failed and how long it took. Steps after a failed one are greyed out as skipped.
 - Done when: a request that used the backup shows both providers' tries in order with the reason for the switch. A blocked request's steps end at the check that blocked it. An older request, from before the checks were saved, says so instead of showing empty steps.
 - From: US-16, v5 (waterfall), v6
 - See clash 5
 - Model: Sonnet · Effort: high
 
-**81. Search requests by status** *(smaller since 25 Dec)*
+**81. Search requests by status** *(smaller since 25 Dec)* ✔ built 27 Dec, on `phase-2`
 > There already: the search by ID and message (131), `App:` and `Developer:` (164), and groups by app and provider (164).
 - Build: the backend for one status, together with everything the search already takes, and how many requests match.
 - Done when: one app plus "failed" gives only that app's failed requests. With the 100,000 of task 79, each search on the page comes back in under 1 second, also by ID, by message and in groups.
 - From: US-18, schema (indexes)
 - Model: Sonnet · Effort: high
 
-**82. Requests page: pick a status, see how many** *(smaller since 25 Dec)*
+**82. Requests page: pick a status, see how many** *(smaller since 25 Dec)* ✔ built 27 Dec, on `phase-2`
 - Build: a pick for the status beside the search, and the number of results. An app is picked with `App:`, so there's no second pick for it.
 - Done when: the pick narrows the list, together with a search and inside the groups. A search with no match says so. The number is right.
 - From: US-18, v5
@@ -1187,7 +1187,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **84. Usage page: the pick and the main chart:** done (152, 153, 25 Dec). The chart has one line for all apps together. "One line per app" is dropped: that's my decision of 25 Dec.
 
-**85. Usage page: Download CSV** *(smaller since 25 Dec)*
+**85. Usage page: Download CSV** *(smaller since 25 Dec)* ✔ built 27 Dec, on `phase-2`
 > There already: the "By app" and "By model" tables (152, 153, 162).
 - Build: "Download CSV" at the "By app" table, for the timeframe and the provider that are picked.
 - Done when: the file opens in Numbers and holds the same rows and totals as the table, all apps and not only the 12 shown. A name that starts with `=` is shown as text, not run as a formula.
@@ -1196,33 +1196,33 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **86. Usage page: errors and reply time charts:** done (152, 153, 25 Dec).
 
-**87. Usage page: change from the period before, and "Budget this month" for all apps** *(smaller since 25 Dec, v5 extra)*
+**87. Usage page: change from the period before, and "Budget this month" for all apps** *(smaller since 25 Dec, v5 extra)* ✔ built 27 Dec, on `phase-2`
 > There already: the tiles, and an app's own budget on its page (152–154).
 - Build: each tile says how much it changed from the same length of time before. And the budget bars of all apps: spent, reserved, alert level, and the day the money runs out at this rate. The ones that run out first are at the top.
 - Done when: each bar's spent and reserved match the app's Budgets section. For one app I work out the day by hand and get the same. A tile's change matches the two periods added up by hand.
 - From: v5
 - Model: Sonnet · Effort: medium
 
-**88. Budget alerts: when a warning starts and ends**
+**88. Budget alerts: when a warning starts and ends** ✔ built 27 Dec, on `phase-2`
 - Build: a budget is "in warning" when its money left, carry-over included, is at or below its alert amount, or when its top-up has stopped after 3 months without use. One address lists all current alerts. It's what 89, 90 and 168 use.
 - Done when: I spend a budget down to its alert amount → it's in the list. I raise the budget above it → it's gone.
 - From: US-20, US-06a
 - Model: Opus · Effort: high
 
-**89. Notification center** *(changed 26 Dec: was the warning bar)*
+**89. Notification center** *(changed 26 Dec: was the warning bar)* ✔ built 27 Dec, on `phase-2`
 - Build: like the one in macOS. A new alert shows for about 5 seconds on whatever page I'm on, then stays in the notification center, which opens from the side bar and shows how many there are. Each alert says what happened and links to where it's fixed. **An alert leaves when it's fixed**, and can't be cleared by hand (my pick, 26 Dec). A low budget is also marked in the app's Budgets section. Viewers have it too.
 - It replaces the warning bar and "Needs attention" on the Live map (my pick, 26 Dec).
 - Done when: a budget drops to its alert amount → the alert shows by itself for about 5 seconds, without reloading, and is then in the notification center. Its link opens that app's budgets. I raise the budget → it's gone from the list, also without reloading.
 - From: US-20, my idea of 25 Dec, 26 Dec
 - Model: Sonnet · Effort: high
 
-**90. Alert emails**
+**90. Alert emails** ✔ built 27 Dec, on `phase-2`
 - Build: when the money left first drops to the alert amount, every admin gets one email. No more until it's back above and drops again. "Sent" is kept on the budget month. The 3-months-unused alert is emailed too. The emails go through Gmail with an app password in `.env`, which I make and put in myself (my pick, 26 Dec). Without one, the email's text only goes to the gateway's log.
 - Done when: crossing the alert amount → one email to each admin. More requests → no more emails. I restart → still no second email. After a top-up and a second drop → one more. A top-up that doesn't bring it above the level → none.
 - From: US-20, US-06a, 19 Dec (one email per drop), 26 Dec
 - Model: Opus · Effort: medium
 
-**91. Live map: blocked apps, and providers that keep failing** *(smaller since 25 Dec)*
+**91. Live map: blocked apps, and providers that keep failing** *(smaller since 25 Dec)* ✔ built 27 Dec, on `phase-2`
 > There already: the picture, with bands, the 20 biggest apps, the tiles, the timeframe and the picks (139–166), and a provider that's marked down.
 - Build:
   - A blocked app shows as blocked, with the reason: over budget, too many requests, or too many at once. **One outside the 20 is put on the map while it's blocked** (my pick, 26 Dec).
@@ -1231,19 +1231,19 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: US-21, 26 Dec
 - Model: Opus · Effort: high
 
-**92. Live map: it moves without reloading**
+**92. Live map: it moves without reloading** ✔ built 27 Dec, on `phase-2`
 - Build: the open map asks for news every 3 seconds. Each new request is a **bright dot** that runs along the app's band, through the gateway, to the provider that answers. A switch to the backup shows moving to the other provider. A click on a dot opens the request. At most a handful at once (my picks, 26 Dec).
 - Done when: I send a request from the terminal and see it on the open map without reloading. A switched request goes on to the backup. Clicking the dot opens its request page. The numbers follow.
 - From: US-21, 26 Dec
 - Model: Opus · Effort: high
 
-**93. Live map: the provider box**
+**93. Live map: the provider box** ✔ built 27 Dec, on `phase-2`
 - Build: clicking OpenAI or Anthropic opens a small box with its state and Mark down or Mark up, which works the same as the Providers page. Viewers see the box with no button. Northwind AI has no button for anyone.
 - Done when: marking a provider down from the map changes the Providers page too, and is in the audit. A viewer has no button.
 - From: US-21, 18–19 Dec
 - Model: Sonnet · Effort: medium
 
-**94. Live map: status line and limit headroom** *(smaller since 26 Dec, v5 extra)*
+**94. Live map: status line and limit headroom** *(smaller since 26 Dec, v5 extra)* ✔ built 27 Dec, on `phase-2`
 - "Needs attention" is dropped: the notification center (89) replaces it. The tiles came with 141.
 - Build: one line that says how things are ("All fine", or what isn't), and bars of the requests in the last minute against each app's limit, for the apps closest to theirs. Both are live and don't follow the timeframe.
 - Done when: with OpenAI marked down and one budget low, the line says both. With nothing wrong it says so. An app with 30 of 60 requests in the last minute has a half-full bar.
@@ -1254,25 +1254,25 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage L: Checks on the whole thing
 
-**96. When the database is down**
+**96. When the database is down** ✔ built 27 Dec, on `phase-2`
 - Build: if the database can't be reached, a request is refused with a clear error and isn't sent to a provider.
 - Done when: I stop PostgreSQL and send a request → a clear error, and nothing reaches the fake provider. I start it again → the next request works, without restarting the gateway.
 - From: US-NF3
 - Model: Opus · Effort: medium
 
-**97. The gateway's own checks take under 100 ms**
+**97. The gateway's own checks take under 100 ms** ✔ built 27 Dec, on `phase-2`
 - Build: add up each request's check times, and fix whatever is slow.
 - Done when: for 20 normal requests, the time spent in the gateway's own checks (from task 78's times) is under 100 ms each. Also with the 100,000 requests of task 79 in the log.
 - From: US-NF4
 - Model: Opus · Effort: high
 
-**98. Viewer sweep** *(smaller: each address has its own test since Phase 1)*
+**98. Viewer sweep** *(smaller: each address has its own test since Phase 1)* ✔ built 27 Dec, on `phase-2`
 - Build: go through every address that changes something and make sure the backend refuses a viewer, and that no admin button shows for a viewer. One test goes through all addresses there are, so that a new one can't be forgotten.
 - Done when: logged in as a viewer, I call each change address directly → all refused. No page shows an admin button. Every People address refuses a viewer (135). A viewer's notification center doesn't say who waits for approval.
 - From: US-10, 19 Dec (hidden, not greyed out)
 - Model: Opus · Effort: high
 
-**99. Empty, loading and error screens** *(smaller: nearly all pages have them since Phase 1)*
+**99. Empty, loading and error screens** *(smaller: nearly all pages have them since Phase 1)* ✔ built 27 Dec, on `phase-2`
 - Build: go through each page's "nothing yet", "loading" and "can't reach the gateway" screens, and add the ones that are missing, also for what Phase 2 adds.
 - Done when: a fresh copy with no apps shows the empty screens. With the backend stopped, each page shows the error screen with "Try again".
 - From: 20 Dec, scope "pages start empty"
@@ -1282,7 +1282,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage M: Demo: Veridian Insights
 
-**101. Demo data**
+**101. Demo data** ✔ built 27 Dec, on `phase-2`
 - Build: a script that sets up Veridian Insights: Survey chat and a second app for the flood script (24 Dec), with developers, keys, limits and budgets, and the demo price list in the settings file.
 - Done when: after running it on an empty copy, the dashboard shows both apps with budgets, and "Demo prices" on the money pages. Running it twice doesn't make anything twice.
 - From: scope (demo), 20 Dec
@@ -1292,7 +1292,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 **103. Response summariser:** dropped (24 Dec).
 
-**104. Flood script**
+**104. Flood script** ✔ built 27 Dec, on `phase-2`
 - Build: a command that sends 50 requests together as a second app, with its own key. It has no page. Replaces the "Send 50 at once" button (24 Dec).
 - Done when: I run it → the second app is refused for "too many" in the dashboard and shows as blocked on the Live map, while Survey chat still gets answers.
 - From: 24 Dec, scope (demo)
@@ -1304,7 +1304,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage N: Finish
 
-**107. README: brought up to date for Phase 2**
+**107. README: brought up to date for Phase 2** ✔ built 27 Dec, on `phase-2`
 > The first version came with Phase 1 (25 Dec): what the gateway does, screenshots, a clip of the Live map, and the setup, tried on a clean folder.
 - Build: what Phase 2 adds: the new features, `.env` with the Gmail app password, the demo data and the flood script, new screenshots.
 - Done when: following only the README on a clean folder, everything starts. No real email address or key is in it or in a picture.
@@ -1315,7 +1315,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 > On top of tasks 67–107. 108–112 are what my mentor asked for, 113 is mine. Built before 107, so the README covers them.
 
-**108. Stop floods and break-in attempts**
+**108. Stop floods and break-in attempts** ✔ built 27 Dec, on `phase-2`
 - Already in the list: an app that sends too much (1,000 requests, say) is refused by tasks 74–76, per app.
 - Build, new: limits for whoever has no working key or login. The numbers are my picks of 26 Dec:
   - **5 wrong passwords → refused for 15 minutes**, also with the right one. Counted per username and per address they come from.
@@ -1327,20 +1327,20 @@ Needs the $5 credits bought first (it's on my to-do list).
 - What it doesn't do: refusing is cheap, but the gateway still has to receive every request. It keeps real apps working in a flood of thousands. Millions at once can still fill up the computer or its network. That has to be stopped before it reaches the gateway, by a service in front of it. The gateway runs locally, so that isn't in scope.
 - Model: Opus · Effort: high
 
-**109. Streaming**
+**109. Streaming** ✔ built 27 Dec, on `phase-2`
 - Build: an app that asks for streaming gets the reply in pieces, as it's written. Today it's refused with "streaming is not supported". The budget, cost and log must still be right at the end, also when the app hangs up halfway.
 - Done when: Survey chat shows the reply word by word, and the saved request has the full reply, tokens and cost. I close Survey chat halfway → the request is saved with what was written, its cost is charged, and nothing stays reserved.
 - From: 24 Dec. It was "cut for now", first to bring back (17 Dec)
 - Goes after 67–73: once words have reached the app, the gateway can't quietly switch to the backup.
 - Model: Opus · Effort: xhigh
 
-**110. Email to admins when someone waits for approval**
+**110. Email to admins when someone waits for approval** ✔ built 27 Dec, on `phase-2`
 - Build: a sign-up emails every admin. It costs nothing: it uses the same Gmail app password and the same sending code as 90 and 113 (26 Dec). It's built first of the three, so the sending code is made here.
 - Done when: someone signs up → each admin gets one email. If the email can't be sent, the sign-up still works. Without an app password the text is in the gateway's log.
 - From: 24 Dec, 26 Dec
 - Model: Sonnet · Effort: medium
 
-**111. Change the model in the dashboard**
+**111. Change the model in the dashboard** ✔ built 27 Dec, on `phase-2`
 - Build: a dropdown to choose an app's **default** model, used when its request names none. The app can pick another (24 Dec). It looks like `notes/ui/ui-references/06-model-picker-dropdown.png`: a search box, then each model with its provider's icon. It lists only the models in the gateway's settings file.
 - All apps that exist today start with `gpt-6-luna` (my pick, 26 Dec). A request without a model then goes to OpenAI and costs real money.
 - Changes the 20 Dec rule that every request must name a model: without one, the default is used instead of "bad request".
@@ -1349,14 +1349,14 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 24 Dec, 26 Dec
 - Model: Sonnet · Effort: high
 
-**112. Change the model in the app**
+**112. Change the model in the app** ✔ built 27 Dec, on `phase-2`
 - Build: the same kind of dropdown in Survey chat, the only demo app (24 Dec). What's picked here wins over the dashboard's default (24 Dec). Its model is fixed in its settings today.
 - A model that isn't in the gateway doesn't go through. **The gateway already does this**: it answers "bad request: unknown model" and calls no provider (`backend/app/schemas/chat_format.py`). New here: the app shows that message clearly.
 - Done when: I pick another model → the next reply comes from it, and the request page shows it. A model that isn't in the gateway → refused with a clear message, and no provider is called.
 - From: 24 Dec. Changes the 22 Dec pick that Survey chat's model is only in its settings
 - Model: Sonnet · Effort: medium
 
-**113. Forgot password**
+**113. Forgot password** ✔ built 27 Dec, on `phase-2`
 - Build: someone who forgot their password sets a new one themselves, by email. An admin can still set one for them (US-09c).
 - Done when: I ask for a new password from the login page, get an email, set a new one and log in with it. The old one no longer works, and I'm logged out everywhere else. The same link a second time is refused.
 - From: 24 Dec. It was cut on 17 Dec
@@ -1367,7 +1367,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 > Found when the list was gone through again. 168 and 169 are parts of what I had already decided, without a task of their own. 170–172 bring Phase 2 onto my real data and check it, like 124 and 144 did for the feedback.
 
-**168. The other alerts in the notification center**
+**168. The other alerts in the notification center** ✔ built 27 Dec, on `phase-2`
 - Build: besides budgets (88), the notification center also lists (my pick, 26 Dec: all four):
   - a provider is marked down
   - a provider keeps failing (the rule of 91)
@@ -1378,7 +1378,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - After 74–76, 89 and 91
 - Model: Sonnet · Effort: high
 
-**169. By model: Requests, Usage and the Live map**
+**169. By model: Requests, Usage and the Live map** ✔ built 27 Dec, on `phase-2`
 - Build: what 163, 164 and 166 do by provider, also by model: a pick on Usage and the Live map, a group on Requests.
 - Each provider has one model today, so it shows the same as by provider until a second model is in the settings file. **So it's the first to cut if time runs short.**
 - Done when: with a second Northwind model in a test's settings file, each page tells the two apart, and their numbers add up to the provider's.
@@ -1399,7 +1399,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 25 Dec (they must be gone before the emails), 26 Dec
 - Model: Opus · Effort: medium
 
-**172. Last check of Phase 2**
+**172. Last check of Phase 2** ✔ done 27 Dec, on a copy of my data and with the real keys. Not tried: a real Gmail account
 - Build: every "Done when" of Phase 2 once more on everything together, as admin and viewer, dark and light, on a copy of my data. Also with the real keys: a reply, a stream, a switch to the backup. Fix what's off.
 - Done when: every line holds, every page answers in under 1 second, and all tests pass.
 - From: 26 Dec, like 144, 155 and 167

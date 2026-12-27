@@ -132,4 +132,5 @@ cd /Users/sanjeev/projects/llm-gateway/demo/survey_chat && MODEL=claude-haiku-5-
 
 - Models: `gpt-6-luna` (OpenAI), `claude-haiku-5-5` (Anthropic), `northwind-1` (fake). The first two cost a tiny bit of real money.
 - Without `MODEL=...` it uses the one in `demo/survey_chat/.env`.
+- **From Phase 2 on** (once it's merged) one Survey chat is enough: the model is picked on its page, from `MODELS` in its `.env`. `MODEL=...` no longer counts when `MODELS` is there. It opens on "Gateway's default", which is `gpt-6-luna` and costs real money.
 - To check: answer one question, then open Requests. The newest one shows which provider answered.
