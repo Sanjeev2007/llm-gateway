@@ -107,9 +107,15 @@ export interface AppRow extends AppName {
   last_used: string | null; // null: never
 }
 
+// The column that the Apps list is sorted by, and which way.
+export interface AppOrder {
+  sort: "name" | "developers" | "requests" | "spent" | "last_used";
+  order: "asc" | "desc";
+}
+
 interface AppList {
   price_list: PriceList;
-  apps: AppRow[]; // 50 at a time, by name, deleted ones last
+  apps: AppRow[]; // 50 at a time, in the order asked for, deleted ones last
   more: boolean;
   of?: number; // kept to the Live map's "other busy apps": how many those are, whatever is searched
 }
@@ -643,10 +649,11 @@ export function otherAppsQuery(view: MapView) {
 }
 
 // `search` finds apps by their name or a developer's name or email, and `after` is the last row's app id, for
-// "Load more". What was searched may be part of a key, so it goes in the body, never in the address.
-export function getApps(search = "", after?: number, others = "", byItself?: boolean) {
-  if (search) return callGateway<AppList>("POST", `/api/apps/search${others && `?${others}`}`, { search, after });
-  const query = [others, after !== undefined && `after=${after}`].filter(Boolean).join("&");
+// "Load more". What was searched may be part of a key, so it goes in the body, never in the address. `which` is the
+// rest of the address: the order, and the Live map whose other apps they are.
+export function getApps(search = "", after?: number, which = "", byItself?: boolean) {
+  if (search) return callGateway<AppList>("POST", `/api/apps/search${which && `?${which}`}`, { search, after });
+  const query = [which, after !== undefined && `after=${after}`].filter(Boolean).join("&");
   return callGateway<AppList>("GET", query ? `/api/apps?${query}` : "/api/apps", undefined, { byItself });
 }
 

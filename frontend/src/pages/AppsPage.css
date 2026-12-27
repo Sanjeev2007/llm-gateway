@@ -10,6 +10,40 @@
     padding: 12px 16px 0;
   }
 
+  /* A column's name is the button that sorts by it. The arrow hangs in the room between two columns, so that
+     nothing moves when it comes: behind the name, and before that of a column of numbers. */
+  & th button {
+    position: relative;
+    margin: -5px 0;
+    padding: 5px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    outline-offset: 1px; /* between the name and its arrow, and inside the row */
+    cursor: pointer;
+  }
+
+  & th[aria-sort] button,
+  & th button:hover {
+    color: var(--text);
+  }
+
+  & th svg {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    width: 14px;
+    height: 14px;
+    translate: 1px -50%;
+  }
+
+  & th.num svg {
+    right: 100%;
+    left: auto;
+    translate: -1px -50%;
+  }
+
   /* A very long name is cut, and the "Key match" mark goes under it when there's no room beside it, so that the
      other columns stay in view. */
   & .name b {

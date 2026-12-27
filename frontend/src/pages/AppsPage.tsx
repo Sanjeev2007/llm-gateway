@@ -1,7 +1,18 @@
 import { Button } from "@ui-sdk/react/button";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { appChangeCount, getApps, otherAppsQuery, searchKeys, type AppRow, type KeyMatches, type MapView, type Me } from "../api";
+import {
+  appChangeCount,
+  getApps,
+  otherAppsQuery,
+  searchKeys,
+  type AppOrder,
+  type AppRow,
+  type KeyMatches,
+  type MapView,
+  type Me,
+} from "../api";
+import Icon from "../Icon";
 import { appIdOf } from "../shared/appIdOf";
 import { DemoTag } from "../shared/DemoTag";
 import { foundBy } from "../shared/foundBy";
@@ -35,6 +46,8 @@ const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
   deleted: { word: "Deleted", tone: "bad" },
 };
 
+const BY_NAME: AppOrder = { sort: "name", order: "asc" };
+
 // The Apps list kept to the "other apps" of this Live map, as a click on that line opens it.
 interface OtherApps extends MapView {
   visit: string; // this visit from the map, by its place in the browser's history
@@ -61,8 +74,12 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   const navigate = useNavigate();
   // What's searched is kept for the whole list, and apart from it for each visit from the map, so Back finds it.
   const visit = others ? ` ${others.visit}` : "";
-  const query = others ? otherAppsQuery(others) : "";
   const [search, setSearch] = useKept(`apps search${visit}`, "");
+  const [order, setOrder] = useKept(`apps order${visit}`, BY_NAME);
+  const isByName = order.sort === BY_NAME.sort && order.order === BY_NAME.order; // as the gateway sorts by itself
+  const query = [others && otherAppsQuery(others), !isByName && new URLSearchParams({ ...order })]
+    .filter(Boolean)
+    .join("&");
   const load = useCallback(() => getApps(search, undefined, query), [search, query]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
   const { found, asked, dropFound, findKeys } = useKeySearch(searchesKeys, `apps key search${visit}`);
@@ -74,7 +91,7 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   const byName = stale ? [] : (loaded?.apps ?? []);
   // A key's app shows as the list has it, if it's in there: that row was loaded later.
   const apps = [
-    ...found.apps.map((byKey) => byName.find((app) => app.id === byKey.id) ?? byKey),
+    ...inOrder(found.apps.map((byKey) => byName.find((app) => app.id === byKey.id) ?? byKey), order),
     ...byName.filter((app) => !found.apps.some((byKey) => byKey.id === app.id)),
   ];
 
@@ -129,7 +146,15 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
             />
           </div>
           {/* Nothing is said while an answer is still awaited. */}
-          {loaded && <Apps apps={apps} matches={found.matches} none={asking ? undefined : nothing()} />}
+          {loaded && (
+            <Apps
+              apps={apps}
+              matches={found.matches}
+              none={asking ? undefined : nothing()}
+              order={order}
+              onSort={setOrder}
+            />
+          )}
           {loaded?.more && !stale && <LoadMore firstPage={firstPage} onPress={more} />}
         </div>
       )}
@@ -147,6 +172,26 @@ function fromMap(map: MapView, count: number) {
   const { others, followsTimeframe } = MEASURES[map.measure];
   const period = followsTimeframe ? `, ${periodWords(map.timeframe).heading}` : "";
   return `${counted(count, others)}${whichOthers(map)} from the Live map${period}`;
+}
+
+// What a row is sorted by. The gateway sorts the list by the same.
+const SORT_VALUES: Record<AppOrder["sort"], (app: AppRow, place: number) => number> = {
+  name: (_, place) => place,
+  developers: (app) => app.developers,
+  requests: (app) => app.requests_7d,
+  spent: (app) => Number(app.spent),
+  last_used: (app) => (app.last_used ? Date.parse(app.last_used) : 0),
+};
+
+// The apps that a key search found, in the list's order. They come by name with deleted ones last, all of them at once.
+// So they're sorted here: asking again would be another look at each key.
+function inOrder(apps: AppRow[], { sort, order }: AppOrder) {
+  const values = new Map(apps.map((app, place) => [app, SORT_VALUES[sort](app, place)]));
+  const turned = order === "desc" ? -1 : 1;
+  return [...apps].sort(
+    (a, b) =>
+      Number(a.status === "deleted") - Number(b.status === "deleted") || turned * (values.get(a)! - values.get(b)!)
+  );
 }
 
 const NO_KEYS: KeyMatches = { matches: [], apps: [] };
@@ -201,18 +246,54 @@ function useKeySearch(allowed: boolean, name: string) {
   return { found: allowed ? current.found : NO_KEYS, asked, dropFound, findKeys };
 }
 
+interface Sorting {
+  order: AppOrder;
+  onSort: (order: AppOrder) => void;
+}
+
+// A column's head that sorts by it: the most or the newest first, and names from A. Another click turns it round.
+function SortHead({ by, order, onSort, num, children }: Sorting & { by: AppOrder["sort"]; num?: boolean; children: ReactNode }) {
+  const on = order.sort === by;
+  const down = order.order === "desc";
+  const downNext = on ? !down : by !== "name";
+
+  return (
+    <th className={num ? "num" : undefined} aria-sort={on ? (down ? "descending" : "ascending") : undefined}>
+      <button type="button" onClick={() => onSort({ sort: by, order: downNext ? "desc" : "asc" })}>
+        {children}
+        {on && (
+          <Icon>
+            <path d={down ? "M12 5v14M6 13l6 6 6-6" : "M12 19V5M6 11l6-6 6 6"} />
+          </Icon>
+        )}
+      </button>
+    </th>
+  );
+}
+
 // `none`: what an empty list says, if it says something.
-function Apps({ apps, matches, none }: { apps: AppRow[]; matches: KeyMatches["matches"]; none?: string }) {
+function Apps(props: Sorting & { apps: AppRow[]; matches: KeyMatches["matches"]; none?: string }) {
+  const { apps, matches, none, ...sorting } = props;
   return (
     <TableBox>
       <thead>
         <tr>
-          <th>App</th>
+          <SortHead by="name" {...sorting}>
+            App
+          </SortHead>
           <th>Status</th>
-          <th className="num">Developers</th>
-          <th className="num">Requests (7 d)</th>
-          <th className="num">Spent this month</th>
-          <th>Last used</th>
+          <SortHead by="developers" num {...sorting}>
+            Developers
+          </SortHead>
+          <SortHead by="requests" num {...sorting}>
+            Requests (7 d)
+          </SortHead>
+          <SortHead by="spent" num {...sorting}>
+            Spent this month
+          </SortHead>
+          <SortHead by="last_used" {...sorting}>
+            Last used
+          </SortHead>
           <th className="go" />
         </tr>
       </thead>
