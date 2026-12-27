@@ -226,6 +226,7 @@ export interface NewRequest {
   app_id: number | null;
   providers: Provider[];
   status: Exclude<RequestStatus, "started">;
+  no_dot?: true; // with a model picked, one that didn't go to it: only the numbers are read again
 }
 
 // `requests`: the 5 newest that ended since the question before, the oldest first. The next question goes on from
@@ -270,13 +271,14 @@ export interface RequestList extends Partial<RequestCount> {
 }
 
 // The requests of one app or one provider. "none": of no app, or with no provider tried.
-export type RequestFilter = { app: string } | { provider: string };
-export type Grouping = "app" | "provider";
+export type RequestFilter = { app: string } | { provider: string; model?: string };
+export type Grouping = "app" | "provider" | "model";
 
-// Grouped by app, each has `app`, and grouped by provider, `provider`. null: made-up keys, or no provider tried.
+// Grouped by app, each has `app`, by provider, `provider`, and by model both of these. null: made-up keys, no provider
+// tried, or a last try that failed before any model answered.
 export type RequestGroup = { requests: number } & (
   | { app: (AppName & { deleted: boolean }) | null }
-  | { provider: Provider | null }
+  | { provider: Provider | null; model?: string | null } // `model` only when grouped by model
 );
 
 export interface RequestGroups extends RequestCount {
@@ -624,13 +626,17 @@ export interface MapView {
   measure: Measure;
   also?: number;
   provider?: Provider;
+  model?: string; // one of the provider's
 }
 
-const mapParameters = ({ timeframe, measure, also, provider }: MapView) => ({
+// A provider's pick, as an address says it.
+const pickedProvider = (provider?: Provider, model?: string) => ({ ...(provider && { provider }), ...(model && { model }) });
+
+const mapParameters = ({ timeframe, measure, also, provider, model }: MapView) => ({
   measure,
   ...timeframe,
   ...(also && { also: String(also) }),
-  ...(provider && { provider }),
+  ...pickedProvider(provider, model),
 });
 
 // The query that keeps the Apps list to the "other apps" of this Live map. The Apps page has it in its own address too.
@@ -762,10 +768,20 @@ export function getLiveMap(view: MapView, byItself?: boolean) {
 
 // Asked again and again by every open map, and never counted as using the dashboard. `since` is the answer before:
 // without it no request is new.
-export function getMapNews(since: MapNews | undefined, provider: Provider | undefined, signal: AbortSignal) {
-  const query = new URLSearchParams({ ...(since && { after: String(since.last) }), ...(provider && { provider }) });
+export function getMapNews(since: MapNews | undefined, provider: Provider | undefined, signal: AbortSignal, model?: string) {
+  const query = new URLSearchParams({ ...(since && { after: String(since.last) }), ...pickedProvider(provider, model) });
   since?.awaited.forEach((id) => query.append("awaited", String(id)));
   return callGateway<MapNews>("GET", `/api/live-map/news${query.size ? `?${query}` : ""}`, undefined, { signal });
+}
+
+// The apps closest to their requests a minute, with what each sent in the last one, whatever the map shows. Asked
+// again and again, and not counted as using the dashboard.
+export interface Headroom {
+  apps: (AppName & { requests: number; limit: number })[];
+}
+
+export function getHeadroom() {
+  return callGateway<Headroom>("GET", "/api/live-map/headroom");
 }
 
 // What keeps the Requests page to some requests: the words in its search box, and its status pick (none is all).
@@ -789,11 +805,11 @@ export function getRequest(requestId: string) {
 }
 
 // Without a provider: all of them.
-const usageQuery = (timeframe: Timeframe, provider?: Provider) =>
-  new URLSearchParams({ ...timeframe, ...(provider && { provider }) });
+const usageQuery = (timeframe: Timeframe, provider?: Provider, model?: string) =>
+  new URLSearchParams({ ...timeframe, ...pickedProvider(provider, model) });
 
-export function getUsage(timeframe: Timeframe, provider?: Provider) {
-  return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
+export function getUsage(timeframe: Timeframe, provider?: Provider, model?: string) {
+  return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider, model)}`);
 }
 
 export interface GatewayFile {
@@ -802,14 +818,14 @@ export interface GatewayFile {
 }
 
 /** "By app" as a CSV file, all of its rows. */
-export function getUsageCsv(timeframe: Timeframe, provider?: Provider) {
-  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider)}`, undefined, { asFile: true });
+export function getUsageCsv(timeframe: Timeframe, provider?: Provider, model?: string) {
+  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider, model)}`, undefined, { asFile: true });
 }
 
 export function getBudgetBars(show: number) {
   return callGateway<BudgetBars>("GET", `/api/usage/budgets?show=${show}`);
 }
 
-export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider) {
-  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${usageQuery(timeframe, provider)}`);
+export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider, model?: string) {
+  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${usageQuery(timeframe, provider, model)}`);
 }

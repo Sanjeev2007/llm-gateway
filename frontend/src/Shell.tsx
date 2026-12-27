@@ -14,7 +14,7 @@ import RequestPage from "./pages/RequestPage";
 import RequestsPage from "./pages/RequestsPage";
 import UsagePage from "./pages/UsagePage";
 import { Logo } from "./shared/Logo";
-import { NotificationCenter } from "./shared/NotificationCenter";
+import { NotificationCenter, type AlertsNow } from "./shared/NotificationCenter";
 import { AdminRoutes } from "./shared/OnlyAdmins";
 import { CRUMB_END, PAGE_SIDE, PAGE_TITLE } from "./shared/PageHead";
 import { ROLE_WORDS } from "./shared/roles";
@@ -114,6 +114,8 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
   const shown = me.role === "admin" ? PAGES : PAGES.filter((page) => !page.adminsOnly);
   const inMenu = shown.some((page) => page.path === section);
   const waiting = useWaitingCount(me.role === "admin");
+  const [alerts, setAlerts] = useState<AlertsNow>();
+  const [bellOpen, setBellOpen] = useState(false);
 
   return (
     <div className="app">
@@ -125,7 +127,13 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
             <span>{me.company_name}</span>
           </div>
           {/* By name, like the pages: after a login in another tab, the other person's alerts aren't "new". */}
-          <NotificationCenter key={me.username} />
+          <NotificationCenter
+            key={me.username}
+            alerts={alerts}
+            onHeard={setAlerts}
+            open={bellOpen}
+            onOpenChange={setBellOpen}
+          />
         </div>
         <nav aria-label="Pages">
           {shown.map((page) => (
@@ -181,7 +189,10 @@ export default function Shell({ me, onLogOut, tryAgain }: ShellProps) {
               <Unreachable onTryAgain={tryAgain} />
             ) : (
               <Routes>
-                <Route index element={<LiveMapPage role={me.role} />} />
+                <Route
+                  index
+                  element={<LiveMapPage role={me.role} alerts={alerts} onOpenAlerts={() => setBellOpen(true)} />}
+                />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="requests" element={<RequestsPage />} />
                 <Route path="requests/:requestId" element={<RequestPage />} />

@@ -37,6 +37,7 @@ const GROUPINGS = [
   { value: "all", label: "All" },
   { value: "app", label: "By app" },
   { value: "provider", label: "By provider" },
+  { value: "model", label: "By model" },
 ] as const;
 
 // "Any status" as v6 has it: the grouping beside it already says "All".
@@ -193,10 +194,14 @@ function howMany(list: RequestList | RequestGroups | undefined) {
 
 // Which requests are a group's, as the gateway is asked for them.
 function filterOf(group: RequestGroup): RequestFilter {
-  return "app" in group ? { app: String(group.app?.id ?? "none") } : { provider: group.provider ?? "none" };
+  if ("app" in group) return { app: String(group.app?.id ?? "none") };
+  const provider = group.provider ?? "none";
+  // Without a provider there's no model to narrow by.
+  if (!group.provider || group.model === undefined) return { provider };
+  return { provider, model: group.model ?? "" }; // "": a last try without one
 }
 
-const keyOf = (group: RequestGroup) => Object.entries(filterOf(group))[0].join(" ");
+const keyOf = (group: RequestGroup) => Object.entries(filterOf(group)).join(" ");
 
 interface GroupProps {
   group: RequestGroup;
@@ -209,8 +214,16 @@ interface GroupProps {
 // A group's name and how many requests it has. A click opens it to those requests.
 function Group({ group, search, status, open, onToggle }: GroupProps) {
   let name: string;
-  if ("app" in group) name = group.app?.name ?? "Unknown key";
-  else name = group.provider ? PROVIDER_LABELS[group.provider] : "No provider";
+  let after: string | undefined; // beside the name, fainter
+  if ("app" in group) {
+    name = group.app?.name ?? "Unknown key";
+    after = group.app?.deleted ? "(deleted)" : undefined;
+  } else {
+    name = group.provider ? PROVIDER_LABELS[group.provider] : "No provider";
+    // By model: the model is the name, and its provider stands beside it.
+    if (group.model) [name, after] = [group.model, name];
+    else if (group.model === null && group.provider) after = "no model";
+  }
 
   return (
     <div className="group">
@@ -220,7 +233,7 @@ function Group({ group, search, status, open, onToggle }: GroupProps) {
             <path d="m9 18 6-6-6-6" />
           </Icon>
           <span>{name}</span>
-          {"app" in group && group.app?.deleted && <span className="faint">(deleted)</span>}
+          {after && <span className="faint">{after}</span>}
           <span className="count">{formatCount(group.requests)}</span>
         </button>
       </h2>

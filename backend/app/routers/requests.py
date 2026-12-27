@@ -20,6 +20,7 @@ from app.models import AiProvider, GatewayKey, RequestAttempt, RequestCheck
 from app.models import Request as SavedRequest
 from app.schemas.budgets import PROVIDERS
 from app.schemas.chat_format import text_of
+from app.schemas.providers import Model
 from app.services.crash_recovery import CRASH_REASON
 from app.services.keys import key_start
 from app.services.request_queries import (
@@ -124,6 +125,7 @@ async def list_requests(
     # One group of the grouped list: an app or a provider, and "none" for the requests that have none.
     app: PositiveInteger | Literal["none"] | None = None,
     provider: Literal[PROVIDERS + ("none",)] | None = None,
+    model: Model = None,  # one of that provider's, when grouped by model
 ) -> dict:
     settings = request.app.state.settings
     newest_first = SavedRequest.created_at.desc(), SavedRequest.request_code.desc()
@@ -132,7 +134,7 @@ async def list_requests(
         if app is not None:
             conditions.append(of_app(None if app == "none" else app))
         if provider is not None:
-            conditions.append(of_provider(None if provider == "none" else provider))
+            conditions.append(of_provider(None if provider == "none" else provider, model))
         if before is not None:
             last_shown = select(SavedRequest.created_at).where(SavedRequest.request_code == before)
             sent_at = await session.scalar(last_shown) if _could_exist(before) else None
@@ -161,16 +163,16 @@ async def list_requests(
 @router.get("/groups")
 async def list_groups(
     request: Request,
-    by: Literal["app", "provider"],
+    by: Literal["app", "provider", "model"],
     search: Search = "",
     status: Status | None = None,
     show: Annotated[int, Query(ge=1, le=LARGEST_INTEGER)] = PAGE_SIZE,  # how many apps
 ) -> dict:
     async with request.app.state.session_factory() as session:
         conditions = await _narrowed(session, search, status)
-        if by == "provider":
-            rows, more = await provider_groups(session, conditions), False
-            groups = [{"provider": row.provider, "requests": row.requests} for row in rows]
+        if by != "app":
+            rows, more = await provider_groups(session, conditions, by == "model"), False
+            groups = [{name: value for name, value in row._mapping.items() if name != "of_all"} for row in rows]
         else:
             rows, more = await app_groups(session, conditions, show)
             groups = [
