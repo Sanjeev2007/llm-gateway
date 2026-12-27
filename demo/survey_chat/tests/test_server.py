@@ -310,23 +310,31 @@ async def test_the_page_lists_the_gateways_default_first_then_the_models_with_th
 
 
 @pytest.mark.parametrize(
-    ("lines", "models"),
+    ("lines", "models", "picked"),
     [
-        ("MODELS= northwind-1, gpt-6-luna,,made-up-model ", ("northwind-1", "gpt-6-luna", "made-up-model")),
-        ("MODEL=claude-haiku-5-5", ("claude-haiku-5-5",)),  # a .env from before the list
-        ("MODEL=claude-haiku-5-5\nMODELS=gpt-6-luna", ("gpt-6-luna",)),
-        ("", ()),
+        ("MODELS= northwind-1, gpt-6-luna,,made-up-model ", ("northwind-1", "gpt-6-luna", "made-up-model"), ""),
+        ("MODEL=claude-haiku-5-5", ("claude-haiku-5-5",), "claude-haiku-5-5"),  # a .env from before the list
+        ("MODEL=claude-haiku-5-5\nMODELS=gpt-6-luna", ("gpt-6-luna",), ""),
+        ("", (), ""),
     ],
 )
-def test_the_listed_models_come_from_the_settings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: str, models: tuple[str, ...]
+async def test_the_page_lists_the_models_of_the_settings_and_starts_on_the_gateways_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: str, models: tuple[str, ...], picked: str
 ):
     for name in ("GATEWAY_URL", "GATEWAY_KEY", "MODEL", "MODELS"):
         monkeypatch.delenv(name, raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(f"GATEWAY_URL=http://127.0.0.1:8000\nGATEWAY_KEY=gw_example_key\n{lines}", encoding="utf-8")
+    settings = load_settings(env_file)
 
-    assert load_settings(env_file).models == models
+    async with running_survey_app(lambda _req: gateway_reply(), settings=settings) as client:
+        page = (await client.get("/")).text
+
+    assert settings.models == models
+    options = re.findall(r'data-model="([^"]*)" aria-pressed="(\w+)"', page)
+    assert [model for model, _ in options] == ["", *models]
+    # "Gateway's default" is picked, except with only the old MODEL: an empty name is it.
+    assert [model for model, pressed in options if pressed == "true"] == [picked]
 
 
 @pytest.mark.parametrize("missing_name", ["GATEWAY_URL", "GATEWAY_KEY"])

@@ -407,7 +407,7 @@
     let currentQuestion = FIRST_QUESTION;
     let isWaiting = false;
     let hasError = false;
-    let model = ""; // empty: the gateway's default
+    let model = ""; // empty: the gateway's default. The server marks the one to start with
 
     function addBubble(text, kind) {
       const bubble = document.createElement("div");
@@ -605,7 +605,7 @@
       if (!modelPickerEl.contains(event.target)) showModels(false);
     });
 
-    pickModel(modelOptions[0]);
+    pickModel(modelOptions.find((option) => option.getAttribute("aria-pressed") === "true"));
     startSurvey();
   </script>
 </body>

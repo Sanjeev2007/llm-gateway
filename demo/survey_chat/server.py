@@ -50,6 +50,7 @@ class Settings:
     gateway_url: str
     gateway_key: str
     models: tuple[str, ...]  # listed on the page, after "Gateway's default"
+    picked: str = ""  # the one the page starts with: empty for the gateway's default
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,15 @@ def load_settings(env_file: Path | None = DEFAULT_ENV_PATH) -> Settings:
     if missing:
         raise SettingsError(f"Missing required setting(s): {', '.join(missing)}")
 
-    # MODEL: a .env from before the page had a list.
-    listed = (read("MODELS") or read("MODEL")).split(",")
+    # MODEL: a .env from before the page had a list. Its model stays the one that's asked, so that such a page doesn't
+    # move to the gateway's default, which may cost money.
+    listed = read("MODELS")
+    models = tuple(name.strip() for name in (listed or read("MODEL")).split(",") if name.strip())
     return Settings(
         gateway_url=values["GATEWAY_URL"].rstrip("/"),
         gateway_key=values["GATEWAY_KEY"],
-        models=tuple(name.strip() for name in listed if name.strip()),
+        models=models,
+        picked="" if listed or not models else models[0],
     )
 
 
@@ -132,18 +136,19 @@ def build_gateway_payload(model: str, turns: list[SurveyTurn]) -> dict[str, obje
     return chosen | {"messages": messages}
 
 
-def _model_option(model: str, name: str) -> str:
+def _model_option(model: str, name: str, picked: str) -> str:
     letter, provider = next((icon for start, icon in PROVIDER_ICONS.items() if model.startswith(start)), ("", ""))
     icon = f'<span class="icon {provider}" aria-hidden="true">{letter}</span>' if provider else ""
     fake = '<span class="fake">Fake</span>' if provider == "northwind" else ""
     return (
-        f'<button type="button" class="model-option" data-model="{escape(model)}" aria-pressed="false">'
+        f'<button type="button" class="model-option" data-model="{escape(model)}" '
+        f'aria-pressed="{str(model == picked).lower()}">'
         f'{icon}<span class="name">{escape(name)}</span>{fake}</button>'
     )
 
 
-def render_page(models: tuple[str, ...]) -> str:
-    options = [_model_option("", "Gateway's default"), *(_model_option(model, model) for model in models)]
+def render_page(models: tuple[str, ...], picked: str) -> str:
+    options = [_model_option("", "Gateway's default", picked), *(_model_option(one, one, picked) for one in models)]
     return INDEX_HTML.replace("<!-- models -->", "".join(options))
 
 
@@ -215,7 +220,7 @@ def create_app(
 
     app = FastAPI(title="Doctor survey — Veridian Insights", lifespan=lifespan)
     app.state.settings = loaded_settings
-    page = render_page(loaded_settings.models)
+    page = render_page(loaded_settings.models, loaded_settings.picked)
 
     @app.get("/", response_class=HTMLResponse)
     async def survey_page() -> HTMLResponse:

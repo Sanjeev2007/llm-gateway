@@ -274,7 +274,7 @@ Put a gateway key after `GATEWAY_KEY=` in this new `.env` (the one from step 6 w
 uv run python server.py
 ```
 
-Open http://127.0.0.1:8101. The list under the answer box picks the model. It starts on "Gateway's default", the one set on the app's page in the dashboard (`gpt-6-luna` for a new app), which needs a budget for that provider and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back.
+Open http://127.0.0.1:8101. The list under the answer box picks the model. It starts on "Gateway's default", the one set on the app's page in the dashboard (`gpt-6-luna` for a new app), which needs a budget for that provider and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back. With only the old `MODEL` set in `.env`, the page starts with that model picked.
 
 ## Folders
 
