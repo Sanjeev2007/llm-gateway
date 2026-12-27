@@ -36,7 +36,7 @@ The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 
 | File | Tasks | Status | Waits for |
 |---|---|---|---|
 | [14 Phase 2](14-phase-2-tasks-67-113-168-172.md) | 67–113, 168–172 | Built on `phase-2` (27 Dec), not merged | My test. A Gmail app password for the emails |
-| [15 What my Phase 2 test found](15-what-my-phase-2-test-found-tasks-173-181.md) | 173–181 | Written 27 Dec, being built | Nothing |
+| [15 What my Phase 2 test found](15-what-my-phase-2-test-found-tasks-173-181.md) | 173–181 | Built 27 Dec, on `phase-2` | Nothing |
 
 One file instead of the four that were planned (26 Dec). What was kept here for it, the table "When a company fails" and the gaps, is in it now.
 

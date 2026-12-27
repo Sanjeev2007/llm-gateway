@@ -1413,63 +1413,63 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 > Asked for on 27 Dec, while I tested Phase 2. **I said go on 27 Dec: Survey chat first (173, 174), so that I can test it while the rest is built.** How it works: `notes/design/system/15-what-my-phase-2-test-found-tasks-173-181.md`. The order: `notes/work/implementation-plan-phase-2-test-findings.md`. No table changes.
 
-**173. Survey chat shows which model the default is**
+**173. Survey chat shows which model the default is** ✔ built 27 Dec, on `phase-2`
 - Build: in the model list and on its button, "Gateway's default" has the model beside it, like "Gateway's default · gpt-6-luna". The gateway gets a small address where an app asks for its default with its own key.
 - Done when: I change the app's default in the dashboard and open the chat's list again → it shows the new one. If the gateway can't be asked, it says only "Gateway's default" and the chat works as before.
 - From: 27 Dec
 - Model: Opus · Effort: medium
 
-**174. Survey chat says when the backup answered**
+**174. Survey chat says when the backup answered** ✔ built 27 Dec, on `phase-2`
 - Build: under such a question, small: "Answered by the backup, OpenAI". The gateway says with its reply that it was the backup.
 - Done when: Northwind is "out of money" and I pick `northwind-1`, in the middle of a chat or in a new one → the next question has that line. With Northwind on Normal again, the next one has none.
 - From: 27 Dec
 - Model: Opus · Effort: medium
 
-**175. The request page is easy to read in the dark theme**
+**175. The request page is easy to read in the dark theme** ✔ built 27 Dec, on `phase-2`
 - Build: the prompt, the reply and the small headings get clearer text and boxes that stand out from the page. The light theme keeps its colours.
 - Done when: I can read a long prompt in the dark theme without effort, and the light theme looks as it did.
 - From: 27 Dec
 - Model: Opus · Effort: medium
 
-**176. "Answered by" opens that provider's Usage**
+**176. "Answered by" opens that provider's Usage** ✔ built 27 Dec, on `phase-2`
 - Build: on a request's page the provider is a link, with the same arrow as the app's name (160).
 - Done when: I click "Anthropic" → Usage opens with Anthropic picked. A request that nobody answered has no link.
 - From: 27 Dec, like 160
 - Model: Sonnet · Effort: medium
 
-**177. "Show key" on a request's page**
+**177. "Show key" on a request's page** ✔ built 27 Dec, on `phase-2`
 - Build: an admin can see the key the request was sent with, as on the app's page. Each look is saved in the audit.
 - Done when: I click it → the full key shows, and the audit has a new "Key looked at" for the right key. A viewer has no button and is refused by the gateway. A request with an unknown key has no button.
 - From: 27 Dec, 19 Dec (hidden until an admin clicks)
 - Model: Opus · Effort: high
 
-**178. Sort the Apps page**
+**178. Sort the Apps page** ✔ built 27 Dec, on `phase-2`
 - Build: click a column's name to sort by it: developers, requests, spent or last used, highest first. Another click turns it round. "App" sorts by name again. The gateway sorts, over all apps, not only the 50 that are loaded.
 - Done when: with more than 50 apps, "Spent" shows the biggest spender of all first, "Load more" goes on in that order, and it works together with the search. An arrow shows the column and the direction.
 - From: 27 Dec
 - Model: Opus · Effort: high
 
-**179. Colours in the lists**
+**179. Colours in the lists** ✔ built 27 Dec, on `phase-2`
 - Build: "Done", "Approved" and "Active" in green, every app status in its own colour, a colour each for Admin and Viewer, and one for each kind in the audit.
 - Undoes "colour in lists only for problems" (24 Dec).
 - Done when: each of these is a coloured tag that's easy to read, in the dark and the light theme.
 - From: 27 Dec
 - Model: Sonnet · Effort: medium
 
-**180. A sound for a new alert**
+**180. A sound for a new alert** ✔ built 27 Dec, on `phase-2`
 - Build: a short, soft sound when a new alert pops up.
 - Done when: an alert pops up while I use the dashboard → I hear it once, also when three come together. After a reload or a login there's no sound for alerts that were there before.
 - From: 27 Dec
 - Model: Sonnet · Effort: medium
 
-**181. Last check of what my Phase 2 test found**
+**181. Last check of what my Phase 2 test found** ✔ done 27 Dec, on a copy of my data. The backup line was tried with stand-ins, not with the real OpenAI. Nobody has listened to the sound yet
 - Build: every "Done when" of 173–180 once more on everything together, as admin and viewer, dark and light, on a copy of my data. Fix what's off.
 - Done when: every line holds and all tests pass.
 - From: like 167 and 172
 - After 173–180 and 182
 - Model: Opus · Effort: medium
 
-**182. A reset by email refuses the password I already have**
+**182. A reset by email refuses the password I already have** ✔ built 27 Dec, on `phase-2`
 - Build: on the page of the "forgot password" link, my current password isn't accepted as the new one: "That's your current password. Choose a new one." The link still works after that.
 - Not when an admin sets someone's password: the refusal would tell the admin what it is now.
 - Done when: I type my current password → refused with that message. Another one, with the same link → saved.

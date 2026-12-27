@@ -111,6 +111,11 @@
 - Asked if it's done. It wasn't: the Mac had been asleep on battery from 04:45 to 08:48. Had it finished.
 - Checked that nothing from Phase 2 is on `main`.
 
+**Evening · Testing Phase 2**
+- Tested Phase 2 by hand and found 12 things, from hard-to-read prompts in the dark theme to a chat that doesn't say when the backup answered. First had them only noted, then built.
+- Asked for a sound for new alerts.
+- Made a Gmail app password and tried the "forgot password" email with it: it came and the link worked. Found that my old password was accepted as the new one, and had that refused.
+
 ## What the AI built in that time
 
 | When | What | Tasks |
@@ -121,6 +126,7 @@
 | 25 Dec, evening | What my second test found, the new look, the README | 156–159 |
 | 25 Dec, from 21:34 | The ideas from my review | 160–167 |
 | 27 Dec, night and morning | Phase 2 on the branch `phase-2`, tried with the real providers on a copy of my data | 67–113, 168, 169, 172 |
+| 27 Dec, evening | What my Phase 2 test found | 173–182 |
 
 ## Still mine to do
 
