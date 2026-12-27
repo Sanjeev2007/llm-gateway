@@ -1,0 +1,2 @@
+# The mockups in notes/ are not the app's code: leave them out of GitHub's language bar.
+notes/** linguist-documentation
