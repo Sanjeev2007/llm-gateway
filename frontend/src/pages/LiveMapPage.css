@@ -284,6 +284,12 @@
     font-stretch: 100%; /* narrower than the rest, for more of the name */
   }
 
+  /* Before the name is cut, the count's column gives up what it leaves empty. */
+  .map-blocked + .map-count {
+    flex: 0 99999 62px;
+    min-width: max-content;
+  }
+
   .map-end {
     line-height: 17px;
     color: var(--muted);
