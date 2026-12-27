@@ -120,7 +120,9 @@ export default function GatewayKey({ app, canChange, act }: PartProps) {
               <div className="val">{working.start ?? "—"}</div>
             ) : (
               <div className="val muted">
-                {app.deleted ? "No working key." : "No key yet. The app can't call the gateway until you create one."}
+                {app.deleted
+                  ? "No working key."
+                  : `No key yet. The app can't call the gateway ${canChange ? "until you create one" : "without one"}.`}
               </div>
             )}
             {app.cancelled_keys.length > 0 && <CancelledKeys keys={app.cancelled_keys} />}

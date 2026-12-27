@@ -1291,6 +1291,14 @@ describe("an app's page for a viewer", () => {
     expect(screen.queryByLabelText(/email|Developer/)).not.toBeInTheDocument();
   });
 
+  it("says there's no key without telling them to create one", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ key: null }))] });
+
+    await open(PAGE);
+
+    expect(screen.getByText("No key yet. The app can't call the gateway without one.")).toBeInTheDocument();
+  });
+
   it("has the name, the start of the key and the cancelled keys, and nothing to press or type in", async () => {
     const key = { id: 4, start: "gw_8f3k…" };
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ key, cancelled_keys: [CANCELLED] }))] });
