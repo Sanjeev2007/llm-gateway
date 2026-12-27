@@ -9,6 +9,8 @@ notes/log/06-bug-notes.md
 notes/work/todo.md
 notes/design/hld/
 notes/ui/old/
+# the mockups and prototypes
+notes/ui/**/*.html
 notes/review/
 
 # python

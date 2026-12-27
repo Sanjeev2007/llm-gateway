@@ -28,6 +28,8 @@
 - `07-…` and `08-…questions-and-answers.pdf`: my answers on the schema and UI flows
 
 ### `ui/`: how it looks
+The `.html` mockups and prototypes below are only on my computer since 27 Dec, not on GitHub. The last commit that has them is `21abe16`.
+
 - [[notes/ui/ui-prototype-v5.html|ui-prototype-v5]]: the design Phase 1 was built from (final from 22 to 24 Dec), with every screen and both roles. Replaced by v6. The older ones (v1 to v4) are only on my computer, in `notes/ui/old/`
 - [[notes/ui/ui-prototype-v6.html|ui-prototype-v6]]: **the final UI design** (locked 24 Dec): v5's look with less empty space and less noise. The real app has this look since 25 Dec, with metal bands and graphs on top
 - [[notes/ui/live-map-flow-bands.html|live-map-flow-bands]]: mockup of the Live map as flow bands, 20 apps, with colours, dark and light (25 Dec)
