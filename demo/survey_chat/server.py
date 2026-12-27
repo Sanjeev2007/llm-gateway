@@ -1,4 +1,5 @@
 """Survey chat's small server: serves the page and forwards the survey to the gateway."""
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from html import escape
@@ -9,8 +10,9 @@ import sys
 
 from dotenv import dotenv_values
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 import httpx
+from starlette.background import BackgroundTask
 import uvicorn
 
 HERE = Path(__file__).resolve().parent
@@ -20,15 +22,16 @@ INDEX_HTML = (HERE / "index.html").read_text(encoding="utf-8")
 PORT = 8101
 MAX_ANSWERS = 4
 MAX_ANSWER_LENGTH = 2000
-# Longer than the gateway can take, so that its own error comes first: 3 tries of at most 60 seconds each, and the
-# short waits around them.
-GATEWAY_TIMEOUT_SECONDS = 190.0
+# Without a new piece of the reply. Longer than the gateway can be silent, so that its own error comes first: it gives
+# each of its 3 tries 10 seconds for the first words, and ends a reply that stops for 10 seconds.
+GATEWAY_TIMEOUT_SECONDS = 75.0
 REQUIRED_SETTINGS = ("GATEWAY_URL", "GATEWAY_KEY")
 # The icon before a model in the page's list, by how its name starts: a letter and the provider. A name that fits none
 # has no icon, as a made-up model that's listed to show the gateway's refusal.
 PROVIDER_ICONS = {"gpt-": ("O", "openai"), "claude-": ("A", "anthropic"), "northwind-": ("N", "northwind")}
 
 UNAVAILABLE_MESSAGE = "AI is unavailable, try again"
+BROKE_OFF_MESSAGE = "The question broke off, try again"
 START_MESSAGE = "Start the survey."
 SYSTEM_PROMPT = (
     "You run a short survey with a doctor for Veridian Insights, a pharma research company. "
@@ -190,20 +193,33 @@ def _parse_gateway_error(response: httpx.Response) -> tuple[str | None, str | No
     return (_text_in(payload.get("detail")), None)
 
 
-def _parse_gateway_question(response: httpx.Response) -> str | None:
+async def _question_lines(response: httpx.Response, gateway_key: str) -> AsyncIterator[str]:
+    """The gateway's pieces as lines for the page: {"words"} for each, then {"done"} or {"error"}."""
+
+    def line(**content: object) -> str:
+        return _scrub_key(json.dumps(content), gateway_key) + "\n"
+
+    has_words, reason, request_id = False, None, None
     try:
-        payload = response.json()
-    except ValueError:
-        return None
-    if not isinstance(payload, dict):
-        return None
-    choices = payload.get("choices")
-    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-        return None
-    message = choices[0].get("message")
-    if not isinstance(message, dict):
-        return None
-    return _text_in(message.get("content"))
+        async for event in response.aiter_lines():
+            data = event.removeprefix("data: ")
+            if data == "[DONE]" and has_words:
+                yield line(done=True)
+                return
+            if not data.startswith("{"):
+                continue
+            piece = json.loads(data)
+            if error := piece.get("error"):
+                reason, request_id = _text_in(error.get("message")), _text_in(error.get("request_id"))
+                break
+            for choice in piece["choices"]:
+                if words := choice["delta"].get("content"):
+                    has_words = has_words or not words.isspace()
+                    yield line(words=words)
+    except (httpx.HTTPError, ValueError, KeyError):
+        pass  # the page is told below, as after an end without [DONE]
+    message = BROKE_OFF_MESSAGE if has_words else UNAVAILABLE_MESSAGE
+    yield line(error={"message": message, "reason": reason, "request_id": request_id})
 
 
 def create_app(
@@ -227,7 +243,7 @@ def create_app(
         return HTMLResponse(page)
 
     @app.post("/next-question")
-    async def next_question(request: Request) -> JSONResponse:
+    async def next_question(request: Request) -> Response:
         cfg: Settings = app.state.settings
         try:
             turns, model = parse_survey(await request.body(), cfg.models)
@@ -236,11 +252,15 @@ def create_app(
 
         client: httpx.AsyncClient = app.state.gateway_client
         try:
-            response = await client.post(
+            asked = client.build_request(
+                "POST",
                 f"{cfg.gateway_url}/v1/chat/completions",
                 headers={"Authorization": f"Bearer {cfg.gateway_key}"},
-                json=build_gateway_payload(model, turns),
+                json=build_gateway_payload(model, turns) | {"stream": True},
             )
+            response = await client.send(asked, stream=True)
+            if response.status_code != 200:
+                await response.aread()
         except httpx.HTTPError:
             return _unavailable_response(503, cfg.gateway_key)
 
@@ -253,10 +273,12 @@ def create_app(
                 message, reason = f"The gateway refused this: {reason}", None
             return _unavailable_response(502, cfg.gateway_key, reason, request_id, message)
 
-        question = _parse_gateway_question(response)
-        if question is None:
-            return _unavailable_response(502, cfg.gateway_key)
-        return JSONResponse({"question": _scrub_key(question, cfg.gateway_key)})
+        # Closed at the end, also when the page is closed halfway: that's how the gateway notices.
+        return StreamingResponse(
+            _question_lines(response, cfg.gateway_key),
+            media_type="application/x-ndjson",
+            background=BackgroundTask(response.aclose),
+        )
 
     return app
 

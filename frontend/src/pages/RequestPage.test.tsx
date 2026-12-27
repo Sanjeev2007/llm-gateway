@@ -618,6 +618,24 @@ describe("A request's steps", () => {
     ]);
   });
 
+  it("say that only part of a reply was written, if it broke off", async () => {
+    const why = "the app hung up";
+    await openRequest({
+      status: "failed",
+      reason: why,
+      reply: "How often do",
+      took_ms: null,
+      steps: [...LET_THROUGH, step("reserve", 3, 4), step("try", 8, 100, { passed: false, why }), step("settle", 110, 3)],
+    });
+
+    expect(stepRows().slice(4).map(([what]) => what)).toEqual([
+      `Failed: OpenAI · gpt-6-luna${why}`,
+      "Passed: Settle cost · OpenAI",
+      "Failed: Replyonly part of it",
+    ]);
+    expect(screen.getByText("How often do")).toBeInTheDocument();
+  });
+
   it("show a try that's still waiting for its reply", async () => {
     await openRequest({
       status: "started",

@@ -98,6 +98,15 @@
       letter-spacing: 0.08em;
     }
 
+    .bubble-broken-off {
+      color: #64748b;
+      border: 1px dashed #f87171;
+    }
+
+    .bubble-broken-off::after {
+      content: " …";
+    }
+
     .error-box {
       border: 1px solid #fecaca;
       background: #fef2f2;
@@ -409,12 +418,16 @@
     let hasError = false;
     let model = ""; // empty: the gateway's default. The server marks the one to start with
 
+    function scrollDown() {
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }
+
     function addBubble(text, kind) {
       const bubble = document.createElement("div");
       bubble.className = "bubble " + kind;
       bubble.textContent = text;
       chatEl.appendChild(bubble);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      scrollDown();
       return bubble;
     }
 
@@ -475,43 +488,60 @@
       errorDetailEl.hidden = true;
     }
 
+    // Puts the words in the bubble as they come. Gives the error, if there was one.
+    async function showWords(response, bubble) {
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let question = "";
+      let rest = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return { message: "The question broke off, try again" };
+        const lines = (rest + value).split("\n");
+        rest = lines.pop();
+        for (const line of lines.map((text) => JSON.parse(text))) {
+          if (line.done) return null;
+          if (line.error) return line.error;
+          question += line.words;
+          bubble.textContent = question;
+          bubble.classList.remove("bubble-waiting");
+          scrollDown();
+        }
+      }
+    }
+
     async function askNextQuestion() {
       if (isWaiting) return;
       isWaiting = true;
       hideError();
       setControlsDisabled(true);
-      const waitingBubble = addBubble("…", "bubble-question bubble-waiting");
+      document.querySelector(".bubble-broken-off")?.remove();
+      const bubble = addBubble("…", "bubble-question bubble-waiting");
+      chatEl.setAttribute("aria-busy", "true"); // a screen reader reads the question once, when it's complete
 
+      let error = { message: "AI is unavailable, try again" };
       try {
         const response = await fetch("/next-question", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ turns, model }),
         });
-        const body = await response.json().catch(() => null);
-        waitingBubble.remove();
-        isWaiting = false;
-
-        if (response.ok && body && typeof body.question === "string") {
-          currentQuestion = body.question;
-          addBubble(currentQuestion, "bubble-question");
-          progressEl.textContent = "Question " + (turns.length + 1) + " of " + TOTAL_QUESTIONS;
-          setControlsDisabled(false);
-          answerInputEl.focus();
-          return;
-        }
-
-        const err = body && body.error ? body.error : null;
-        showError(
-          err && err.message,
-          err && err.reason,
-          err && err.request_id
-        );
+        error = response.ok ? await showWords(response, bubble) : (await response.json()).error;
       } catch (_networkError) {
-        waitingBubble.remove();
-        isWaiting = false;
-        showError("AI is unavailable, try again", null, null);
+        // Shown below.
       }
+      chatEl.removeAttribute("aria-busy");
+      isWaiting = false;
+
+      if (error) {
+        if (bubble.classList.contains("bubble-waiting")) bubble.remove();
+        else bubble.classList.add("bubble-broken-off");
+        showError(error.message, error.reason, error.request_id);
+        return;
+      }
+      currentQuestion = bubble.textContent.trim();
+      progressEl.textContent = "Question " + (turns.length + 1) + " of " + TOTAL_QUESTIONS;
+      setControlsDisabled(false);
+      answerInputEl.focus();
     }
 
     function submitAnswer() {

@@ -7,15 +7,15 @@ from datetime import date, datetime
 import logging
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import State
 
 from app.core.db import is_database_down
-from app.core.errors import GatewayError, bad_request, database_down, provider_failed
+from app.core.errors import GatewayError, bad_request, cut_off, database_down, provider_failed
 from app.core.settings import ModelConfig
 from app.models import App
-from app.schemas.chat_format import ChatRequest, format_reply, parse_chat_request
+from app.schemas.chat_format import ChatRequest, StreamFormat, format_reply, parse_chat_request
 from app.services.budgets import (
     Reservation,
     lock_budgets,
@@ -27,9 +27,10 @@ from app.services.key_check import KeyMatch, check_key, key_from_header
 from app.services.limits import check_limits
 from app.services.next_try import next_models
 from app.services.outages import choose_model
-from app.services.providers.base import ProviderError, ProviderResult
+from app.services.providers.base import Listener, ProviderError, ProviderResult
 from app.services.request_attempts import fail_attempt, finish_attempt, start_attempt
 from app.services.request_log import Checks, finish_request, save_request
+from app.services.streaming import StreamedReply
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,11 @@ class RunningRequest:
     app_id: int
     chat: ChatRequest
     checks: Checks  # noted as it goes, and saved with each step
+    listener: Listener | None  # the app, if it gets the reply word by word
+
+    def is_beyond_another_try(self) -> bool:
+        """The app already has words of this one, or is gone."""
+        return self.listener is not None and (self.listener.has_words or self.listener.gone is not None)
 
 
 @dataclass(frozen=True)
@@ -111,6 +117,8 @@ async def _start_try(
 
 def _final_error(request: RunningRequest, failed: Try, failure: ProviderError) -> GatewayError:
     """What the app is told when no try is left. `failed` is the last one."""
+    if request.listener and request.listener.gone:
+        return cut_off(request.listener.gone)
     # Only the provider's own words say what to change. If it's the backup that can't read a request, the asked
     # provider has failed or is marked down, and may answer the same request later.
     if failure.kind == "written_wrong" and failed.model == request.chat.model:
@@ -125,9 +133,13 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
     raised."""
     failed, failed_at = tries[-1], state.clock.now()
     tried = [one.model for one in tries]
-    models = await next_models(
-        state.session_factory, request.chat.model, tried, failure.kind, state.settings, state.clock
-    )
+    models = []
+    if not request.is_beyond_another_try():
+        models = await next_models(
+            state.session_factory, request.chat.model, tried, failure.kind, state.settings, state.clock
+        )
+        if request.is_beyond_another_try():  # it hung up while a retry waited for its moment
+            models = []
     async with state.session_factory() as session, session.begin():
         with request.checks.noting("settle", attempt_id=failed.attempt_id):
             await lock_budgets(session, request.app_id, {model.provider for model in (failed.model, *models)})
@@ -151,7 +163,11 @@ async def _next_try(state: State, request: RunningRequest, tries: list[Try], fai
             except GatewayError as no_money:
                 outcome = no_money
         if isinstance(outcome, GatewayError):
-            await finish_request(session, request.id, status="failed", reason=outcome.reason)
+            # What the app got of its reply before it broke off.
+            half_reply = failure.words_received if request.listener else ""
+            await finish_request(
+                session, request.id, status="failed", reason=outcome.reason, reply=half_reply or None
+            )
         await request.checks.save(session, request.id)
     if isinstance(outcome, GatewayError):
         raise outcome
@@ -170,12 +186,13 @@ async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple
                 messages=request.chat.messages,
                 max_tokens=request.chat.max_tokens,
                 timeouts=state.settings.reply_timeouts,
+                listener=request.listener,
             )
             return tries[-1], result
         except ProviderError as failure:
             # With its tokens: if the database is gone now, this is the only place that says what the try cost.
             tokens = tokens_of_a_failed_try(request.chat.messages, request.chat.max_tokens, failure)
-            how = f"{failure.kind}, {tokens[0]} tokens in and {tokens[1]} out"
+            how = f"{failure.kind or 'cut off'}, {tokens[0]} tokens in and {tokens[1]} out"
             log.warning("%s: %s failed (%s): %s", request.code, model.provider, how, failure)
             tries.append(await _next_try(state, request, tries, failure))
 
@@ -205,7 +222,8 @@ async def _let_through(
             prompt=prompt,
             sent_at=sent_at,
         )
-        request = RunningRequest(saved.id, saved.request_code, key.app_id, chat, checks)
+        listener = Listener() if chat.stream else None
+        request = RunningRequest(saved.id, saved.request_code, key.app_id, chat, checks, listener)
         first = await _start_try(session, state, request, model, today=sent_at.date())
         await checks.save(session, request.id)
     return request, first
@@ -229,7 +247,22 @@ async def _save_reply(state: State, request: RunningRequest, answered: Try, resu
         await request.checks.save(session, request.id)
 
 
-async def _answer(state: State, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
+async def _reply_to(state: State, request: RunningRequest, first: Try) -> ProviderResult:
+    """Get the reply and save it. Raises the app's error if there's none."""
+    with _database_needed():
+        answered, result = await _get_reply(state, request, first)
+    try:
+        with _database_needed():
+            await _save_reply(state, request, answered, result)
+    except GatewayError:
+        # The app gets its reply all the same. The request stays "started" and its money reserved, until the next start
+        # of the gateway ends it, as after a crash. So what it really cost is only in the log.
+        tokens = result.tokens_in, result.tokens_out
+        log.error("%s: answered by %s with %s tokens in and %s out, but not saved", request.code, result.model, *tokens)
+    return result
+
+
+async def _answer(state: State, raw_body: bytes, authorization: str | None, address: str) -> Response:
     sent_at = state.clock.now()
     checks = Checks(sent_at)
     prompt = raw_body.decode("utf-8", "replace")
@@ -246,24 +279,17 @@ async def _answer(state: State, raw_body: bytes, authorization: str | None, addr
     except GatewayError as refusal:
         return await _record_refusal(state, key, refusal, prompt, sent_at, checks)
 
+    replying = _reply_to(state, request, first)
+    if request.listener:
+        stream_format = StreamFormat(request.code, sent_at, request.chat.include_usage)
+        return StreamedReply(replying, request.listener, stream_format, state.running_streams)
     try:
-        with _database_needed():
-            answered, result = await _get_reply(state, request, first)
+        return JSONResponse(format_reply(request.code, sent_at, await replying))
     except GatewayError as error:
         return error.to_response(request.code)
 
-    try:
-        with _database_needed():
-            await _save_reply(state, request, answered, result)
-    except GatewayError:
-        # The app gets its reply all the same. The request stays "started" and its money reserved, until the next start
-        # of the gateway ends it, as after a crash. So what it really cost is only in the log.
-        tokens = result.tokens_in, result.tokens_out
-        log.error("%s: answered by %s with %s tokens in and %s out, but not saved", request.code, result.model, *tokens)
-    return JSONResponse(format_reply(request.code, sent_at, result))
 
-
-async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, address: str) -> JSONResponse:
+async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, address: str) -> Response:
     """Answer an app's request. `address` is where the connection comes from, not what the request says about that."""
     try:
         with _database_needed():
