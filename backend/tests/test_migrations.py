@@ -1174,3 +1174,67 @@ async def test_0022_each_rule_refuses(after_0022, conn, change, rule):
     await conn.execute(text(NEW_CHECK))
     with pytest.raises(DBAPIError, match=rule):
         await conn.execute(text(change))
+
+
+# --- Task 111: apps.default_model_name ---
+
+STEP_0023 = "0023_default_model"
+
+
+def test_0023_something_that_still_hangs_on_the_old_table_stops_it_and_changes_nothing(after_0022):
+    _check_that_a_view_on_an_old_table_stops_it("apps", STEP_0023)
+
+
+@pytest.fixture(scope="module")
+def after_0023(after_0022):
+    """The filled database after the step. Gives the rows of every table before it, and the apps with their values."""
+    before = _run(_rows_of_every_table), _run(lambda conn: _query(conn, "SELECT * FROM apps ORDER BY id"))
+    _migrate(STEP_0023)
+    return before
+
+
+async def test_0023_every_app_keeps_its_values_and_dates_and_gets_luna(after_0023, conn):
+    apps = await _query(conn, "SELECT * FROM apps ORDER BY id")
+
+    assert apps and apps == [(*row[:5], "gpt-6-luna", *row[5:]) for row in after_0023[1]]
+
+
+async def test_0023_the_default_stands_with_the_apps_own_columns(after_0023, conn):
+    rows = await conn.execute(text("SELECT * FROM apps"))
+    assert list(rows.keys()) == [
+        "id", "name", "max_requests_per_minute", "max_tokens_per_minute", "max_running_requests",
+        "default_model_name", "is_deleted", "created_at", "modified_at",
+    ]
+
+
+async def test_0023_the_other_tables_keep_every_row_and_point_at_the_new_one(after_0023, conn):
+    now = await _rows_of_every_table(conn)
+    others = after_0023[0].keys() - {"apps", "alembic_version"}
+    assert {table: now[table] for table in others} == {table: after_0023[0][table] for table in others}
+    links = await _query(
+        conn,
+        "SELECT conrelid::regclass::text FROM pg_constraint WHERE confrelid = 'apps'::regclass ORDER BY 1",
+    )
+    assert links == [("app_developers",), ("audit_records",), ("budgets",), ("gateway_keys",)]
+
+
+async def test_0023_a_new_app_gets_the_next_id_and_the_defaults(after_0023, conn):
+    new = (await conn.execute(text("INSERT INTO apps (name) VALUES ('Newer') RETURNING *"))).one()
+
+    assert new.id == max(row[0] for row in after_0023[1]) + 1
+    assert new.default_model_name == "gpt-6-luna"
+
+
+@pytest.mark.parametrize(
+    ("change", "rule"),
+    [
+        ("UPDATE apps SET default_model_name = NULL", "default_model_name"),
+        ("INSERT INTO apps (name) VALUES ('survey-chat')", "one_app_per_simple_name"),
+        ("INSERT INTO apps (name) VALUES ('!?')", "app_name_allowed"),
+        ("UPDATE apps SET max_running_requests = 0", "app_limits_above_zero"),
+        ("DELETE FROM apps WHERE id = 2", "violates foreign key constraint"),
+    ],
+)
+async def test_0023_each_rule_still_refuses(after_0023, conn, change, rule):
+    with pytest.raises(IntegrityError, match=rule):
+        await conn.execute(text(change))

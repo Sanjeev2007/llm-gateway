@@ -52,6 +52,7 @@ function details(more: Partial<RequestDetails> = {}): RequestDetails {
     reason: null,
     took_ms: 1240,
     backup: false,
+    default_model: null,
     backup_reason: null,
     messages: [
       { role: "system", content: "Ask one short question at a time." },
@@ -100,6 +101,12 @@ fakeTimersForEachTest(NOW);
 afterEach(() => vi.unstubAllGlobals());
 
 describe("A request's page", () => {
+  it("says that the app's default answered a request that named no model", async () => {
+    await openRequest(details({ default_model: "gpt-6-luna" }));
+
+    expect(fact("Answered by")).toEqual(["OpenAI", "default · gpt-6-luna"]);
+  });
+
   it("opens with a click on its row in the list", async () => {
     const { demo_cost, real_cost, took_ms, sent_at, status, reason, backup } = details();
     const row = { request_id: ID, app: { name: "Survey chat", deleted: false }, tokens_in: 994, tokens_out: 426 };

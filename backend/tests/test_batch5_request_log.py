@@ -77,7 +77,7 @@ async def test_database_refuses_an_unknown_status(engine):
 async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_error(engine, app_key):
     async with running_gateway() as client:
         made_up = await send(client, "gw_made_up")
-        no_model = await post_chat(client, app_key, json={"messages": [{"role": "user", "content": "Hi"}]})
+        no_model = await post_chat(client, app_key, json={"model": "", "messages": [{"role": "user", "content": "Hi"}]})
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE gateway_keys SET is_cancelled = true"))
         cancelled = await send(client, app_key)

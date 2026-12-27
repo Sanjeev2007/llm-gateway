@@ -48,6 +48,7 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
   developers: [],
   budgets: [],
   limits: { requests_per_minute: 60, tokens_per_minute: 60000, max_running: 5 },
+  default_model: "gpt-6-luna",
   ...changes,
 });
 
@@ -1759,5 +1760,94 @@ describe("an app's page: limits", () => {
     expect(inSection("Limits").getByText("60,000")).toBeInTheDocument();
     expect(inSection("Limits").queryByRole("textbox")).not.toBeInTheDocument();
     expect(save("Limits")).not.toBeInTheDocument();
+  });
+});
+
+describe("an app's page: default model", () => {
+  const picker = () => screen.getByRole("button", { name: /^Default model: |^Default model$/ });
+  const options = () => screen.getAllByRole("option").map((option) => option.textContent);
+  async function openList() {
+    fireEvent.click(picker());
+    await pass(50);
+  }
+  async function opened(page = app(), me = ADMIN, more: Record<string, Reply[]> = {}) {
+    const fetch = gateway({ "/api/me": [answer(me)], [APP]: [answer(page)], ...more });
+    await open(PAGE);
+    return fetch;
+  }
+
+  it("lists the gateway's models behind their providers' icons, Northwind's as fake", async () => {
+    await opened();
+    expect(picker()).toHaveTextContent("Ogpt-6-luna");
+    expect(save("Default model")).not.toBeInTheDocument();
+
+    await openList();
+
+    expect(options()).toEqual(["Ogpt-6-luna", "Aclaude-haiku-5-5", "Nnorthwind-1Fake"]);
+    expect(screen.getByRole("combobox", { name: "Search models" })).toBeInTheDocument();
+  });
+
+  it("narrows the list to what's typed, a provider's name too", async () => {
+    await opened();
+    await openList();
+
+    fireEvent.input(screen.getByRole("combobox", { name: "Search models" }), { target: { value: "anthro" } });
+    await pass(50);
+
+    expect(options()).toEqual(["Aclaude-haiku-5-5"]);
+  });
+
+  it("saves the model that was picked with the keyboard", async () => {
+    const saved = app({ default_model: "claude-haiku-5-5" });
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(saved)],
+      [`${APP}/default-model`]: [answer({ default_model: "claude-haiku-5-5" })],
+    });
+    await open(PAGE);
+    await openList();
+    const box = screen.getByRole("combobox", { name: "Search models" });
+
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await pass(50);
+    expect(picker()).toHaveTextContent("claude-haiku-5-5");
+    await pressSave("Default model");
+
+    expect(bodyOf(fetch, `${APP}/default-model`)).toEqual({ model: "claude-haiku-5-5" });
+    expect(popUps()).toHaveTextContent("Saved · logged in the audit");
+    expect(picker()).toHaveTextContent("claude-haiku-5-5");
+    expect(save("Default model")).not.toBeInTheDocument();
+  });
+
+  it("marks a default that has left the gateway's settings, and lets another be picked", async () => {
+    await opened(app({ default_model: "gpt-old" }));
+
+    expect(inSection("Default model").getByRole("alert")).toHaveTextContent(
+      "gpt-old is no longer in the gateway's settings. A request that names no model is refused."
+    );
+    expect(picker()).toHaveTextContent("gpt-old");
+    await openList();
+    expect(options()).toHaveLength(3);
+  });
+
+  it("shows a viewer the model, without a list or a button", async () => {
+    await opened(app(), VIEWER);
+
+    expect(inSection("Default model").getByText("gpt-6-luna")).toBeInTheDocument();
+    expect(inSection("Default model").queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("keeps the saved name and offers to try again when the models can't be loaded", async () => {
+    const fetch = await opened(app(), ADMIN, {
+      "/api/models": [unreachable, answer({ models: [{ name: "gpt-6-luna", provider: "openai" }], default: "" })],
+    });
+    expect(inSection("Default model").getByText("gpt-6-luna")).toBeInTheDocument();
+
+    fireEvent.click(inSection("Default model").getByRole("button", { name: "Try again" }));
+    await pass();
+
+    expect(callsTo(fetch, "/api/models")).toHaveLength(2);
+    expect(picker()).toBeInTheDocument();
   });
 });

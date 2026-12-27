@@ -145,7 +145,7 @@ async def add_demo_data(
             try:
                 app = await apps.add_app(
                     session_factory, name=name, limits=demo["limits"], developers=demo["developers"],
-                    amounts=demo["budgets"], admin_id=admin_id, now=now,
+                    amounts=demo["budgets"], default_model=settings.default_model, admin_id=admin_id, now=now,
                 )
             except DashboardError:  # the name was another app's before a rename
                 notes.append(f"{name}: left alone, an app with this name was renamed.")

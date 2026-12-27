@@ -63,25 +63,43 @@ def _could_exist(request_code: str) -> bool:
     return "\x00" not in request_code
 
 
-def _asked_provider(row: Row, settings: Settings) -> str | None:
-    """The provider of the model the app asked for. None when that can't be told."""
-    asked = row.asked_model
+def _row_body(row: Row) -> object:
+    """What was sent, as far as a list's row knows it: enough to say which model was asked for. None for a request
+    whose prompt the gateway may not have been able to read."""
     if row.unread_prompt is not None:
-        body = _sent_body(row.unread_prompt)
-        asked = body.get("model") if isinstance(body, dict) else None
-    model = settings.models.get(asked.strip()) if isinstance(asked, str) else None
-    return model.provider if model else None
+        return _sent_body(row.unread_prompt)
+    if not row.was_read:
+        return None
+    return {} if row.asked_model is None else {"model": row.asked_model}
 
 
-def _summary(row: Row, settings: Settings) -> dict:
+def _asked_model(row: Row, body: object) -> tuple[object, bool]:
+    """The model that was asked for, and whether that was the app's default because the request named none.
+    (None, False) when that can't be told."""
+    if not isinstance(body, dict):
+        return None, False
+    if "model" in body:
+        return body["model"], False
+    return row.default_then, row.default_then is not None
+
+
+def _provider_of(model: object, settings: Settings) -> str | None:
+    known = settings.models.get(model.strip()) if isinstance(model, str) else None
+    return known.provider if known else None
+
+
+def _summary(row: Row, settings: Settings, body: object) -> dict:
     """What the list and a request's page both show."""
+    asked, by_default = _asked_model(row, body)
     return {
         "request_id": row.request_code,
         "app": None if row.app_id is None else {"name": row.app_name, "deleted": row.app_deleted},
         "status": row.status,
         "reason": row.status_reason,
         # The provider that answered isn't the one the app asked for.
-        "backup": _asked_provider(row, settings) not in (None, row.provider),
+        "backup": row.provider is not None and _provider_of(asked, settings) not in (None, row.provider),
+        # Only for a request that named no model: the one that answered or was tried last, or else the default.
+        "default_model": (row.model or asked) if by_default else None,
         "real_cost": money_text(row.real_cost),
         "demo_cost": money_text(row.demo_cost),
         "took_ms": took_ms(row.took),
@@ -133,7 +151,7 @@ async def list_requests(
         "price_list": settings.price_list,
         "more": more,
         "requests": [
-            _summary(row, settings) | {"tokens_in": row.tokens_in, "tokens_out": row.tokens_out}
+            _summary(row, settings, _row_body(row)) | {"tokens_in": row.tokens_in, "tokens_out": row.tokens_out}
             for row in rows
         ],
     }
@@ -305,10 +323,11 @@ async def open_request(request_code: str, request: Request) -> dict:
         attempts = (await session.execute(tries)).all()
         of_this = select(RequestCheck).where(RequestCheck.request_id == row.id).order_by(RequestCheck.id)
         checks = (await session.scalars(of_this)).all()
-        summary = _summary(row, settings)
+        body = _sent_body(row.prompt) if row.was_read else None
+        summary = _summary(row, settings, body)
         backup_reason = None
         if summary["backup"]:
-            asked = _asked_provider(row, settings)
+            asked = _provider_of(_asked_model(row, body)[0], settings)
             if attempts[0].name == asked:
                 backup_reason = f"{provider_label(asked)} failed"
             # As it was when the first try began: the gateway looks at the switch after the request has arrived.

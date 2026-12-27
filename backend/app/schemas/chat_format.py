@@ -24,8 +24,10 @@ def _parse_max_tokens(raw_max_tokens: object, settings: Settings) -> int:
     return min(raw_max_tokens, settings.long_reply_limit)
 
 
-def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
-    """Check the request. Raises a "bad request" error that says what's wrong."""
+def parse_chat_request(raw_body: bytes, settings: Settings, default_model: str) -> ChatRequest:
+    """Check the request. Raises a "bad request" error that says what's wrong.
+
+    `default_model` is the app's. Only a request without "model" gets it: an empty or wrong one is still refused."""
     try:
         body = json.loads(raw_body)
     except (ValueError, RecursionError):
@@ -33,7 +35,7 @@ def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:
     if not isinstance(body, dict):
         raise bad_request("request body must be a JSON object")
 
-    model = body.get("model")
+    model = body.get("model", default_model)
     if not isinstance(model, str) or not model.strip():
         raise bad_request("model is required")
     model = model.strip()

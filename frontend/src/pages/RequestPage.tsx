@@ -132,7 +132,7 @@ function Facts({ request }: { request: RequestDetails }) {
       <Fact label="Status">
         <StatusPills status={status} backup={request.backup} />
       </Fact>
-      <Fact label="Answered by" note={model}>
+      <Fact label="Answered by" note={request.default_model ? `default · ${request.default_model}` : model}>
         {answeredBy}
       </Fact>
       <Fact label="Took" note={status === "started" ? "still running" : undefined}>

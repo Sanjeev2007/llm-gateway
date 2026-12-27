@@ -33,6 +33,7 @@ function row(id: string, more: Partial<RequestRow> = {}): RequestRow {
     status: "done",
     reason: null,
     backup: false,
+    default_model: null,
     tokens_in: 994,
     tokens_out: 426,
     real_cost: "0.0003124",
@@ -103,6 +104,13 @@ describe("Requests page", () => {
     expect(rows()[1][0]).toBe("OOld pilot app (deleted)b");
     expect(rows()[2].slice(1, 5)).toEqual(["DoneBackup", "1.4k → 2.15M", "<$0.0001", "840 ms"]);
     expect(rows()[3].slice(1, 5)).toEqual(["Running", "—", "—", "—"]);
+  });
+
+  it("says which requests named no model, and what the default was", async () => {
+    requests({ "/api/requests": [list([row("a", { default_model: "claude-haiku-5-5" }), row("b")])] });
+    await open("/requests");
+
+    expect(rows().map((cells) => cells[1])).toEqual(["Donedefault · claude-haiku-5-5", "Done"]);
   });
 
   it("says the prices are demo, and marks a cost that only has its real one", async () => {

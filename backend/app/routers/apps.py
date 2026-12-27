@@ -1,8 +1,18 @@
 """Dashboard addresses that change apps and their developers."""
 from fastapi import APIRouter, Request
 
+from app.core.dashboard_errors import bad_request
 from app.core.db import PositiveInteger
-from app.schemas.apps import ChangedLimits, NameToCheck, NewApp, NewDeveloper, NewEmail, NewName, SeenKey
+from app.schemas.apps import (
+    ChangedLimits,
+    NameToCheck,
+    NewApp,
+    NewDefaultModel,
+    NewDeveloper,
+    NewEmail,
+    NewName,
+    SeenKey,
+)
 from app.services import app_names, apps, developers
 from app.services.app_lookup import AppId
 from app.services.role_check import Admin
@@ -19,6 +29,7 @@ async def add_app(new: NewApp, admin: Admin, request: Request) -> dict:
         limits={column: getattr(new, name) for name, (column, _) in apps.LIMITS.items()},
         developers=[(developer.name, developer.email) for developer in new.developers],
         amounts={budget.provider: (budget.monthly_amount, budget.alert_amount) for budget in new.budgets},
+        default_model=state.settings.default_model,
         admin_id=admin.id,
         now=state.clock.now(),
     )
@@ -52,6 +63,23 @@ async def set_limits(app_id: AppId, changed: ChangedLimits, admin: Admin, reques
     return await apps.set_limits(
         state.session_factory, app_id, changed.model_dump(exclude_none=True), admin.id, state.clock.now()
     )
+
+
+@router.get("/models")
+async def list_models(request: Request) -> dict:
+    """The models an app can have as its default: those of the settings file."""
+    settings = request.app.state.settings
+    models = [{"name": model.name, "provider": model.provider} for model in settings.models.values()]
+    return {"models": models, "default": settings.default_model}
+
+
+@router.post("/apps/{app_id}/default-model")
+async def set_default_model(app_id: AppId, new: NewDefaultModel, admin: Admin, request: Request) -> dict:
+    state = request.app.state
+    if new.model not in state.settings.models:
+        raise bad_request("There is no such model")
+    model = await apps.set_default_model(state.session_factory, app_id, new.model, admin.id, state.clock.now())
+    return {"default_model": model}
 
 
 @router.post("/apps/{app_id}/delete", status_code=204)
