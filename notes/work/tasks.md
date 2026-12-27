@@ -10,7 +10,7 @@
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
 - **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the UI prototype Phase 1 was built from. Since 24 Dec the final look is v6, `notes/ui/ui-prototype-v6.html`: where they differ, v6 wins).
-- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–167 on 25 Dec, and both come before 67. 168–172 were added on 26 Dec and belong to Phase 2. 173–181 were added on 27 Dec, from my test of Phase 2. The order is under "Rounds".
+- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–167 on 25 Dec, and both come before 67. 168–172 were added on 26 Dec and belong to Phase 2. 173–182 were added on 27 Dec, from my test of Phase 2. The order is under "Rounds".
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
 - **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.
@@ -48,7 +48,7 @@
 | N | Finish | 107 | |
 | O | Added 24 Dec (done before 107) | 108–113 | new |
 | Y | Added 26 Dec: other alerts, by model, the real database, last check | 168–172 | 20, 17, 18 |
-| Z | What my Phase 2 test found (27 Dec) | 173–181 | 2, 7, 17, 20 |
+| Z | What my Phase 2 test found (27 Dec) | 173–182 | 2, 7, 9, 17, 20 |
 
 ## Batches and modes
 
@@ -1466,8 +1466,15 @@ Needs the $5 credits bought first (it's on my to-do list).
 - Build: every "Done when" of 173–180 once more on everything together, as admin and viewer, dark and light, on a copy of my data. Fix what's off.
 - Done when: every line holds and all tests pass.
 - From: like 167 and 172
-- After 173–180
+- After 173–180 and 182
 - Model: Opus · Effort: medium
+
+**182. A reset by email refuses the password I already have**
+- Build: on the page of the "forgot password" link, my current password isn't accepted as the new one: "That's your current password. Choose a new one." The link still works after that.
+- Not when an admin sets someone's password: the refusal would tell the admin what it is now.
+- Done when: I type my current password → refused with that message. Another one, with the same link → saved.
+- From: 27 Dec, found while I tested the emails
+- Model: Opus · Effort: low
 
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
