@@ -1,6 +1,7 @@
 """Survey chat's small server: serves the page and forwards the survey to the gateway."""
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from html import escape
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,10 @@ MAX_ANSWERS = 4
 MAX_ANSWER_LENGTH = 2000
 # Slightly longer than the gateway's own 60-second ceiling in Phase 2, so the gateway's error wins first.
 GATEWAY_TIMEOUT_SECONDS = 75.0
-REQUIRED_SETTINGS = ("GATEWAY_URL", "GATEWAY_KEY", "MODEL")
+REQUIRED_SETTINGS = ("GATEWAY_URL", "GATEWAY_KEY")
+# The icon before a model in the page's list, by how its name starts: a letter and the provider. A name that fits none
+# has no icon, as a made-up model that's listed to show the gateway's refusal.
+PROVIDER_ICONS = {"gpt-": ("O", "openai"), "claude-": ("A", "anthropic"), "northwind-": ("N", "northwind")}
 
 UNAVAILABLE_MESSAGE = "AI is unavailable, try again"
 START_MESSAGE = "Start the survey."
@@ -44,7 +48,7 @@ class BadRequestError(Exception):
 class Settings:
     gateway_url: str
     gateway_key: str
-    model: str
+    models: tuple[str, ...]  # listed on the page, after "Gateway's default"
 
 
 @dataclass(frozen=True)
@@ -55,23 +59,21 @@ class SurveyTurn:
 
 def load_settings(env_file: Path | None = DEFAULT_ENV_PATH) -> Settings:
     file_values = dotenv_values(env_file) if env_file and env_file.exists() else {}
-    values: dict[str, str] = {}
-    missing: list[str] = []
-    for name in REQUIRED_SETTINGS:
-        raw = os.environ[name] if name in os.environ else (file_values.get(name) or "")
-        cleaned = raw.strip()
-        if not cleaned:
-            missing.append(name)
-        else:
-            values[name] = cleaned
 
+    def read(name: str) -> str:
+        return (os.environ[name] if name in os.environ else file_values.get(name) or "").strip()
+
+    values = {name: read(name) for name in REQUIRED_SETTINGS}
+    missing = [name for name, value in values.items() if not value]
     if missing:
         raise SettingsError(f"Missing required setting(s): {', '.join(missing)}")
 
+    # MODEL: a .env from before the page had a list.
+    listed = (read("MODELS") or read("MODEL")).split(",")
     return Settings(
         gateway_url=values["GATEWAY_URL"].rstrip("/"),
         gateway_key=values["GATEWAY_KEY"],
-        model=values["MODEL"],
+        models=tuple(name.strip() for name in listed if name.strip()),
     )
 
 
@@ -80,7 +82,8 @@ def _text_in(value: object) -> str | None:
     return (value.strip() or None) if isinstance(value, str) else None
 
 
-def parse_turns(raw_body: bytes) -> list[SurveyTurn]:
+def parse_survey(raw_body: bytes, models: tuple[str, ...]) -> tuple[list[SurveyTurn], str]:
+    """The answers so far, and the picked model: empty for the gateway's default."""
     try:
         body = json.loads(raw_body)
     except (ValueError, RecursionError):
@@ -107,7 +110,11 @@ def parse_turns(raw_body: bytes) -> list[SurveyTurn]:
         if len(answer) > MAX_ANSWER_LENGTH:
             raise BadRequestError(f"answer must be at most {MAX_ANSWER_LENGTH} characters")
         turns.append(SurveyTurn(question=question, answer=answer.strip()))
-    return turns
+
+    model = body.get("model", "")
+    if model != "" and model not in models:
+        raise BadRequestError("model must be one of the list")
+    return turns, model
 
 
 def build_gateway_payload(model: str, turns: list[SurveyTurn]) -> dict[str, object]:
@@ -119,7 +126,24 @@ def build_gateway_payload(model: str, turns: list[SurveyTurn]) -> dict[str, obje
     for turn in turns:
         messages.append({"role": "assistant", "content": turn.question})
         messages.append({"role": "user", "content": turn.answer})
-    return {"model": model, "messages": messages}
+    # Without "model" the gateway uses the app's default, set on the app's page in the dashboard.
+    chosen = {"model": model} if model else {}
+    return chosen | {"messages": messages}
+
+
+def _model_option(model: str, name: str) -> str:
+    letter, provider = next((icon for start, icon in PROVIDER_ICONS.items() if model.startswith(start)), ("", ""))
+    icon = f'<span class="icon {provider}" aria-hidden="true">{letter}</span>' if provider else ""
+    fake = '<span class="fake">Fake</span>' if provider == "northwind" else ""
+    return (
+        f'<button type="button" class="model-option" data-model="{escape(model)}" aria-pressed="false">'
+        f'{icon}<span class="name">{escape(name)}</span>{fake}</button>'
+    )
+
+
+def render_page(models: tuple[str, ...]) -> str:
+    options = [_model_option("", "Gateway's default"), *(_model_option(model, model) for model in models)]
+    return INDEX_HTML.replace("<!-- models -->", "".join(options))
 
 
 def _scrub_key(text: str, gateway_key: str) -> str:
@@ -131,8 +155,9 @@ def _unavailable_response(
     gateway_key: str,
     reason: str | None = None,
     request_id: str | None = None,
+    message: str = UNAVAILABLE_MESSAGE,
 ) -> JSONResponse:
-    error: dict[str, str] = {"message": UNAVAILABLE_MESSAGE}
+    error: dict[str, str] = {"message": _scrub_key(message, gateway_key)}
     if reason:
         error["reason"] = _scrub_key(reason, gateway_key)
     if request_id:
@@ -189,32 +214,38 @@ def create_app(
 
     app = FastAPI(title="Doctor survey — Veridian Insights", lifespan=lifespan)
     app.state.settings = loaded_settings
+    page = render_page(loaded_settings.models)
 
     @app.get("/", response_class=HTMLResponse)
     async def survey_page() -> HTMLResponse:
-        return HTMLResponse(INDEX_HTML)
+        return HTMLResponse(page)
 
     @app.post("/next-question")
     async def next_question(request: Request) -> JSONResponse:
+        cfg: Settings = app.state.settings
         try:
-            turns = parse_turns(await request.body())
+            turns, model = parse_survey(await request.body(), cfg.models)
         except BadRequestError as exc:
             return JSONResponse(status_code=400, content={"error": {"message": str(exc)}})
 
-        cfg: Settings = app.state.settings
         client: httpx.AsyncClient = app.state.gateway_client
         try:
             response = await client.post(
                 f"{cfg.gateway_url}/v1/chat/completions",
                 headers={"Authorization": f"Bearer {cfg.gateway_key}"},
-                json=build_gateway_payload(cfg.model, turns),
+                json=build_gateway_payload(model, turns),
             )
         except httpx.HTTPError:
             return _unavailable_response(503, cfg.gateway_key)
 
         if response.status_code != 200:
             reason, request_id = _parse_gateway_error(response)
-            return _unavailable_response(502, cfg.gateway_key, reason=reason, request_id=request_id)
+            message = UNAVAILABLE_MESSAGE
+            # A 400 is about what was sent, such as a model the gateway doesn't have: trying again won't help, so its
+            # words are the message.
+            if response.status_code == 400 and reason:
+                message, reason = f"The gateway refused this: {reason}", None
+            return _unavailable_response(502, cfg.gateway_key, reason, request_id, message)
 
         question = _parse_gateway_question(response)
         if question is None:

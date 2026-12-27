@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -21,11 +22,14 @@ from server import (
 TEST_KEY = "gw_secret_survey_chat_test_key_do_not_leak"
 
 
-def make_settings(**overrides: str) -> Settings:
+ONE_TURN = [{"question": "Which condition do you treat most often?", "answer": "Diabetes."}]
+
+
+def make_settings(**overrides: object) -> Settings:
     values = {
         "gateway_url": "http://gateway.test",
         "gateway_key": TEST_KEY,
-        "model": "northwind-1",
+        "models": ("northwind-1", "gpt-6-luna", "made-up-model"),
     } | overrides
     return Settings(**values)
 
@@ -74,14 +78,13 @@ async def test_sends_whole_survey_with_instructions_model_and_key():
         captured.append(request)
         return gateway_reply("How often do patients switch treatment?")
 
-    settings = make_settings(model="gpt-6-luna")
     turns = [
         {"question": "Which condition do you treat most often?", "answer": "Mostly type 2 diabetes."},
         {"question": "What first-line therapy do you choose?", "answer": "Metformin for most adults."},
     ]
 
-    async with running_survey_app(stand_in_gateway, settings=settings) as client:
-        response = await client.post("/next-question", json={"turns": turns})
+    async with running_survey_app(stand_in_gateway) as client:
+        response = await client.post("/next-question", json={"turns": turns, "model": "gpt-6-luna"})
 
     assert response.status_code == 200
     assert len(captured) == 1
@@ -251,19 +254,93 @@ async def test_gateway_key_never_appears_in_page_or_responses():
     assert TEST_KEY not in error_reply.text
 
 
-@pytest.mark.parametrize("missing_name", ["GATEWAY_URL", "GATEWAY_KEY", "MODEL"])
+@pytest.mark.parametrize("body", [{}, {"model": ""}])
+async def test_the_gateways_default_sends_no_model(body: dict):
+    sent: list[dict] = []
+
+    def stand_in_gateway(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return gateway_reply()
+
+    async with running_survey_app(stand_in_gateway) as client:
+        response = await client.post("/next-question", json={"turns": ONE_TURN} | body)
+
+    assert response.status_code == 200
+    assert list(sent[0]) == ["messages"]
+
+
+@pytest.mark.parametrize("model", ["gpt-6.3-astra", None, 1, ["northwind-1"]])
+async def test_a_model_that_is_not_listed_is_not_sent_to_the_gateway(model: object):
+    def stand_in_gateway(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("the gateway was called")
+
+    async with running_survey_app(stand_in_gateway) as client:
+        response = await client.post("/next-question", json={"turns": ONE_TURN, "model": model})
+
+    assert response.status_code == 400
+
+
+async def test_the_gateways_refusal_of_a_model_is_the_message():
+    refusal = "bad request: unknown model 'made-up-model'"
+    error = {"type": "bad_request", "message": refusal, "request_id": "survey-chat_20261224_101500_8f3k"}
+
+    async with running_survey_app(lambda _req: httpx.Response(400, json={"error": error})) as client:
+        response = await client.post("/next-question", json={"turns": ONE_TURN, "model": "made-up-model"})
+
+    assert response.json() == {
+        "error": {"message": f"The gateway refused this: {refusal}", "request_id": error["request_id"]}
+    }
+
+
+async def test_the_page_lists_the_gateways_default_first_then_the_models_with_their_providers():
+    settings = make_settings(models=("northwind-1", "gpt-6-luna", "claude-haiku-5-5", '<made-up "model">'))
+
+    async with running_survey_app(lambda _req: gateway_reply(), settings=settings) as client:
+        page = (await client.get("/")).text
+
+    options = re.findall(r'<button type="button" class="model-option" data-model="([^"]*)"[^>]*>(.*?)</button>', page)
+    assert [model for model, _ in options] == [
+        "", "northwind-1", "gpt-6-luna", "claude-haiku-5-5", "&lt;made-up &quot;model&quot;&gt;",
+    ]
+    shown = [re.sub("<[^>]*>", " ", inside).split() for _, inside in options]
+    assert shown[:4] == [
+        ["Gateway&#x27;s", "default"], ["N", "northwind-1", "Fake"], ["O", "gpt-6-luna"], ["A", "claude-haiku-5-5"],
+    ]
+    assert '<made-up "model">' not in page
+
+
+@pytest.mark.parametrize(
+    ("lines", "models"),
+    [
+        ("MODELS= northwind-1, gpt-6-luna,,made-up-model ", ("northwind-1", "gpt-6-luna", "made-up-model")),
+        ("MODEL=claude-haiku-5-5", ("claude-haiku-5-5",)),  # a .env from before the list
+        ("MODEL=claude-haiku-5-5\nMODELS=gpt-6-luna", ("gpt-6-luna",)),
+        ("", ()),
+    ],
+)
+def test_the_listed_models_come_from_the_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lines: str, models: tuple[str, ...]
+):
+    for name in ("GATEWAY_URL", "GATEWAY_KEY", "MODEL", "MODELS"):
+        monkeypatch.delenv(name, raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"GATEWAY_URL=http://127.0.0.1:8000\nGATEWAY_KEY=gw_example_key\n{lines}", encoding="utf-8")
+
+    assert load_settings(env_file).models == models
+
+
+@pytest.mark.parametrize("missing_name", ["GATEWAY_URL", "GATEWAY_KEY"])
 def test_missing_setting_raises_clear_error_naming_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     missing_name: str,
 ):
-    for name in ("GATEWAY_URL", "GATEWAY_KEY", "MODEL"):
+    for name in ("GATEWAY_URL", "GATEWAY_KEY"):
         monkeypatch.delenv(name, raising=False)
 
     values = {
         "GATEWAY_URL": "http://127.0.0.1:8000",
         "GATEWAY_KEY": "gw_example_key",
-        "MODEL": "northwind-1",
     }
     values[missing_name] = "   "
     env_file = tmp_path / ".env"
@@ -278,7 +355,6 @@ def test_starting_server_without_gateway_key_exits_cleanly():
     env = os.environ.copy()
     env["GATEWAY_URL"] = "http://127.0.0.1:8000"
     env["GATEWAY_KEY"] = ""
-    env["MODEL"] = "northwind-1"
 
     result = subprocess.run(
         [sys.executable, "server.py"],
