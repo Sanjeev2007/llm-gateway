@@ -12,7 +12,9 @@ from sqlalchemy import text
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
 from app.services.crash_recovery import recover_crashed_requests
+from app.services.providers.base import ProviderChunk, ProviderError
 from tests.helpers import (
+    FakeProvider,
     TakesTurns,
     add_budget,
     answers_with,
@@ -387,6 +389,15 @@ async def test_after_the_last_try_nothing_more_was_tried(app_key):
         steps = await steps_of_the_newest(client)
 
     assert told(steps) == LET_THROUGH + tried("northwind", "Northwind AI couldn't read the request")
+
+
+async def test_a_hang_up_is_not_said_to_be_the_providers_failure(app_key):
+    hung_up = FakeProvider(ProviderChunk(text="Hello"), error=ProviderError("the app hung up", kind=None))
+    async with gateway_with(northwind=hung_up) as client:
+        await send(client, app_key, stream=True)
+        steps = await steps_of_the_newest(client)
+
+    assert told(steps) == LET_THROUGH + tried("northwind", "the app hung up")
 
 
 async def test_a_backup_without_budget_ends_at_the_reserve_and_says_why(app_key):

@@ -26,6 +26,7 @@ from tests.helpers import (
     start_database_door,
 )
 from tests.test_next_try import only_request, reserve_of
+from tests.test_streaming import events_in, words_in
 
 DOWN = {"type": "database_down", "message": "the gateway's database is down, try again"}
 
@@ -168,6 +169,29 @@ async def test_after_a_failed_try_nothing_more_is_sent(engine, app_key, database
     assert providers["openai"].called is False
     assert f"{code}: northwind failed (too_fast, 1 tokens in and 2 out): 429" in caplog.text
     assert await budget_money(engine, "northwind") == (0, reserve_of("northwind-1"))
+
+
+@pytest.mark.parametrize("how", ["stop", "hang"])
+async def test_a_streamed_reply_ends_as_a_complete_one_though_it_cannot_be_saved(
+    engine, app_key, database, short_wait, how
+):
+    northwind = StopsTheDatabase(getattr(database, how), ProviderChunk(text="Hello"), ProviderChunk(text=" there"))
+    async with running_gateway(make_settings(database_url=database.url), {"northwind": northwind}) as client:
+        answer = await send(client, app_key, stream=True)
+
+    events = events_in(answer.text)
+    assert (words_in(events), events[-1]) == ("Hello there", "[DONE]")
+    assert await only_request(engine) == ("started", None, None)
+
+
+async def test_a_stream_that_breaks_off_while_it_is_down_ends_with_that_error(engine, app_key, database):
+    northwind = StopsTheDatabase(database.stop, ProviderChunk(text="Hello"), error=ProviderError("500"))
+    async with running_gateway(make_settings(database_url=database.url), {"northwind": northwind}) as client:
+        answer = await send(client, app_key, stream=True)
+
+    *pieces, error = events_in(answer.text)
+    [(code,)] = await query_rows(engine, "SELECT request_code FROM requests")
+    assert (words_in(pieces), error) == ("Hello", {"error": DOWN | {"request_id": code}})
 
 
 async def test_a_database_that_hangs_counts_as_down_until_it_answers_again(engine, app_key, database, short_wait):

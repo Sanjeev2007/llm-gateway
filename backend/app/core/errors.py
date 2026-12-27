@@ -35,13 +35,16 @@ class GatewayError(Exception):
         self.hint = hint
         self.headers = headers
 
-    def to_response(self, request_code: str | None = None) -> JSONResponse:
+    def to_body(self, request_code: str | None = None) -> dict:
         error: dict[str, str] = {"type": self.type, "message": self.reason}
         if request_code is not None:
             error["request_id"] = request_code
         if self.hint is not None:
             error["hint"] = self.hint
-        return JSONResponse(status_code=self.http_status, content={"error": error}, headers=self.headers)
+        return {"error": error}
+
+    def to_response(self, request_code: str | None = None) -> JSONResponse:
+        return JSONResponse(status_code=self.http_status, content=self.to_body(request_code), headers=self.headers)
 
 
 def invalid_key() -> GatewayError:
@@ -91,6 +94,11 @@ def bad_request(detail: str) -> GatewayError:
 def provider_failed() -> GatewayError:
     # Which provider failed and how is on the attempt, not in the reason: the app can't do anything with it.
     return GatewayError("provider_failed", "provider failed", 502)
+
+
+def nobody_listens(why: str) -> GatewayError:
+    # Only saved: the app is gone. 499 is what servers usually note for that.
+    return GatewayError("nobody_listens", why, 499)
 
 
 def over_budget(provider: str, other_providers: list[str]) -> GatewayError:

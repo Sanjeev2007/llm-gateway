@@ -97,17 +97,6 @@ async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_
         assert row.replied_at is None
 
 
-async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_key):
-    async with running_gateway() as client:
-        response = await send(client, app_key, stream=True)
-    [row] = await _rows(engine)
-    assert response.status_code == 400
-    assert response.json()["error"]["message"] == "bad request: streaming is not supported"
-    assert (row.status, row.status_reason) == ("refused", "bad request: streaming is not supported")
-    async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM request_attempts")) == 0
-
-
 async def test_stream_false_gets_a_normal_reply(app_key):
     async with running_gateway() as client:
         assert (await send(client, app_key, stream=False)).status_code == 200

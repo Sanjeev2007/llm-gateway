@@ -1,0 +1,93 @@
+"""A reply that the app gets in pieces, as it's written (US-32).
+
+Getting the reply, saving it and paying for it run in a task of their own, apart from the app's connection. So a
+connection that closes only stops the provider: what was written by then is still saved and paid for.
+"""
+import asyncio
+from collections.abc import AsyncIterator, Coroutine
+import logging
+
+from starlette.responses import Response, StreamingResponse
+from starlette.types import Message, Receive, Scope, Send
+
+from app.core.errors import GatewayError
+from app.schemas.chat_format import StreamFormat
+from app.services.providers.base import Listener, ProviderResult
+
+log = logging.getLogger(__name__)
+
+# How long an app may leave a piece lying there: as long as a whole reply may take. Its reply is written and saved
+# meanwhile, so all that waits is the connection, and that mustn't stay for ever.
+SECONDS_TO_TAKE_A_PIECE = 60
+SECONDS_TO_FINISH = 5
+
+
+class StreamedReply(Response):
+    """The answer to an app that asked for streaming. It starts with the first word: before that, a failure is still
+    an error with its own number."""
+
+    def __init__(
+        self,
+        replying: Coroutine[None, None, ProviderResult],
+        listener: Listener,
+        stream_format: StreamFormat,
+        running: set[asyncio.Task],
+    ) -> None:
+        super().__init__()
+        self._listener = listener
+        self._format = stream_format
+        self._reply = asyncio.create_task(replying)
+        running.add(self._reply)
+        self._reply.add_done_callback(running.discard)
+        self._reply.add_done_callback(lambda _: listener.words.put_nowait(None))
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_in_time(message: Message) -> None:
+            async with asyncio.timeout(SECONDS_TO_TAKE_A_PIECE):
+                await send(message)
+
+        watching = asyncio.create_task(self._notice_a_hang_up(receive))
+        try:
+            first_words = await self._listener.words.get()
+            if first_words is None:
+                try:
+                    self._reply.result()
+                except GatewayError as error:
+                    await error.to_response(self._format.request_code)(scope, receive, send_in_time)
+                    return
+            # After a hang-up this goes on to the end, and the server drops what's sent.
+            events = StreamingResponse(
+                self._events(first_words), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+            )
+            await events.stream_response(send_in_time)
+        except TimeoutError:
+            log.warning("%s: the app stopped reading its reply", self._format.request_code)
+            self._listener.hang_up("the app hung up")
+        except asyncio.CancelledError:
+            self._listener.hang_up("the gateway was stopped")
+            raise
+        finally:
+            watching.cancel()
+
+    async def _notice_a_hang_up(self, receive: Receive) -> None:
+        while (await receive())["type"] != "http.disconnect":
+            pass
+        self._listener.hang_up("the app hung up")
+
+    async def _events(self, words: str | None) -> AsyncIterator[bytes]:
+        yield self._format.words(self._listener.model, role="assistant", content="")
+        while words is not None:
+            yield self._format.words(self._listener.model, content=words)
+            words = await self._listener.words.get()
+        # By now the request is saved. So an app that asks again right after the end isn't told that its last request
+        # is still running, and one that closes the connection there hasn't hung up.
+        try:
+            yield self._format.end(self._reply.result())
+        except GatewayError as error:
+            yield self._format.error(error)
+
+
+async def finish_replies(running: set[asyncio.Task]) -> None:
+    """As the gateway stops: give the replies that were just cut off a moment to be saved."""
+    if running:
+        await asyncio.wait(running, timeout=SECONDS_TO_FINISH)

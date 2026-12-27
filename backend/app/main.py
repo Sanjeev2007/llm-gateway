@@ -36,6 +36,7 @@ from app.services.key_check import KeyLookup
 from app.services.providers import build_providers
 from app.services.providers.base import Provider
 from app.services.role_check import check_role
+from app.services.streaming import finish_replies
 from app.services.top_ups import bring_all_budgets_up_to_date
 
 
@@ -75,8 +76,10 @@ async def _retry_startup_steps(
         remaining = still_pending
 
 
-def _start_counting_tries(app: FastAPI) -> None:
-    """Against floods and guessing. Counted in memory, which only works with one gateway process."""
+def _keep_in_memory(app: FastAPI) -> None:
+    """What isn't saved, and so only works with one gateway process."""
+    app.state.running_streams = set()
+    # Against floods and guessing.
     app.state.key_lookup = KeyLookup(app.state.session_factory)
     app.state.wrong_passwords = TriesCount(5, 15 * 60, wait_from_last=True)  # for a username, and from an address
     app.state.sign_up_checks = TriesCount(30, 60)  # from an address
@@ -91,6 +94,7 @@ def _start_emails(app: FastAPI) -> None:
 
 
 async def _close(app: FastAPI) -> None:
+    await finish_replies(app.state.running_streams)
     # Among the other emails, so that all of them together get one moment to finish.
     app.state.emails.in_background(app.state.alert_emails.finish())
     await app.state.emails.finish()  # first: one may still need the database
@@ -159,7 +163,7 @@ def create_app(
     app.state.session_factory = session_factory
     app.state.providers = provider_registry
     app.state.emails = Emails()
-    _start_counting_tries(app)
+    _keep_in_memory(app)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
