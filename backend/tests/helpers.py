@@ -96,9 +96,10 @@ def started_gateway(folder: Path):
             gateway.terminate()
 
 
-def another_browser(client) -> httpx.AsyncClient:
-    """A second browser on the same gateway, with its own cookies."""
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url="http://test")
+def another_browser(client, address="127.0.0.1") -> httpx.AsyncClient:
+    """A second browser on the same gateway, with its own cookies, at this address."""
+    transport = httpx.ASGITransport(app=client.app, client=(address, 123))
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
 
 
 @asynccontextmanager
@@ -190,23 +191,58 @@ async def answer_when_overtaken(engine, change, request):
 
 
 @asynccontextmanager
-async def audit_saves_slowly(engine):
-    """A save of a record takes long enough for a second change to arrive meanwhile."""
+async def slow_changes(engine, change, seconds):
+    """Every such change, like "UPDATE ON budget_months", takes this long, so that steps at the same moment overlap."""
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "CREATE FUNCTION slow_record() RETURNS trigger LANGUAGE plpgsql "
-                "AS 'BEGIN PERFORM pg_sleep(0.2); RETURN NEW; END'"
+                "CREATE FUNCTION slow_change() RETURNS trigger LANGUAGE plpgsql "
+                f"AS 'BEGIN PERFORM pg_sleep({seconds}); RETURN NEW; END'"
             )
         )
         await conn.execute(
-            text("CREATE TRIGGER slow_record BEFORE INSERT ON audit_records FOR EACH ROW EXECUTE FUNCTION slow_record()")
+            text(f"CREATE TRIGGER slow_change BEFORE {change} FOR EACH ROW EXECUTE FUNCTION slow_change()")
         )
     try:
         yield
     finally:
         async with engine.begin() as conn:
-            await conn.execute(text("DROP FUNCTION slow_record CASCADE"))
+            await conn.execute(text("DROP FUNCTION slow_change CASCADE"))
+
+
+def audit_saves_slowly(engine):
+    """A save of a record takes long enough for a second change to arrive meanwhile."""
+    return slow_changes(engine, "INSERT ON audit_records", 0.2)
+
+
+async def set_one_budget(engine, months, *, monthly=50, alert=None):
+    """The app's one budget (id 1), with only these months: each (the day it starts, what was spent of its $50)."""
+    await run_sql(
+        engine, "UPDATE budgets SET monthly_amount = :m, alert_below_amount = :a WHERE id = 1", m=monthly, a=alert
+    )
+    await run_sql(engine, "DELETE FROM budget_months WHERE budget_id = 1")
+    for starts_on, spent in months:
+        await run_sql(
+            engine,
+            "INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount) VALUES (1, :d, 50, :s)",
+            d=starts_on,
+            s=Decimal(spent),
+        )
+
+
+async def add_apps_with_a_budget(engine, names, *, starts_on, spent=45):
+    """Apps with one budget each, at OpenAI, with $50 a month and an alert at $10."""
+    await run_sql(
+        engine,
+        "WITH app AS (INSERT INTO apps (name) SELECT unnest(CAST(:names AS text[])) RETURNING id),"
+        " budget AS (INSERT INTO budgets (app_id, ai_provider_id, monthly_amount, alert_below_amount)"
+        " SELECT app.id, p.id, 50, 10 FROM app, ai_providers p WHERE p.name = 'openai' RETURNING id)"
+        " INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount)"
+        " SELECT id, :d, 50, :s FROM budget",
+        names=list(names),
+        d=starts_on,
+        s=spent,
+    )
 
 
 class FakeProvider(Provider):

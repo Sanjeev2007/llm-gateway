@@ -10,11 +10,13 @@ from app.services import alert_emails, emails
 from tests.helpers import (
     StandInGmail,
     StoppedClock,
+    add_apps_with_a_budget,
     local,
     query_rows,
     run_sql,
     running_gateway,
     send,
+    set_one_budget,
     set_person,
     sign_up,
 )
@@ -40,18 +42,9 @@ async def gateway(engine, app_key, gmail):
         yield running
 
 
-async def _set_budget(engine, *, starts_on=TODAY, spent="0", monthly=50, alert=10):
+async def _set_budget(engine, *, starts_on=TODAY, spent="0", alert=10):
     """The app's one budget, with only this month, no email sent for it yet."""
-    await run_sql(
-        engine, "UPDATE budgets SET monthly_amount = :m, alert_below_amount = :a WHERE id = 1", m=monthly, a=alert
-    )
-    await run_sql(engine, "DELETE FROM budget_months WHERE budget_id = 1")
-    await run_sql(
-        engine,
-        "INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount) VALUES (1, :d, 50, :s)",
-        d=starts_on,
-        s=Decimal(spent),
-    )
+    await set_one_budget(engine, [(starts_on, spent)], alert=alert)
 
 
 async def _spend(engine, amount):
@@ -60,19 +53,6 @@ async def _spend(engine, amount):
         engine,
         "UPDATE budget_months SET spent_amount = :s WHERE id = (SELECT max(id) FROM budget_months)",
         s=Decimal(amount),
-    )
-
-
-async def _add_low_apps(engine, *names):
-    await run_sql(
-        engine,
-        "WITH app AS (INSERT INTO apps (name) SELECT unnest(CAST(:names AS text[])) RETURNING id),"
-        " budget AS (INSERT INTO budgets (app_id, ai_provider_id, monthly_amount, alert_below_amount)"
-        " SELECT app.id, p.id, 50, 10 FROM app, ai_providers p WHERE p.name = 'openai' RETURNING id)"
-        " INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount)"
-        " SELECT id, :d, 50, 45 FROM budget",
-        names=list(names),
-        d=TODAY,
     )
 
 
@@ -189,7 +169,7 @@ async def test_a_low_budget_whose_top_ups_then_stop_sends_no_second_email(gatewa
 
 async def test_many_at_once_are_one_email_that_names_20(gateway, gmail, engine):
     await _set_budget(engine, starts_on=NEVER_USED_SINCE)
-    await _add_low_apps(engine, *(f"App {number:02}" for number in range(31)))
+    await add_apps_with_a_budget(engine, [f"App {number:02}" for number in range(31)], starts_on=TODAY)
     await _check(gateway, times=2)
     assert _subjects(gmail) == ["32 budgets need attention"]
     text = gmail.sent[0][1].get_content()
@@ -258,7 +238,7 @@ async def test_a_database_that_fails_around_a_send_loses_no_email(
     monkeypatch.setattr(alert_emails, "_save_mark", fail_once)
     monkeypatch.setattr(alert_emails, "SECONDS_AFTER_A_FAILURE", 0)
     await _spend(engine, 45)
-    await _add_low_apps(engine, "Other")
+    await add_apps_with_a_budget(engine, ["Other"], starts_on=TODAY)
     gmail.error = OSError("no network")
     with pytest.raises(OSError, match="database is gone"):
         await _check(gateway)
@@ -297,7 +277,7 @@ async def test_a_top_up_while_the_email_is_sent(gateway, gmail, engine, alert, e
 async def test_marking_one_budget_does_not_hold_up_another(gateway, gmail, engine, app_key):
     """While the mark of one budget waits for its lock, a request on the other is answered."""
     await _spend(engine, 45)
-    await _add_low_apps(engine, "Other")
+    await add_apps_with_a_budget(engine, ["Other"], starts_on=TODAY)
     async with engine.connect() as holder:
         await holder.exec_driver_sql("SELECT 1 FROM budgets WHERE id = 2 FOR UPDATE")
         checking = asyncio.create_task(_check(gateway))

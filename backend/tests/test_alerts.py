@@ -1,12 +1,12 @@
 """Tasks 88 and 168: what's wrong now, for the notification center."""
 from datetime import date, timedelta
-from decimal import Decimal
 
 import pytest
 
 from app.core.errors import LIMIT_REASONS
 from tests.helpers import (
     StoppedClock,
+    add_apps_with_a_budget,
     add_unusable_key,
     another_browser,
     local,
@@ -15,6 +15,7 @@ from tests.helpers import (
     run_sql,
     running_gateway,
     send,
+    set_one_budget,
     sign_up,
     viewer_of,
 )
@@ -84,19 +85,8 @@ STOPPED = {
 }
 
 
-async def _set_budget(engine, *, monthly=50, alert=None, months=((TODAY, 0),)):
-    """The app's one budget, with only these months: each (the day it starts, what was spent of its $50)."""
-    await run_sql(
-        engine, "UPDATE budgets SET monthly_amount = :m, alert_below_amount = :a WHERE id = 1", m=monthly, a=alert
-    )
-    await run_sql(engine, "DELETE FROM budget_months WHERE budget_id = 1")
-    for starts_on, spent in months:
-        await run_sql(
-            engine,
-            "INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount) VALUES (1, :d, 50, :s)",
-            d=starts_on,
-            s=Decimal(spent),
-        )
+async def _set_budget(engine, *, months=((TODAY, 0),), **amounts):
+    await set_one_budget(engine, months, **amounts)
 
 
 async def _kinds(browser):
@@ -208,18 +198,7 @@ async def test_a_deleted_app_has_no_alerts(admin, engine, month, kind):
 
 
 async def _add_apps(engine, *names, starts_on=TODAY, spent=45):
-    """Apps with one budget each, with $50 a month and an alert at $10."""
-    await run_sql(
-        engine,
-        "WITH app AS (INSERT INTO apps (name) SELECT unnest(CAST(:names AS text[])) RETURNING id),"
-        " budget AS (INSERT INTO budgets (app_id, ai_provider_id, monthly_amount, alert_below_amount)"
-        " SELECT app.id, p.id, 50, 10 FROM app, ai_providers p WHERE p.name = 'openai' RETURNING id)"
-        " INSERT INTO budget_months (budget_id, month_starts_on, added_amount, spent_amount)"
-        " SELECT id, :d, 50, :s FROM budget",
-        names=list(names),
-        d=starts_on,
-        s=spent,
-    )
+    await add_apps_with_a_budget(engine, names, starts_on=starts_on, spent=spent)
 
 
 async def test_low_budgets_come_first_then_stopped_ones_each_by_name(admin, engine):

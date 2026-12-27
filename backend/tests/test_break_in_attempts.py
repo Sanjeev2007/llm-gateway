@@ -2,7 +2,6 @@
 import asyncio
 import http.client
 
-import httpx
 import pytest
 
 from app.core import tries_count
@@ -11,6 +10,7 @@ from app.services import key_check, logins
 from app.services.key_check import KeyLookup
 from scripts.seed import seed
 from tests.helpers import (
+    another_browser,
     log_in,
     queries_of,
     query_rows,
@@ -63,8 +63,7 @@ async def client(engine, key_secret, seconds):
 @pytest.fixture
 async def elsewhere(client):
     """Someone at another address."""
-    transport = httpx.ASGITransport(app=client.app, client=("10.0.0.2", 1234))
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as browser:
+    async with another_browser(client, "10.0.0.2") as browser:
         yield browser
 
 

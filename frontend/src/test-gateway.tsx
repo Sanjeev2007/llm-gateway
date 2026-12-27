@@ -90,6 +90,13 @@ export function held() {
 
 export const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+/** Hide the tab or show it, as the browser says it. */
+export async function setHidden(hidden: boolean) {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await pass();
+}
+
 /** jsdom lays nothing out, so how wide a box is on the screen has to be said. */
 export const widthIs = (width: number) => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
 
