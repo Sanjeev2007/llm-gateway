@@ -210,35 +210,36 @@
   /* A long conversation scrolls inside its card. */
   & .messages {
     display: grid;
-    gap: 12px;
+    gap: 16px;
     max-height: calc(100vh - 120px);
     overflow: auto;
   }
 
   & .role {
     display: block;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
     color: var(--faint);
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 600;
     text-transform: capitalize;
   }
 
   & .codebox {
-    padding: 12px;
+    padding: 12px 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg2);
     box-shadow: var(--sunk);
     font-family: var(--mono);
-    font-size: 13px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 1.65;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   /* A long reply scrolls inside its box, so that the cost stays in sight under it. */
   & .reply {
-    max-height: 320px;
+    max-height: 360px;
     overflow: auto;
   }
 
@@ -290,5 +291,26 @@
     & :is(.card-h, .card-b) {
       padding-inline: 8px;
     }
+  }
+}
+
+/* Long texts are hard to read on the theme's near-black. So here the quieter words and the lines are lighter, and a
+   text stands on a dark grey. Only colours and the code font's weight, which makes no letter wider: nothing jumps
+   when the theme changes. */
+html.dark .request-page {
+  --muted: #c4c4c4;
+  --faint: #b8b8b8;
+  --border: #2e2e2e;
+  --track: #1c1c1c;
+
+  & .role {
+    color: #d6d6d6;
+  }
+
+  & .codebox {
+    border-color: #3d3d3d;
+    background: #1c1c1c;
+    box-shadow: none;
+    font-weight: 450;
   }
 }
