@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from server import (
+    DEFAULT_MODEL_TIMEOUT_SECONDS,
     GATEWAY_TIMEOUT_SECONDS,
     SYSTEM_PROMPT,
     Settings,
@@ -198,6 +199,33 @@ async def test_each_piece_of_the_reply_is_a_line_for_the_page():
     assert lines_of(response) == [{"words": "How "}, {"words": "often?"}, {"done": True}]
 
 
+@pytest.mark.parametrize(
+    ("model", "backup"),
+    [
+        ("gpt-6-luna", "OpenAI"),
+        ("claude-haiku-5-5", "Anthropic"),
+        ("northwind-2", "Northwind AI"),
+        ("new-1", "new-1"),
+    ],
+)
+async def test_the_page_is_told_which_backup_answered_once_the_question_is_complete(model: str, backup: str):
+    reply = gateway_stream(piece(content="How often?") | {"model": model}, "[DONE]")
+    reply.headers["X-Answered-By-Backup"] = "true"
+    async with running_survey_app(lambda _req: reply) as client:
+        response = await client.post("/next-question", json={"turns": ONE_TURN})
+
+    assert lines_of(response) == [{"words": "How often?"}, {"done": True, "backup": backup}]
+
+
+async def test_a_backups_reply_that_breaks_off_only_tells_the_error():
+    reply = gateway_stream(piece(content="How "))
+    reply.headers["X-Answered-By-Backup"] = "true"
+    async with running_survey_app(lambda _req: reply) as client:
+        response = await client.post("/next-question", json={"turns": ONE_TURN})
+
+    assert [list(line) for line in lines_of(response)] == [["words"], ["error"]]
+
+
 async def test_a_reply_that_breaks_off_ends_with_the_reason_and_the_request_id():
     error = {"error": {"type": "provider_failed", "message": f"provider failed {TEST_KEY}", "request_id": REQUEST_ID}}
     async with running_survey_app(lambda _req: gateway_stream(piece(content="How "), error)) as client:
@@ -369,6 +397,48 @@ async def test_the_gateways_default_sends_no_model(body: dict):
 
     assert response.status_code == 200
     assert list(sent[0]) == ["messages", "stream"]
+
+
+async def test_the_page_is_told_the_gateways_default_as_it_is_now():
+    asked: list[httpx.Request] = []
+
+    def stand_in_gateway(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(200, json={"model": "gpt-6-luna" if len(asked) == 1 else "northwind-1"})
+
+    async with running_survey_app(stand_in_gateway) as client:
+        await client.get("/")
+        assert asked == []  # the page doesn't wait for it
+        first, after_a_change = await client.get("/default-model"), await client.get("/default-model")
+
+    assert (first.json(), after_a_change.json()) == ({"model": "gpt-6-luna"}, {"model": "northwind-1"})
+    assert str(asked[0].url) == "http://gateway.test/v1/default-model"
+    assert asked[0].headers["Authorization"] == f"Bearer {TEST_KEY}"
+    assert set(asked[0].extensions["timeout"].values()) == {DEFAULT_MODEL_TIMEOUT_SECONDS}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.ConnectError("Connection refused"),
+        httpx.ReadTimeout("too slow"),
+        httpx.Response(401, json={"error": {"type": "invalid_key", "message": f"invalid key {TEST_KEY}"}}),
+        httpx.Response(404, json={"detail": "Not Found"}),  # a gateway from before this address
+        httpx.Response(200, text="<html>not the gateway</html>"),
+        httpx.Response(200, json=["not the gateway"]),
+        httpx.Response(200, json={"model": None}),
+    ],
+)
+async def test_a_default_that_is_not_known_is_none_and_no_error(answer: httpx.Response | httpx.HTTPError):
+    def stand_in_gateway(_request: httpx.Request) -> httpx.Response:
+        if isinstance(answer, httpx.HTTPError):
+            raise answer
+        return answer
+
+    async with running_survey_app(stand_in_gateway) as client:
+        response = await client.get("/default-model")
+
+    assert (response.status_code, response.json()) == (200, {"model": None})
 
 
 @pytest.mark.parametrize("model", ["gpt-6.3-astra", None, 1, ["northwind-1"]])

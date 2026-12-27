@@ -31,7 +31,7 @@ from app.routers import providers as providers_router
 from app.services import ai_providers, crash_recovery
 from app.services.alert_emails import AlertEmails
 from app.services.emails import Emails
-from app.services.gateway import handle_chat
+from app.services.gateway import handle_chat, tell_default_model
 from app.services.key_check import KeyLookup
 from app.services.providers import build_providers
 from app.services.providers.base import Provider
@@ -101,6 +101,20 @@ async def _close(app: FastAPI) -> None:
     for provider in app.state.providers.values():
         await provider.close()
     await app.state.engine.dispose()
+
+
+def _add_addresses_for_apps(app: FastAPI) -> None:
+    """What the apps call, each with its key."""
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request):
+        return await handle_chat(
+            app, await request.body(), request.headers.get("authorization"), request.client.host
+        )
+
+    @app.get("/v1/default-model")
+    async def default_model(request: Request):
+        return await tell_default_model(app, request.headers.get("authorization"), request.client.host)
 
 
 def create_app(
@@ -174,12 +188,7 @@ def create_app(
             "database": "ok" if db_ok else "down",
         }
 
-    @app.post("/v1/chat/completions")
-    async def chat_completions(request: Request):
-        return await handle_chat(
-            app, await request.body(), request.headers.get("authorization"), request.client.host
-        )
-
+    _add_addresses_for_apps(app)
     dashboard_errors.add_error_answers(app)
     app.include_router(login.router)
     # These have their own role check, which doesn't count as using the dashboard.

@@ -104,7 +104,8 @@ async def test_nothing_is_sent_while_it_is_down_and_the_next_request_after_it_wo
         # Also a request that would be refused: that can't be saved either.
         answers = [await send(client, app_key), await send(client, "gw_made_up"), await post_chat(client, app_key)]
         assert time.monotonic() - started < 5
-        assert [(answer.status_code, answer.json()) for answer in answers] == [(503, {"error": DOWN})] * 3
+        answers.append(await client.get("/v1/default-model", headers={"Authorization": f"Bearer {app_key}"}))
+        assert [(answer.status_code, answer.json()) for answer in answers] == [(503, {"error": DOWN})] * 4
         assert northwind.called is False
 
         await database.start()

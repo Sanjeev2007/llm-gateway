@@ -15,7 +15,7 @@ from app.core.db import is_database_down
 from app.core.errors import GatewayError, bad_request, cut_off, database_down, provider_failed
 from app.core.settings import ModelConfig
 from app.models import App
-from app.schemas.chat_format import ChatRequest, StreamFormat, format_reply, parse_chat_request
+from app.schemas.chat_format import ChatRequest, StreamFormat, backup_header, format_reply, parse_chat_request
 from app.services.budgets import (
     Reservation,
     lock_budgets,
@@ -282,12 +282,15 @@ async def _answer(state: State, raw_body: bytes, authorization: str | None, addr
 
     replying = _reply_to(state, request, first)
     if request.listener:
-        stream_format = StreamFormat(request.code, sent_at, request.chat.include_usage)
+        stream_format = StreamFormat(request.code, sent_at, request.chat.model, request.chat.include_usage)
         return StreamedReply(replying, request.listener, stream_format, state.running_streams)
     try:
-        return JSONResponse(format_reply(request.code, sent_at, await replying))
+        result = await replying
     except GatewayError as error:
         return error.to_response(request.code)
+    return JSONResponse(
+        format_reply(request.code, sent_at, result), headers=backup_header(request.chat.model, result.model)
+    )
 
 
 async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, address: str) -> Response:
@@ -297,3 +300,15 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, 
             return await _answer(app.state, raw_body, authorization, address)
     except GatewayError as error:
         return error.to_response()  # nothing was saved, so there's no request ID
+
+
+async def tell_default_model(app: FastAPI, authorization: str | None, address: str) -> Response:
+    """Which model the app's requests get that name none. Its key is checked as for a chat, but nothing is saved: it
+    isn't a request to an AI."""
+    try:
+        with _database_needed():
+            key = await app.state.key_lookup.find(key_from_header(authorization), address)
+        check_key(key)
+    except GatewayError as error:
+        return error.to_response()
+    return JSONResponse({"model": key.default_model})

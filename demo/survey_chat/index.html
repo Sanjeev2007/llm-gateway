@@ -107,6 +107,12 @@
       content: " …";
     }
 
+    .answered-by {
+      margin: -6px 0 0 4px;
+      font-size: 12px;
+      color: #64748b;
+    }
+
     .error-box {
       border: 1px solid #fecaca;
       background: #fef2f2;
@@ -242,6 +248,16 @@
       gap: 8px;
     }
 
+    /* On a small phone a long name is cut, and the page doesn't get wider. */
+    .model-btn {
+      min-width: 0;
+    }
+
+    .model-btn .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .model-btn:disabled {
       color: #94a3b8;
       cursor: not-allowed;
@@ -287,6 +303,14 @@
     .model-option:hover,
     .model-option:focus-visible {
       background: #f1f5f9;
+    }
+
+    .default-model {
+      color: #475569;
+    }
+
+    .model-btn:disabled .default-model {
+      color: inherit;
     }
 
     .model-menu .model-option[aria-pressed="true"]::after {
@@ -411,12 +435,15 @@
     const modelSearchEl = document.getElementById("model-search");
     const modelNoneEl = document.getElementById("model-none");
     const modelOptions = [...document.querySelectorAll(".model-option")];
+    const defaultOption = modelOptions[0];
+    const defaultModelEl = defaultOption.querySelector(".default-model");
 
     let turns = [];
     let currentQuestion = FIRST_QUESTION;
     let isWaiting = false;
     let hasError = false;
     let model = ""; // empty: the gateway's default. The server marks the one to start with
+    let timesDefaultAsked = 0;
 
     function scrollDown() {
       window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
@@ -431,6 +458,15 @@
       return bubble;
     }
 
+    // Under the question and not in it: the question is sent back to the AI.
+    function addBackupNote(provider) {
+      const note = document.createElement("p");
+      note.className = "answered-by";
+      note.textContent = "Answered by the backup, " + provider;
+      chatEl.appendChild(note);
+      scrollDown();
+    }
+
     function setControlsDisabled(disabled) {
       answerInputEl.disabled = disabled;
       sendBtn.disabled = disabled;
@@ -442,6 +478,21 @@
       model = option.dataset.model;
       for (const other of modelOptions) other.setAttribute("aria-pressed", String(other === option));
       modelBtn.replaceChildren(...option.cloneNode(true).childNodes);
+    }
+
+    // The page never waits for this. Without an answer only "Gateway's default" shows.
+    async function showDefaultModel() {
+      const time = ++timesDefaultAsked;
+      let name = null;
+      try {
+        name = (await (await fetch("/default-model")).json()).model;
+      } catch (_error) {
+        // No name then.
+      }
+      if (time !== timesDefaultAsked) return; // asked again since, so this one may be old
+      defaultModelEl.textContent = name ? " · " + name : "";
+      if (model === "") pickModel(defaultOption); // it's on the button too
+      filterModels();
     }
 
     function filterModels() {
@@ -459,6 +510,7 @@
         modelSearchEl.value = "";
         filterModels();
         modelSearchEl.focus();
+        showDefaultModel(); // it may have been changed in the dashboard
       }
     }
 
@@ -488,19 +540,18 @@
       errorDetailEl.hidden = true;
     }
 
-    // Puts the words in the bubble as they come. Gives the error, if there was one.
+    // Puts the words in the bubble as they come. Gives the last line: that it's done, or the error.
     async function showWords(response, bubble) {
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let question = "";
       let rest = "";
       while (true) {
         const { done, value } = await reader.read();
-        if (done) return { message: "The question broke off, try again" };
+        if (done) return { error: { message: "The question broke off, try again" } };
         const lines = (rest + value).split("\n");
         rest = lines.pop();
         for (const line of lines.map((text) => JSON.parse(text))) {
-          if (line.done) return null;
-          if (line.error) return line.error;
+          if (line.done || line.error) return line;
           question += line.words;
           bubble.textContent = question;
           bubble.classList.remove("bubble-waiting");
@@ -518,17 +569,19 @@
       const bubble = addBubble("…", "bubble-question bubble-waiting");
       chatEl.setAttribute("aria-busy", "true"); // a screen reader reads the question once, when it's complete
 
-      let error = { message: "AI is unavailable, try again" };
+      let end = { error: { message: "AI is unavailable, try again" } };
       try {
         const response = await fetch("/next-question", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ turns, model }),
         });
-        error = response.ok ? await showWords(response, bubble) : (await response.json()).error;
+        end = response.ok ? await showWords(response, bubble) : await response.json();
       } catch (_networkError) {
         // Shown below.
       }
+      const { error, backup } = end;
+      if (backup) addBackupNote(backup);
       chatEl.removeAttribute("aria-busy");
       isWaiting = false;
 
@@ -636,6 +689,7 @@
     });
 
     pickModel(modelOptions.find((option) => option.getAttribute("aria-pressed") === "true"));
+    showDefaultModel();
     startSurvey();
   </script>
 </body>

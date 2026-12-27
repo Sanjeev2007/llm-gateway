@@ -29,6 +29,7 @@ FASTAPIS_OWN_PAGES = ("/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json
 NOT_THE_DASHBOARD = {
     ("GET", "/health"),  # says only whether the gateway and its database are up
     ("POST", "/v1/chat/completions"),  # for the apps, which show their key instead
+    ("GET", "/v1/default-model"),  # for the apps too
 } | {(method, path) for method in ("GET", "HEAD") for path in FASTAPIS_OWN_PAGES}
 OPEN_WITHOUT_A_LOGIN = {
     ("POST", "/api/sign-up"),  # nobody has an account before it

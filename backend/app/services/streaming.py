@@ -12,7 +12,7 @@ from starlette.types import Message, Receive, Scope, Send
 
 from app.core.errors import GatewayError, cut_off, internal_error
 from app.models import APP_HUNG_UP, GATEWAY_STOPPED
-from app.schemas.chat_format import StreamFormat
+from app.schemas.chat_format import StreamFormat, backup_header
 from app.services.providers.base import Listener, ProviderResult
 
 log = logging.getLogger(__name__)
@@ -64,10 +64,10 @@ class StreamedReply(Response):
             if first_words is None and self._error:
                 await self._error.to_response(self._format.request_code)(scope, receive, send_in_time)
                 return
+            # From the first word on, no other model can take over: so it's known who answers.
+            headers = {"Cache-Control": "no-cache"} | backup_header(self._format.asked, self._listener.model)
             # After a hang-up this goes on to the end, and the server drops what's sent.
-            events = StreamingResponse(
-                self._events(first_words), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
-            )
+            events = StreamingResponse(self._events(first_words), media_type="text/event-stream", headers=headers)
             await events.stream_response(send_in_time)
         except TimeoutError:
             log.warning("%s: the app stopped reading its reply", self._format.request_code)

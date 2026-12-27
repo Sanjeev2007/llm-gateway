@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.settings import SettingsError, load_settings
+from app.services.key_check import WRONG_KEYS_ALLOWED
 from app.services.providers import build_providers
 from app.services.providers.base import ProviderChunk
 from tests.helpers import (
@@ -48,6 +49,10 @@ async def _pick(browser, model, app_id=1):
 
 async def _ask(browser, **body):
     return await post_chat(browser, browser.key, json=NO_MODEL | body)
+
+
+async def _ask_for_the_default(browser, key):
+    return await browser.get("/v1/default-model", headers={"Authorization": f"Bearer {key}"} if key else {})
 
 
 async def test_the_audit_has_the_time_the_change_was_made_not_asked_for(admin, engine):
@@ -295,3 +300,49 @@ def test_an_older_settings_file_without_a_default_still_works(tmp_path):
 def test_a_default_that_is_no_model_stops_the_start(tmp_path):
     with pytest.raises(SettingsError, match="default_model 'gpt-9' is not in the models list"):
         load_settings(write_settings_file(tmp_path, default_model="gpt-9"))
+
+
+# --- Task 173: an app can ask which model its default is ---
+
+
+async def test_an_app_is_told_its_default_as_it_is_now_and_nothing_is_saved(admin, engine):
+    first = await _ask_for_the_default(admin, admin.key)
+    await _pick(admin, "northwind-1")
+    after_the_change = await _ask_for_the_default(admin, admin.key)
+
+    assert (first.status_code, first.json()) == (200, {"model": "gpt-6-luna"})
+    assert after_the_change.json() == {"model": "northwind-1"}
+    assert await query_rows(engine, "SELECT 1 FROM requests") == []
+
+
+async def test_asking_for_the_default_counts_for_no_limit(admin, engine):
+    await run_sql(engine, "UPDATE apps SET max_requests_per_minute = 1")
+    assert [(await _ask_for_the_default(admin, admin.key)).status_code for _ in range(3)] == [200] * 3
+    assert (await send(admin, admin.key)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("change", "key", "refusal"),
+    [
+        (None, None, (401, "invalid_key", "invalid key")),
+        (None, "gw_made_up", (401, "invalid_key", "invalid key")),
+        ("UPDATE gateway_keys SET is_cancelled = true", "", (401, "key_cancelled", "key cancelled")),
+        ("UPDATE apps SET is_deleted = true", "", (401, "app_deleted", "app deleted")),
+    ],
+)
+async def test_a_key_that_does_not_work_is_refused_as_for_a_chat(admin, engine, change, key, refusal):
+    if change:
+        await run_sql(engine, change)
+        key = admin.key
+    assert refusal_of(await _ask_for_the_default(admin, key)) == refusal
+    assert refusal_of(await send(admin, key)) == refusal
+
+
+async def test_made_up_keys_count_for_the_flood_protection_here_too(admin):
+    for _ in range(WRONG_KEYS_ALLOWED):
+        await _ask_for_the_default(admin, "gw_made_up")
+
+    too_many = (429, "too_many_wrong_keys", "too many wrong keys, try again later")
+    assert refusal_of(await _ask_for_the_default(admin, "gw_made_up")) == too_many
+    assert refusal_of(await send(admin, "gw_made_up")) == too_many  # one count for both
+    assert (await _ask_for_the_default(admin, admin.key)).status_code == 200
