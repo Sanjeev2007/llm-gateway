@@ -100,4 +100,7 @@ class RequestCheck(HasDates, Base):
     ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     is_passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
 
-    __table_args__ = (Index("request_checks_request", "request_id"),)
+    __table_args__ = (
+        Index("request_checks_request", "request_id"),
+        Index("request_checks_request_attempt", "request_attempt_id"),  # for deleting tries
+    )
