@@ -52,11 +52,12 @@ DEMO_APPS = {
         "developers": [("Priya Nair", "priya@example.com"), ("Tom Hale", "tom@example.com")],
         "budgets": {"openai": BUDGET, "anthropic": BUDGET, "northwind": BUDGET},
     },
-    # The flood script's app: fewer a minute, so that its 50 at once are refused. Money only at Northwind, so that
-    # nothing it sends can cost real money at a backup.
+    # The flood script's app: as few a minute as can run at once, so that once the first 5 of its 50 are let through, all
+    # others are refused. With more, one that finds a free place can be the newest, and the Live map doesn't call the app
+    # blocked. Money only at Northwind, so that nothing it sends can cost real money at a backup.
     "Report builder": {
         "key_name": "REPORT_BUILDER_KEY",
-        "limits": {"max_requests_per_minute": 20, "max_tokens_per_minute": 20_000},
+        "limits": {"max_requests_per_minute": 5, "max_tokens_per_minute": 20_000},
         "developers": [("Maria Lopez", "maria@example.com")],
         "budgets": {"openai": NO_BUDGET, "anthropic": NO_BUDGET, "northwind": BUDGET},
     },

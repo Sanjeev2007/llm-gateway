@@ -8,6 +8,7 @@ from app.core.dashboard_errors import DashboardError
 from app.core.settings import load_settings
 from app.models import Base
 from scripts.demo_data import DEMO_APPS, DemoError, set_up_demo
+from scripts.flood import flood
 from scripts.seed import seed
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import query_rows, run_sql, running_gateway, send, sign_up, write_settings_file
@@ -46,7 +47,7 @@ async def test_an_empty_copy_gets_both_apps_and_demo_prices(engine, admin, files
     done = await run(engine, files)
 
     assert await query_rows(engine, "SELECT name, max_requests_per_minute FROM apps ORDER BY id") == [
-        ("Survey chat", 60), ("Report builder", 20),
+        ("Survey chat", 60), ("Report builder", 5),
     ]
     assert await query_rows(
         engine,
@@ -69,6 +70,17 @@ async def test_an_empty_copy_gets_both_apps_and_demo_prices(engine, admin, files
     for name in ("GATEWAY_KEY", "REPORT_BUILDER_KEY"):
         assert (await send(admin, env[name])).status_code == 200
         assert env[name] not in "\n".join(done)
+
+
+async def test_after_the_flood_report_builder_is_blocked_on_the_live_map(engine, admin, files):
+    await run(engine, files)
+
+    lines = await flood(admin, dotenv_values(files[1])["REPORT_BUILDER_KEY"])
+
+    assert lines[1:3] == ["Answered: 5", "Refused: 45"]
+    apps = (await admin.get("/api/live-map")).json()["apps"]
+    blocked = {app["name"]: app["blocked"] for app in apps}
+    assert blocked["Report builder"] == "too many requests: requests per minute"
 
 
 async def test_a_second_run_changes_nothing(engine, admin, files):
