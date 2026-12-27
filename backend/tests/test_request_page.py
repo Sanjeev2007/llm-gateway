@@ -26,7 +26,7 @@ from tests.helpers import (
     sign_up,
 )
 from tests.test_budget_reserve import HoldingProvider
-from tests.test_next_try import fails
+from tests.test_next_try import fails, leaves_no_money_for_a_retry, reserve_of
 from tests.test_requests_page import SENT_AT, add_request, attempt, listed, prompt_for
 
 
@@ -396,6 +396,22 @@ async def test_a_backup_without_budget_ends_at_the_reserve_and_says_why(app_key)
 
     refused = ("reserve", None, False, "no budget for OpenAI")
     assert told(steps) == LET_THROUGH + tried("northwind", "Northwind AI went silent") + [refused]
+
+
+@pytest.mark.parametrize("backup_pays", [True, False])
+async def test_a_retry_that_cannot_be_paid_says_so_at_its_own_reserve(engine, app_key, backup_pays):
+    await run_sql(engine, "UPDATE budget_months SET added_amount = :one", one=reserve_of("northwind-1"))
+    if backup_pays:
+        await add_budget(engine, "openai")
+    northwind = leaves_no_money_for_a_retry(engine, "half a reply")
+    async with gateway_with(northwind=northwind, openai=answers_with(1, 1)) as client:
+        await send(client, app_key)
+        steps = await steps_of_the_newest(client)
+
+    failed = "Northwind AI had a small hiccup" + (", tried OpenAI" if backup_pays else "")
+    unpaid = ("reserve", "northwind", False, "not enough left to try Northwind AI again")
+    backup = tried("openai") if backup_pays else [("reserve", None, False, "no budget for OpenAI")]
+    assert told(steps) == LET_THROUGH + tried("northwind", failed) + [unpaid] + backup
 
 
 async def test_a_blocked_requests_steps_end_at_the_check_that_blocked_it(client, engine, app_key):
