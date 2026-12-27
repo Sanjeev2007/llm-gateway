@@ -10,9 +10,9 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.dashboard_errors import out_of_date
+from app.core.dashboard_errors import bad_request, out_of_date
 from app.core.key_lock import derived_secret
-from app.core.passwords import hash_password
+from app.core.passwords import hash_password, password_matches
 from app.models import DashboardUser
 from app.services.emails import Emails
 from app.services.people import change_password
@@ -75,11 +75,15 @@ async def _person_of(session: AsyncSession, token: str, now: datetime, *, lock: 
 async def set_password(
     session_factory: async_sessionmaker[AsyncSession], token: str, password: str, now: datetime
 ) -> str:
-    """The person of this link gets a new password, and all their logins end. Gives their username."""
+    """The person of this link gets a new password, not the one they have, and all their logins end. Gives their
+    username."""
     # Before the slow hashing, or made-up links could keep the gateway busy.
     async with session_factory() as session:
-        await _person_of(session, token, now)
-    password_hash = await hash_password(password)  # slow, so before the lock
+        person = await _person_of(session, token, now)
+    # Both are slow, so before the lock. The link still works after this refusal.
+    if await password_matches(password, person.password_hash):
+        raise bad_request("That's your current password. Choose a new one.")
+    password_hash = await hash_password(password)
     async with session_factory() as session, session.begin():
         # Asked again under the lock: of two clicks at the same moment, the second finds the password changed.
         person = await _person_of(session, token, now, lock=True)

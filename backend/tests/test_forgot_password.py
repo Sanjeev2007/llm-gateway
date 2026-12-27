@@ -185,6 +185,16 @@ async def test_the_fourth_from_one_address_is_told_to_wait_whoever_it_is_for(cli
 # --- The new password ---
 
 
+async def test_the_current_password_is_refused_and_the_link_still_works(client, gmail):
+    token = await _token(client, gmail)
+    refused = await _set_new(client, token, PASSWORD)
+    assert refusal_of(refused) == (400, "bad_request", "That's your current password. Choose a new one.")
+    assert await _still_has_the_old_password(client)
+
+    assert (await _set_new(client, token)).status_code == 200
+    assert refusal_of(await log_in(client, "Mia")) == WRONG
+
+
 async def test_the_link_sets_a_new_password_and_the_old_one_no_longer_works(client, gmail):
     answer = await _set_new(client, await _token(client, gmail))
 
@@ -260,9 +270,8 @@ async def test_too_short_a_password_is_refused_and_the_link_still_works(client, 
 
 async def test_a_second_time_is_refused_even_with_the_same_password(client, gmail):
     token = await _token(client, gmail)
-    await _set_new(client, token, PASSWORD)  # the password it already was
+    assert (await _set_new(client, token)).status_code == 200
     assert refusal_of(await _set_new(client, token)) == NO_LONGER_WORKS
-    assert await _still_has_the_old_password(client)
 
 
 async def test_of_two_clicks_at_the_same_moment_one_counts(client, engine, gmail):
