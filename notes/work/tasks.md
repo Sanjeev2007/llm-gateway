@@ -1411,7 +1411,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 
 ## Stage Z: What my Phase 2 test found
 
-> Asked for on 27 Dec, while I tested Phase 2. **I said go on 27 Dec: Survey chat first (173, 174), so that I can test it while the rest is built.** How it works: `notes/design/system/15-what-my-phase-2-test-found-tasks-173-181.md`. The order: `notes/work/implementation-plan-phase-2-test-findings.md`. No table changes.
+> Asked for on 27 Dec, while I tested Phase 2. **Merged into `main` on 27 Dec (PR 36).** I said go on 27 Dec: **Survey chat first (173, 174), so that I can test it while the rest is built.** How it works: `notes/design/system/15-what-my-phase-2-test-found-tasks-173-181.md`. The order: `notes/work/implementation-plan-phase-2-test-findings.md`. No table changes.
 
 **173. Survey chat shows which model the default is** ✔ built 27 Dec, on `phase-2`
 - Build: in the model list and on its button, "Gateway's default" has the model beside it, like "Gateway's default · gpt-6-luna". The gateway gets a small address where an app asks for its default with its own key.

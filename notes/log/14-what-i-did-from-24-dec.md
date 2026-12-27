@@ -115,6 +115,8 @@
 - Tested Phase 2 by hand and found 12 things, from hard-to-read prompts in the dark theme to a chat that doesn't say when the backup answered. First had them only noted, then built.
 - Asked for a sound for new alerts.
 - Made a Gmail app password and tried the "forgot password" email with it: it came and the link worked. Found that my old password was accepted as the new one, and had that refused.
+- Put a login code for admins off until after Phase 2.
+- Had Phase 2 merged into `main` with my own message, and with proof in the pull request (PR 36).
 
 ## What the AI built in that time
 
