@@ -223,8 +223,9 @@ def _attempt(attempt: RequestAttempt, provider: str, settings: Settings) -> dict
 
 def _why_it_went_on(attempt: RequestAttempt, provider: str, next_provider: str | None) -> str:
     """What happened to a failed try, and what was tried after it, if anything."""
-    # Old failed tries have no kind.
-    why = f"{provider_label(provider)} {WHAT_HAPPENED.get(attempt.failure_kind, 'failed')}"
+    if attempt.failure_kind is None:  # not the provider's failure: the app hung up, or the gateway was stopped
+        return attempt.error_message
+    why = f"{provider_label(provider)} {WHAT_HAPPENED[attempt.failure_kind]}"
     if next_provider is None:
         return why
     return f"{why}, tried {'it again' if next_provider == provider else provider_label(next_provider)}"

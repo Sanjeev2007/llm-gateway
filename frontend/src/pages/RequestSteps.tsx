@@ -94,7 +94,7 @@ function Step({ row: { state, name, note, from, ms }, total }: { row: Row; total
 /** Most checks take less than a millisecond. */
 const duration = (ms: number | null) => (ms === 0 ? "<1 ms" : formatTook(ms));
 
-function rowsOf({ app, sent_at, status, reason, took_ms, steps }: RequestDetails): Row[] {
+function rowsOf({ app, sent_at, status, reason, reply, took_ms, steps }: RequestDetails): Row[] {
   const arrived = Date.parse(sent_at);
   const after = (step: RequestStep) => Date.parse(step.started_at) - arrived;
   const rows: Row[] = [{ state: "ok", name: "Received", note: `from ${app?.name ?? "an unknown app"}` }];
@@ -126,7 +126,9 @@ function rowsOf({ app, sent_at, status, reason, took_ms, steps }: RequestDetails
   } else {
     // A refusal with no failed check, such as a bad request, has no other row that says why.
     const unsaid = status === "refused" && steps.every((step) => step.passed !== false);
-    rows.push({ state: "bad", name: "Reply", note: unsaid ? `no reply: ${reason}` : "no reply" });
+    // A streamed reply that broke off is saved as far as it got.
+    const noReply = reply ? "only part of it" : "no reply";
+    rows.push({ state: "bad", name: "Reply", note: unsaid ? `no reply: ${reason}` : noReply });
   }
   return rows;
 }
