@@ -298,6 +298,8 @@ The answer is in OpenAI's format, and the request is at the top of the Requests 
 
 A request without `model` gets the app's default model, set on the app's page. It starts as `gpt-6-luna` (`default_model` in `settings.yaml`), which is OpenAI's and costs real money. `GET /v1/default-model`, with the app's key, says which model it is.
 
+If the backup answered, because the asked provider failed or is marked down, the reply has the header `X-Answered-By-Backup: true`.
+
 **Real providers:** add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env`, restart the gateway, and give the app a budget for them in the dashboard. To see costs fill budgets quickly, set `price_list: demo` in `settings.yaml`.
 
 **Careful with the fake provider then:** the backup of `northwind-1` is `gpt-6-luna`. With an OpenAI key and an OpenAI budget for the app, a failure you set at Northwind AI goes on to OpenAI and costs real money.

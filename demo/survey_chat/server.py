@@ -27,9 +27,13 @@ MAX_ANSWER_LENGTH = 2000
 GATEWAY_TIMEOUT_SECONDS = 75.0
 DEFAULT_MODEL_TIMEOUT_SECONDS = 3.0  # for the name of the default, which the page works without
 REQUIRED_SETTINGS = ("GATEWAY_URL", "GATEWAY_KEY")
-# The icon before a model in the page's list, by how its name starts: a letter and the provider. A name that fits none
-# has no icon, as a made-up model that's listed to show the gateway's refusal.
-PROVIDER_ICONS = {"gpt-": ("O", "openai"), "claude-": ("A", "anthropic"), "northwind-": ("N", "northwind")}
+# A model's provider, by how the model's name starts: the letter and the colour of its icon in the page's list, and its
+# name. A model that fits none has no icon, as a made-up one that's listed to show the gateway's refusal.
+PROVIDERS = {
+    "gpt-": ("O", "openai", "OpenAI"),
+    "claude-": ("A", "anthropic", "Anthropic"),
+    "northwind-": ("N", "northwind", "Northwind AI"),
+}
 
 UNAVAILABLE_MESSAGE = "AI is unavailable, try again"
 BROKE_OFF_MESSAGE = "The question broke off, try again"
@@ -140,8 +144,13 @@ def build_gateway_payload(model: str, turns: list[SurveyTurn]) -> dict[str, obje
     return chosen | {"messages": messages}
 
 
+def _provider_of(model: str) -> tuple[str, str, str]:
+    """As in PROVIDERS. For a model that fits none, its own name stands for the provider's."""
+    return next((provider for start, provider in PROVIDERS.items() if model.startswith(start)), ("", "", model))
+
+
 def _model_option(model: str, name: str, picked: str) -> str:
-    letter, provider = next((icon for start, icon in PROVIDER_ICONS.items() if model.startswith(start)), ("", ""))
+    letter, provider, _ = _provider_of(model)
     icon = f'<span class="icon {provider}" aria-hidden="true">{letter}</span>' if provider else ""
     fake = '<span class="fake">Fake</span>' if provider == "northwind" else ""
     default = "" if model else '<span class="default-model"></span>'  # the page asks which one it is, and fills it in
@@ -209,17 +218,19 @@ async def _ask_default_model(client: httpx.AsyncClient, settings: Settings) -> s
 
 
 async def _question_lines(response: httpx.Response, gateway_key: str) -> AsyncIterator[str]:
-    """The gateway's pieces as lines for the page: {"words"} for each, then {"done"} or {"error"}."""
+    """The gateway's pieces as lines for the page: {"words"} for each, then {"done"} or {"error"}. With {"done"}
+    comes the "backup" that answered, if it was one."""
 
     def line(**content: object) -> str:
         return _scrub_key(json.dumps(content), gateway_key) + "\n"
 
-    has_words, reason, request_id = False, None, None
+    is_backup = response.headers.get("X-Answered-By-Backup") == "true"
+    has_words, model, reason, request_id = False, "", None, None
     try:
         async for event in response.aiter_lines():
             data = event.removeprefix("data: ")
             if data == "[DONE]" and has_words:
-                yield line(done=True)
+                yield line(done=True, **({"backup": _provider_of(model)[2]} if is_backup else {}))
                 return
             if not data.startswith("{"):
                 continue
@@ -227,6 +238,7 @@ async def _question_lines(response: httpx.Response, gateway_key: str) -> AsyncIt
             if error := piece.get("error"):
                 reason, request_id = _text_in(error.get("message")), _text_in(error.get("request_id"))
                 break
+            model = piece["model"]
             for choice in piece["choices"]:
                 if words := choice["delta"].get("content"):
                     has_words = has_words or not words.isspace()

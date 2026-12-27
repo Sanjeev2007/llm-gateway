@@ -20,6 +20,7 @@ from tests.helpers import (
     budget_money,
     make_settings,
     mark_down,
+    post_chat,
     query_rows,
     refusal_of,
     run_sql,
@@ -97,6 +98,30 @@ async def test_a_retry_comes_half_a_second_after_the_failure(engine, app_key, mo
     [(failed_at,), _] = await query_rows(engine, "SELECT ended_at FROM request_attempts ORDER BY id")
     [_, (retried_at,)] = await query_rows(engine, "SELECT created_at FROM request_attempts ORDER BY id")
     assert timedelta(seconds=0.5) <= retried_at - failed_at < timedelta(seconds=5)
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_only_a_reply_of_the_backup_says_so_in_a_header(engine, app_key, stream):
+    """Task 174. A second try at the asked provider is no backup, and a provider that's marked down isn't even tried."""
+    await add_budget(engine, "openai")
+    await add_budget(engine, "anthropic")
+    northwind = TakesTurns(answers_with(1, 1), fails(), answers_with(1, 1), fails("silent"))
+    openai, anthropic = answers_with(1, 1), answers_with(1, 1)
+    no_model = {"messages": HI, "stream": stream}  # the app's default is OpenAI's
+    async with running_gateway(
+        providers={"northwind": northwind, "openai": openai, "anthropic": anthropic}
+    ) as client:
+        asked = await send(client, app_key, stream=stream)
+        retry = await send(client, app_key, stream=stream)
+        backup = await send(client, app_key, stream=stream)
+        default = await post_chat(client, app_key, json=no_model)
+        await mark_down(client, "openai")
+        marked_down = await post_chat(client, app_key, json=no_model)
+
+    answers = [asked, retry, backup, default, marked_down]
+    assert [answer.status_code for answer in answers] == [200] * 5
+    said = [answer.headers.get("X-Answered-By-Backup") for answer in answers]
+    assert said == [None, None, "true", None, "true"]
 
 
 async def test_nobody_can_take_a_retrys_money_in_between(engine, app_key):

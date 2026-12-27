@@ -99,6 +99,12 @@ def _usage(result: ProviderResult) -> dict:
     }
 
 
+def backup_header(asked: ModelConfig, answered_by: str) -> dict[str, str]:
+    """Tells the app that the backup answered, not the model it asked for or its default. The app can't know that by
+    itself: its default may have changed since its last request."""
+    return {} if answered_by == asked.name else {"X-Answered-By-Backup": "true"}
+
+
 def format_reply(request_code: str, sent_at: datetime, result: ProviderResult) -> dict:
     return {
         "id": request_code,
@@ -122,6 +128,7 @@ class StreamFormat:
 
     request_code: str
     sent_at: datetime
+    asked: ModelConfig
     include_usage: bool
 
     def _piece(self, model: str, choices: list[dict], usage: dict | None = None) -> bytes:
