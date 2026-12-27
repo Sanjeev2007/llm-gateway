@@ -802,6 +802,11 @@ export function getRequest(requestId: string) {
   return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
 }
 
+// The key it was sent with, also if that was cancelled since. Each call is saved as a look.
+export function showRequestKey(requestId: string) {
+  return callGateway<{ key: string }>("POST", `/api/requests/${encodeURIComponent(requestId)}/key/show`);
+}
+
 // Without a provider: all of them.
 const usageQuery = (timeframe: Timeframe, provider?: Provider, model?: string) =>
   new URLSearchParams({ ...timeframe, ...pickedProvider(provider, model) });

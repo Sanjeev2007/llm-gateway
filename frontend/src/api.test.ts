@@ -33,6 +33,7 @@ import {
   setFakeMode,
   setPassword,
   showKey,
+  showRequestKey,
   unblockPerson,
   whoAmI,
 } from "./api";
@@ -175,6 +176,7 @@ describe("The calls for apps, providers and requests", () => {
     ["GET", "/api/requests?before=a_1%26b", () => getRequests("", "a_1&b")],
     ["GET", "/api/requests?search=50%25+%26+off&before=a", () => getRequests("50% & off", "a")],
     ["GET", "/api/requests/a%2Fb%3Fc", () => getRequest("a/b?c")],
+    ["POST", "/api/requests/a%2Fb/key/show", () => showRequestKey("a/b")],
     ["GET", "/api/apps/3%2Fkey%3F", () => getApp("3/key?")],
   ])("asks %s %s", async (method, path, call, body) => {
     const fetchSpy = answerWith(Response.json({}));

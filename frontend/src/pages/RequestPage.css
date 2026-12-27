@@ -67,7 +67,7 @@
       }
     }
 
-    & .copy {
+    & .small {
       flex: none;
       height: 28px;
       padding: 0 6px;

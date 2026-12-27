@@ -1,5 +1,5 @@
-// Tasks 66 and 80: one request's page, inside the whole app with a stand-in gateway.
-import { fireEvent, screen, within } from "@testing-library/react";
+// Tasks 66, 80, 176 and 177: one request's page, inside the whole app with a stand-in gateway.
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestDetails, RequestPart, RequestStep } from "../api";
 import {
@@ -15,6 +15,7 @@ import {
   held,
   open,
   pass,
+  popUps,
   press,
   refused,
   unreachable,
@@ -145,7 +146,7 @@ describe("A request's page", () => {
 
     expect(whereAmI()).toHaveTextContent(`Requests/${ID}`);
     expect(fact("App")).toEqual(["Survey chat"]);
-    expect(fact("Key")).toEqual(["gw_8f3k…"]);
+    expect(fact("Key")).toEqual(["gw_8f3k…Show key"]);
     expect(fact("Time")).toEqual(["23 Dec 2026, 14:58:00", "2 min ago"]);
     expect(fact("Status")).toEqual(["Done"]);
     expect(fact("Answered by")).toEqual(["OpenAI", "gpt-6-luna"]);
@@ -316,7 +317,7 @@ describe("A request's page", () => {
     await openRequest({ app: { id: 2, name: "Old pilot app", deleted: true }, key_cancelled: true });
 
     expect(fact("App")).toEqual(["Old pilot appDeleted"]);
-    expect(fact("Key")).toEqual(["gw_8f3k…", "cancelled"]);
+    expect(fact("Key")).toEqual(["gw_8f3k…Show key", "cancelled"]);
     // A deleted app's page is still there.
     expect(screen.getByRole("link", { name: "Old pilot app" })).toHaveAttribute("href", "/apps/2");
   });
@@ -398,10 +399,11 @@ describe("A request's page", () => {
     expect(screen.queryByText("Copied")).not.toBeInTheDocument();
   });
 
-  it("is the same for a viewer", async () => {
+  it("is the same for a viewer, but without the button for the key", async () => {
     await openRequest({}, VIEWER);
 
     expect(fact("App")).toEqual(["Survey chat"]);
+    expect(fact("Key")).toEqual(["gw_8f3k…"]);
     expect(screen.getByRole("button", { name: "Copy request ID" })).toBeInTheDocument();
   });
 
@@ -470,6 +472,62 @@ const stepRows = () =>
     .map((row) => [row.querySelector(".what")!.textContent, row.querySelector(".ms")!.textContent]);
 
 const bars = () => [...document.querySelectorAll<HTMLElement>(".steps .track")].map((track) => track.firstElementChild);
+
+describe("The key of a request", () => {
+  const FULL_KEY = "gw_8f3kQ2mZ7xVbN4tRcW9a";
+  const SHOW = `/api/requests/${ID}/key/show`;
+
+  function openWith(shown: Reply, more: Partial<RequestDetails> = {}) {
+    const fetch = request({
+      [`/api/requests/${ID}`]: [answer(details(more))],
+      "/api/requests": [answer({ price_list: "demo", more: false, requests: [] })],
+      [SHOW]: [shown],
+    });
+    return open(`/requests/${ID}`).then(() => fetch);
+  }
+
+  it("is shown in full by a click, also a cancelled one, and hidden by another", async () => {
+    const fetch = await openWith(answer({ key: FULL_KEY }), { key_cancelled: true });
+    expect(callsTo(fetch, SHOW)).toHaveLength(0);
+
+    await press("Show key");
+
+    expect(fact("Key")).toEqual([`${FULL_KEY}Hide key`, "cancelled"]);
+    expect(popUps()).toHaveTextContent("Key shown · this look is saved in the audit");
+
+    await press("Hide key");
+
+    expect(fact("Key")).toEqual(["gw_8f3k…Show key", "cancelled"]);
+    expect(callsTo(fetch, SHOW)).toHaveLength(1);
+  });
+
+  it("is hidden again after leaving the page", async () => {
+    await openWith(answer({ key: FULL_KEY }));
+    await press("Show key");
+
+    await followInMenu("Requests");
+    expect(screen.queryByText(FULL_KEY)).not.toBeInTheDocument();
+    act(() => window.history.back());
+    await pass(100);
+
+    expect(fact("Key")).toEqual(["gw_8f3k…Show key"]);
+  });
+
+  it("stays hidden when the gateway refuses, which is said", async () => {
+    await openWith(refused(500, "key_unreadable", "This key can't be shown"), { key_start: null });
+
+    await press("Show key");
+
+    expect(popUps()).toHaveTextContent("This key can't be shown");
+    expect(fact("Key")).toEqual(["—Show key"]);
+  });
+
+  it("has no button when the key is unknown", async () => {
+    await openRequest({ ...nothingCharged, app: null, key_start: null, status: "refused", reason: "invalid key" });
+
+    expect(screen.queryByRole("button", { name: "Show key" })).not.toBeInTheDocument();
+  });
+});
 
 describe("A request's steps", () => {
   it("are listed in order, each passed, with how long it took", async () => {
