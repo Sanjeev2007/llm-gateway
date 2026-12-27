@@ -14,6 +14,17 @@ import { useList } from "../shared/useList";
 import { useLoad } from "../shared/useLoad";
 import "./AuditPage.css";
 
+// Each kind's colour. The fake provider's stays grey: nothing real changed.
+const KIND_TONES: Record<string, string> = {
+  Budget: "ok",
+  "Key looked at": "warn",
+  "Outage switch": "bad",
+  Person: "blue",
+  App: "violet",
+  Developer: "teal",
+  Key: "pink",
+};
+
 const DESCRIPTION = "Who did what and when. Kept forever.";
 
 export default function AuditPage() {
@@ -162,7 +173,7 @@ function Records({ records, none }: { records: AuditRecord[]; none: string }) {
             <td className="muted">{formatWhen(record.when)}</td>
             <td>{record.who ?? <span className="faint">gateway</span>}</td>
             <td>
-              <span className="pill">{record.kind}</span>
+              <span className={`pill ${KIND_TONES[record.kind] ?? ""}`}>{record.kind}</span>
             </td>
             <td>{record.what}</td>
             <td>

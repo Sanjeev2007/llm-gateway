@@ -1,7 +1,15 @@
 import { Button } from "@ui-sdk/react/button";
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { getRequest, type Amounts, type RequestDetails, type RequestPart } from "../api";
+import {
+  getRequest,
+  showRequestKey,
+  type Amounts,
+  type FailureKind,
+  type Me,
+  type RequestDetails,
+  type RequestPart,
+} from "../api";
 import Icon, { COPY_SHAPE } from "../Icon";
 import { DemoTag } from "../shared/DemoTag";
 import { formatCount } from "../shared/formatCount";
@@ -15,14 +23,17 @@ import { PROVIDER_LABELS } from "../shared/providers";
 import { formatTook, StatusPills } from "../shared/requestLooks";
 import { TableBox } from "../shared/TableBox";
 import { Unreachable } from "../shared/Unreachable";
+import { useAct, type Act } from "../shared/useAct";
 import { useLoad } from "../shared/useLoad";
 import "./RequestPage.css";
+import { RequestSteps } from "./RequestSteps";
 
 // Opened as /requests/survey-chat_20261223_101500_8f3k
-export default function RequestPage() {
+export default function RequestPage({ role }: { role: Me["role"] }) {
   const { requestId = "" } = useParams();
   const load = useCallback(() => getRequest(requestId), [requestId]);
   const [page, reload] = useLoad(load);
+  const act = useAct(() => {}, reload); // a look at the key changes nothing here
 
   // Any 404: an address like /requests/a%2Fb reaches no address of the gateway's, so it has no refusal of ours.
   if (page.state === "failed" && page.error.status === 404) {
@@ -37,17 +48,24 @@ export default function RequestPage() {
         </>
       )}
       {page.state === "failed" && <Unreachable onTryAgain={reload} />}
-      {page.state === "loaded" && <Details request={page.data} />}
+      {page.state === "loaded" && <Details request={page.data} isAdmin={role === "admin"} act={act} />}
     </div>
   );
 }
 
-function Details({ request }: { request: RequestDetails }) {
+interface DetailsProps {
+  request: RequestDetails;
+  isAdmin: boolean;
+  act: Act;
+}
+
+function Details({ request, isAdmin, act }: DetailsProps) {
   return (
     <>
       <PageHead inner title={request.request_id} />
       {request.demo_cost !== null && <DemoTag />}
-      <Facts request={request} />
+      <Facts request={request} isAdmin={isAdmin} act={act} />
+      <RequestSteps request={request} />
       <div className="two-col">
         <div className="card section">
           <div className="card-h">
@@ -73,9 +91,10 @@ function Details({ request }: { request: RequestDetails }) {
   );
 }
 
-function Facts({ request }: { request: RequestDetails }) {
+function Facts({ request, isAdmin, act }: DetailsProps) {
   const { request_id: id, app, status, demo_cost, real_cost, parts } = request;
   const [answeredBy, model] = whoAnswered(request);
+  const last = parts[parts.length - 1];
 
   async function copy() {
     try {
@@ -104,26 +123,19 @@ function Facts({ request }: { request: RequestDetails }) {
     <div className="card section facts">
       <Fact label="Request ID">
         <span className="rid">{id}</span>
-        <Button className="copy" aria-label="Copy request ID" title="Copy ID" onClick={copy}>
+        <Button className="small" aria-label="Copy request ID" title="Copy ID" onClick={copy}>
           <Icon>{COPY_SHAPE}</Icon>
         </Button>
       </Fact>
       <Fact label="App">
         {app ? (
-          <Link className="to-app" to={`/apps/${app.id}`}>
-            <span>{app.name}</span>
-            <Icon>
-              <path d="M7 17 17 7M8 7h9v9" />
-            </Icon>
-          </Link>
+          <PageLink to={`/apps/${app.id}`}>{app.name}</PageLink>
         ) : (
           <span className="faint">unknown key</span>
         )}
-        {app?.deleted && <span className="pill">Deleted</span>}
+        {app?.deleted && <span className="pill bad">Deleted</span>}
       </Fact>
-      <Fact label="Key" note={request.key_cancelled ? "cancelled" : undefined}>
-        {request.key_start ?? (app ? "—" : "Not recognised")}
-      </Fact>
+      <Key request={request} isAdmin={isAdmin} act={act} />
       <Fact label="Time" note={formatAgo(request.sent_at)}>
         {formatFullTime(request.sent_at)}
       </Fact>
@@ -131,7 +143,12 @@ function Facts({ request }: { request: RequestDetails }) {
         <StatusPills status={status} backup={request.backup} />
       </Fact>
       <Fact label="Answered by" note={model}>
-        {answeredBy}
+        {/* To all of the provider, not only its model. */}
+        {status === "done" && last ? (
+          <PageLink to={`/usage?provider=${last.provider}`}>{answeredBy}</PageLink>
+        ) : (
+          answeredBy
+        )}
       </Fact>
       <Fact label="Took" note={status === "started" ? "still running" : undefined}>
         {formatTook(request.took_ms)}
@@ -154,16 +171,50 @@ function Fact({ label, note, children }: { label: string; note?: string | null; 
   );
 }
 
-/** The provider and, under it, the model that answered. */
-function whoAnswered({ parts, status }: RequestDetails): [string, string?] {
+/** The key it was sent with: its start, or all of it while an admin looks. An unknown key was never saved. */
+function Key({ request: { request_id, app, key_start, key_cancelled }, isAdmin, act }: DetailsProps) {
+  const [full, setFull] = useState<string>();
+
+  const show = () =>
+    act(async () => setFull((await showRequestKey(request_id)).key), "Key shown · this look is saved in the audit");
+
+  return (
+    <Fact label="Key" note={key_cancelled ? "cancelled" : undefined}>
+      <span>{full ?? key_start ?? (app ? "—" : "Not recognised")}</span>
+      {isAdmin && app && (
+        <Button className="small" onClick={full ? () => setFull(undefined) : show}>
+          {full ? "Hide key" : "Show key"}
+        </Button>
+      )}
+    </Fact>
+  );
+}
+
+/** A fact's value that opens the page it's about. */
+function PageLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link className="to-page" to={to}>
+      <span>{children}</span>
+      <Icon>
+        <path d="M7 17 17 7M8 7h9v9" />
+      </Icon>
+    </Link>
+  );
+}
+
+/** The provider and, under it, the model that answered. A request that named no model says so there. */
+function whoAnswered({ parts, status, default_model }: RequestDetails): [string, string?] {
+  const byDefault = default_model ? `default · ${default_model}` : undefined;
+  // What happened when nobody answered, after the default if the request got it.
+  const nobody = (what: string) => (byDefault ? `${byDefault} · ${what}` : what);
   const last = parts[parts.length - 1];
-  if (!last) return ["No provider", "stopped before one was called"];
+  if (!last) return ["No provider", nobody("stopped before one was called")];
   if (status === "failed") {
     const tried = [...new Set(parts.map((part) => PROVIDER_LABELS[part.provider]))];
-    return ["Nobody", `${tried.join(" and ")} ${tried.length > 1 ? "were" : "was"} tried`];
+    return ["Nobody", nobody(`${tried.join(" and ")} ${tried.length > 1 ? "were" : "was"} tried`)];
   }
   const provider = PROVIDER_LABELS[last.provider];
-  return [status === "started" ? `Waiting for ${provider}` : provider, last.model ?? undefined];
+  return [status === "started" ? `Waiting for ${provider}` : provider, byDefault ?? last.model ?? undefined];
 }
 
 // Why it was refused or failed, and why the backup was used.
@@ -242,7 +293,7 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
             </tr>
           )}
           {request.parts.map((part, index) => (
-            <Part key={index} part={part} demo={demo} columns={columns} />
+            <Part key={index} part={part} next={request.parts[index + 1]} demo={demo} columns={columns} />
           ))}
         </tbody>
       </TableBox>
@@ -250,8 +301,15 @@ function TokensAndCost({ request }: { request: RequestDetails }) {
   );
 }
 
-// One try at a provider: what happened, then its tokens and costs if it used any.
-function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; columns: number }) {
+interface PartProps {
+  part: RequestPart;
+  next?: RequestPart; // the try after it
+  demo: boolean;
+  columns: number;
+}
+
+// One try at a provider: what happened and what came next, then its tokens and costs if it used any.
+function Part({ part, next, demo, columns }: PartProps) {
   const lines: [string, Amounts][] = [
     ["Input", part.input],
     ["Output", part.output],
@@ -266,6 +324,12 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
             {part.model && ` · ${part.model}`}
           </b>
           <span className="faint">{whatHappened(part)}</span>
+          {next && (
+            <span>
+              {PROVIDER_LABELS[part.provider]} failed, tried{" "}
+              {next.provider === part.provider ? "it again" : PROVIDER_LABELS[next.provider]}
+            </span>
+          )}
         </td>
       </tr>
       {!!part.total.tokens &&
@@ -281,9 +345,19 @@ function Part({ part, demo, columns }: { part: RequestPart; demo: boolean; colum
   );
 }
 
-function whatHappened({ running, error, total }: RequestPart) {
+const KIND_WORDS: Record<FailureKind, string> = {
+  hiccup: "Small hiccup",
+  too_fast: "Too many requests",
+  out_of_money: "Out of money",
+  written_wrong: "Written wrong",
+  silent: "Gone silent",
+  key_refused: "Our key was refused",
+};
+
+function whatHappened({ running, failure_kind, error, total }: RequestPart) {
   if (running) return "still running, cost not known yet";
-  const ending = error ?? "reply complete";
+  const kind = failure_kind ? `${KIND_WORDS[failure_kind]} · ` : "";
+  const ending = kind + (error ?? "reply complete");
   if (total.tokens === null) return `${ending}: tokens and cost not known`;
   return total.tokens ? ending : `${ending}: no tokens, nothing charged`;
 }

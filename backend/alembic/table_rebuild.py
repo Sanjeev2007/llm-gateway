@@ -46,7 +46,12 @@ def copy_rows(old: str, new: str, columns: dict[str, str]) -> None:
 
     Stops the migration if a row is missing. Then moves the counter for new ids past the highest one.
     """
+    # Otherwise the new table's trigger would set a copied `modified_at` back to `created_at`.
+    if "modified_at" in columns:
+        op.execute(f"ALTER TABLE {new} DISABLE TRIGGER set_modified_at")
     op.execute(f"INSERT INTO {new} ({', '.join(columns)}) SELECT {', '.join(columns.values())} FROM {OLD}.{old} AS old")
+    if "modified_at" in columns:
+        op.execute(f"ALTER TABLE {new} ENABLE TRIGGER set_modified_at")
 
     before, after = (
         op.get_bind().scalar(sa.text(f"SELECT count(*) FROM {table}")) for table in (f"{OLD}.{old}", new)

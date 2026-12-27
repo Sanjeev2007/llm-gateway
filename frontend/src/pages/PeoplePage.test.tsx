@@ -57,9 +57,27 @@ describe("the People page", () => {
     expect(row("People", /asha/)).toHaveTextContent("asha@example.comApprovedAdmin");
     expect(row("People", /old\.sam/)).toHaveTextContent("sam@example.comRemovedViewer");
     expect(row("People", /old\.sam/)).toHaveClass("faint");
+    expect(list("People").getByText("Approved")).toHaveClass("pill", "ok");
+    expect(list("People").getByText("Admin")).toHaveClass("pill", "violet");
+    expect(list("People").getByText("Viewer")).toHaveClass("pill", "blue");
     expect(row("Blocked", /eve/)).toHaveTextContent(
       `eve@example.comBlockedasha${formatWhen("2026-12-19T08:00:00Z")}`
     );
+  });
+
+  it("asks again when an alert's link is followed on the page", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/people": [answer(ONLY_ME), answer(LISTS)],
+      "/api/alerts": [answer({ alerts: [{ key: "waiting", kind: "waiting", waiting: 1 }], more: 0 })],
+    });
+    await open("/people");
+
+    await press("Notifications, 1 alert");
+    await pass(50);
+    await follow("1 person is waiting For your approval.");
+
+    expect(row("Waiting for approval", /raj/)).toBeInTheDocument();
   });
 
   it("shows a dash for a blocked person the audit says nothing about", async () => {
@@ -118,7 +136,8 @@ describe("the People page", () => {
     await open(address);
 
     expect(heading("Only admins can see people")).toBeInTheDocument();
-    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+    // The bell's alerts are asked on every page.
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me", "/api/alerts"]);
   });
 
   it("says so at once to an admin who is now a viewer, also before the menu knows", async () => {

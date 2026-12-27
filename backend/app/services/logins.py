@@ -5,12 +5,45 @@ import secrets
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.dashboard_errors import logged_out, not_logged_in, still_waiting, wrong_details
+from app.core.dashboard_errors import (
+    DashboardError,
+    logged_out,
+    not_logged_in,
+    still_waiting,
+    too_many_tries,
+    wrong_details,
+)
 from app.core.passwords import password_matches
+from app.core.tries_count import TriesCount
 from app.models import DashboardUser, Login
 
 # Unused for longer than this, a login has ended. At exactly 24 hours it still works.
 UNUSED_TIME_ALLOWED = timedelta(days=1)
+
+
+def without_capitals(name: str) -> str:
+    """A username or email for counting its tries, where capitals don't count."""
+    # As in the database, which makes one letter of each. Python's lower() makes two of "İ", and "İrma" would be
+    # a second count for irma's password.
+    return "".join(letter.lower()[0] for letter in name)
+
+
+def _username_count(username: str) -> tuple[str, str]:
+    return "username", without_capitals(username)
+
+
+def _address_count(address: str) -> tuple[str, str]:
+    return "address", address
+
+
+def forget_wrong_passwords(wrong_passwords: TriesCount, username: str) -> None:
+    """After the right password, or a new one, this username may be tried again. The count of an address stays."""
+    wrong_passwords.clear(_username_count(username))
+
+
+def seconds_address_waits(wrong_passwords: TriesCount, address: str) -> int:
+    """How long nobody can log in from this address, whoever they are. 0: they can."""
+    return wrong_passwords.seconds_left(_address_count(address))
 
 
 def add_login(session: AsyncSession, user_id: int, now: datetime) -> str:
@@ -21,9 +54,37 @@ def add_login(session: AsyncSession, user_id: int, now: datetime) -> str:
 
 
 async def log_in(
+    session_factory: async_sessionmaker[AsyncSession],
+    wrong_passwords: TriesCount,
+    username: str,
+    password: str,
+    address: str,
+    now: datetime,
+) -> tuple[DashboardUser, str]:
+    """Check the username and password, then add a login. Gives the person and their cookie's secret.
+
+    After too many wrong passwords for this username, or from this address, it's refused without checking any.
+    """
+    names = (_username_count(username), _address_count(address))
+    if seconds := await wrong_passwords.start_check(*names):
+        raise too_many_tries(seconds)
+    is_wrong = False
+    try:
+        logged_in = await _check_and_add_login(session_factory, username, password, now)
+    except DashboardError as refusal:
+        is_wrong = refusal.type == "wrong_details"
+        if not is_wrong:  # they wait for approval, and are only told so with the right password
+            forget_wrong_passwords(wrong_passwords, username)
+        raise
+    finally:
+        wrong_passwords.end_check(*names, is_wrong=is_wrong)
+    forget_wrong_passwords(wrong_passwords, username)
+    return logged_in
+
+
+async def _check_and_add_login(
     session_factory: async_sessionmaker[AsyncSession], username: str, password: str, now: datetime
 ) -> tuple[DashboardUser, str]:
-    """Check the username and password, then add a login. Gives the person and their cookie's secret."""
     async with session_factory() as session:
         found = await session.scalar(
             select(DashboardUser).where(func.lower(DashboardUser.username) == func.lower(username))

@@ -1,20 +1,25 @@
 // The Live map's flow bands: the apps on the left, the gateway in the middle, then the providers, "failed" and
 // "refused". The thicker a band, the more it has of what's measured, requests or money, on one scale for the whole map.
-import { useId, useState, type CSSProperties, type DOMAttributes } from "react";
+import { createPopoverController, PopoverTrigger } from "@ui-sdk/react/popover";
+import { useId, useRef, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import { otherAppsQuery, type AppTraffic, type LiveMap, type MapView, type Measure } from "../api";
 import { appUsageLink } from "../shared/appUsageLink";
 import { counted, formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { formatWholePercent } from "../shared/formatPercent";
-import { MEASURES } from "../shared/measures";
-import { MODE_WORDS, PROVIDER_LABELS } from "../shared/providers";
+import { mapOf, MEASURES } from "../shared/measures";
+import { PROVIDER_LABELS } from "../shared/providers";
 import { toned } from "../shared/metal/tones";
+import type { Act } from "../shared/useAct";
 import { useWidth } from "../shared/useWidth";
 import { ChromeBand, ThreadsBand } from "./live-map/ChromeBand";
-import { BOX_WIDTH, GatewayBox, waistOf } from "./live-map/GatewayBox";
+import { Dots, type Leg, type Route } from "./live-map/Dots";
+import { BOX_WIDTH, GatewayBox, middleOf, waistOf, type Waist } from "./live-map/GatewayBox";
 import { MovingLight } from "./live-map/MovingLight";
+import { ProviderBox, stateOf, type BoxController, type StateWords } from "./live-map/ProviderBox";
 import { HEIGHT, type DrawnBand, type Thread } from "./live-map/shapes";
+import type { Dot } from "./live-map/useNews";
 import { Veil } from "./live-map/Veil";
 import "./live-map/bands.css";
 
@@ -24,6 +29,7 @@ const NARROWEST = 760; // below this the map scrolls sideways
 const TOP = 14; // kept free above and below the apps
 const THINNEST = 2; // so that the band of one request, or of a cent, is still there
 const APP_ROW = { gap: 6, least: 19 }; // a row holds a band and a line of text
+const MOST_APPS = 21; // the 20 biggest and an added one. For each blocked app that joins them the map gets higher
 const END_ROW = { gap: 16, least: 54 }; // a row on the right holds two lines
 const COLOURS = 5; // they repeat, so that neighbours always differ
 const bandColour = (place: number) => `a${(place % COLOURS) + 1}`;
@@ -40,6 +46,7 @@ interface LeftRow extends Amount {
   key: string;
   name: string;
   more: string; // what's said after its amount
+  blocked?: string | null; // why its requests are refused now
   to?: string; // the page a click opens
   added?: boolean;
   threads?: { id: number; value: number }[]; // the other apps, each drawn as a thin band of its own
@@ -50,11 +57,16 @@ interface RightRow extends Amount {
   key: string;
   name: string;
   under: string; // what follows the number
-  state?: { words: string; tone: "up" | "down" | "" }; // a provider's, beside its name
+  state?: StateWords; // a provider's, beside its name
+  provider?: LiveMap["providers"][number]["name"]; // a click on the row opens this provider's box
   bad?: boolean; // red
 }
 
-type Traffic = Pick<LiveMap, "apps" | "other_apps" | "other_apps_amount" | "gateway" | "providers"> & MapView;
+type Traffic = Pick<
+  LiveMap,
+  "apps" | "more_blocked" | "other_apps" | "other_apps_amount" | "gateway" | "providers"
+> &
+  MapView;
 
 function sum(numbers: number[]) {
   return numbers.reduce((total, number) => total + number, 0);
@@ -87,8 +99,9 @@ function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Tra
     key: `app ${app.id}`,
     name: app.name,
     ...numbers(app),
-    to: appUsageLink(app.id, view.timeframe, view.provider),
+    to: appUsageLink(app.id, view.timeframe, view.provider, view.model),
     added: app.id === view.also,
+    blocked: app.blocked,
   }));
   if (other_apps.length) {
     rows.push({
@@ -112,11 +125,6 @@ function leftRows({ apps, other_apps, other_apps_amount, gateway, ...view }: Tra
   return rows;
 }
 
-function stateOf({ mode, is_down }: LiveMap["providers"][number]): RightRow["state"] {
-  if (mode) return { words: `Fake · ${MODE_WORDS[mode]}`, tone: "" };
-  return is_down ? { words: "Down", tone: "down" } : { words: "Up", tone: "up" };
-}
-
 function rightRows({ gateway, providers, measure }: Traffic): RightRow[] {
   const splitsFailed = measure === "requests"; // money is each provider's in one band
   const rows: RightRow[] = providers.map((provider) => ({
@@ -126,6 +134,7 @@ function rightRows({ gateway, providers, measure }: Traffic): RightRow[] {
     // "answered" tells it from the same provider's row of failed ones.
     under: [splitsFailed && provider.failed > 0 && "answered", provider.models.join(", ")].filter(Boolean).join(" · "),
     state: stateOf(provider),
+    provider: provider.name,
   }));
   if (!splitsFailed) return rows;
   for (const { name, label, failed } of providers) {
@@ -157,13 +166,13 @@ function sizes(left: LeftRow[], right: RightRow[], gateway: number, scale: numbe
 // The largest scale at which every row still fits. For requests it's never more than the thinnest band's pixels for
 // one, or a few would be drawn as thick as thousands. A dollar has no such size: a total of $3 fills the map as one of
 // $3,000 does.
-function fittingSizes(left: LeftRow[], right: RightRow[], gateway: number, measure: Measure) {
+function fittingSizes(left: LeftRow[], right: RightRow[], gateway: number, measure: Measure, height: number) {
   let fits = 0;
-  let tooBig = measure === "requests" ? THINNEST : HEIGHT / (gateway || 1);
+  let tooBig = measure === "requests" ? THINNEST : height / (gateway || 1);
   for (let step = 0; step < 40; step++) {
     const scale = (fits + tooBig) / 2;
     const { leftRooms, rightRooms } = sizes(left, right, gateway, scale);
-    if (sum(leftRooms) > HEIGHT - 2 * TOP || sum(rightRooms) > HEIGHT) {
+    if (sum(leftRooms) > height - 2 * TOP || sum(rightRooms) > height) {
       tooBig = scale;
     } else {
       fits = scale;
@@ -174,9 +183,9 @@ function fittingSizes(left: LeftRow[], right: RightRow[], gateway: number, measu
 
 // Where each row of one side is, and where its band meets the gateway. The rows are centred on the map, and their
 // bands are stacked at the gateway in the same order.
-function places(bands: number[], rooms: number[]) {
-  let top = (HEIGHT - sum(rooms)) / 2;
-  let atGateway = (HEIGHT - sum(bands)) / 2;
+function places(bands: number[], rooms: number[], height: number) {
+  let top = (height - sum(rooms)) / 2;
+  let atGateway = (height - sum(bands)) / 2;
   return bands.map((band, i) => {
     const place = { band, room: rooms[i], middle: top + rooms[i] / 2, atGateway };
     top += rooms[i];
@@ -242,11 +251,56 @@ function bandsOnRight(rows: RightRow[], places: Place[], x: Columns, id: string)
   });
 }
 
-const leftNumbers = ({ name, shown, unit, more }: LeftRow) => `${name}: ${shown} ${unit}${more}`;
+type Side<Row> = { rows: Row[]; places: Place[]; bands: DrawnBand[] };
+
+/** A new request's way over the map. What has no row to start from starts in the gateway. */
+function routeOf(
+  { code, wait, app_id, providers, status }: Dot,
+  left: Side<LeftRow>,
+  right: Side<RightRow>,
+  x: Columns,
+  waist: Waist
+): Route {
+  const rowOf = (key: string) => left.rows.findIndex((row) => row.key === key);
+  const own = rowOf(app_id === null ? "unknown" : `app ${app_id}`);
+  const start = own < 0 && app_id !== null ? rowOf("others") : own;
+  const placeOf = (name: string) => right.rows.findIndex((row) => row.provider === name);
+  const called = providers.filter((name) => placeOf(name) >= 0); // with a provider picked, only that one has a row
+  const ends = called.map(placeOf);
+  const atGateway = ({ atGateway, band }: Place) => atGateway + band / 2;
+  const middle = middleOf(waist);
+
+  const from = left.places[start];
+  const first: Leg["way"] = from ? [[x.start, from.middle], [x.gateway, atGateway(from)]] : [];
+  first.push([waist.barFrom, middle]);
+  const ways = ends.map((end): Leg["way"] => [[x.end, right.places[end].middle]]);
+  if (ways.length) {
+    first.push([waist.barTo, middle], [x.gateway + BOX_WIDTH, atGateway(right.places[ends[0]])], ...ways.shift()!);
+  }
+  return {
+    code,
+    wait,
+    colour: left.bands[start]?.colour ?? "band-ok",
+    rows: [left.rows[start]?.key, ...ends.map((end) => right.rows[end].key)].filter((key) => key !== undefined),
+    // Only the last provider can have answered.
+    legs: [first, ...ways].map((way, i) => ({ way, isBad: status !== "done" || called[i] !== providers.at(-1) })),
+  };
+}
+
+const leftNumbers = ({ name, shown, unit, more, blocked }: LeftRow) =>
+  `${name}: ${shown} ${unit}${more}${blocked ? `. Blocked: ${blocked}` : ""}`;
 const rightNumbers = ({ name, under, shown, unit }: RightRow) => `${name}, ${under}: ${shown} ${unit}`;
 
-export function LiveMapBands(traffic: Traffic) {
-  const { gateway, measure, provider } = traffic;
+interface BandsProps {
+  dots: Dot[]; // the new requests to draw
+  onArrived: (code: string) => void; // one of them has
+  onHold: (code: string | null) => void; // the one under the mouse
+  isAdmin: boolean;
+  act: Act;
+}
+
+export function LiveMapBands({ dots, onArrived, onHold, isAdmin, act, ...traffic }: Traffic & BandsProps) {
+  const { apps, more_blocked: moreBlocked, gateway, measure, provider } = traffic;
   // The letters keep their size, and the bands stretch.
   const [box, measured] = useWidth();
   const width = Math.max(measured, NARROWEST);
@@ -254,27 +308,55 @@ export function LiveMapBands(traffic: Traffic) {
   // over another row doesn't lose the focused one.
   const [hovered, setHovered] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [providerBox] = useState<BoxController>(createPopoverController);
   const pointed = hovered ?? focused;
   const id = useId();
 
   const left = leftRows(traffic);
   const right = rightRows(traffic);
   const total = amountOf(measure, gateway);
-  const own = left.slice(0, traffic.apps.length).filter((app) => app.value); // the apps with a band of their own
+  const own = left.slice(0, apps.length).filter((app) => app.value); // the apps with a band of their own
   const biggest = Math.max(0, ...own.map((app) => app.value));
-  const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, total.value, measure);
-  const leftPlaces = places(leftBands, leftRooms);
-  const rightPlaces = places(rightBands, rightRooms);
+  const height = HEIGHT + Math.max(0, apps.length - MOST_APPS) * APP_ROW.least;
+  const { leftBands, leftRooms, rightBands, rightRooms } = fittingSizes(left, right, total.value, measure, height);
+  const leftPlaces = places(leftBands, leftRooms, height);
+  const rightPlaces = places(rightBands, rightRooms, height);
   const x = columns(width);
   const leftDrawn = bandsOnLeft(left, leftPlaces, x, id);
   const rightDrawn = bandsOnRight(right, rightPlaces, x, id);
   // Only what has a band meets the gateway and catches the light.
   const atBox = { left: leftDrawn.filter(hasBand), right: rightDrawn.filter(hasBand) };
-  const waist = waistOf(x.gateway, atBox.left, atBox.right);
+  const waist = waistOf(x.gateway, height, atBox.left, atBox.right);
   const bands = [...atBox.left, ...atBox.right];
-  // The bands' key: with other numbers they're drawn, and animated, anew. The rows stay, with the focus. Where a row
-  // leads to is no number, and it changes with the timeframe.
-  const drawn = JSON.stringify([left, right], (field, value) => (field === "to" ? undefined : value));
+  // The bands' key: a map that was picked is drawn, and animated, anew if its numbers are others. The rows stay, with
+  // the focus. Where a row leads to is no number, and it changes with the timeframe. Nor is an app's block or a
+  // provider's state. A map that's only up to date again keeps its key, so its bands just change.
+  const noNumbers = ["to", "blocked", "state"];
+  const view = JSON.stringify([traffic.timeframe, measure, traffic.also, provider, traffic.model]);
+  const numbers = JSON.stringify([left, right], (field, value) => (noNumbers.includes(field) ? undefined : value));
+  const [opened, setOpened] = useState({ view, drawn: numbers });
+  if (opened.view !== view) setOpened({ view, drawn: numbers });
+  const { drawn } = opened;
+
+  // A dot keeps the way it started on, also when the bands get other numbers meanwhile.
+  const routes = useRef<Route[]>([]);
+  routes.current = dots.map(
+    (dot) =>
+      routes.current.find(({ code }) => code === dot.code) ??
+      routeOf(
+        dot,
+        { rows: left, places: leftPlaces, bands: leftDrawn },
+        { rows: right, places: rightPlaces, bands: rightDrawn },
+        x,
+        waist
+      )
+  );
+  const passed = new Set(routes.current.flatMap((route) => route.rows));
+
+  function pointAtDot(route: Route | null) {
+    onHold(route && route.code);
+    setHovered(route && (route.rows[0] ?? null));
+  }
 
   const now = `, ${formatCount(gateway.refused)} refused, ${formatCount(gateway.running)} running now`;
   const gatewayNumbers = `Gateway: ${total.shown} ${total.unit}${measure === "requests" ? now : ""}`;
@@ -285,7 +367,7 @@ export function LiveMapBands(traffic: Traffic) {
   ]).get(pointed ?? "");
 
   function atRest() {
-    if (!total.value) return MEASURES[measure].none(provider && PROVIDER_LABELS[provider]);
+    if (!total.value) return MEASURES[measure].none(mapOf(measure, provider, traffic.model));
     if (!own.length) return "Point at a band for its numbers.";
     const share = (sum(own.map((app) => app.value)) / total.value) * 100;
     return (
@@ -300,7 +382,10 @@ export function LiveMapBands(traffic: Traffic) {
     onFocus: () => setFocused(key),
     onBlur: () => setFocused(null),
   });
-  const flow = (key: string) => ({ className: `flow toned ${pointed === key ? "hit" : ""}`, ...point(key) });
+  const flow = (key: string) => ({
+    className: `flow toned ${pointed === key ? "hit" : ""} ${passed.has(key) ? "passed" : ""}`,
+    ...point(key),
+  });
   const oneIsPointedAt = Boolean(said) && pointed !== "gateway";
 
   return (
@@ -312,7 +397,7 @@ export function LiveMapBands(traffic: Traffic) {
             // The bands' one sweep: from where the apps' begin to where the providers' end.
             style={{ "--from": `${x.start}px`, "--to": `${x.end}px` } as CSSProperties}
             width={width}
-            height={HEIGHT}
+            height={height}
             role="group"
             aria-label={`${MEASURES[measure].bands} from apps through the gateway to providers`}
           >
@@ -341,13 +426,30 @@ export function LiveMapBands(traffic: Traffic) {
                 width={width}
                 events={flow(row.key)}
                 drawn={drawn}
+                box={providerBox}
+                wordsId={`${id}words${row.key}`}
               />
             ))}
           </svg>
-          <MovingLight key={drawn} bands={bands} waist={waist} />
+          <MovingLight key={drawn} bands={bands} waist={waist} height={height} />
           <Veil boxId={`${id}box`} waist={waist} {...atBox} pointed={pointed} />
+          <Dots
+            routes={routes.current}
+            across={x.end - x.start}
+            height={height}
+            onPoint={pointAtDot}
+            onArrived={onArrived}
+          />
         </div>
+        <ProviderBox
+          controller={providerBox}
+          providers={traffic.providers}
+          wordsId={(name) => `${id}words${name}`}
+          isAdmin={isAdmin}
+          act={act}
+        />
       </div>
+      {moreBlocked > 0 && <p className="map-more">and {counted(moreBlocked, "more blocked app")}</p>}
       <div className="map-say">{said ?? atRest()}</div>
     </>
   );
@@ -374,6 +476,10 @@ function Sweeping({ band }: { band: DrawnBand }) {
   );
 }
 
+// A row has no room for all of "too many requests: requests per minute" or "too many at once, try again", and
+// "over budget: OpenAI" leaves more of it to the app's name than "over budget for OpenAI".
+const shortly = (reason: string) => reason.split(/[:,]/)[0].replace(" for ", ": ");
+
 // `size`: the square root of the row's amount beside the biggest app's, from 0 to 1. With the square root, a
 // small app's name stays easy to read beside a big one's. The other apps together and the unknown keys don't
 // set the scale, or they'd make every app's name small, and they stop at 1.
@@ -397,7 +503,13 @@ function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow
           >
             {row.name}
           </span>
-          {row.added && <span className="pill">Added</span>}
+          {row.blocked ? (
+            <span className="map-blocked" title={`Blocked: ${row.blocked}`}>
+              {shortly(row.blocked)}
+            </span>
+          ) : (
+            row.added && <span className="pill">Added</span>
+          )}
           <span className="map-count" style={{ fontSize: 12.5 + 2.5 * fits }}>
             {row.shown}
           </span>
@@ -417,21 +529,32 @@ function LeftBand({ row, place, x, band, size, events, drawn }: RowProps<LeftRow
   );
 }
 
-function RightBand({ row, place, x, band, width, events, drawn }: RowProps<RightRow> & { width: number }) {
+// A provider's row is also the button of its box.
+function RightBand({
+  row,
+  place,
+  x,
+  band,
+  width,
+  events,
+  drawn,
+  box,
+  wordsId,
+}: RowProps<RightRow> & { width: number; box: BoxController; wordsId: string }) {
   const { middle } = place;
   const second = `${row.shown} · ${row.under}`;
 
-  return (
+  const drawing = (
     <g
       tabIndex={0}
-      role="group"
+      role={row.provider ? "button" : "group"}
       {...events}
       aria-label={[rightNumbers(row), row.state?.words].filter(Boolean).join(". ")}
       style={toned(band.colour)}
     >
       <Sweeping key={drawn} band={band} />
       <foreignObject x={x.end + 14} y={middle - 16} width={width - x.end - 22} height={34}>
-        <div className="map-end">
+        <div className="map-end" id={wordsId}>
           <div>
             <span className={`map-name ${row.bad ? "bad" : ""}`} title={row.name}>
               {row.name}
@@ -445,4 +568,6 @@ function RightBand({ row, place, x, band, width, events, drawn }: RowProps<Right
       </foreignObject>
     </g>
   );
+
+  return row.provider ? <PopoverTrigger controller={box} payload={row.provider} render={drawing} /> : drawing;
 }

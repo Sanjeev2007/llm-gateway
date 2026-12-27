@@ -13,6 +13,7 @@ import {
   open,
   pass,
   press,
+  setHidden,
   unreachable,
 } from "../test-gateway";
 
@@ -22,12 +23,6 @@ const people = () => within(screen.getByRole("navigation", { name: "Pages" })).g
 
 // The test's browser puts a space between the parts of a name, where a real one may not.
 const named = (count: number) => new RegExp(`^People ?, ${count} waiting for approval$`);
-
-async function showTab(hidden: boolean) {
-  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
-  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-  await pass();
-}
 
 fakeTimersForEachTest();
 
@@ -69,9 +64,9 @@ describe("the number of waiting people in the menu", () => {
     const fetch = gateway({ "/api/me": [answer(ADMIN)], [WAITING]: [waiting(1), waiting(4)] });
     await open();
 
-    await showTab(true);
+    await setHidden(true);
     expect(callsTo(fetch, WAITING)).toHaveLength(1);
-    await showTab(false);
+    await setHidden(false);
 
     expect(people()).toHaveAccessibleName(named(4));
   });
@@ -102,7 +97,7 @@ describe("the number of waiting people in the menu", () => {
 
     await pass(60_000);
     await follow("Usage");
-    await showTab(false);
+    await setHidden(false);
 
     expect(callsTo(fetch, WAITING)).toHaveLength(0);
   });

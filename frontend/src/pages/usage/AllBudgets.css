@@ -1,0 +1,34 @@
+/* The bars of all apps. The card's title is styled by usage.css. */
+.all-budgets {
+  & .alert-key {
+    color: var(--muted);
+  }
+
+  /* The bar takes what the names leave. */
+  & .money {
+    width: 100%;
+    min-width: 260px;
+    white-space: normal;
+  }
+
+  & .bar {
+    margin: 4px 0 6px;
+  }
+
+  & p {
+    margin: 0;
+    color: var(--muted);
+
+    & b {
+      color: var(--text);
+    }
+  }
+}
+
+/* In a narrower window the day the money runs out takes two lines, or it'd be cut off. */
+@media (max-width: 1240px) {
+  .all-budgets td.muted {
+    min-width: 180px;
+    white-space: normal;
+  }
+}

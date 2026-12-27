@@ -35,8 +35,27 @@ export const USAGE_TOTAL: UsageTotals = {
   p95_ms: 3860,
 };
 
+const UP = { openai: "up", anthropic: "up", northwind: "up" };
+const NOTHING_NEW = answer({ last: 0, awaited: [], requests: [], blocked: [], providers: UP });
+
 const LANDING_PAGE: Record<string, Reply[]> = {
   "/api/people/waiting": [answer({ waiting: 0 })],
+  "/api/alerts": [answer({ alerts: [], more: 0 })],
+  "/api/models": [
+    answer({
+      models: [
+        { name: "gpt-6-luna", provider: "openai" },
+        { name: "claude-haiku-5-5", provider: "anthropic" },
+        { name: "northwind-1", provider: "northwind" },
+      ],
+      default: "gpt-6-luna",
+    }),
+  ],
+  "/api/usage/budgets?show=12": [answer({ budgets: [], more: false })],
+  "/api/providers": [answer({ providers: [] })],
+  "/api/live-map/headroom": [answer({ apps: [] })],
+  "/api/live-map/news": [NOTHING_NEW],
+  "/api/live-map/news?after=0": [NOTHING_NEW],
   "/api/live-map?measure=budget&timeframe=3-days": [
     answer({
       price_list: "real",
@@ -50,8 +69,8 @@ const LANDING_PAGE: Record<string, Reply[]> = {
 };
 
 // Each address answers with its replies in turn, then repeats the last one. An address written with its
-// method, like "POST /api/apps", has replies of its own. What the landing page and an admin's menu ask for
-// has an answer by itself.
+// method, like "POST /api/apps", has replies of its own. What the landing page, an admin's menu and the Usage
+// page's budgets ask for has an answer by itself.
 export function gateway(replies: Record<string, Reply[]>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     const queue = replies[`${init?.method} ${path}`] ?? replies[String(path)] ?? LANDING_PAGE[String(path)];
@@ -70,6 +89,13 @@ export function held() {
 }
 
 export const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** Hide the tab or show it, as the browser says it. */
+export async function setHidden(hidden: boolean) {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await pass();
+}
 
 /** jsdom lays nothing out, so how wide a box is on the screen has to be said. */
 export const widthIs = (width: number) => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);

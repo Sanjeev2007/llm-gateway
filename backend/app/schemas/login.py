@@ -57,3 +57,12 @@ class SignUpCheck(BaseModel):
 class LogIn(BaseModel):
     username: str
     password: str
+
+
+class ForgotPassword(BaseModel):
+    email: Email
+
+
+class PasswordByLink(BaseModel):
+    token: str
+    password: Password

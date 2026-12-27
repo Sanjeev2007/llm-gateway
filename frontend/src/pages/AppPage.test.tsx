@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { AppDetails, UsageReport, UsageTotals } from "../api";
 import { formatWhen } from "../shared/formatWhen";
 import {
@@ -35,6 +35,7 @@ const PAGE = "/apps/1?tab=settings"; // what an app's page is opened on for ever
 const FULL_KEY = "gw_8f3kQ2mZ7xVbN4tRcW9a";
 const KEY = { id: 4, start: "gw_8f3k…", last_looked_at: null, last_looked_by: null };
 const HIDDEN = `gw_8f3k${"•".repeat(16)}`;
+const DOWN = { key: "provider_down:openai", kind: "provider_down", provider: "openai" };
 const CANCELLED = { id: 3, start: "gw_old1…", cancelled_by: "asha", cancelled_at: "2026-12-20T09:10:00Z" };
 
 const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
@@ -48,6 +49,7 @@ const app = (changes: Partial<AppDetails> = {}): AppDetails => ({
   developers: [],
   budgets: [],
   limits: { requests_per_minute: 60, tokens_per_minute: 60000, max_running: 5 },
+  default_model: "gpt-6-luna",
   ...changes,
 });
 
@@ -172,6 +174,28 @@ describe("an app's page: details", () => {
     expect(callsTo(fetch, `${APP}/delete`)).toHaveLength(1);
     expect(popUps()).toHaveTextContent("App deleted · logged in the audit");
     expect(window.location.pathname).toBe("/apps");
+  });
+
+  it.each([
+    ["a new alert's link leads to another page", answer({ alerts: [DOWN], more: 0 }), "/providers"],
+    ["the login ended", loggedOut, "/"],
+  ])("closes the question unanswered when %s", async (_, nextAlerts, path) => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      "/api/alerts": [answer({ alerts: [], more: 0 }), nextAlerts],
+    });
+    await open(PAGE);
+    await press("Delete app");
+
+    await pass(30_000);
+    const alert = screen.queryByRole("link", { name: /OpenAI is marked down/ });
+    if (alert) fireEvent.click(alert);
+    await pass(500);
+
+    expect(window.location.pathname).toBe(path);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(callsTo(fetch, `${APP}/delete`)).toHaveLength(0);
   });
 
   it("keeps what's typed when the page loads again after another action", async () => {
@@ -628,6 +652,7 @@ const budget = (changes: Partial<AppDetails["budgets"][number]> = {}): AppDetail
   alert_amount: "10.00",
   left: "72.15",
   reserved: "1.10",
+  in_warning: false,
   months: [
     { starts_on: "2026-12-23", added: "50.00", spent: "3.50", ended: false },
     { starts_on: "2026-11-23", added: "50.00", spent: "24.35", ended: true },
@@ -692,6 +717,77 @@ describe("an app's page: budgets", () => {
     expect(screen.queryByText(/Past months/)).not.toBeInTheDocument();
   });
 
+  const warned = (changes: Partial<AppDetails["budgets"][number]>) => budget({ in_warning: true, ...changes });
+  it.each([
+    ["low", warned({ left: "10.00" }), "Low"],
+    // A $0 one gets no new month either, but it hasn't stopped.
+    ["low at $0 a month, its month over", allEnded(warned({ monthly_amount: "0.00", left: "5.00" })), "Low"],
+    ["stopped with money left", allEnded(warned({ left: "50.00" })), "Top-ups stopped"],
+    ["stopped with less left than its alert amount", allEnded(warned({ left: "1.00" })), "Top-ups stopped"],
+    ["stopped with no alert amount", allEnded(warned({ alert_amount: null })), "Top-ups stopped"],
+    ["with no alert", budget({ left: "1.00" }), null],
+  ])("marks a budget that's %s", async (_, one, mark) => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: [one] }))] });
+
+    await open(PAGE);
+
+    expect(document.querySelector(".budgets .pill.warn")?.textContent ?? null).toBe(mark);
+  });
+
+  const LINKS = {
+    budgets: { kind: "low_budget", provider: "openai", left: "1.00", alert_amount: "2.00" },
+    limits: { kind: "app_limited", limit: "max_running" },
+  };
+
+  // The app's page, with one alert about it, and each heading that was scrolled to.
+  async function openWithAlert(part: keyof typeof LINKS, address: string, ...pages: Reply[]) {
+    const scrolled: string[] = [];
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.id);
+    };
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
+    const alert = { key: "a", app: { id: 1, name: "Survey chat" }, ...LINKS[part] };
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: pages,
+      "/api/apps/1/usage?timeframe=1-month": [answer(usage())],
+      "/api/alerts": [answer({ alerts: [alert], more: 0 })],
+    });
+    await open(address);
+    const follow = async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+      await pass(50);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Notifications" })).getByRole("link"));
+      await pass(500);
+    };
+    return { fetch, scrolled, follow };
+  }
+
+  it.each(["budgets", "limits"] as const)("scrolls to the %s when opened at an address that asks for them", async (part) => {
+    const { fetch, scrolled } = await openWithAlert(part, `/apps/1?tab=settings#${part}`, answer(app()));
+
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(1);
+  });
+
+  it.each(["budgets", "limits"] as const)("shows the %s, loaded anew, when an alert's link is followed", async (part) => {
+    const fresh = app({ budgets: [budget({ in_warning: true, left: "1.00", alert_amount: "2.00" })] });
+    const { fetch, scrolled, follow } = await openWithAlert(part, "/apps/1", answer(app()), answer(fresh));
+    expect(screen.getByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
+
+    await follow();
+
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+    expect(scrolled).toEqual([part]);
+    expect(callsTo(fetch, APP)).toHaveLength(2);
+    expect(document.querySelector(".budgets .pill.warn")).toHaveTextContent("Low");
+
+    // Again, on the part it leads to.
+    await follow();
+    expect(scrolled).toEqual([part, part]);
+    expect(callsTo(fetch, APP)).toHaveLength(3);
+  });
+
   it("says once when a new monthly amount counts", async () => {
     gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app({ budgets: BUDGETS }))] });
 
@@ -748,6 +844,27 @@ describe("an app's page: budgets", () => {
 
     expect(box("Anthropic monthly amount")).toHaveValue("80.00");
     expect(save("Budgets")).not.toBeInTheDocument();
+  });
+
+  // "50.00" is forgotten as it's typed, and "50" only as the box is left.
+  it.each(["50.00", "50"])("keeps an undo typed as %s while a new amount was being saved", async (undo) => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app({ budgets: [budget()] })), answer(app({ budgets: [budget({ monthly_amount: "60.00" })] }))],
+      [`${APP}/budgets`]: [saving.reply],
+    });
+    await open(PAGE);
+    type("OpenAI monthly amount", "60");
+    await pressSave("Budgets");
+
+    type("OpenAI monthly amount", undo);
+    fireEvent.blur(box("OpenAI monthly amount"));
+    await saving.release(answer({ budgets: [] }));
+    await pass();
+
+    expect(box("OpenAI monthly amount")).toHaveValue(undo);
+    expect(save("Budgets")).toBeInTheDocument();
   });
 
   it("says in one pop-up that budgets were saved and the page couldn't be loaded again", async () => {
@@ -1218,6 +1335,14 @@ describe("an app's page for a viewer", () => {
     expect(screen.queryByLabelText(/email|Developer/)).not.toBeInTheDocument();
   });
 
+  it("says there's no key without telling them to create one", async () => {
+    gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ key: null }))] });
+
+    await open(PAGE);
+
+    expect(screen.getByText("No key yet. The app can't call the gateway without one.")).toBeInTheDocument();
+  });
+
   it("has the name, the start of the key and the cancelled keys, and nothing to press or type in", async () => {
     const key = { id: 4, start: "gw_8f3k…" };
     gateway({ "/api/me": [answer(VIEWER)], [APP]: [answer(app({ key, cancelled_keys: [CANCELLED] }))] });
@@ -1323,6 +1448,7 @@ const usage = (changes: Partial<UsageTotals> = {}): UsageReport => ({
   price_list: "real",
   step: "day",
   total: { ...TOTAL, ...changes },
+  before: null,
   series: [{ ...TOTAL, ...changes, starts_at: "2026-12-23T00:00:00+05:30" }],
   models: [],
   reasons: [],
@@ -1509,8 +1635,9 @@ describe("an app's page: the two tabs", () => {
     await pickTab("Settings");
 
     expect(heading("Details")).toBeInTheDocument();
-    expect(page.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(page.queryByRole("button")).not.toBeInTheDocument();
+    for (const control of ["textbox", "button", "combobox", "slider"]) {
+      expect(page.queryByRole(control)).not.toBeInTheDocument();
+    }
   });
 
   it("has both tabs for a deleted app", async () => {
@@ -1575,5 +1702,243 @@ describe("an app's page: budget this month", () => {
     expect(heading("No usage in this timeframe")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Timeframe" })).toBeInTheDocument();
     expect(thisMonth("OpenAI")).toContain("$72.15 left");
+  });
+});
+
+describe("an app's page: limits", () => {
+  const LIMITS_PATH = `${APP}/limits`;
+  const saved = { requests_per_minute: 30, tokens_per_minute: 60000, max_running: 5 };
+
+  it("shows the three, says they apply straight away, and has no Save before a change", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+
+    await open(PAGE);
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(box("Tokens per minute")).toHaveValue("60000");
+    expect(box("Most running at once")).toHaveValue("5");
+    expect(screen.getByText("Applies straight away. Requests over a limit are refused.")).toBeInTheDocument();
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("sends only what was changed, says it's saved and shows what the gateway now has", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ limits: { ...saved, max_running: 2 } }))],
+      [LIMITS_PATH]: [answer(saved)],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+
+    expect(bodyOf(fetch, LIMITS_PATH)).toEqual({ requests_per_minute: 30 });
+    expect(popUps()).toHaveTextContent("Limits saved · logged in the audit");
+    expect(box("Requests per minute")).toHaveValue("30");
+    // Another admin's change of a box that wasn't edited shows.
+    expect(box("Most running at once")).toHaveValue("2");
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("has no Save once the saved number is typed back", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    type("Requests per minute", " 60 ");
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+
+  it("keeps an undo that was typed while the change was being saved", async () => {
+    const saving = held();
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(app({ limits: saved }))],
+      [LIMITS_PATH]: [saving.reply],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+    type("Requests per minute", "60");
+    await saving.release(answer(saved));
+
+    expect(box("Requests per minute")).toHaveValue("60");
+    expect(save("Limits")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["0", "must be a whole number, 1 or more"],
+    ["1.5", "must be a whole number, 1 or more"],
+    ["", "must be a whole number, 1 or more"],
+    ["2147483648", "must be at most 2,147,483,647"],
+  ])("says by the box what is wrong with %j, and sends nothing", async (typed, message) => {
+    const fetch = gateway({ "/api/me": [answer(ADMIN)], [APP]: [answer(app())] });
+    await open(PAGE);
+
+    type("Tokens per minute", typed);
+    await pressSave("Limits");
+
+    expect(box("Tokens per minute")).toHaveAccessibleDescription(message);
+    expect(box("Tokens per minute")).toHaveFocus();
+    expect(callsTo(fetch, LIMITS_PATH)).toHaveLength(0);
+  });
+
+  it("pops up what the gateway refuses, and keeps what was typed", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app())],
+      [LIMITS_PATH]: [refused(409, "out_of_date", "This app was deleted")],
+    });
+    await open(PAGE);
+
+    type("Requests per minute", "30");
+    await pressSave("Limits");
+
+    expect(popUps()).toHaveTextContent("This app was deleted");
+    expect(box("Requests per minute")).toHaveValue("30");
+  });
+
+  it.each([
+    ["a viewer", VIEWER, false],
+    ["an admin on a deleted app", ADMIN, true],
+  ])("shows %s the values only", async (_who, me, deleted) => {
+    gateway({ "/api/me": [answer(me)], [APP]: [answer(app({ deleted }))] });
+
+    await open(PAGE);
+
+    expect(inSection("Limits").getByText("60,000")).toBeInTheDocument();
+    expect(inSection("Limits").queryByRole("textbox")).not.toBeInTheDocument();
+    expect(save("Limits")).not.toBeInTheDocument();
+  });
+});
+
+describe("an app's page: default model", () => {
+  const picker = () => screen.getByRole("button", { name: /^Default model: |^Default model$/ });
+  const options = () => screen.getAllByRole("option").map((option) => option.textContent);
+  async function openList() {
+    fireEvent.click(picker());
+    await pass(50);
+  }
+  async function opened(page = app(), me = ADMIN, more: Record<string, Reply[]> = {}) {
+    const fetch = gateway({ "/api/me": [answer(me)], [APP]: [answer(page)], ...more });
+    await open(PAGE);
+    return fetch;
+  }
+
+  it("lists the gateway's models behind their providers' icons, Northwind's as fake", async () => {
+    await opened();
+    expect(picker()).toHaveTextContent("Ogpt-6-luna");
+    expect(save("Default model")).not.toBeInTheDocument();
+
+    await openList();
+
+    expect(options()).toEqual(["Ogpt-6-luna", "Aclaude-haiku-5-5", "Nnorthwind-1Fake"]);
+    expect(screen.getByRole("combobox", { name: "Search models" })).toBeInTheDocument();
+  });
+
+  it("narrows the list to what's typed, a provider's name too", async () => {
+    await opened();
+    await openList();
+
+    fireEvent.input(screen.getByRole("combobox", { name: "Search models" }), { target: { value: "anthro" } });
+    await pass(50);
+
+    expect(options()).toEqual(["Aclaude-haiku-5-5"]);
+  });
+
+  it("saves the model that was picked with the keyboard", async () => {
+    const saved = app({ default_model: "claude-haiku-5-5" });
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [APP]: [answer(app()), answer(saved)],
+      [`${APP}/default-model`]: [answer({ default_model: "claude-haiku-5-5" })],
+    });
+    await open(PAGE);
+    await openList();
+    const box = screen.getByRole("combobox", { name: "Search models" });
+
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await pass(50);
+    expect(picker()).toHaveTextContent("claude-haiku-5-5");
+    await pressSave("Default model");
+
+    expect(bodyOf(fetch, `${APP}/default-model`)).toEqual({ model: "claude-haiku-5-5" });
+    expect(popUps()).toHaveTextContent("Saved · logged in the audit");
+    expect(picker()).toHaveTextContent("claude-haiku-5-5");
+    expect(save("Default model")).not.toBeInTheDocument();
+  });
+
+  async function pickModel(name: RegExp) {
+    Element.prototype.scrollTo = () => {}; // jsdom can't, and the list does it when it opens again
+    await openList();
+    fireEvent.click(screen.getByRole("option", { name }));
+    await pass(50);
+  }
+
+  it("follows another admin's change once the saved model is picked again", async () => {
+    await opened(app(), ADMIN, {
+      [APP]: [answer(app()), answer(app({ default_model: "northwind-1" }))],
+      [`${APP}/limits`]: [answer({})],
+    });
+    await pickModel(/claude/);
+    await pickModel(/luna/);
+
+    type("Requests per minute", "70");
+    await pressSave("Limits"); // which loads the page again
+
+    expect(picker()).toHaveTextContent("northwind-1");
+    expect(save("Default model")).not.toBeInTheDocument();
+  });
+
+  it("keeps the old model picked again while another is being saved", async () => {
+    const saving = held();
+    await opened(app(), ADMIN, {
+      [APP]: [answer(app()), answer(app({ default_model: "claude-haiku-5-5" }))],
+      [`${APP}/default-model`]: [saving.reply],
+    });
+    await pickModel(/claude/);
+    await pressSave("Default model");
+
+    await pickModel(/luna/);
+    await saving.release(answer({ default_model: "claude-haiku-5-5" }));
+    await pass();
+
+    expect(picker()).toHaveTextContent("gpt-6-luna");
+    expect(save("Default model")).toBeInTheDocument();
+  });
+
+  it("marks a default that has left the gateway's settings, and lets another be picked", async () => {
+    await opened(app({ default_model: "gpt-old" }));
+
+    expect(inSection("Default model").getByRole("alert")).toHaveTextContent(
+      "gpt-old is no longer in the gateway's settings. A request that names no model is refused."
+    );
+    expect(picker()).toHaveTextContent("gpt-old");
+    await openList();
+    expect(options()).toHaveLength(3);
+  });
+
+  it("shows a viewer the model, without a list or a button", async () => {
+    await opened(app(), VIEWER);
+
+    expect(inSection("Default model").getByText("gpt-6-luna")).toBeInTheDocument();
+    expect(inSection("Default model").queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("keeps the saved name and offers to try again when the models can't be loaded", async () => {
+    const fetch = await opened(app(), ADMIN, {
+      "/api/models": [unreachable, answer({ models: [{ name: "gpt-6-luna", provider: "openai" }], default: "" })],
+    });
+    expect(inSection("Default model").getByText("gpt-6-luna")).toBeInTheDocument();
+
+    fireEvent.click(inSection("Default model").getByRole("button", { name: "Try again" }));
+    await pass();
+
+    expect(callsTo(fetch, "/api/models")).toHaveLength(2);
+    expect(picker()).toBeInTheDocument();
   });
 });

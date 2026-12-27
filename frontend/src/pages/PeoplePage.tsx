@@ -9,15 +9,15 @@ import { LoadMore } from "../shared/LoadMore";
 import { NameCell } from "../shared/NameCell";
 import { OnlyAdmins } from "../shared/OnlyAdmins";
 import PageHead from "../shared/PageHead";
-import { ROLE_WORDS } from "../shared/roles";
 import { SearchBox } from "../shared/SearchBox";
 import { PEOPLE_FIELDS } from "../shared/searchFields";
-import { StatusPill } from "../shared/StatusPill";
+import { RolePill, StatusPill } from "../shared/StatusPill";
 import { TableBox } from "../shared/TableBox";
 import "../shared/tiles.css";
 import { Unreachable } from "../shared/Unreachable";
 import { useKept } from "../shared/useKept";
 import { useList } from "../shared/useList";
+import { useReloadOnVisit } from "../shared/useReloadOnVisit";
 import "./PeoplePage.css";
 
 type ListName = keyof PeopleLists;
@@ -29,6 +29,7 @@ export default function PeoplePage() {
   const [search, setSearch] = useKept("people search", "");
   const load = useCallback(() => getPeople(search), [search]);
   const { list: page, asking, firstPage, reload, loadMore } = useList(load);
+  useReloadOnVisit(reload);
   // Which lists are open is kept like a search. A heading changes it, and so does a tile.
   const opened = {
     waiting: useKept("people list waiting", true),
@@ -188,7 +189,9 @@ function Lists({ waiting, people, blocked, search, firstPage, more, opened, goin
             <td>
               <StatusPill status={person.status} />
             </td>
-            <td className="muted">{ROLE_WORDS[person.role]}</td>
+            <td>
+              <RolePill role={person.role} />
+            </td>
           </Row>
         ))}
       </List>

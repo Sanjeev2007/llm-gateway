@@ -14,7 +14,7 @@ from app.core.settings import DEMO_PRICE_LIST, SettingsError, load_settings
 from app.models import Budget
 from app.services.budgets import max_request_cost, month_left
 from app.services.providers.base import Provider, ProviderChunk, ProviderError
-from app.services.top_ups import bring_all_budgets_up_to_date, bring_budget_up_to_date
+from app.services.top_ups import bring_budget_up_to_date, bring_due_budgets_up_to_date
 from tests.helpers import FakeProvider, make_settings, running_gateway, send, write_settings_file
 
 
@@ -174,6 +174,15 @@ async def test_two_missed_months_are_both_added_with_carry_over(engine, app_key)
     ]
 
 
+async def test_the_start_of_the_gateway_leaves_budgets_alone_that_are_not_due(engine, app_key, capsys):
+    """Going through 3,000 of them one by one took 2 seconds at every start, on a busy computer 40."""
+    async with engine.begin() as conn:
+        await conn.execute(text("SELECT 1 FROM budgets FOR UPDATE"))  # whoever wants to change one has to wait
+        async with running_gateway():
+            pass
+    assert "could not run" not in capsys.readouterr().err
+
+
 async def test_deleted_app_and_zero_monthly_budget_get_no_top_up(engine, app_key):
     await _set_single_month(engine, starts_on=date(2026, 1, 1), added=Decimal(50), monthly_amount=Decimal(50))
     async with engine.begin() as conn:
@@ -288,7 +297,7 @@ async def test_waiting_request_across_top_up_fails_and_moves_all_reserved_to_new
             if self.calls == 1:
                 first_waiting.set()
                 await release_first.wait()
-                raise ProviderError("upstream 500")
+                raise ProviderError("upstream 400", "written_wrong")  # not tried again
             yield ProviderChunk(text="ok", tokens_in=20, tokens_out=10)
 
     async with running_gateway(settings, providers={"northwind": FailFirstThenSucceed()}) as client:
@@ -302,7 +311,7 @@ async def test_waiting_request_across_top_up_fails_and_moves_all_reserved_to_new
         assert months_mid[1].carried_over_amount == Decimal(20) - reserved_expected
 
         release_first.set()
-        assert (await first_task).status_code == 502
+        assert (await first_task).status_code == 400
 
     dec_month, jan_month = await _all_months(engine)
     assert dec_month.spent_amount == Decimal(30)
@@ -347,7 +356,7 @@ async def test_waiting_request_cannot_be_double_spent_by_new_month_before_it_set
         # Cross top-up date: commit Jan 15 top-up while first is waiting.
         # Free money in Dec is $0, so Jan only gets $0 + $0.005 — second request MUST be refused.
         client.app.state.clock = Clock(today=date(2027, 1, 15))
-        await bring_all_budgets_up_to_date(client.app.state.session_factory, date(2027, 1, 15))
+        await bring_due_budgets_up_to_date(client.app.state.session_factory, date(2027, 1, 15))
         months_mid = await _all_months(engine)
         assert len(months_mid) == 2
         assert months_mid[1].carried_over_amount == Decimal(0)

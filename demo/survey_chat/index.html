@@ -98,6 +98,21 @@
       letter-spacing: 0.08em;
     }
 
+    .bubble-broken-off {
+      color: #64748b;
+      border: 1px dashed #f87171;
+    }
+
+    .bubble-broken-off::after {
+      content: " …";
+    }
+
+    .answered-by {
+      margin: -6px 0 0 4px;
+      font-size: 12px;
+      color: #64748b;
+    }
+
     .error-box {
       border: 1px solid #fecaca;
       background: #fef2f2;
@@ -216,6 +231,129 @@
       background: #f1f5f9;
     }
 
+    .model-picker {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 10px;
+      font-size: 13px;
+      color: #475569;
+    }
+
+    .model-btn,
+    .model-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* On a small phone a long name is cut, and the page doesn't get wider. */
+    .model-btn {
+      min-width: 0;
+    }
+
+    .model-btn .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .model-btn:disabled {
+      color: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    .model-menu {
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      width: min(300px, 100%);
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 6px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+    }
+
+    .model-search {
+      width: 100%;
+      margin-bottom: 4px;
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font: inherit;
+      font-size: 14px;
+    }
+
+    .model-option {
+      width: 100%;
+      padding: 7px 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #0f172a;
+      font: inherit;
+      font-size: 14px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .model-option:hover,
+    .model-option:focus-visible {
+      background: #f1f5f9;
+    }
+
+    .default-model {
+      color: #475569;
+    }
+
+    .model-btn:disabled .default-model {
+      color: inherit;
+    }
+
+    .model-menu .model-option[aria-pressed="true"]::after {
+      content: "✓";
+      margin-left: auto;
+    }
+
+    .model-none {
+      margin: 0;
+      padding: 7px 8px;
+    }
+
+    .icon {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .openai {
+      background: #10a37f;
+    }
+
+    .anthropic {
+      background: #c96442;
+    }
+
+    .northwind {
+      background: #6b7280;
+    }
+
+    .fake {
+      padding: 0 6px;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      color: #475569;
+      font-size: 11px;
+    }
+
     [hidden] {
       display: none !important;
     }
@@ -257,6 +395,23 @@
       ></textarea>
       <button id="send-btn" type="submit" class="btn btn-primary">Send</button>
     </form>
+
+    <div id="model-picker" class="model-picker">
+      <span id="model-label">Model</span>
+      <button
+        id="model-btn"
+        type="button"
+        class="btn btn-secondary model-btn"
+        aria-labelledby="model-label model-btn"
+        aria-expanded="false"
+        aria-controls="model-menu"
+      ></button>
+      <div id="model-menu" class="model-menu" hidden>
+        <input id="model-search" class="model-search" type="search" placeholder="Search…" aria-label="Search models">
+        <div role="group" aria-label="Models"><!-- models --></div>
+        <p id="model-none" class="model-none" hidden>No model found</p>
+      </div>
+    </div>
   </main>
 
   <script>
@@ -274,24 +429,95 @@
     const answerFormEl = document.getElementById("answer-form");
     const answerInputEl = document.getElementById("answer-input");
     const sendBtn = document.getElementById("send-btn");
+    const modelPickerEl = document.getElementById("model-picker");
+    const modelBtn = document.getElementById("model-btn");
+    const modelMenuEl = document.getElementById("model-menu");
+    const modelSearchEl = document.getElementById("model-search");
+    const modelNoneEl = document.getElementById("model-none");
+    const modelOptions = [...document.querySelectorAll(".model-option")];
+    const defaultOption = modelOptions[0];
+    const defaultModelEl = defaultOption.querySelector(".default-model");
 
     let turns = [];
     let currentQuestion = FIRST_QUESTION;
     let isWaiting = false;
     let hasError = false;
+    let model = ""; // empty: the gateway's default. The server marks the one to start with
+    let timesDefaultAsked = 0;
+
+    function scrollDown() {
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    }
 
     function addBubble(text, kind) {
       const bubble = document.createElement("div");
       bubble.className = "bubble " + kind;
       bubble.textContent = text;
       chatEl.appendChild(bubble);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      scrollDown();
       return bubble;
+    }
+
+    // Under the question and not in it: the question is sent back to the AI.
+    function addBackupNote(provider) {
+      const note = document.createElement("p");
+      note.className = "answered-by";
+      note.textContent = "Answered by the backup, " + provider;
+      chatEl.appendChild(note);
+      scrollDown();
     }
 
     function setControlsDisabled(disabled) {
       answerInputEl.disabled = disabled;
       sendBtn.disabled = disabled;
+      modelBtn.disabled = disabled;
+      if (disabled) showModels(false);
+    }
+
+    function pickModel(option) {
+      model = option.dataset.model;
+      for (const other of modelOptions) other.setAttribute("aria-pressed", String(other === option));
+      modelBtn.replaceChildren(...option.cloneNode(true).childNodes);
+    }
+
+    // The page never waits for this. Without an answer only "Gateway's default" shows.
+    async function showDefaultModel() {
+      const time = ++timesDefaultAsked;
+      let name = null;
+      try {
+        name = (await (await fetch("/default-model")).json()).model;
+      } catch (_error) {
+        // No name then.
+      }
+      if (time !== timesDefaultAsked) return; // asked again since, so this one may be old
+      defaultModelEl.textContent = name ? " · " + name : "";
+      if (model === "") pickModel(defaultOption); // it's on the button too
+      filterModels();
+    }
+
+    function filterModels() {
+      const words = modelSearchEl.value.trim().toLowerCase();
+      for (const option of modelOptions) {
+        option.hidden = !option.querySelector(".name").textContent.toLowerCase().includes(words);
+      }
+      modelNoneEl.hidden = modelOptions.some((option) => !option.hidden);
+    }
+
+    function showModels(open) {
+      modelMenuEl.hidden = !open;
+      modelBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        modelSearchEl.value = "";
+        filterModels();
+        modelSearchEl.focus();
+        showDefaultModel(); // it may have been changed in the dashboard
+      }
+    }
+
+    function chooseModel(option) {
+      pickModel(option);
+      showModels(false);
+      modelBtn.focus();
     }
 
     function showError(message, reason, requestId) {
@@ -303,6 +529,7 @@
       errorDetailEl.textContent = details.join(" · ");
       errorDetailEl.hidden = !details.length;
       errorBoxEl.hidden = false;
+      modelBtn.disabled = false; // another model can be picked before "Try again"
       tryAgainBtn.focus();
     }
 
@@ -313,43 +540,61 @@
       errorDetailEl.hidden = true;
     }
 
+    // Puts the words in the bubble as they come. Gives the last line: that it's done, or the error.
+    async function showWords(response, bubble) {
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let question = "";
+      let rest = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return { error: { message: "The question broke off, try again" } };
+        const lines = (rest + value).split("\n");
+        rest = lines.pop();
+        for (const line of lines.map((text) => JSON.parse(text))) {
+          if (line.done || line.error) return line;
+          question += line.words;
+          bubble.textContent = question;
+          bubble.classList.remove("bubble-waiting");
+          scrollDown();
+        }
+      }
+    }
+
     async function askNextQuestion() {
       if (isWaiting) return;
       isWaiting = true;
       hideError();
       setControlsDisabled(true);
-      const waitingBubble = addBubble("…", "bubble-question bubble-waiting");
+      document.querySelector(".bubble-broken-off")?.remove();
+      const bubble = addBubble("…", "bubble-question bubble-waiting");
+      chatEl.setAttribute("aria-busy", "true"); // a screen reader reads the question once, when it's complete
 
+      let end = { error: { message: "AI is unavailable, try again" } };
       try {
         const response = await fetch("/next-question", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ turns }),
+          body: JSON.stringify({ turns, model }),
         });
-        const body = await response.json().catch(() => null);
-        waitingBubble.remove();
-        isWaiting = false;
-
-        if (response.ok && body && typeof body.question === "string") {
-          currentQuestion = body.question;
-          addBubble(currentQuestion, "bubble-question");
-          progressEl.textContent = "Question " + (turns.length + 1) + " of " + TOTAL_QUESTIONS;
-          setControlsDisabled(false);
-          answerInputEl.focus();
-          return;
-        }
-
-        const err = body && body.error ? body.error : null;
-        showError(
-          err && err.message,
-          err && err.reason,
-          err && err.request_id
-        );
+        end = response.ok ? await showWords(response, bubble) : await response.json();
       } catch (_networkError) {
-        waitingBubble.remove();
-        isWaiting = false;
-        showError("AI is unavailable, try again", null, null);
+        // Shown below.
       }
+      const { error, backup } = end;
+      if (backup) addBackupNote(backup);
+      chatEl.removeAttribute("aria-busy");
+      isWaiting = false;
+
+      if (error) {
+        if (bubble.classList.contains("bubble-waiting")) bubble.remove();
+        else bubble.classList.add("bubble-broken-off");
+        showError(error.message, error.reason, error.request_id);
+        return;
+      }
+      currentQuestion = bubble.textContent.trim();
+      progressEl.textContent = "Question " + (turns.length + 1) + " of " + TOTAL_QUESTIONS;
+      setControlsDisabled(false);
+      answerInputEl.focus();
     }
 
     function submitAnswer() {
@@ -409,6 +654,42 @@
       startSurvey();
     });
 
+    modelBtn.addEventListener("click", () => {
+      showModels(modelMenuEl.hidden);
+    });
+
+    modelSearchEl.addEventListener("input", filterModels);
+
+    for (const option of modelOptions) {
+      option.addEventListener("click", () => chooseModel(option));
+    }
+
+    modelPickerEl.addEventListener("keydown", (event) => {
+      if (modelMenuEl.hidden) return;
+      const shown = modelOptions.filter((option) => !option.hidden);
+      if (event.key === "Escape" || event.key === "Tab") {
+        showModels(false);
+        modelBtn.focus();
+        if (event.key === "Tab") return; // on to what follows the button
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const places = [modelSearchEl, ...shown];
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        places[(places.indexOf(document.activeElement) + step + places.length) % places.length].focus();
+      } else if (event.key === "Enter" && event.target === modelSearchEl && shown.length) {
+        chooseModel(shown[0]);
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
+
+    // Not by where the focus goes: Safari gives a clicked button none.
+    document.addEventListener("pointerdown", (event) => {
+      if (!modelPickerEl.contains(event.target)) showModels(false);
+    });
+
+    pickModel(modelOptions.find((option) => option.getAttribute("aria-pressed") === "true"));
+    showDefaultModel();
     startSurvey();
   </script>
 </body>

@@ -14,6 +14,7 @@ from app.core.passwords import hash_password
 from app.core.search import contains, field_conditions, starts_with
 from app.models import IS_APPROVED_ADMIN, AuditRecord, DashboardUser
 from app.services.audit import add_audit_record, audit_rows
+from app.services.emails import Emails
 from app.services.logins import add_login, end_all_logins
 
 RECENT_CHANGES = 50
@@ -199,6 +200,20 @@ async def sign_up(
     return person, cookie_secret
 
 
+def tell_admins_who_waits(
+    emails: Emails, session_factory: async_sessionmaker[AsyncSession], person: DashboardUser, dashboard_url: str
+) -> None:
+    """Email every admin about a new sign-up. In the background: the sign-up is saved and waits for no email."""
+    emails.in_background(
+        emails.send_to_admins(
+            session_factory,
+            f"{person.username} is waiting for approval",
+            f"{person.username} ({person.email}) signed up and is waiting for approval.\n\n"
+            f"Approve or block them on the People page: {dashboard_url}/people\n",
+        )
+    )
+
+
 def _has_one_of(username: str | None, email: str | None) -> ColumnElement[bool]:
     """Is this the person's username or email? Capitals don't count, as in the unique indexes. None matches nobody."""
     return or_(
@@ -335,6 +350,16 @@ async def change_role(
     return person
 
 
+async def change_password(
+    session: AsyncSession, person: DashboardUser, password_hash: str, action: str, done_by_id: int, now: datetime
+) -> None:
+    """Give a locked person another password, with the audit record of it."""
+    person.password_hash = password_hash
+    await end_all_logins(session, person.id)
+    # Only that it was changed: neither the password nor its hash goes in the audit.
+    add_audit_record(session, done_by_id=done_by_id, action=action, when=now, done_to_id=person.id)
+
+
 async def set_password(
     session_factory: async_sessionmaker[AsyncSession], username: str, password: str, admin_id: int, now: datetime
 ) -> None:
@@ -343,10 +368,7 @@ async def set_password(
     async with session_factory() as session, session.begin():
         person = await _lock_person(session, username)
         _check_approved(person)
-        person.password_hash = password_hash
-        await end_all_logins(session, person.id)
-        # Only that it was changed: neither the password nor its hash goes in the audit.
-        add_audit_record(session, done_by_id=admin_id, action="password_changed", when=now, done_to_id=person.id)
+        await change_password(session, person, password_hash, "password_changed", admin_id, now)
 
 
 async def remove(

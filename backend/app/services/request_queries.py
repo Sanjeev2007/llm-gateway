@@ -3,11 +3,12 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 import json
 
-from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, func, or_, select, text, true
+from sqlalchemy import ColumnElement, Label, Row, Select, and_, case, cast, exists, false, func, or_, select, text, true
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, array_agg
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.errors import LIMIT_REASONS, PROVIDER_LABELS, bad_request, both_providers_down, budget_reasons
 from app.core.search import contains, field_conditions
 from app.models import AiProvider, App, AuditRecord, GatewayKey, Request, RequestAttempt, provider_id
 from app.services.app_list import has_developer
@@ -18,6 +19,15 @@ ATTEMPT_SUMS = (
     func.sum(RequestAttempt.output_tokens).label("tokens_out"),
     func.sum(RequestAttempt.real_cost).label("real_cost"),
     func.sum(RequestAttempt.demo_cost).label("demo_cost"),
+)
+
+
+# The refusals that come after the gateway has read what was sent, so their prompts are known to be a request. Any
+# other refused one may be any text.
+READ_BEFORE_REFUSED = (
+    *LIMIT_REASONS,
+    both_providers_down().reason,
+    *(reason for provider in PROVIDER_LABELS for reason in budget_reasons(provider)),
 )
 
 
@@ -35,14 +45,20 @@ def took_ms(took: timedelta | None) -> int | None:
     return None if took is None else round(took / timedelta(milliseconds=1))
 
 
-def tried_at(provider: str) -> ColumnElement[bool]:
-    """The requests that went to this provider: with a try there, whether or not it answered. The Usage page and the
-    Live map both go by it."""
+def tries_at(tries, provider: str | None, model: str | None = None) -> list[ColumnElement[bool]]:
+    """What a try meets that was made at this provider and by this model. None given: any. A try that failed before
+    any words has no model, so it's no model's."""
+    return ([tries.ai_provider_id == provider_id(provider)] if provider else []) + (
+        [tries.model_name == model] if model else []
+    )
+
+
+def tried_at(provider: str | None, model: str | None = None) -> ColumnElement[bool]:
+    """The requests that went to this provider or model: with such a try, whether or not it answered. The Usage page,
+    the Live map and the search's `provider:` all go by it."""
     # Its own name for the table, because a query with this may read the tries itself.
     there = aliased(RequestAttempt)
-    return (
-        select(there.id).where(there.request_id == Request.id, there.ai_provider_id == provider_id(provider)).exists()
-    )
+    return select(there.id).where(there.request_id == Request.id, *tries_at(there, provider, model)).exists()
 
 
 def _sent_with_a_key_of(apps: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -65,10 +81,14 @@ def _in_messages(words: str) -> ColumnElement[bool]:
     return or_(contains(Request.reply, words), *(contains(Request.prompt, form) for form in written))
 
 
-# What the search box takes beside words, by the app a request came from: its name, or a developer who is on it now.
+# What the search box takes beside words: the app a request came from, by its name or a developer who is on it now,
+# and a provider it was tried at. A provider's shown name holds its short one too: "Northwind AI", "northwind".
 SEARCH_FIELDS = {
     "app": lambda words: _sent_with_a_key_of(contains(App.name, words)),
     "developer": lambda words: _sent_with_a_key_of(has_developer(words)),
+    "provider": lambda words: or_(
+        false(), *(tried_at(name) for name, label in PROVIDER_LABELS.items() if words.lower() in label.lower())
+    ),
 }
 
 
@@ -85,6 +105,16 @@ async def matches_search(session: AsyncSession, search: str) -> ColumnElement[bo
     return and_(true(), *field_conditions(search, SEARCH_FIELDS, _in_messages))
 
 
+# How far the list counts what it found. From there on it's "1,000+": counting all of a big search would take longer
+# than finding it.
+COUNT_LIMIT = 1000
+
+
+def how_many(found: int) -> dict:
+    """The number of requests found, as the list says it."""
+    return {"count": min(found, COUNT_LIMIT), "count_is_more": found >= COUNT_LIMIT}
+
+
 def _tries(*columns) -> Select:
     """These columns of the attempts of the request of the query around it."""
     return (
@@ -97,28 +127,44 @@ def _tries(*columns) -> Select:
 
 # The provider tried last: the one that answered, or the one being waited for. None without a try.
 LAST_PROVIDER = array_agg(aggregate_order_by(AiProvider.name, RequestAttempt.id.desc()))[1]
+LAST_MODEL = array_agg(aggregate_order_by(RequestAttempt.model_name, RequestAttempt.id.desc()))[1]
 
 
-def _provider_of_request() -> ColumnElement[str]:
-    return _tries(LAST_PROVIDER).correlate(Request).scalar_subquery()
+def _is_last(attempt) -> ColumnElement[bool]:
+    """True of the try made last for its request, told by there being none later: PostgreSQL can join on that. Working
+    out LAST_PROVIDER for every request instead took over 1 s on 100,000 of them."""
+    later = aliased(RequestAttempt)
+    return ~exists().where(later.request_id == attempt.request_id, later.id > attempt.id)
 
 
-def of_provider(name: str | None) -> ColumnElement[bool]:
-    """A request whose provider, the one tried last, is this one. None: no provider was tried."""
-    provider = _provider_of_request()
-    return provider.is_(None) if name is None else provider == name
+def of_provider(name: str | None, model: str | None = None) -> ColumnElement[bool]:
+    """A request whose provider, the one tried last, is this one. None: no provider was tried. With a model, that
+    try's model is this one too, and an empty name, which no model has, is a try without one."""
+    last = aliased(RequestAttempt)
+    of_request = exists().where(last.request_id == Request.id)
+    if name is None:
+        return ~of_request
+    of_last = [last.ai_provider_id == provider_id(name), _is_last(last)]
+    if model is not None:
+        of_last.append(last.model_name == model if model else last.model_name.is_(None))
+    return of_request.where(*of_last)
+
+
+# In a grouped query: the groups' counts added up. It's worked out before the limit, so groups left out count too.
+OF_ALL = func.sum(func.count()).over().label("of_all")
 
 
 async def app_groups(
     session: AsyncSession, conditions: list[ColumnElement[bool]], show: int
 ) -> tuple[Sequence[Row], bool]:
     """The first `show` apps with how many of these requests each sent, the most first. One row without an app is
-    all made-up keys together. Also whether there are more behind these.
+    all made-up keys together. Each row also has `of_all`, the requests of every app, shown or not. And whether there
+    are more apps behind these.
 
     Always from the start: the counts change, so a later page could miss an app that has moved up meanwhile."""
     count = func.count().label("requests")
     query = (
-        select(App.id, App.name, App.is_deleted, count)
+        select(App.id, App.name, App.is_deleted, count, OF_ALL)
         .select_from(Request)
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
         .outerjoin(App, App.id == GatewayKey.app_id)
@@ -131,34 +177,79 @@ async def app_groups(
     return rows[:show], len(rows) > show
 
 
-async def provider_groups(session: AsyncSession, conditions: list[ColumnElement[bool]]) -> Sequence[Row]:
-    """How many of these requests each provider has, the most first. No provider: those no provider was tried for."""
-    provider = _provider_of_request().label("provider")
+async def provider_groups(
+    session: AsyncSession, conditions: list[ColumnElement[bool]], by_model: bool = False
+) -> Sequence[Row]:
+    """How many of these requests each provider has, the most first, or each model of each provider. No provider:
+    those no provider was tried for. No model: none was tried, or the last try failed before any words. Each row also
+    has `of_all`, the requests of all of them."""
     count = func.count().label("requests")
+    groups = [AiProvider.name.label("provider")]
+    if by_model:
+        groups.append(RequestAttempt.model_name.label("model"))
     query = (
-        select(provider, count)
+        select(*groups, count, OF_ALL)
         .select_from(Request)
+        .outerjoin(RequestAttempt, and_(RequestAttempt.request_id == Request.id, _is_last(RequestAttempt)))
+        .outerjoin(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
         .where(*conditions)
-        .group_by(provider)
-        .order_by(count.desc(), provider)
+        .group_by(*groups)
+        .order_by(count.desc(), *groups)
     )
     return (await session.execute(query)).all()
 
 
+def _default_model_then() -> ColumnElement[str]:
+    """The app's default model when the request arrived, going by the audit: the request doesn't save it. Empty for
+    a made-up key."""
+    # The changes are few, and read once for all the rows. Looked up row by row, PostgreSQL goes through the whole
+    # audit for an app that never changed its default.
+    changes = (
+        select(AuditRecord.id, AuditRecord.app_id, AuditRecord.old_value, AuditRecord.new_value, AuditRecord.created_at)
+        .where(AuditRecord.action == "default_model_changed")
+        .cte("default_changes")
+        .prefix_with("MATERIALIZED")
+    )
+    of_app_then = changes.c.app_id == App.id
+    # By id and not by time: see was_marked_down.
+    set_before = (
+        select(changes.c.new_value)
+        .where(of_app_then, changes.c.created_at <= Request.created_at)
+        .order_by(changes.c.id.desc())
+        .limit(1)
+    )
+    # Before the first change it was what that one changed from, and with no change at all it's still today's.
+    changed_later = (
+        select(changes.c.old_value)
+        .where(of_app_then, changes.c.created_at > Request.created_at)
+        .order_by(changes.c.id)
+        .limit(1)
+    )
+    return func.coalesce(set_before.scalar_subquery(), changed_later.scalar_subquery(), App.default_model_name)
+
+
 def request_rows() -> Select:
-    """One row per request: its app (none for a made-up key), its attempts added up and the model it asked for.
+    """One row per request: its app (none for a made-up key), its attempts added up, the model it asked for and the
+    app's default model of then.
 
     The model is `asked_model`, unless PostgreSQL can't read the prompt: then the prompt comes as `unread_prompt`."""
-    attempts = _tries(*ATTEMPT_SUMS, LAST_PROVIDER.label("provider")).lateral()
-    # The model the app asked for is only in the saved prompt. It's read only for a request that reached a provider,
-    # whose prompt the gateway could read. A refused one may be any text, and PostgreSQL stops with an error on text
+    attempts = _tries(*ATTEMPT_SUMS, LAST_PROVIDER.label("provider"), LAST_MODEL.label("model")).lateral()
+    # The model the app asked for is only in the saved prompt. It's read only for a request whose prompt the gateway
+    # could read: one that reached a provider, or was refused after that. PostgreSQL stops with an error on text
     # nested deeply enough.
-    no_provider = attempts.c.provider.is_(None)
+    was_read = func.coalesce(
+        or_(
+            attempts.c.provider.is_not(None),
+            Request.status_reason.in_(READ_BEFORE_REFUSED),
+            Request.status_reason.startswith(bad_request("unknown model ").reason),
+        ),
+        false(),
+    )
     readable = func.pg_input_is_valid(Request.prompt, "jsonb")
-    asked_model = case((no_provider, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
+    asked_model = case((~was_read, None), (readable, cast(Request.prompt, JSONB)["model"].astext))
     # The gateway takes some JSON that PostgreSQL doesn't (NaN, \u0000, half an emoji, a BOM in front). Only then is
     # the prompt itself read, so that the list normally carries none.
-    unread_prompt = case((no_provider, None), (~readable, Request.prompt))
+    unread_prompt = case((~was_read, None), (~readable, Request.prompt))
     return (
         select(
             Request.request_code,
@@ -170,8 +261,10 @@ def request_rows() -> Select:
             App.name.label("app_name"),
             App.is_deleted.label("app_deleted"),
             *attempts.c,
+            was_read.label("was_read"),
             asked_model.label("asked_model"),
             unread_prompt.label("unread_prompt"),
+            _default_model_then().label("default_then"),
         )
         .outerjoin(GatewayKey, GatewayKey.id == Request.gateway_key_id)
         .outerjoin(App, App.id == GatewayKey.app_id)

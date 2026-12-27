@@ -7,33 +7,7 @@ import { formatPercent, formatWholePercent } from "../shared/formatPercent";
 import { formatTook } from "../shared/requestLooks";
 import { SmallLine } from "../shared/SmallLine";
 import "../shared/tiles.css";
-
-// The colour of a change and of the small line: for the better, for the worse, or "" for no change to speak of.
-type Tone = "good" | "bad" | "";
-
-/**
- * The line under a tile's number: how much more there is than in the period before, rounded as it's shown.
- * `moreIsGood` says which way is for the better. Nothing when there's no period before to compare with.
- */
-function compare(by: number | null, moreIsGood: boolean, size: (by: number) => string, before: string) {
-  if (by === null) return {};
-  const tone: Tone = by === 0 ? "" : by > 0 === moreIsGood ? "good" : "bad";
-  const under = (
-    <>
-      <span className={tone}>
-        {by !== 0 && (
-          // The arrow says which way, so that the colour isn't the only sign.
-          <span role="img" aria-label={by > 0 ? "up" : "down"}>
-            {by > 0 ? "▲ " : "▼ "}
-          </span>
-        )}
-        {size(Math.abs(by))}
-      </span>{" "}
-      {before}
-    </>
-  );
-  return { tone, under };
-}
+import { compare, type Tone } from "../shared/compare";
 
 // Two digits are enough under 100, and a month's few requests a minute still don't show as 0.
 function perMinute(value: number) {
@@ -46,7 +20,13 @@ function spentOfBudget({ amount, budget }: LiveMapTiles["spent"]) {
   return `${formatWholePercent(share)}% of ${formatMoney(budget)} budget`;
 }
 
-export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }) {
+interface TilesProps {
+  tiles: LiveMapTiles;
+  before: string;
+  allOf?: string; // with a model picked, its provider: money of a budget month isn't split by model
+}
+
+export function Tiles({ tiles, before, allOf }: TilesProps) {
   const { requests_per_minute: rate, answered, reply_time: replyTime, spent } = tiles;
 
   return (
@@ -95,7 +75,7 @@ export function Tiles({ tiles, before }: { tiles: LiveMapTiles; before: string }
             ))}
           note={replyTime && `median ${formatTook(replyTime.median_ms)}`}
         />
-        <Tile label="Spent this month" value={formatMoney(spent.amount)} under={spentOfBudget(spent)} />
+        <Tile label={allOf ? `Spent this month, all of ${allOf}` : "Spent this month"} value={formatMoney(spent.amount)} under={spentOfBudget(spent)} />
       </div>
     </div>
   );

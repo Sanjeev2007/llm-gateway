@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   ADMIN,
@@ -15,6 +15,7 @@ import {
   pass,
   pickFrom,
   press,
+  refused,
   unreachable,
   widthIs,
 } from "../test-gateway";
@@ -22,11 +23,21 @@ import {
 const MAP = "/api/live-map?measure=requests&timeframe=3-days";
 const DAY = "/api/live-map?measure=requests&timeframe=day";
 
-const app = (id: number, name: string, changes = {}) => ({ id, name, requests: 3, refused: 0, failed: 0, ...changes });
+const app = (id: number, name: string, changes = {}) => ({
+  id,
+  name,
+  requests: 3,
+  refused: 0,
+  failed: 0,
+  blocked: null,
+  ...changes,
+});
 const openai = (changes = {}) => ({
   name: "openai",
   label: "OpenAI",
   is_down: false,
+  state: "up",
+  since: null,
   models: ["gpt-6-luna"],
   mode: null,
   answered: 3,
@@ -53,8 +64,18 @@ const traffic = (
   providers = [openai(), anthropic(), northwind()],
   otherApps: object[] = [],
   tiles: object = TILES,
-  gatewayNow = GATEWAY
-) => answer({ price_list: "real", tiles, apps, other_apps: otherApps, gateway: gatewayNow, providers });
+  gatewayNow = GATEWAY,
+  moreBlocked = 0
+) =>
+  answer({
+    price_list: "real",
+    tiles,
+    apps,
+    more_blocked: moreBlocked,
+    other_apps: otherApps,
+    gateway: gatewayNow,
+    providers,
+  });
 
 const openMap = (reply: ReturnType<typeof traffic>, me = ADMIN) => {
   gateway({ "/api/me": [answer(me)], [MAP]: [reply] });
@@ -93,9 +114,14 @@ const openBands = (
   {
     providers,
     otherApps,
+    moreBlocked,
     ...changes
-  }: Partial<typeof GATEWAY> & { providers?: ReturnType<typeof openai>[]; otherApps?: object[] } = {}
-) => openMap(traffic(apps, providers, otherApps, TILES, { ...GATEWAY, ...changes }));
+  }: Partial<typeof GATEWAY> & {
+    providers?: ReturnType<typeof openai>[];
+    otherApps?: object[];
+    moreBlocked?: number;
+  } = {}
+) => openMap(traffic(apps, providers, otherApps, TILES, { ...GATEWAY, ...changes }, moreBlocked));
 
 // These tests are about a map of requests, unless they say otherwise. The page itself opens with budgets.
 const open = (path = "/") => openPage(`${path}${path.includes("?") ? "&" : "?"}bands=requests`);
@@ -280,15 +306,84 @@ describe("the Live map", () => {
 
   it("shows what each provider answered, with its state and models", async () => {
     await openBands([app(1, "Pilot")], {
-      providers: [openai({ is_down: true }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts" })],
+      providers: [openai({ is_down: true, state: "down" }), anthropic({ models: ["a", "b"] }), northwind({ mode: "never_starts" })],
     });
 
-    expect(words("OpenAI, ")).toEqual(["OpenAIDown", "3 · gpt-6-luna"]);
-    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Down")).toHaveClass("down");
+    expect(words("OpenAI, ")).toEqual(["OpenAIMarked down", "3 · gpt-6-luna"]);
+    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Marked down")).toHaveClass("down");
     expect(words("Anthropic, ")).toEqual(["AnthropicUp", "0 · a, b"]);
     expect(within(flow("Anthropic, ") as unknown as HTMLElement).getByText("Up")).toHaveClass("up");
     expect(words("Northwind AI, ")).toEqual(["Northwind AIFake · Never starts", "0 · northwind-1"]);
     expect(colour("OpenAI, ")).toBe("var(--band-ok)");
+  });
+
+  it("says that a provider keeps failing, in other words than marked down, and the fake one's mode beside it", async () => {
+    await openBands([app(1, "Pilot")], {
+      providers: [openai({ state: "failing" }), anthropic(), northwind({ state: "failing", mode: "error" })],
+    });
+
+    expect(words("OpenAI, ")).toEqual(["OpenAIFailing", "3 · gpt-6-luna"]);
+    expect(words("Northwind AI, ")).toEqual(["Northwind AIFailing · Fake · Error", "0 · northwind-1"]);
+    expect(within(flow("OpenAI, ") as unknown as HTMLElement).getByText("Failing")).toHaveClass("down");
+    expect(flow("OpenAI, ")).toHaveAttribute("aria-label", "OpenAI, gpt-6-luna: 3 requests. Failing");
+  });
+
+  it.each([
+    ["over budget for OpenAI", "over budget: OpenAI"],
+    ["no budget for Northwind AI", "no budget: Northwind AI"],
+    ["too many requests: requests per minute", "too many requests"],
+    ["too many at once, try again", "too many at once"],
+  ])("marks a blocked app in its row, and says why when it's pointed at: %s", async (blocked, short) => {
+    await openBands([app(1, "Pilot", { blocked }), app(2, "Bot")]);
+
+    expect(words("Pilot:")).toEqual(["Pilot", short, "3"]);
+    expect(words("Bot:")).toEqual(["Bot", "3"]);
+    const whole = `Pilot: 3 requests, 0 refused, 0 failed. Blocked: ${blocked}`;
+    expect(screen.getByRole("link", { name: whole })).toBeInTheDocument();
+    fireEvent.pointerEnter(flow("Pilot:"));
+    expect(said()).toBe(whole);
+  });
+
+  it("marks an added app that's blocked as blocked, and still says that it was added", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [`${MAP}&also=7`]: [traffic([app(7, "Invoice bot", { blocked: "over budget for OpenAI" })])],
+    });
+    await open("/?also=7");
+
+    expect(words("Invoice bot:")).toEqual(["Invoice bot", "over budget: OpenAI", "3"]);
+    expect(flow("Invoice bot:").getAttribute("aria-label")).toMatch(/Blocked: over budget for OpenAI\. Added$/);
+  });
+
+  it.each([
+    [1, "and 1 more blocked app"],
+    [4, "and 4 more blocked apps"],
+  ])("says how many more are blocked than the map has room for: %i", async (moreBlocked, line) => {
+    await openBands([app(1, "Pilot")], { moreBlocked });
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("has no line about more blocked apps when there are none", async () => {
+    await openBands([app(1, "Pilot", { blocked: "over budget for OpenAI" })]);
+
+    expect(screen.queryByText(/more blocked/)).not.toBeInTheDocument();
+  });
+
+  it("gets a row higher for each blocked app that joins the 20 and the added one, and all of them fit", async () => {
+    const apps = (count: number) => Array.from({ length: count }, (_, i) => app(i + 1, `App ${i + 1}`));
+    await openBands(apps(21), { otherApps: others(3), unknown_key: 1 });
+    expect(theMap()).toHaveAttribute("height", "560");
+    cleanup();
+
+    await openBands(apps(31), { otherApps: others(3), unknown_key: 1 });
+
+    expect(theMap()).toHaveAttribute("height", String(560 + 10 * 19));
+    const rows = [...theMap().querySelectorAll("a > rect, g.flow > rect")];
+    const ends = rows.map((row) => Number(row.getAttribute("y")) + Number(row.getAttribute("height")));
+    expect(rows).toHaveLength(33);
+    expect(Number(rows[0].getAttribute("y"))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...ends)).toBeLessThanOrEqual(750);
   });
 
   it("gives what failed at a provider a red row of its own", async () => {
@@ -613,13 +708,13 @@ describe("the Live map", () => {
   });
 
   it.each([
-    [ADMIN, 1],
-    [VIEWER, 0],
-  ])("says there are no apps yet, and only an admin can add one", async (me, buttons) => {
+    [ADMIN, 1, "Add an app to give it a key, limits and a budget."],
+    [VIEWER, 0, "Apps show up here once an admin adds them."],
+  ])("says there are no apps yet, and only an admin can add one", async (me, buttons, words) => {
     await openMap(traffic([]), me);
 
     expect(heading("No apps yet")).toBeInTheDocument();
-    expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
     expect(theMap()).toBeNull();
   });
@@ -710,13 +805,14 @@ describe("the Live map", () => {
 
   // The bands animate with CSS when their elements appear, so a new element is what plays.
   it.each([
-    ["draws the bands anew for other numbers", 40, false],
-    ["keeps the bands when the same numbers come again", 3, true],
-  ])("%s, and keeps the rows", async (_, requests, kept) => {
+    ["draws the bands anew for other numbers", { requests: 40 }, "up", false],
+    ["keeps the bands when the same numbers come again", {}, "up", true],
+    ["keeps the bands when an app is blocked now and a provider fails", { blocked: "over budget for OpenAI" }, "failing", true],
+  ])("%s, and keeps the rows", async (_, changes, state, kept) => {
     gateway({
       "/api/me": [answer(ADMIN)],
       [MAP]: [traffic([app(1, "Pilot")])],
-      [DAY]: [traffic([app(1, "Pilot", { requests })])],
+      [DAY]: [traffic([app(1, "Pilot", changes)], [openai({ state }), anthropic(), northwind()])],
     });
     await open();
     const row = flow("Pilot:");
@@ -1640,5 +1736,233 @@ describe("the Live map: where the timeframe list is", () => {
 
     const list = screen.getByRole("combobox", { name: "Timeframe" });
     expect(document.querySelector(".live-map")!.firstElementChild!.contains(list)).toBe(true);
+  });
+});
+
+describe("the Live map's box of a provider", () => {
+  const LIST = "/api/providers";
+  const DOWN = "POST /api/providers/openai/down";
+  const UP = "POST /api/providers/openai/up";
+  const SINCE = "2026-12-20T14:05:00";
+
+  const list = (openaiDown = false, anthropicDown = false) =>
+    answer({
+      providers: [
+        openai({ is_down: openaiDown }),
+        anthropic({ is_down: anthropicDown }),
+        northwind(),
+      ],
+    });
+  const marked = () => openai({ state: "down", is_down: true, since: SINCE });
+  const mapWith = (first: ReturnType<typeof openai>) => traffic([app(1, "Pilot")], [first, anthropic(), northwind()]);
+  const box = (label = "OpenAI") => screen.queryByRole("dialog", { name: label });
+  const row = (label = "OpenAI") => screen.getByRole("button", { name: new RegExp(`^${label},`) });
+  const openBox = async (label = "OpenAI") => {
+    fireEvent.click(row(label));
+    await pass();
+    return box(label)!;
+  };
+  const confirmWith = async (button: "Confirm" | "Cancel") => {
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: button }));
+    await pass();
+  };
+
+  const openWith = async (first = openai(), me = ADMIN, extra: Parameters<typeof gateway>[0] = {}) => {
+    const fetch = gateway({ "/api/me": [answer(me)], [MAP]: [mapWith(first)], [LIST]: [list()], ...extra });
+    await open();
+    return fetch;
+  };
+
+  // The "Are you sure?" box can close it.
+  const openBoxIfClosed = async () => {
+    if (!box()) await openBox();
+  };
+
+  it("makes each provider's row a button, and no other row", async () => {
+    await openWith(openai({ failed: 2 }));
+
+    const buttons = within(theMap() as unknown as HTMLElement).getAllByRole("button");
+    expect(buttons.map((button) => button.getAttribute("aria-label")!.split(",")[0])).toEqual([
+      "OpenAI",
+      "Anthropic",
+      "Northwind AI",
+    ]);
+    expect(row()).toHaveAttribute("aria-haspopup", "dialog");
+    expect(row()).toHaveAttribute("aria-expanded", "false");
+    expect(row()).toHaveAttribute("tabindex", "0");
+  });
+
+  it("shows the state, and no date when nothing saved says since when", async () => {
+    await openWith();
+
+    const shown = await openBox();
+
+    expect(row()).toHaveAttribute("aria-expanded", "true");
+    expect(shown).toHaveTextContent("OpenAIUp");
+    expect(shown).not.toHaveTextContent(/since|Marked/i);
+    expect(within(shown).getByRole("button", { name: "Mark down" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["up", "Up", "Marked up 20 Dec 14:05"],
+    ["down", "Marked down", "Since 20 Dec 14:05"],
+  ])("says since when a provider is %s", async (state, words, since) => {
+    await openWith(openai({ state, is_down: state === "down", since: SINCE }));
+
+    const shown = await openBox();
+
+    expect(shown).toHaveTextContent(words);
+    expect(shown).toHaveTextContent(since);
+    expect(within(shown).getByRole("button", { name: state === "down" ? "Mark up" : "Mark down" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [59, "Since "],
+    [61, "For over an hour"],
+  ])("says since when, or that it's over an hour, for a failing that began %i minutes ago", async (minutes, words) => {
+    await openWith(openai({ state: "failing", since: new Date(Date.now() - minutes * 60_000).toISOString() }));
+
+    expect(await openBox()).toHaveTextContent(words);
+  });
+
+  it("keeps Tab inside", async () => {
+    await openWith();
+    const shown = await openBox();
+
+    const button = within(shown).getByRole("button", { name: "Mark down" });
+    act(() => button.focus());
+    // false: the box took the key over, or the browser would move the focus on to the page.
+    expect(fireEvent.keyDown(button, { key: "Tab" })).toBe(false);
+
+    expect(shown).toContainElement(document.activeElement as HTMLElement);
+    expect(box()).toBeInTheDocument();
+  });
+
+  it("closes when the map comes again without its provider", async () => {
+    const fetch = await openWith(marked(), ADMIN, {
+      [MAP]: [mapWith(marked()), traffic([app(1, "Pilot")], [anthropic()])],
+      [LIST]: [list(true)],
+      [UP]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark up");
+
+    expect(callsTo(fetch, "/api/providers/openai/up")).toHaveLength(1);
+    expect(box()).not.toBeInTheDocument();
+  });
+
+  it("asks before marking down, and the map and the box show it at once", async () => {
+    const fetch = await openWith(openai(), ADMIN, {
+      [MAP]: [mapWith(openai()), mapWith(marked())],
+      [DOWN]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark down");
+    expect(screen.getByRole("alertdialog", { name: "Mark OpenAI down?" })).toHaveAccessibleDescription(
+      "Requests to OpenAI will go to Anthropic, and be charged to that budget, until you mark it up."
+    );
+    await confirmWith("Cancel");
+    expect(callsTo(fetch, "/api/providers/openai/down")).toHaveLength(0);
+
+    await openBoxIfClosed();
+    await press("Mark down");
+    await confirmWith("Confirm");
+
+    expect(callsTo(fetch, "/api/providers/openai/down")).toHaveLength(1);
+    expect(flow("OpenAI,")).toHaveAttribute("aria-label", expect.stringContaining("Marked down"));
+    await openBoxIfClosed();
+    expect(within(box()!).getByRole("button", { name: "Mark up" })).toBeInTheDocument();
+  });
+
+  it("marks up straight away", async () => {
+    const fetch = await openWith(marked(), ADMIN, {
+      [MAP]: [mapWith(marked()), mapWith(openai())],
+      [LIST]: [list(true)],
+      [UP]: [answer({})],
+    });
+    await openBox();
+
+    await press("Mark up");
+
+    expect(callsTo(fetch, "/api/providers/openai/up")).toHaveLength(1);
+    expect(flow("OpenAI,")).toHaveAttribute("aria-label", expect.stringContaining("Up"));
+  });
+
+  it("warns that the other one is down too, also on a map of one provider", async () => {
+    await openWith(openai(), ADMIN, { [LIST]: [list(false, true)] });
+    await openBox();
+
+    await press("Mark down");
+
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+      "Anthropic is down too, so requests to both will be refused until you mark one up."
+    );
+    await confirmWith("Cancel");
+  });
+
+  it("says so and loads the map again when another admin was first", async () => {
+    await openWith(openai(), ADMIN, {
+      [MAP]: [mapWith(openai()), mapWith(marked())],
+      [DOWN]: [refused(409, "out_of_date", "OpenAI is already down")],
+    });
+    await openBox();
+    await press("Mark down");
+
+    await confirmWith("Confirm");
+
+    expect(screen.getByRole("region", { name: /notifications/i })).toHaveTextContent("OpenAI is already down");
+    expect(flow("OpenAI,")).toHaveAttribute("aria-label", expect.stringContaining("Marked down"));
+  });
+
+  it("shows a viewer the box without a button, and asks for nothing more", async () => {
+    const fetch = await openWith(marked(), VIEWER);
+    const before = callsTo(fetch, LIST).length; // the provider pick has read the models
+
+    const shown = await openBox();
+
+    expect(shown).toHaveTextContent("Marked down");
+    expect(within(shown).queryByRole("button", { name: /Mark/ })).not.toBeInTheDocument();
+    expect(callsTo(fetch, LIST)).toHaveLength(before);
+  });
+
+  it("shows only the mode for Northwind AI", async () => {
+    await openWith();
+
+    const shown = await openBox("Northwind AI");
+
+    expect(shown).toHaveTextContent(/^Northwind AIMode: Normal$/);
+    expect(within(shown).queryByRole("button", { name: /Mark/ })).not.toBeInTheDocument();
+  });
+
+  it.each(["Escape", "a click outside"])("closes on %s", async (by) => {
+    await openWith();
+    await openBox();
+
+    if (by === "Escape") {
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    } else {
+      fireEvent.pointerDown(document.body);
+      fireEvent.click(document.body);
+    }
+    await pass();
+
+    expect(box()).not.toBeInTheDocument();
+    expect(row()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens with Enter, and gives the focus back on Escape", async () => {
+    await openWith();
+    act(() => row().focus());
+
+    fireEvent.keyDown(row(), { key: "Enter" });
+    await pass();
+    expect(box()).toBeInTheDocument();
+    expect(box()).toContainElement(document.activeElement as HTMLElement);
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await pass();
+    expect(document.activeElement).toBe(row());
   });
 });

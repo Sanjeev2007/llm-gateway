@@ -1,5 +1,5 @@
-"""Tasks 53, 138, 148 and 150: the list of apps on the Apps page, its search box, 50 at a time, and the list kept to the
-Live map's "other busy apps"."""
+"""Tasks 53, 138, 148, 150 and 178: the list of apps on the Apps page, its search box, its order, 50 at a time, and the
+list kept to the Live map's "other busy apps"."""
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -16,6 +16,7 @@ from app.services.app_list import list_apps
 from app.services.top_ups import _find_due_budgets, bring_budget_up_to_date
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import (
+    StoppedClock,
     add_request,
     local,
     make_settings,
@@ -38,6 +39,8 @@ PROVIDERS = ("openai", "anthropic", "northwind")
 async def admin(engine, key_secret):
     """Raj's browser. He signed up first, so he's the admin."""
     async with running_gateway(make_settings(test_today=TODAY)) as running:
+        # Stands still, or before 11:00 the requests of "an hour before NOW" would still be to come.
+        running.app.state.clock = StoppedClock(NOW)
         await sign_up(running)
         yield running
 
@@ -591,6 +594,122 @@ async def test_load_more_behind_an_app_that_is_not_there(admin, engine):
     assert await _after(admin, 999) == ([], False)
 
 
+NEVER = -99  # older than any use
+# What each app of _add_different_apps has, by its number. Several apps share each value.
+VALUES = {
+    "developers": lambda n: n % 3,
+    "requests": lambda n: n % 4,
+    "spent": lambda n: n % 5,
+    "last_used": lambda n: -(n % 7) if n % 4 else NEVER,  # days from now
+}
+
+
+async def _add_different_apps(engine, count):
+    """Apps called "app 001" and on, with the VALUES of their numbers, and a deleted one that has the most of all."""
+    await run_sql(engine, "INSERT INTO developers (name, email) SELECT 'D', n || '@acme.in' FROM generate_series(1, 9) n")
+    for n in range(1, count + 1):
+        app_id = await _add_app(engine, f"app {n:03}")
+        await _fill_app(engine, app_id, *(value(n) for value in VALUES.values()))
+    await _fill_app(engine, await _add_app(engine, "Aaa gone", deleted=True), 9, 9, 9, -0.1)
+
+
+async def _fill_app(engine, app_id, developers, requests, spent, last_used):
+    await run_sql(
+        engine,
+        "INSERT INTO app_developers (app_id, developer_id) SELECT :a, id FROM developers ORDER BY id LIMIT :n",
+        a=app_id,
+        n=developers,
+    )
+    # More was spent last month, which doesn't count.
+    months = [(TODAY - timedelta(days=30), 40 - spent), (TODAY, spent)]
+    for provider in ("openai", "northwind"):
+        month_ids = await _add_budget(engine, app_id, provider, months=months)
+    if not requests:
+        return
+    old_key, key = await _add_key(engine, app_id, cancelled=True), await _add_key(engine, app_id, f"gw_new {app_id}")
+    # The last use through the cancelled key, then refused requests, which are counted but no use.
+    await add_request(engine, old_key, NOW + timedelta(days=last_used), month_id=month_ids[0])
+    for _ in range(requests - 1):
+        await add_request(engine, key, NOW)
+
+
+async def _all_pages(browser, by, search=""):
+    """Every row of the list in this order, 50 at a time."""
+    rows, more = [], True
+    while more:
+        after = rows[-1]["id"] if rows else None
+        if search:
+            answer = await browser.post(f"/api/apps/search?{by}", json={"search": search, "after": after})
+        else:
+            answer = await browser.get(f"/api/apps?{by}" + (f"&after={after}" if after else ""))
+        assert answer.status_code == 200
+        page = answer.json()
+        rows, more = rows + page["apps"], page["more"]
+    return rows
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+@pytest.mark.parametrize("sort", VALUES)
+async def test_each_column_sorts_all_apps_both_ways_and_load_more_goes_on(admin, engine, sort, order):
+    await _add_different_apps(engine, 60)
+    turned = -1 if order == "desc" else 1
+
+    rows = await _all_pages(admin, f"sort={sort}&order={order}")
+
+    assert [row["name"] for row in rows] == [
+        *(f"app {n:03}" for n in sorted(range(1, 61), key=lambda n: (turned * VALUES[sort](n), n))),  # equal ones by name
+        "Aaa gone",
+    ]
+    # And that's the order of what the rows show.
+    shown = [
+        {
+            "developers": row["developers"],
+            "requests": row["requests_7d"],
+            "spent": Decimal(row["spent"]),
+            "last_used": row["last_used"] or "",
+        }[sort]
+        for row in rows[:-1]
+    ]
+    assert shown == sorted(shown, reverse=order == "desc")
+
+
+async def test_the_names_turn_round_with_deleted_ones_still_last(admin, engine):
+    await _add_many(engine, 60)
+    await _add_many(engine, 2, "zulu", deleted=True)
+
+    rows = await _all_pages(admin, "sort=name&order=desc")
+
+    assert [row["name"] for row in rows] == _names(1, 60)[::-1] + _names(1, 2, "zulu")[::-1]
+
+
+async def test_a_search_keeps_the_order_over_all_it_found(admin, engine):
+    await _add_different_apps(engine, 60)
+    await _fill_app(engine, await _add_app(engine, "Pilot"), 3, 4, 9, -1)
+
+    rows = await _all_pages(admin, "sort=spent&order=desc", "app status:active")
+
+    assert [row["name"] for row in rows] == [f"app {n:03}" for n in sorted(range(1, 61), key=lambda n: (-(n % 5), n))]
+
+
+async def test_spending_is_sorted_after_the_top_ups_that_are_due(admin, engine):
+    """An app whose month is over has spent nothing in the new one."""
+    await _add_many(engine, 51)
+    due, little = await _id_of(engine, "app 001"), await _id_of(engine, "app 051")
+    await _add_budget(engine, due, months=[(date(2026, 11, 20), "40")])
+    await _add_budget(engine, little, months=[(TODAY, "1")])
+
+    rows = (await admin.get("/api/apps?sort=spent&order=desc")).json()["apps"]
+
+    assert [(row["name"], row["spent"]) for row in rows[:2]] == [("app 051", "1.00"), ("app 001", "0.00")]
+
+
+@pytest.mark.parametrize("wrong", ["sort=status", "sort=", "order=up", "sort=spent&order="])
+async def test_an_order_that_is_not_there_is_refused(admin, wrong):
+    for answer in (await admin.get(f"/api/apps?{wrong}"), await admin.post(f"/api/apps/search?{wrong}", json={})):
+        assert answer.status_code == 400
+        assert answer.json()["error"]["type"] == "bad_request"
+
+
 async def test_the_key_search_gives_the_rows_of_the_matched_apps_also_ones_not_loaded(admin, engine):
     await _add_many(engine, 60)
     await _add_many(engine, 1, "Aaa gone", deleted=True)
@@ -683,6 +802,8 @@ async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine)
     for_one_of_each = len(await queries_of(admin, _list))
     for_a_search = len(await queries_of(admin, lambda browser: _search(browser, "o")))
     for_a_field_search = len(await queries_of(admin, lambda browser: _search(browser, "status:active")))
+    by_spending = lambda browser: browser.get("/api/apps?sort=spent&order=desc")
+    for_a_sort = len(await queries_of(admin, by_spending))
 
     for name in ("Two", "Three", "Four"):
         await _add_full_app(engine, name)
@@ -691,6 +812,7 @@ async def test_more_apps_and_stopped_budgets_take_no_more_queries(admin, engine)
     assert len(await queries_of(admin, _list)) == for_one_of_each
     assert len(await queries_of(admin, lambda browser: _search(browser, "o"))) == for_a_search
     assert len(await queries_of(admin, lambda browser: _search(browser, "status:active"))) == for_a_field_search
+    assert len(await queries_of(admin, by_spending)) == for_a_sort
     assert await _months(engine, stopped) == [
         date(2026, month, 1) for month in (8, 8, 9, 9, 10, 10, 11)
     ]
@@ -800,13 +922,15 @@ async def _add_case(engine, name, months, use, *, monthly="50", deleted=False, l
     return app_id, await run_sql(engine, "SELECT id FROM budgets WHERE app_id = :a", a=app_id)
 
 
-async def _topped_up_by_the_rule(session_factory, today):
-    """Asks bring_budget_up_to_date about every budget, and saves nothing."""
+async def _by_the_rule(session_factory, today):
+    """Asks bring_budget_up_to_date about every budget, and saves nothing. Gives those that got a month, and those
+    that got none because they have stopped."""
     async with session_factory() as session:
         budgets = (await session.scalars(select(Budget))).all()
-        found = {budget.id for budget in budgets if (await bring_budget_up_to_date(session, budget, today)).months_added}
+        states = {budget.id: await bring_budget_up_to_date(session, budget, today) for budget in budgets}
         await session.rollback()
-    return found
+    topped_up = {budget_id for budget_id, state in states.items() if state.months_added}
+    return topped_up, {budget_id for budget_id, state in states.items() if state.stopped} - topped_up
 
 
 async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(admin, engine):
@@ -833,12 +957,14 @@ async def test_the_page_finds_exactly_the_budgets_that_a_request_would_top_up(ad
         was_zero.add(budget_id)
 
     for today in CHECK_DAYS:
-        by_the_rule = await _topped_up_by_the_rule(sessions, today)
+        by_the_rule, stopped_by_the_rule = await _by_the_rule(sessions, today)
         async with sessions() as session:
-            found = await _find_due_budgets(session, today)
+            found, stopped = await _find_due_budgets(session, today)
 
         assert [cases[i] for i in sorted(set(found) ^ by_the_rule)] == [], today
         assert len(found) == len(by_the_rule)
+        assert [cases[i] for i in sorted(stopped ^ stopped_by_the_rule)] == [], today
+        assert stopped, today
         # Both answers come up, also among those that were $0.
         assert by_the_rule & was_zero and was_zero - by_the_rule, today
 
@@ -930,6 +1056,16 @@ async def test_the_other_busy_apps_load_50_at_a_time(admin, engine):
 
     assert (len(first["apps"]), first["more"], first["of"]) == (50, True, 52)
     assert ([app["name"] for app in rest["apps"]], rest["more"]) == (["other 51", "other 52"], False)
+
+
+async def test_the_other_busy_apps_are_sorted_too(admin, engine):
+    ids = await _busy_and_others(engine)
+    for name, spent in (("other a", "2"), ("other b", "1"), ("other c", "3"), ("quiet", "9")):
+        await _add_budget(engine, ids.get(name) or await _id_of(engine, name), "anthropic", months=[(TODAY, spent)])
+
+    listed = await _others(admin, "timeframe=day&sort=spent&order=desc")
+
+    assert [app["name"] for app in listed["apps"]] == ["other c", "other a", "other b"]
 
 
 async def test_more_other_busy_apps_take_no_more_queries(admin, engine):

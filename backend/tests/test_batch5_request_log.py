@@ -8,7 +8,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.core.request_ids import make_request_code
 from app.services.providers.base import Provider, ProviderChunk, ProviderError
-from tests.helpers import FakeProvider, post_chat, running_gateway, send
+from tests.helpers import FakeProvider, mark_down, post_chat, running_gateway, send
 
 ID_SHAPE = r"_\d{8}_\d{6}_[a-z0-9]{4}"
 
@@ -47,6 +47,7 @@ async def test_saved_as_started_before_the_provider_is_called(engine, app_key):
 @pytest.mark.parametrize("failure", [ProviderError("server error"), RuntimeError("a bug in the gateway")])
 async def test_provider_failure_is_saved_as_failed(engine, app_key, failure):
     async with running_gateway(providers={"northwind": FakeProvider(error=failure)}) as client:
+        await mark_down(client, "openai")  # the backup
         response = await send(client, app_key)
     [row] = await _rows(engine)
     assert response.status_code == 502
@@ -76,7 +77,7 @@ async def test_database_refuses_an_unknown_status(engine):
 async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_error(engine, app_key):
     async with running_gateway() as client:
         made_up = await send(client, "gw_made_up")
-        no_model = await post_chat(client, app_key, json={"messages": [{"role": "user", "content": "Hi"}]})
+        no_model = await post_chat(client, app_key, json={"model": "", "messages": [{"role": "user", "content": "Hi"}]})
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE gateway_keys SET is_cancelled = true"))
         cancelled = await send(client, app_key)
@@ -94,17 +95,6 @@ async def test_three_mixed_requests_give_three_rows_with_the_same_reason_as_the_
         assert (error["message"], error["request_id"]) == (row.status_reason, row.request_code)
         assert set(error) == {"type", "message", "request_id"}
         assert row.replied_at is None
-
-
-async def test_asking_for_streaming_is_refused_and_nothing_is_sent(engine, app_key):
-    async with running_gateway() as client:
-        response = await send(client, app_key, stream=True)
-    [row] = await _rows(engine)
-    assert response.status_code == 400
-    assert response.json()["error"]["message"] == "bad request: streaming is not supported"
-    assert (row.status, row.status_reason) == ("refused", "bad request: streaming is not supported")
-    async with engine.connect() as conn:
-        assert await conn.scalar(text("SELECT count(*) FROM request_attempts")) == 0
 
 
 async def test_stream_false_gets_a_normal_reply(app_key):

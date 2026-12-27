@@ -11,3 +11,9 @@
   min-width: 160px;
   min-height: 32px;
 }
+
+/* A provider's models, under it. The list is drawn in the body, so this can't be inside the pick's own box. */
+[data-slot="select-item"].inner {
+  padding-inline-start: 28px;
+  color: var(--muted);
+}

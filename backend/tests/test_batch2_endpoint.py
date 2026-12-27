@@ -80,7 +80,7 @@ async def test_chat_completions_returns_openai_format_reply(app_key):
 @pytest.mark.parametrize(
     ("payload", "expected_fragment"),
     [
-        ({"messages": [{"role": "user", "content": "Hi"}]}, "model is required"),
+        ({"model": "", "messages": [{"role": "user", "content": "Hi"}]}, "model is required"),
         ({"model": "northwind-1", "messages": []}, "messages must be a non-empty list"),
         ({"model": "northwind-1"}, "messages must be a non-empty list"),
         ({"model": "not-a-real-model", "messages": [{"role": "user", "content": "Hi"}]}, "unknown model"),

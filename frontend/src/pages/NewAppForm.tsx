@@ -10,20 +10,13 @@ import { amountProblem, appNameProblem, emailProblem, textProblem } from "../sha
 import { CheckedBox } from "../shared/CheckedBox";
 import { areYouSure } from "../shared/ConfirmBox";
 import { ErrorMessage } from "../shared/ErrorMessage";
-import { formatCount } from "../shared/formatCount";
+import { LIMITS, limitProblem } from "../shared/limits";
 import { popUp } from "../shared/PopUp";
 import { PROVIDERS, PROVIDER_LABELS } from "../shared/providers";
 import { useGatewayProblem } from "../shared/useGatewayProblem";
 import { useOnScreen } from "../shared/useOnScreen";
 import "./NewAppForm.css";
 
-const LIMITS = [
-  ["requests_per_minute", "Requests per minute"],
-  ["tokens_per_minute", "Tokens per minute"],
-  ["max_running", "Most running at once"],
-] as const;
-// The gateway's own largest limit.
-const MAX_LIMIT = 2_147_483_647;
 const TWICE = "the same email is there twice";
 const NO_DEVELOPER = "at least one developer is needed";
 
@@ -85,9 +78,8 @@ function findProblems(typed: Typed) {
   }
 
   for (const [limit] of LIMITS) {
-    const text = typed.limits[limit].trim();
-    if (!/^[1-9]\d*$/.test(text)) problems[limit] = "must be a whole number, 1 or more";
-    else if (Number(text) > MAX_LIMIT) problems[limit] = `must be at most ${formatCount(MAX_LIMIT)}`;
+    const problem = limitProblem(typed.limits[limit]);
+    if (problem) problems[limit] = problem;
   }
   return problems;
 }

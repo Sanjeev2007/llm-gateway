@@ -107,9 +107,15 @@ export interface AppRow extends AppName {
   last_used: string | null; // null: never
 }
 
+// The column that the Apps list is sorted by, and which way.
+export interface AppOrder {
+  sort: "name" | "developers" | "requests" | "spent" | "last_used";
+  order: "asc" | "desc";
+}
+
 interface AppList {
   price_list: PriceList;
-  apps: AppRow[]; // 50 at a time, by name, deleted ones last
+  apps: AppRow[]; // 50 at a time, in the order asked for, deleted ones last
   more: boolean;
   of?: number; // kept to the Live map's "other busy apps": how many those are, whatever is searched
 }
@@ -117,6 +123,7 @@ interface AppList {
 export interface AppBudget extends Budget {
   left: string; // all unspent money, so what's reserved is still in it
   reserved: string; // held by waiting requests
+  in_warning: boolean; // left is at the alert amount or below, or its top-ups have stopped
   // Newest first. "ended": the month is over, so it's one of the past ones.
   months: { starts_on: string; added: string; spent: string; ended: boolean }[];
 }
@@ -132,7 +139,20 @@ export interface AppDetails extends AppName {
   cancelled_keys: { id: number; start: string | null; cancelled_by: string | null; cancelled_at: string | null }[];
   developers: Developer[];
   budgets: AppBudget[]; // openai, anthropic, northwind
-  limits: { requests_per_minute: number; tokens_per_minute: number; max_running: number };
+  limits: AppLimits;
+  default_model: string; // for a request that names none. It may have left the settings file since
+}
+
+// A model of the gateway's settings file.
+export interface GatewayModel {
+  name: string;
+  provider: Provider;
+}
+
+export interface AppLimits {
+  requests_per_minute: number;
+  tokens_per_minute: number;
+  max_running: number;
 }
 
 export interface KeyMatches {
@@ -188,15 +208,41 @@ export interface AppTraffic {
 export interface LiveMap {
   price_list: PriceList;
   tiles: LiveMapTiles;
-  // The 20 biggest by the measure, equal ones by name, and before them the one asked for with `also`. Never a
-  // deleted one.
-  apps: (AppName & AppTraffic)[];
+  // The 20 biggest by the measure, equal ones by name. Before them the one asked for with `also`, and behind them up
+  // to 10 that are blocked. Never a deleted one. `blocked` is why its newest request was refused, as the app got it.
+  apps: (AppName & AppTraffic & { blocked: string | null })[];
+  more_blocked: number; // how many blocked apps have no place in `apps`
   other_apps: AppTraffic[]; // every other app that has some of what's measured, biggest first. Never a deleted one
   other_apps_amount?: string; // theirs together
   // Made-up keys count too.
   gateway: { running: number; requests: number; refused: number; unknown_key: number; amount?: string };
-  // Tries: one that's running is in neither.
-  providers: (ProviderState & { answered: number; failed: number; amount?: string })[];
+  // Tries: one that's running is in neither. "down" is marked down by an admin, "failing" keeps failing by itself.
+  providers: (ProviderState & {
+    state: "up" | "down" | "failing";
+    since: string | null; // when that state began. null: nothing saved says
+    answered: number;
+    failed: number;
+    amount?: string;
+  })[];
+}
+
+// A request that has ended. `providers` are those it went to, in order. app_id is null for an unknown key.
+export interface NewRequest {
+  code: string;
+  app_id: number | null;
+  providers: Provider[];
+  status: Exclude<RequestStatus, "started">;
+  no_dot?: true; // with a model picked, one that didn't go to it: only the numbers are read again
+}
+
+// `requests`: the 5 newest that ended since the question before, the oldest first. The next question goes on from
+// `last` and `awaited`, the requests up to it that weren't over yet. The rest is as of now.
+export interface MapNews {
+  last: number;
+  awaited: number[];
+  requests: NewRequest[];
+  blocked: { app_id: number; reason: string }[];
+  providers: Record<Provider, LiveMap["providers"][number]["state"]>;
 }
 
 export type RequestStatus = "started" | "done" | "failed" | "refused";
@@ -207,6 +253,9 @@ export interface RequestRow {
   status: RequestStatus;
   reason: string | null;
   backup: boolean;
+  // Only for a request that named no model: the model of its last try, or else the app's default then (also when
+  // that try wrote nothing: it has no model).
+  default_model: string | null;
   tokens_in: number | null;
   tokens_out: number | null;
   real_cost: string | null;
@@ -215,23 +264,31 @@ export interface RequestRow {
   sent_at: string;
 }
 
-export interface RequestList {
+// How many requests match the search and the status. Counting stops at 1,000: then it's "1,000+".
+interface RequestCount {
+  count: number;
+  count_is_more: boolean;
+}
+
+// The count comes with the first page only, not with what "Load more" adds.
+export interface RequestList extends Partial<RequestCount> {
   price_list: PriceList;
   more: boolean;
   requests: RequestRow[]; // 50 at a time, newest first
 }
 
 // The requests of one app or one provider. "none": of no app, or with no provider tried.
-export type RequestFilter = { app: string } | { provider: string };
-export type Grouping = "app" | "provider";
+export type RequestFilter = { app: string } | { provider: string; model?: string };
+export type Grouping = "app" | "provider" | "model";
 
-// Grouped by app, each has `app`, and grouped by provider, `provider`. null: made-up keys, or no provider tried.
+// Grouped by app, each has `app`, by provider, `provider`, and by model both of these. null: made-up keys, no provider
+// tried, or a last try that failed before any model answered.
 export type RequestGroup = { requests: number } & (
   | { app: (AppName & { deleted: boolean }) | null }
-  | { provider: Provider | null }
+  | { provider: Provider | null; model?: string | null } // `model` only when grouped by model
 );
 
-export interface RequestGroups {
+export interface RequestGroups extends RequestCount {
   price_list: PriceList;
   more: boolean;
   groups: RequestGroup[]; // the most requests first, apps 50 at a time
@@ -244,10 +301,14 @@ export interface Amounts {
   demo: string | null;
 }
 
+// What kind of failure ended a try. Null on a try that didn't fail, and on older ones.
+export type FailureKind = "hiccup" | "too_fast" | "out_of_money" | "written_wrong" | "silent" | "key_refused";
+
 export interface RequestPart {
   provider: Provider;
   model: string | null; // null: it failed before any model answered
   failed: boolean;
+  failure_kind: FailureKind | null;
   error: string | null;
   running: boolean;
   input: Amounts;
@@ -255,16 +316,29 @@ export interface RequestPart {
   total: Amounts;
 }
 
+// One thing that happened to a request: a check, or a try at a provider.
+export interface RequestStep {
+  kind: "check" | "try";
+  name: "key" | "limits" | "reserve" | "settle" | "try";
+  provider: Provider | null; // of a try, and of the reserve and settle for it
+  model: string | null;
+  started_at: string;
+  ms: number | null; // null: still running, or the gateway crashed during it
+  passed: boolean | null; // null: still running
+  why: string | null; // why it didn't pass, and what was tried next
+}
+
 // What the list's row has, with the app's id, and without the list's two token counts.
 export interface RequestDetails extends Omit<RequestRow, "app" | "tokens_in" | "tokens_out"> {
   app: (AppName & { deleted: boolean }) | null;
   key_start: string | null;
   key_cancelled: boolean;
-  backup_reason: string | null; // like "OpenAI was marked down"
+  backup_reason: string | null; // like "OpenAI was marked down" or "OpenAI failed"
   messages: { role: string; content: string }[] | null; // null: the prompt can't be read as messages
   prompt: string | null; // the saved text, only when `messages` is null
   reply: string | null;
   parts: RequestPart[];
+  steps: RequestStep[]; // empty for a request from before the checks were saved
 }
 
 // Requests still running count in `requests` only. The reply times are of the answered ones, null without any.
@@ -306,6 +380,7 @@ export interface UsageReport {
   price_list: PriceList;
   step: "5-minutes" | "hour" | "day" | "month"; // how long a step of `series` is
   total: UsageTotals;
+  before: UsageTotals | null; // the period right before, just as long. null: it had no request
   series: UsageStep[]; // every step of the timeframe, oldest first
   models: ModelUsage[]; // highest cost first
   reasons: UsageReason[]; // most frequent first
@@ -315,9 +390,39 @@ export interface Usage extends UsageReport {
   apps: AppUsage[]; // highest cost first, made-up keys last
 }
 
+// Something that's wrong now. It leaves the list by itself when it's fixed. `key` stays the same while it lasts.
+export type Alert = { key: string } & (
+  | { kind: "low_budget"; app: AppName; provider: Provider; left: string; alert_amount: string }
+  | { kind: "top_ups_stopped"; app: AppName; provider: Provider }
+  | { kind: "provider_down" | "provider_failing"; provider: Provider }
+  | { kind: "app_limited"; app: AppName; limit: keyof AppLimits }
+  | { kind: "waiting"; waiting: number } // people waiting for approval, for admins only
+);
+
+export interface AlertList {
+  alerts: Alert[]; // 50 at most
+  more: number; // how many there are besides these
+}
+
+// One app's budget at one provider, in this budget month.
+export interface BudgetBarOfApp extends Budget {
+  app: AppName;
+  spent: string;
+  reserved: string;
+  left: string; // with what's reserved
+  runs_out_on: string | null; // at this month's rate. null: nothing to say
+  next_top_up_on: string | null;
+}
+
+export interface BudgetBars {
+  budgets: BudgetBarOfApp[]; // those that run out first are first
+  more: boolean;
+}
+
 type GatewayErrorType =
   | "bad_request"
   | "wrong_details"
+  | "too_many_tries"
   | "not_logged_in"
   | "logged_out"
   | "waiting"
@@ -352,19 +457,51 @@ export function onLoginEnded(run: typeof loginEnded) {
   loginEnded = run;
 }
 
-async function callGateway<Answer>(method: "GET" | "POST" | "PUT", path: string, body?: object): Promise<Answer> {
+let changed: (() => void) | undefined;
+// Addresses that are sent to and change nothing an alert is about: what only reads, and logging out.
+const NO_CHANGE = /\/(search|check-name|check-email|logout)\b/;
+
+// Runs after each change the gateway has taken from this tab, so that the alerts can be asked for at once.
+export function onChangeMade(run: typeof changed) {
+  changed = run;
+}
+
+interface Asking {
+  asFile?: boolean; // a good answer is a file to save, and comes as a GatewayFile
+  byItself?: boolean; // the page only looks, without the person, so it doesn't count as using the dashboard
+  signal?: AbortSignal;
+}
+
+async function callGateway<Answer>(
+  method: "GET" | "POST" | "PUT",
+  path: string,
+  body?: object,
+  { asFile, byItself, signal }: Asking = {}
+): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: body && { "Content-Type": "application/json" },
+      headers: byItself ? { "Asked-By-Itself": "1" } : body && { "Content-Type": "application/json" },
       body: body && JSON.stringify(body),
+      signal,
     });
   } catch {
     throw unreachable(0);
   }
+  if (res.ok && method !== "GET" && !NO_CHANGE.test(path)) {
+    changed?.();
+  }
   if (res.status === 204) {
     return undefined as Answer;
+  }
+  if (res.ok && asFile) {
+    const name = res.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1] ?? "";
+    // The connection can drop before the whole file is there.
+    const content = await res.blob().catch(() => {
+      throw unreachable(0);
+    });
+    return { name, content } as Answer;
   }
   const answer = await res.json().catch(() => undefined);
   if (res.ok && answer) {
@@ -395,6 +532,17 @@ export function logIn(username: string, password: string) {
   return callGateway<Person>("POST", "/api/login", { username, password });
 }
 
+// Always answered the same way, so it doesn't tell whether the email has an account.
+export function forgotPassword(email: string) {
+  return callGateway<void>("POST", "/api/forgot-password", { email });
+}
+
+// `token` is the secret part of the link in the email. `wait_minutes`: how long nobody can log in from here,
+// after too many wrong passwords. 0: they can.
+export function setNewPassword(token: string, password: string) {
+  return callGateway<{ wait_minutes: number }>("POST", "/api/new-password", { token, password });
+}
+
 export function logOut() {
   return callGateway<void>("POST", "/api/logout");
 }
@@ -416,6 +564,11 @@ export function getMorePeople<Name extends keyof PeopleLists>(list: Name, after:
 // For the menu, which asks again and again: the gateway doesn't count it as using the dashboard.
 export function getWaitingCount() {
   return callGateway<{ waiting: number }>("GET", "/api/people/waiting");
+}
+
+// Asked again and again too, and not counted either.
+export function getAlerts() {
+  return callGateway<AlertList>("GET", "/api/alerts");
 }
 
 // A username may contain "/" or "?", so it is never part of an address's path.
@@ -477,13 +630,17 @@ export interface MapView {
   measure: Measure;
   also?: number;
   provider?: Provider;
+  model?: string; // one of the provider's
 }
 
-const mapParameters = ({ timeframe, measure, also, provider }: MapView) => ({
+// A provider's pick, as an address says it.
+const pickedProvider = (provider?: Provider, model?: string) => ({ ...(provider && { provider }), ...(model && { model }) });
+
+const mapParameters = ({ timeframe, measure, also, provider, model }: MapView) => ({
   measure,
   ...timeframe,
   ...(also && { also: String(also) }),
-  ...(provider && { provider }),
+  ...pickedProvider(provider, model),
 });
 
 // The query that keeps the Apps list to the "other apps" of this Live map. The Apps page has it in its own address too.
@@ -492,11 +649,12 @@ export function otherAppsQuery(view: MapView) {
 }
 
 // `search` finds apps by their name or a developer's name or email, and `after` is the last row's app id, for
-// "Load more". What was searched may be part of a key, so it goes in the body, never in the address.
-export function getApps(search = "", after?: number, others = "") {
-  if (search) return callGateway<AppList>("POST", `/api/apps/search${others && `?${others}`}`, { search, after });
-  const query = [others, after !== undefined && `after=${after}`].filter(Boolean).join("&");
-  return callGateway<AppList>("GET", query ? `/api/apps?${query}` : "/api/apps");
+// "Load more". What was searched may be part of a key, so it goes in the body, never in the address. `which` is the
+// rest of the address: the order, and the Live map whose other apps they are.
+export function getApps(search = "", after?: number, which = "", byItself?: boolean) {
+  if (search) return callGateway<AppList>("POST", `/api/apps/search${which && `?${which}`}`, { search, after });
+  const query = [which, after !== undefined && `after=${after}`].filter(Boolean).join("&");
+  return callGateway<AppList>("GET", query ? `/api/apps?${query}` : "/api/apps", undefined, { byItself });
 }
 
 export function getApp(appId: AppId) {
@@ -579,6 +737,19 @@ export function setBudgets(appId: AppId, budgets: BudgetChange[]) {
   return changeApp<{ budgets: Budget[] }>(`${appPath(appId)}/budgets`, { budgets });
 }
 
+export function getModels() {
+  return callGateway<{ models: GatewayModel[]; default: string }>("GET", "/api/models");
+}
+
+export function setDefaultModel(appId: AppId, model: string) {
+  return changeApp<{ default_model: string }>(`${appPath(appId)}/default-model`, { model });
+}
+
+// Only the limits that changed: one that's left out keeps its saved value.
+export function setLimits(appId: AppId, limits: Partial<AppLimits>) {
+  return changeApp<AppLimits>(`${appPath(appId)}/limits`, limits);
+}
+
 export function getProviders() {
   return callGateway<{ providers: ProviderState[] }>("GET", "/api/providers");
 }
@@ -595,19 +766,42 @@ export function setFakeMode(mode: FakeMode) {
   return callGateway<{ mode: FakeMode }>("PUT", "/api/providers/northwind/mode", { mode });
 }
 
-export function getLiveMap(view: MapView) {
-  return callGateway<LiveMap>("GET", `/api/live-map?${new URLSearchParams(mapParameters(view))}`);
+export function getLiveMap(view: MapView, byItself?: boolean) {
+  const query = new URLSearchParams(mapParameters(view));
+  return callGateway<LiveMap>("GET", `/api/live-map?${query}`, undefined, { byItself });
 }
 
+// Asked again and again by every open map, and never counted as using the dashboard. `since` is the answer before:
+// without it no request is new.
+export function getMapNews(since: MapNews | undefined, provider: Provider | undefined, signal: AbortSignal, model?: string) {
+  const query = new URLSearchParams({ ...(since && { after: String(since.last) }), ...pickedProvider(provider, model) });
+  since?.awaited.forEach((id) => query.append("awaited", String(id)));
+  return callGateway<MapNews>("GET", `/api/live-map/news${query.size ? `?${query}` : ""}`, undefined, { signal });
+}
+
+// The apps closest to their requests a minute, with what each sent in the last one, whatever the map shows. Asked
+// again and again, and not counted as using the dashboard.
+export interface Headroom {
+  apps: (AppName & { requests: number; limit: number })[];
+}
+
+export function getHeadroom() {
+  return callGateway<Headroom>("GET", "/api/live-map/headroom");
+}
+
+// What keeps the Requests page to some requests: the words in its search box, and its status pick (none is all).
+const narrowedTo = (search: string, status?: RequestStatus) => ({ ...(search && { search }), ...(status && { status }) });
+
 // `before` is the last row's request ID, for "Load more". `group` keeps the list to one group of the grouped page.
-export function getRequests(search: string, before?: string, group?: RequestFilter) {
-  const query = new URLSearchParams({ ...group, ...(search && { search }), ...(before !== undefined && { before }) });
+export function getRequests(search: string, before?: string, group?: RequestFilter, status?: RequestStatus) {
+  const query = new URLSearchParams({ ...group, ...narrowedTo(search, status), ...(before !== undefined && { before }) });
   return callGateway<RequestList>("GET", query.size ? `/api/requests?${query}` : "/api/requests");
 }
 
 // `show` is how many apps, when more than the first 50: "Load more" asks for them all again.
-export function getRequestGroups(by: Grouping, search: string, show?: number) {
-  const query = new URLSearchParams({ by, ...(search && { search }), ...(show && show > 50 && { show: String(show) }) });
+export function getRequestGroups(by: Grouping, search: string, show?: number, status?: RequestStatus) {
+  const more = show && show > 50 && { show: String(show) };
+  const query = new URLSearchParams({ by, ...narrowedTo(search, status), ...more });
   return callGateway<RequestGroups>("GET", `/api/requests/groups?${query}`);
 }
 
@@ -615,14 +809,33 @@ export function getRequest(requestId: string) {
   return callGateway<RequestDetails>("GET", `/api/requests/${encodeURIComponent(requestId)}`);
 }
 
-// Without a provider: all of them.
-const usageQuery = (timeframe: Timeframe, provider?: Provider) =>
-  new URLSearchParams({ ...timeframe, ...(provider && { provider }) });
-
-export function getUsage(timeframe: Timeframe, provider?: Provider) {
-  return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider)}`);
+// The key it was sent with, also if that was cancelled since. Each call is saved as a look.
+export function showRequestKey(requestId: string) {
+  return callGateway<{ key: string }>("POST", `/api/requests/${encodeURIComponent(requestId)}/key/show`);
 }
 
-export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider) {
-  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${usageQuery(timeframe, provider)}`);
+// Without a provider: all of them.
+const usageQuery = (timeframe: Timeframe, provider?: Provider, model?: string) =>
+  new URLSearchParams({ ...timeframe, ...pickedProvider(provider, model) });
+
+export function getUsage(timeframe: Timeframe, provider?: Provider, model?: string) {
+  return callGateway<Usage>("GET", `/api/usage?${usageQuery(timeframe, provider, model)}`);
+}
+
+export interface GatewayFile {
+  name: string;
+  content: Blob;
+}
+
+/** "By app" as a CSV file, all of its rows. */
+export function getUsageCsv(timeframe: Timeframe, provider?: Provider, model?: string) {
+  return callGateway<GatewayFile>("GET", `/api/usage.csv?${usageQuery(timeframe, provider, model)}`, undefined, { asFile: true });
+}
+
+export function getBudgetBars(show: number) {
+  return callGateway<BudgetBars>("GET", `/api/usage/budgets?show=${show}`);
+}
+
+export function getAppUsage(appId: AppId, timeframe: Timeframe, provider?: Provider, model?: string) {
+  return callGateway<UsageReport>("GET", `${appPath(appId)}/usage?${usageQuery(timeframe, provider, model)}`);
 }

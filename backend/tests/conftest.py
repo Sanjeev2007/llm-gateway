@@ -2,10 +2,12 @@ from argparse import Namespace
 import asyncio
 import os
 from pathlib import Path
+import smtplib
 import time
 
 from alembic import command
 from alembic.config import Config
+import asyncpg
 from cryptography.fernet import Fernet
 import httpx
 import pytest
@@ -59,7 +61,25 @@ def build_tables(database_url: str, revision: str = "head") -> None:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def test_database_tables():
+def only_run_on_this_database():
+    """Stop a second test run on the same test database: they would empty each other's tables, and fail in odd ways.
+
+    PostgreSQL holds the lock for as long as the connection is open, so it ends with the run, however that ends."""
+    url = make_url(TEST_DATABASE_URL)
+    # Not in the test database itself: there, tests cut all connections.
+    server = url.set(drivername="postgresql", database="postgres").render_as_string(hide_password=False)
+    loop = asyncio.new_event_loop()
+    connection = loop.run_until_complete(asyncpg.connect(server))
+    take_lock = connection.fetchval("SELECT pg_try_advisory_lock(hashtext($1))", url.database)
+    if not loop.run_until_complete(take_lock):
+        pytest.exit(f"Another test run is using '{url.database}'. Wait for it, or set TEST_DATABASE_URL.", returncode=1)
+    yield
+    loop.run_until_complete(connection.close())
+    loop.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database_tables(only_run_on_this_database):
     """Build the test database's tables from scratch, once per test run."""
     build_tables(TEST_DATABASE_URL)
 
@@ -73,6 +93,26 @@ def no_real_providers(monkeypatch):
         raise AssertionError(f"a test tried to reach {request.url.host}")
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_emails(monkeypatch):
+    """No test sends a real email, even with a real app password in .env: every mail server is refused.
+    A test about emails puts a stand-in in smtplib (tests/helpers.py)."""
+    # Blank and not removed: a gateway that a test starts as its own process inherits these, and .env doesn't
+    # overrule a value that is set.
+    monkeypatch.setenv("GMAIL_ADDRESS", "")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "")
+
+    def refuse(smtp, host="", port=0, *args):
+        raise AssertionError(f"a test tried to reach {host}")
+
+    monkeypatch.setattr(smtplib.SMTP, "connect", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_wait_before_a_retry(monkeypatch):
+    monkeypatch.setattr("app.services.next_try.RETRY_AFTER_SECONDS", 0)
 
 
 @pytest.fixture

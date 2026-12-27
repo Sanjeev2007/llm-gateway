@@ -1,9 +1,9 @@
 // The app's Usage tab: what's left of each provider's budget, and where its alert is.
 import type { AppBudget, AppDetails } from "../../api";
-import { formatCost, formatMoney } from "../../shared/formatMoney";
+import { BudgetBar, BudgetWords } from "../../shared/BudgetBar";
 import { toned } from "../../shared/metal/tones";
 import { PROVIDERS, PROVIDER_LABELS } from "../../shared/providers";
-import { BudgetBar, spentThisMonth } from "./BudgetMoney";
+import { spentThisMonth } from "./BudgetMoney";
 import "./BudgetThisMonth.css";
 
 export default function BudgetThisMonth({ app }: { app: AppDetails }) {
@@ -30,20 +30,12 @@ export default function BudgetThisMonth({ app }: { app: AppDetails }) {
 }
 
 function Money({ budget, deleted }: { budget: AppBudget; deleted: boolean }) {
-  const spent = spentThisMonth(budget, deleted);
-  // Under 10 cents, two decimals would say little.
-  const saidSpent = Number(spent) > 0 && Number(spent) < 0.1 ? formatCost(spent) : formatMoney(spent);
-  const alert = budget.alert_amount === null ? "no alert" : `alert at ${formatMoney(budget.alert_amount)}`;
+  const money = { ...budget, spent: spentThisMonth(budget, deleted) };
 
   return (
     <>
-      <BudgetBar budget={budget} deleted={deleted} alert />
-      <p>
-        <b>{formatMoney(budget.left)} left</b>{" "}
-        <span>
-          · {saidSpent} spent · {formatMoney(budget.reserved)} reserved · {alert}
-        </span>
-      </p>
+      <BudgetBar budget={money} alert />
+      <BudgetWords budget={money} />
     </>
   );
 }

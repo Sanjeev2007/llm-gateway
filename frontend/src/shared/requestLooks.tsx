@@ -6,7 +6,7 @@ const LOOKS: Record<RequestStatus, { word: string; tone: string }> = {
   done: { word: "Done", tone: "ok" },
   refused: { word: "Refused", tone: "warn" },
   failed: { word: "Failed", tone: "bad" },
-  started: { word: "Started", tone: "" },
+  started: { word: "Running", tone: "blue" },
 };
 
 /** The status, and "Backup" when another provider than the one asked for answered. */

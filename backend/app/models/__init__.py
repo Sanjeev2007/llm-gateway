@@ -6,10 +6,12 @@ from app.models.budgets import Budget, BudgetMonth
 from app.models.keys import GatewayKey
 from app.models.people import IS_APPROVED_ADMIN, DashboardUser, Login
 from app.models.providers import AiProvider, provider_id
-from app.models.requests import Request, RequestAttempt
+from app.models.requests import APP_HUNG_UP, GATEWAY_STOPPED, Request, RequestAttempt, RequestCheck
 
 __all__ = [
     "ACTIONS",
+    "APP_HUNG_UP",
+    "GATEWAY_STOPPED",
     "IS_APPROVED_ADMIN",
     "AiProvider",
     "App",
@@ -24,6 +26,7 @@ __all__ = [
     "Login",
     "Request",
     "RequestAttempt",
+    "RequestCheck",
     "provider_id",
     "simple_name_sql",
 ]

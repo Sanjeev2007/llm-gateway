@@ -134,11 +134,12 @@ async def test_the_page_of_an_app_whose_key_nobody_looked_at(admin, app_key):
         "key": {"id": 1, "start": start, "last_looked_at": None, "last_looked_by": None},
         "cancelled_keys": [],
         "price_list": "real",
+        "default_model": "gpt-6-luna",
         "developers": [],
         "budgets": [
             {
                 "provider": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00",
-                "left": "50.00", "reserved": "0.00",
+                "left": "50.00", "reserved": "0.00", "in_warning": False,
                 "months": [{"starts_on": str(date.today()), "added": "50.00", "spent": "0.00", "ended": False}],
             }
         ],

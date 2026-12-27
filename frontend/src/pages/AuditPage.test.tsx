@@ -55,7 +55,8 @@ function audit(replies: Record<string, Reply[]>) {
 /** Each row's "What", top to bottom. */
 const listed = () => screen.queryAllByRole("row").slice(1).map((row) => row.querySelectorAll("td")[3]?.textContent);
 
-fakeTimersForEachTest();
+// A day of the records' year: from the next one on, "When" would say the year too.
+fakeTimersForEachTest(new Date("2026-12-23T12:00:00Z"));
 
 describe("Audit page", () => {
   it("shows the five columns, and the gateway where nobody did it", async () => {
@@ -69,6 +70,27 @@ describe("Audit page", () => {
     expect(cells[0]?.[0]).toMatch(/^20 Dec \d\d:\d\d$/);
     expect(cells[1]?.slice(1)).toEqual(["gateway", "Person", "Removed person1", ""]);
     expect(screen.getByText("2 entries")).toBeInTheDocument();
+  });
+
+  it("gives each kind of change its own colour, and one it doesn't know none", async () => {
+    const tones = {
+      Budget: "ok",
+      "Key looked at": "warn",
+      "Outage switch": "bad",
+      Person: "blue",
+      App: "violet",
+      Developer: "teal",
+      Key: "pink",
+      "Fake provider": "",
+      "Something new": "",
+    };
+    const records = Object.keys(tones).map((kind, i) => record(99 - i, { kind }));
+    audit({ [WEEK]: [answer({ records, total: records.length, more: false })] });
+
+    await open("/audit");
+
+    const tags = [...document.querySelectorAll("td .pill")].map((tag) => [tag.textContent, tag.className]);
+    expect(tags).toEqual(Object.entries(tones).map(([kind, tone]) => [kind, `pill ${tone}`]));
   });
 
   it("shows a change that has only a new value, or only an old one", async () => {
@@ -407,6 +429,7 @@ describe("Audit page", () => {
     const fetch = audit({ "/api/me": [answer({ ...ADMIN, role: "viewer" })] });
     await open("/audit");
     expect(heading("Only admins can see the audit")).toBeInTheDocument();
-    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+    // The bell's alerts are asked on every page.
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/me", "/api/alerts"]);
   });
 });

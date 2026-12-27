@@ -1,7 +1,8 @@
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+import math
 import os
 from pathlib import Path
 
@@ -14,6 +15,8 @@ REAL_PRICE_LIST = "real"
 DEMO_PRICE_LIST = "demo"
 VALID_PRICE_LISTS = (REAL_PRICE_LIST, DEMO_PRICE_LIST)
 FAKE_PROVIDER = "northwind"
+DEFAULT_DASHBOARD_URL = "http://localhost:5173"
+DEFAULT_MODEL = "gpt-6-luna"
 
 
 class SettingsError(Exception):
@@ -53,6 +56,15 @@ class ModelConfig:
 
 
 @dataclass(frozen=True)
+class ReplyTimeouts:
+    """How many seconds a provider gets, before the gateway gives up on a try."""
+
+    first_words: float = 10  # until its first words
+    silence: float = 10  # without a new piece, after the first one
+    total: float = 60  # for the whole reply
+
+
+@dataclass(frozen=True)
 class Settings:
     company_name: str
     port: int
@@ -60,7 +72,11 @@ class Settings:
     price_list: str = REAL_PRICE_LIST
     short_reply_limit: int = 500
     long_reply_limit: int = 4000
+    reply_timeouts: ReplyTimeouts = ReplyTimeouts()
+    # Where emails link to. Never taken from a request, or someone could have a link to their own site sent.
+    dashboard_url: str = DEFAULT_DASHBOARD_URL
     models: dict[str, ModelConfig] = field(default_factory=dict)
+    default_model: str = DEFAULT_MODEL  # a new app's
     test_today: date | None = None
 
 
@@ -146,6 +162,15 @@ def _parse_models(raw_models: object, settings_path: Path) -> dict[str, ModelCon
     return models
 
 
+def _parse_default_model(raw_value: object, models: dict[str, ModelConfig], settings_path: Path) -> str:
+    if raw_value is None:
+        return DEFAULT_MODEL  # an older file, which may not have this model: then the apps' pages mark it
+    name = str(raw_value).strip()
+    if name not in models:
+        raise SettingsError(f"Settings file {settings_path}: default_model '{name}' is not in the models list.")
+    return name
+
+
 def _parse_reply_limit(raw_value: object, name: str, settings_path: Path) -> int:
     if isinstance(raw_value, bool) or not isinstance(raw_value, int) or raw_value <= 0:
         raise SettingsError(
@@ -165,6 +190,21 @@ def _parse_reply_limits(raw: dict, settings_path: Path) -> tuple[int, int]:
     return short_limit, long_limit
 
 
+def _parse_reply_timeouts(raw_value: object, settings_path: Path) -> ReplyTimeouts:
+    if raw_value is None:
+        return ReplyTimeouts()
+    names = [one.name for one in fields(ReplyTimeouts)]
+    if not isinstance(raw_value, dict) or not raw_value.keys() <= set(names):
+        raise SettingsError(f"Settings file {settings_path}: reply_timeouts can only have {', '.join(names)}.")
+    for name, seconds in raw_value.items():
+        if isinstance(seconds, bool) or not isinstance(seconds, int | float) or not 0 < seconds < math.inf:
+            raise SettingsError(
+                f"Settings file {settings_path}: reply_timeouts.{name} must be a number of seconds above 0, "
+                f"got {seconds!r}."
+            )
+    return ReplyTimeouts(**raw_value)
+
+
 def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
     if raw_value is None:
         return None
@@ -177,6 +217,15 @@ def _parse_test_today(raw_value: object, settings_path: Path) -> date | None:
             if cleaned == parsed.isoformat():
                 return parsed
     raise SettingsError(f"Settings file {settings_path}: test_today must be a YYYY-MM-DD date, got {raw_value!r}.")
+
+
+def _parse_dashboard_url(raw_value: object, settings_path: Path) -> str:
+    url = str(raw_value or DEFAULT_DASHBOARD_URL).strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        raise SettingsError(
+            f"Settings file {settings_path}: dashboard_url must start with http:// or https://, got {raw_value!r}."
+        )
+    return url
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -222,6 +271,7 @@ def load_settings(path: Path | None = None) -> Settings:
     short_reply_limit, long_reply_limit = _parse_reply_limits(raw, settings_path)
     models = _parse_models(raw["models"], settings_path)
     test_today = _parse_test_today(raw.get("test_today"), settings_path)
+    dashboard_url = _parse_dashboard_url(raw.get("dashboard_url"), settings_path)
 
     return Settings(
         company_name=str(raw["company_name"]).strip(),
@@ -230,6 +280,9 @@ def load_settings(path: Path | None = None) -> Settings:
         price_list=price_list,
         short_reply_limit=short_reply_limit,
         long_reply_limit=long_reply_limit,
+        reply_timeouts=_parse_reply_timeouts(raw.get("reply_timeouts"), settings_path),
         models=models,
+        default_model=_parse_default_model(raw.get("default_model"), models, settings_path),
         test_today=test_today,
+        dashboard_url=dashboard_url,
     )

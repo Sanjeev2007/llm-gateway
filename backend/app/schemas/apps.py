@@ -18,6 +18,18 @@ class AppSearch(BaseModel):
     after: PositiveInteger | None = None
 
 
+class ChangedLimits(BaseModel):
+    """Only the limits that changed: one that's left out keeps its saved value."""
+
+    requests_per_minute: PositiveInteger | None = None
+    tokens_per_minute: PositiveInteger | None = None
+    max_running: PositiveInteger | None = None
+
+
+class NewDefaultModel(BaseModel):
+    model: str
+
+
 class NewDeveloper(BaseModel):
     name: CleanName
     email: Email

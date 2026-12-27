@@ -1,5 +1,5 @@
 """Text that came from outside, and money as text."""
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 
 def clean_text(value: str) -> str:
@@ -13,3 +13,12 @@ def money_text(amount: Decimal | None) -> str | None:
         return None
     dollars, _, decimals = f"{amount:f}".partition(".")
     return f"{dollars}.{decimals.rstrip('0').ljust(2, '0')}"
+
+
+def rounded_money(amount: Decimal) -> str:
+    """An amount for a person to read, such as "$1,234.50", rounded like formatMoney in the dashboard's code."""
+    if 0 < amount < Decimal("0.0001"):
+        return "<$0.0001"
+    smallest = "0.0001" if 0 < amount < Decimal("0.01") else "0.01"
+    rounded = amount.quantize(Decimal(smallest), ROUND_HALF_UP)
+    return f"{'-' if rounded < 0 else ''}${abs(rounded):,}"

@@ -87,8 +87,7 @@ async def assert_the_money_is_right(engine):
     # Each month spent exactly what its attempts cost, and carried over what the month before had left.
     assert await query_rows(
         engine,
-        "SELECT m.id FROM budget_months m LEFT JOIN requests r ON r.budget_month_id = m.id"
-        " LEFT JOIN request_attempts a ON a.request_id = r.id"
+        "SELECT m.id FROM budget_months m LEFT JOIN request_attempts a ON a.budget_month_id = m.id"
         " GROUP BY m.id HAVING m.spent_amount <> coalesce(sum(a.real_cost), 0) OR m.reserved_amount <> 0",
     ) == []
     assert await query_rows(
@@ -118,7 +117,7 @@ async def test_the_data_follows_the_apps_own_rules(engine, own_data):
     # A refused request has no attempt and no budget, every other one has both. Nothing is out of order.
     assert await query_rows(
         engine,
-        "SELECT r.status, count(*) FILTER (WHERE a.id IS NULL), count(a.id), count(r.budget_month_id) FROM requests r"
+        "SELECT r.status, count(*) FILTER (WHERE a.id IS NULL), count(a.id), count(a.budget_month_id) FROM requests r"
         " LEFT JOIN request_attempts a ON a.request_id = r.id WHERE r.request_code ~ '_d[0-9]+$'"
         " GROUP BY r.status ORDER BY r.status::text",
     ) == [("done", 0, 170, 170), ("failed", 0, 10, 10), ("refused", 20, 0, 0)]
@@ -179,8 +178,7 @@ async def months_add_up(engine):
     """Every month has spent what its attempts cost."""
     return not await query_rows(
         engine,
-        "SELECT m.id FROM budget_months m LEFT JOIN requests r ON r.budget_month_id = m.id"
-        " LEFT JOIN request_attempts a ON a.request_id = r.id"
+        "SELECT m.id FROM budget_months m LEFT JOIN request_attempts a ON a.budget_month_id = m.id"
         " GROUP BY m.id HAVING m.spent_amount <> coalesce(sum(coalesce(a.demo_cost, a.real_cost)), 0)",
     )
 
@@ -428,7 +426,8 @@ async def test_usage_is_charged_to_the_months_also_to_one_that_was_due(engine, o
     # Each request is on the month its day falls in.
     assert await query_rows(
         engine,
-        "SELECT r.id FROM requests r JOIN budget_months m ON m.id = r.budget_month_id"
+        "SELECT r.id FROM requests r JOIN request_attempts a ON a.request_id = r.id"
+        " JOIN budget_months m ON m.id = a.budget_month_id"
         " WHERE r.request_code ~ '_d[0-9]+$' AND m.month_starts_on <> (SELECT max(month_starts_on)"
         " FROM budget_months n WHERE n.budget_id = m.budget_id AND n.month_starts_on <= r.created_at::date)",
     ) == []

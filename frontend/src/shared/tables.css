@@ -79,16 +79,6 @@ h1 .count {
     color: var(--faint);
   }
 
-  /* In a list, what's fine is plain text: colour is only for what needs a look. */
-  & td > .pill.ok {
-    height: auto;
-    padding: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--faint);
-    font-weight: 400;
-  }
-
   & tr:last-child td {
     border-bottom: 0;
   }
@@ -166,6 +156,26 @@ h1 .count {
   &.warn {
     background: var(--amber-2);
     color: var(--amber);
+  }
+
+  &.blue {
+    background: var(--blue-2);
+    color: var(--blue);
+  }
+
+  &.violet {
+    background: var(--violet-2);
+    color: var(--violet);
+  }
+
+  &.teal {
+    background: var(--teal-2);
+    color: var(--teal);
+  }
+
+  &.pink {
+    background: var(--pink-2);
+    color: var(--pink);
   }
 }
 

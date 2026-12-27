@@ -6,6 +6,7 @@ import {
   answer,
   callsTo,
   columns,
+  done,
   fakeTimersForEachTest,
   followInMenu,
   gateway,
@@ -79,6 +80,9 @@ describe("the Apps page", () => {
       ["LLocked away—", "Active", "2", "1,284", "$18.42", "2 min ago"],
       ["OOld pilotkey cancelled", "Deleted", "2", "1,284", "$18.42", "2 min ago"],
     ]);
+    expect(screen.getAllByText("Active")[0]).toHaveClass("pill", "ok");
+    expect(screen.getByText("Unused 3 months")).toHaveClass("pill", "warn");
+    expect(screen.getByText("Deleted")).toHaveClass("pill", "bad");
     expect(rows()[4]).toHaveClass("faint");
     expect(screen.getByRole("link", { name: /Survey chat/ })).toHaveAttribute("href", "/apps/1");
     expect(screen.queryByText("Demo prices")).not.toBeInTheDocument();
@@ -195,15 +199,15 @@ describe("the Apps page", () => {
   });
 
   it.each([
-    [ADMIN, 2], // in the page's head, and in the empty box
-    [VIEWER, 0],
-  ])("says when there are no apps yet, to $role", async (me, buttons) => {
+    [ADMIN, 2, "Add an app to give it a key, limits and a budget."], // in the page's head, and in the empty box
+    [VIEWER, 0, "Apps show up here once an admin adds them."],
+  ])("says when there are no apps yet, to $role", async (me, buttons, words) => {
     gateway({ "/api/me": [answer(me)], "/api/apps": [answer(list([], { price_list: "demo" }))] });
 
     await open("/apps");
 
     expect(heading("No apps yet")).toBeInTheDocument();
-    expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
   });
@@ -304,6 +308,177 @@ describe("Load more on the Apps page", () => {
 
     expect(names()).toHaveLength(51);
     expect(names().slice(-2)).toEqual(["app 050 b", "app 051"]);
+  });
+});
+
+describe("sorting the Apps page", () => {
+  const SPENT = "/api/apps?sort=spent&order=desc";
+  const head = (name: string) => screen.getByRole("columnheader", { name });
+  const sorted = () =>
+    screen.getAllByRole("columnheader").flatMap((cell) => {
+      const way = cell.getAttribute("aria-sort");
+      return way ? [`${cell.textContent} ${way}`] : [];
+    });
+
+  it.each([
+    ["Developers", "developers"],
+    ["Requests (7 d)", "requests"],
+    ["Spent this month", "spent"],
+    ["Last used", "last_used"],
+  ])("by %s asks the gateway for the most first, and another click turns it round", async (name, sort) => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [`/api/apps?sort=${sort}&order=desc`]: [answer(list([APPS[2], APPS[0]]))],
+      [`/api/apps?sort=${sort}&order=asc`]: [answer(list([APPS[0], APPS[2]]))],
+    });
+    await open("/apps");
+    expect(sorted()).toEqual(["App ascending"]);
+    expect(document.querySelectorAll("th svg")).toHaveLength(1);
+
+    await press(name);
+    expect(names()).toEqual(["Summariser", "Survey chat"]);
+    expect(sorted()).toEqual([`${name} descending`]);
+    expect(head(name).querySelector("svg")).toBeInTheDocument();
+    expect(document.querySelectorAll("th svg")).toHaveLength(1);
+
+    await press(name);
+    expect(names()).toEqual(["Survey chat", "Summariser"]);
+    expect(sorted()).toEqual([`${name} ascending`]);
+  });
+
+  it("goes back to the names by App, and from Z by another click", async () => {
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [SPENT]: [answer(list([APPS[1]]))],
+      "/api/apps?sort=name&order=desc": [answer(list([APPS[3], APPS[0]]))],
+    });
+    await open("/apps");
+    await press("Spent this month");
+
+    await press("App");
+    expect(names()).toHaveLength(5);
+    expect(sorted()).toEqual(["App ascending"]);
+    expect(callsTo(fetch, "/api/apps")).toHaveLength(2);
+
+    await press("App");
+    expect(names()).toEqual(["Locked away", "Survey chat"]);
+    expect(sorted()).toEqual(["App descending"]);
+  });
+
+  it("can't be done by the status", async () => {
+    gateway({ "/api/me": [answer(ADMIN)], "/api/apps": [answer(LIST)] });
+
+    await open("/apps");
+
+    expect(head("Status").querySelector("button")).toBeNull();
+  });
+
+  it("starts at the first page again, and Load more goes on in the same order", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(list(many(1, 50), { more: true }))],
+      "/api/apps?after=50": [answer(list(many(51, 60)))],
+      [SPENT]: [answer(list(many(201, 250), { more: true }))],
+      [`${SPENT}&after=250`]: [answer(list(many(251, 253)))],
+    });
+    await open("/apps");
+    await press("Load more");
+
+    await press("Spent this month");
+    expect(names()).toEqual(many(201, 250).map((row) => row.name));
+    await press("Load more");
+
+    expect(names()).toEqual(many(201, 253).map((row) => row.name));
+  });
+
+  it("works together with a search", async () => {
+    const searched = `${NAMES}?sort=spent&order=desc`;
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [NAMES]: [answer(list([APPS[0], APPS[1]]))],
+      [searched]: [answer(list([APPS[1], APPS[0]]))],
+    });
+    await open("/apps");
+    type("Search apps", "r");
+    await pass(500);
+
+    await press("Spent this month");
+
+    expect(bodies(fetch, searched)).toEqual(['{"search":"r"}']);
+    expect(names()).toEqual(["Report writer", "Survey chat"]);
+    expect(box()).toHaveValue("r");
+  });
+
+  it("sorts the apps found by a key too, without another look at their keys", async () => {
+    const spent = [
+      app(1, "Alpha", { spent: "2.00" }),
+      app(2, "Beta", { spent: "10.00" }),
+      app(3, "Gamma", { spent: "2.00" }),
+      app(4, "Old", { spent: "99.00", status: "deleted" }),
+    ];
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [NAMES]: [answer(list([]))],
+      [`${NAMES}?sort=spent&order=desc`]: [answer(list([]))],
+      [`${NAMES}?sort=spent&order=asc`]: [answer(list([]))],
+      "/api/keys/search": [answer({ matches: spent.map(({ id }) => ({ app_id: id, cancelled: false })), apps: spent })],
+    });
+    const found = () => rows().map((row) => row.querySelector("b > span")?.textContent);
+    await open("/apps");
+    type("Search apps", "8f3k");
+    fireEvent.submit(box());
+    await pass();
+    expect(found()).toEqual(["Alpha", "Beta", "Gamma", "Old"]);
+
+    await press("Spent this month");
+    expect(found()).toEqual(["Beta", "Alpha", "Gamma", "Old"]);
+    await press("Spent this month");
+    expect(found()).toEqual(["Alpha", "Gamma", "Beta", "Old"]);
+
+    expect(callsTo(fetch, "/api/keys/search")).toHaveLength(1);
+  });
+
+  it("is kept when I come back to the page, and forgotten at log out", async () => {
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      "/api/apps": [answer(LIST)],
+      [SPENT]: [answer(list([APPS[1]]))],
+      "/api/providers": [answer({ providers: [] })],
+      "/api/logout": [done],
+      "/api/login": [answer(ADMIN)],
+    });
+    await open("/apps");
+    await press("Spent this month");
+    await followInMenu("Providers");
+
+    await followInMenu("Apps");
+    expect(sorted()).toEqual(["Spent this month descending"]);
+    expect(names()).toEqual(["Report writer"]);
+
+    await press("Log out");
+    type("Username", "asha");
+    type("Password", "correct horse");
+    await press("Log in");
+    await followInMenu("Apps");
+    expect(sorted()).toEqual(["App ascending"]);
+  });
+
+  it("works on the Live map's other apps", async () => {
+    const others = "others=true&measure=requests&timeframe=month";
+    gateway({
+      "/api/me": [answer(ADMIN)],
+      [`/api/apps?${others}`]: [answer(list([APPS[0], APPS[1]], { of: 2 }))],
+      [`/api/apps?${others}&sort=spent&order=desc`]: [answer(list([APPS[1], APPS[0]], { of: 2 }))],
+    });
+    await open(`/apps?${others}`);
+
+    await press("Spent this month");
+
+    expect(names()).toEqual(["Report writer", "Survey chat"]);
   });
 });
 

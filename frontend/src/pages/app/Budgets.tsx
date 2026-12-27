@@ -37,12 +37,22 @@ function drop(typed: Typed, provider: Provider, box: Box): Typed {
   return { ...typed, [provider]: boxes };
 }
 
+// The mark on a budget that has an alert. The gateway says that it does, and this only picks the word. One that gets
+// top-ups and whose newest month is over has stopped, and is only that. Every other one with an alert is low.
+function Warning({ budget: { monthly_amount, months } }: { budget: AppBudget }) {
+  const stopped = Number(monthly_amount) > 0 && months[0].ended;
+  return <span className="pill warn">{stopped ? "Top-ups stopped" : "Low"}</span>;
+}
+
 // Each provider's monthly amount and alert level, what's left of it, and the months gone by.
 export default function Budgets({ app, canChange, act }: PartProps) {
   const [typed, setTyped] = useState<Typed>({});
   const [problems, setProblems] = useState<Problems>({});
   // Kept apart from `typed`, which forgets a box that's emptied again where nothing is saved.
   const [typedIn, setTypedIn] = useState(new Set<string>());
+  // What `typed` was when Save was pressed, for as long as it's being saved.
+  const [saving, setSaving] = useState<Typed>({});
+  const isSaving = (provider: Provider, box: Box) => saving[provider]?.[box] !== undefined;
   const rows = PROVIDERS.map((provider) => {
     const budget = app.budgets.find((one) => one.provider === provider);
     const saved = asSaved(budget);
@@ -57,13 +67,15 @@ export default function Budgets({ app, canChange, act }: PartProps) {
   function edit(provider: Provider, box: Box, text: string, saved: string) {
     setProblems((now) => ({ ...now, [`${provider}-${box}`]: undefined }));
     setTypedIn((before) => new Set(before).add(`${provider}-${box}`));
-    setTyped((now) =>
-      text === saved ? drop(now, provider, box) : { ...now, [provider]: { ...now[provider], [box]: text } }
-    );
+    // A saved amount typed back is forgotten, so that it follows another admin's change. Not in a box that's being
+    // saved: it's then an undo of what's being saved.
+    const forget = text === saved && !isSaving(provider, box);
+    setTyped((now) => (forget ? drop(now, provider, box) : { ...now, [provider]: { ...now[provider], [box]: text } }));
   }
 
   // "50" for a saved "50.00" is only dropped once the box is left, or it couldn't be typed past.
   function leave(provider: Provider, box: Box, saved: string) {
+    if (isSaving(provider, box)) return; // as in edit()
     setTyped((now) => (isSame(now[provider]?.[box] ?? saved, saved) ? drop(now, provider, box) : now));
   }
 
@@ -98,7 +110,10 @@ export default function Budgets({ app, canChange, act }: PartProps) {
       if (change.alert_amount === "") change.alert_amount = null; // empty: no alert
       return change;
     });
-    if (await act(() => setBudgets(app.id, amounts), "Budgets saved · logged in the audit")) {
+    setSaving(sent);
+    const worked = await act(() => setBudgets(app.id, amounts), "Budgets saved · logged in the audit");
+    setSaving({});
+    if (worked) {
       // Something else may have been typed while these were being saved: that stays.
       setTyped((now) => {
         let left = now;
@@ -114,7 +129,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
 
   return (
     <>
-      <h2 className="section-title">
+      <h2 id="budgets" className="section-title">
         Budgets {!app.deleted && <span className="note">Unspent money carries into next month.</span>}
       </h2>
       {/* Enter in a box presses Save. */}
@@ -124,6 +139,7 @@ export default function Budgets({ app, canChange, act }: PartProps) {
             <b>
               {PROVIDER_LABELS[provider]}
               {provider === "northwind" && <span className="pill">Fake</span>}
+              {budget?.in_warning && <Warning budget={budget} />}
             </b>
             <div>
               {canChange ? (

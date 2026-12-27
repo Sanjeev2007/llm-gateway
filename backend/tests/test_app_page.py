@@ -136,15 +136,17 @@ async def test_each_provider_is_shown_with_its_money_and_months_newest_first(adm
     assert page["budgets"] == [
         {
             "provider": "openai", "monthly_amount": "12.50", "alert_amount": "2.00", "left": "12.50",
-            "reserved": "0.00", "months": [{"starts_on": str(today), "added": "12.50", "spent": "0.00", "ended": False}],
+            "reserved": "0.00", "in_warning": False,
+            "months": [{"starts_on": str(today), "added": "12.50", "spent": "0.00", "ended": False}],
         },
         {
             "provider": "anthropic", "monthly_amount": "0.00", "alert_amount": None, "left": "0.00",
-            "reserved": "0.00", "months": [{"starts_on": str(today), "added": "0.00", "spent": "0.00", "ended": False}],
+            "reserved": "0.00", "in_warning": False,
+            "months": [{"starts_on": str(today), "added": "0.00", "spent": "0.00", "ended": False}],
         },
         {
             "provider": "northwind", "monthly_amount": "50.00", "alert_amount": "10.00", "left": "98.7498976",
-            "reserved": "0.00",
+            "reserved": "0.00", "in_warning": False,
             "months": [
                 {"starts_on": str(today), "added": "50.00", "spent": "0.0001024", "ended": False},
                 {"starts_on": str(add_months(today, -1)), "added": "50.00", "spent": "1.25", "ended": True},
