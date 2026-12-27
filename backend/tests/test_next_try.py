@@ -151,8 +151,8 @@ async def test_many_hiccups_at_once_on_one_budget_do_not_wait_for_each_other_for
 async def test_a_retry_is_not_checked_against_the_limits_again(engine, app_key, monkeypatch):
     checked = []
 
-    async def count(session, app_id, *_):
-        checked.append(app_id)
+    async def count(session, app, *_):
+        checked.append(app.id)
 
     monkeypatch.setattr("app.services.gateway.check_limits", count)
     async with running_gateway(providers={"northwind": TakesTurns(fails(), answers_with(1, 1))}) as client:

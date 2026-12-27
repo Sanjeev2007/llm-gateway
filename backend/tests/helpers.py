@@ -285,10 +285,15 @@ async def add_unusable_key(engine, app_id, *, cancelled=False) -> int:
 
 async def queries_of(browser, ask) -> list[str]:
     """The queries that one `ask` of the gateway takes."""
+    return [query for query, _ in await queries_with_values_of(browser, ask)]
+
+
+async def queries_with_values_of(browser, ask) -> list[tuple[str, tuple]]:
+    """The queries that one `ask` of the gateway takes, each with the values filled in for its $1, $2, ..."""
     seen = []
 
-    def keep(_conn, _cursor, statement, *_):
-        seen.append(statement)
+    def keep(_conn, _cursor, query, values, *_):
+        seen.append((query, values))
 
     database = browser.app.state.engine.sync_engine
     event.listen(database, "before_cursor_execute", keep)

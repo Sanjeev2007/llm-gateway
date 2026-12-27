@@ -108,13 +108,12 @@ async def closest_to_their_limit(session: AsyncSession, now: datetime) -> list[d
     return [dict(row) for row in (await session.execute(query)).mappings()]
 
 
-async def check_limits(session: AsyncSession, app_id: int, now: datetime, timeouts: ReplyTimeouts) -> None:
+async def check_limits(session: AsyncSession, app: App, now: datetime, timeouts: ReplyTimeouts) -> None:
     """Refuse the request with a GatewayError if its app is at one of its limits.
 
-    It's called in the transaction that saves the request as started, with the app's row already locked, so that two
-    requests at the same moment can't both take the last place.
+    It's called in the transaction that saves the request as started, and `app` was locked in it, so that two requests
+    at the same moment can't both take the last place.
     """
-    app = await session.get_one(App, app_id)
     await _check_requests(session, app, now)
     await _check_tokens(session, app, now, longest_request(timeouts))
     await _check_running(session, app, now, longest_request(timeouts))
