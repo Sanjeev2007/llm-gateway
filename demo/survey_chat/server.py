@@ -25,6 +25,7 @@ MAX_ANSWER_LENGTH = 2000
 # Without a new piece of the reply. Longer than the gateway can be silent, so that its own error comes first: it gives
 # each of its 3 tries 10 seconds for the first words, and ends a reply that stops for 10 seconds.
 GATEWAY_TIMEOUT_SECONDS = 75.0
+DEFAULT_MODEL_TIMEOUT_SECONDS = 3.0  # for the name of the default, which the page works without
 REQUIRED_SETTINGS = ("GATEWAY_URL", "GATEWAY_KEY")
 # The icon before a model in the page's list, by how its name starts: a letter and the provider. A name that fits none
 # has no icon, as a made-up model that's listed to show the gateway's refusal.
@@ -143,10 +144,11 @@ def _model_option(model: str, name: str, picked: str) -> str:
     letter, provider = next((icon for start, icon in PROVIDER_ICONS.items() if model.startswith(start)), ("", ""))
     icon = f'<span class="icon {provider}" aria-hidden="true">{letter}</span>' if provider else ""
     fake = '<span class="fake">Fake</span>' if provider == "northwind" else ""
+    default = "" if model else '<span class="default-model"></span>'  # the page asks which one it is, and fills it in
     return (
         f'<button type="button" class="model-option" data-model="{escape(model)}" '
         f'aria-pressed="{str(model == picked).lower()}">'
-        f'{icon}<span class="name">{escape(name)}</span>{fake}</button>'
+        f'{icon}<span class="name">{escape(name)}{default}</span>{fake}</button>'
     )
 
 
@@ -191,6 +193,19 @@ def _parse_gateway_error(response: httpx.Response) -> tuple[str | None, str | No
     if isinstance(err, dict):
         return (_text_in(err.get("message")), _text_in(err.get("request_id")))
     return (_text_in(payload.get("detail")), None)
+
+
+async def _ask_default_model(client: httpx.AsyncClient, settings: Settings) -> str | None:
+    """The gateway's default for this app. None if it can't be asked, or refuses."""
+    try:
+        response = await client.get(
+            f"{settings.gateway_url}/v1/default-model",
+            headers={"Authorization": f"Bearer {settings.gateway_key}"},
+            timeout=DEFAULT_MODEL_TIMEOUT_SECONDS,
+        )
+        return _text_in(response.json()["model"]) if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):  # the last three: it isn't the gateway that answers
+        return None
 
 
 async def _question_lines(response: httpx.Response, gateway_key: str) -> AsyncIterator[str]:
@@ -241,6 +256,10 @@ def create_app(
     @app.get("/", response_class=HTMLResponse)
     async def survey_page() -> HTMLResponse:
         return HTMLResponse(page)
+
+    @app.get("/default-model")
+    async def default_model() -> dict[str, str | None]:
+        return {"model": await _ask_default_model(app.state.gateway_client, app.state.settings)}
 
     @app.post("/next-question")
     async def next_question(request: Request) -> Response:

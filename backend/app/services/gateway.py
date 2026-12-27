@@ -297,3 +297,15 @@ async def handle_chat(app: FastAPI, raw_body: bytes, authorization: str | None, 
             return await _answer(app.state, raw_body, authorization, address)
     except GatewayError as error:
         return error.to_response()  # nothing was saved, so there's no request ID
+
+
+async def tell_default_model(app: FastAPI, authorization: str | None, address: str) -> Response:
+    """Which model the app's requests get that name none. Its key is checked as for a chat, but nothing is saved: it
+    isn't a request to an AI."""
+    try:
+        with _database_needed():
+            key = await app.state.key_lookup.find(key_from_header(authorization), address)
+        check_key(key)
+    except GatewayError as error:
+        return error.to_response()
+    return JSONResponse({"model": key.default_model})

@@ -12,6 +12,7 @@ import httpx
 import pytest
 
 from server import (
+    DEFAULT_MODEL_TIMEOUT_SECONDS,
     GATEWAY_TIMEOUT_SECONDS,
     SYSTEM_PROMPT,
     Settings,
@@ -369,6 +370,48 @@ async def test_the_gateways_default_sends_no_model(body: dict):
 
     assert response.status_code == 200
     assert list(sent[0]) == ["messages", "stream"]
+
+
+async def test_the_page_is_told_the_gateways_default_as_it_is_now():
+    asked: list[httpx.Request] = []
+
+    def stand_in_gateway(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(200, json={"model": "gpt-6-luna" if len(asked) == 1 else "northwind-1"})
+
+    async with running_survey_app(stand_in_gateway) as client:
+        await client.get("/")
+        assert asked == []  # the page doesn't wait for it
+        first, after_a_change = await client.get("/default-model"), await client.get("/default-model")
+
+    assert (first.json(), after_a_change.json()) == ({"model": "gpt-6-luna"}, {"model": "northwind-1"})
+    assert str(asked[0].url) == "http://gateway.test/v1/default-model"
+    assert asked[0].headers["Authorization"] == f"Bearer {TEST_KEY}"
+    assert set(asked[0].extensions["timeout"].values()) == {DEFAULT_MODEL_TIMEOUT_SECONDS}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.ConnectError("Connection refused"),
+        httpx.ReadTimeout("too slow"),
+        httpx.Response(401, json={"error": {"type": "invalid_key", "message": f"invalid key {TEST_KEY}"}}),
+        httpx.Response(404, json={"detail": "Not Found"}),  # a gateway from before this address
+        httpx.Response(200, text="<html>not the gateway</html>"),
+        httpx.Response(200, json=["not the gateway"]),
+        httpx.Response(200, json={"model": None}),
+    ],
+)
+async def test_a_default_that_is_not_known_is_none_and_no_error(answer: httpx.Response | httpx.HTTPError):
+    def stand_in_gateway(_request: httpx.Request) -> httpx.Response:
+        if isinstance(answer, httpx.HTTPError):
+            raise answer
+        return answer
+
+    async with running_survey_app(stand_in_gateway) as client:
+        response = await client.get("/default-model")
+
+    assert (response.status_code, response.json()) == (200, {"model": None})
 
 
 @pytest.mark.parametrize("model", ["gpt-6.3-astra", None, 1, ["northwind-1"]])

@@ -242,6 +242,16 @@
       gap: 8px;
     }
 
+    /* On a small phone a long name is cut, and the page doesn't get wider. */
+    .model-btn {
+      min-width: 0;
+    }
+
+    .model-btn .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .model-btn:disabled {
       color: #94a3b8;
       cursor: not-allowed;
@@ -287,6 +297,14 @@
     .model-option:hover,
     .model-option:focus-visible {
       background: #f1f5f9;
+    }
+
+    .default-model {
+      color: #475569;
+    }
+
+    .model-btn:disabled .default-model {
+      color: inherit;
     }
 
     .model-menu .model-option[aria-pressed="true"]::after {
@@ -411,12 +429,15 @@
     const modelSearchEl = document.getElementById("model-search");
     const modelNoneEl = document.getElementById("model-none");
     const modelOptions = [...document.querySelectorAll(".model-option")];
+    const defaultOption = modelOptions[0];
+    const defaultModelEl = defaultOption.querySelector(".default-model");
 
     let turns = [];
     let currentQuestion = FIRST_QUESTION;
     let isWaiting = false;
     let hasError = false;
     let model = ""; // empty: the gateway's default. The server marks the one to start with
+    let timesDefaultAsked = 0;
 
     function scrollDown() {
       window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
@@ -444,6 +465,21 @@
       modelBtn.replaceChildren(...option.cloneNode(true).childNodes);
     }
 
+    // The page never waits for this. Without an answer only "Gateway's default" shows.
+    async function showDefaultModel() {
+      const time = ++timesDefaultAsked;
+      let name = null;
+      try {
+        name = (await (await fetch("/default-model")).json()).model;
+      } catch (_error) {
+        // No name then.
+      }
+      if (time !== timesDefaultAsked) return; // asked again since, so this one may be old
+      defaultModelEl.textContent = name ? " · " + name : "";
+      if (model === "") pickModel(defaultOption); // it's on the button too
+      filterModels();
+    }
+
     function filterModels() {
       const words = modelSearchEl.value.trim().toLowerCase();
       for (const option of modelOptions) {
@@ -459,6 +495,7 @@
         modelSearchEl.value = "";
         filterModels();
         modelSearchEl.focus();
+        showDefaultModel(); // it may have been changed in the dashboard
       }
     }
 
@@ -636,6 +673,7 @@
     });
 
     pickModel(modelOptions.find((option) => option.getAttribute("aria-pressed") === "true"));
+    showDefaultModel();
     startSurvey();
   </script>
 </body>

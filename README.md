@@ -296,7 +296,7 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 
 The answer is in OpenAI's format, and the request is at the top of the Requests page. Add `"stream": true` to get it word by word. Your own apps connect the same way: they swap OpenAI's address and key for the gateway's.
 
-A request without `model` gets the app's default model, set on the app's page. It starts as `gpt-6-luna` (`default_model` in `settings.yaml`), which is OpenAI's and costs real money.
+A request without `model` gets the app's default model, set on the app's page. It starts as `gpt-6-luna` (`default_model` in `settings.yaml`), which is OpenAI's and costs real money. `GET /v1/default-model`, with the app's key, says which model it is.
 
 **Real providers:** add `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` to `.env`, restart the gateway, and give the app a budget for them in the dashboard. To see costs fill budgets quickly, set `price_list: demo` in `settings.yaml`.
 
@@ -339,7 +339,7 @@ Put a gateway key after `GATEWAY_KEY=` in this new `.env` (the one from step 6 w
 uv run python server.py
 ```
 
-Open http://127.0.0.1:8101. The words come as they're written. The list under the answer box picks the model, from `MODELS` in its `.env`. It starts on "Gateway's default", the one set on the app's page in the dashboard (`gpt-6-luna` for a new app), which needs an OpenAI budget and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back. `made-up-model` shows how the gateway refuses a model it doesn't have.
+Open http://127.0.0.1:8101. The words come as they're written. The list under the answer box picks the model, from `MODELS` in its `.env`. It starts on "Gateway's default", with the model beside it that's set on the app's page in the dashboard (`gpt-6-luna` for a new app). That one needs an OpenAI budget and costs real money. To try it free, pick `northwind-1`, the fake provider: its "questions" repeat your answer back. `made-up-model` shows how the gateway refuses a model it doesn't have.
 
 ## Folders
 
