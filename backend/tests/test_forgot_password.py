@@ -400,7 +400,7 @@ async def test_with_gmail_the_link_is_in_no_log_also_when_gmail_fails(client, gm
 
 
 def test_without_gmail_the_email_is_in_the_log_and_the_access_lines_have_no_secret(tmp_path, engine, key_secret):
-    with started_gateway(tmp_path) as (port, gateway):
+    with started_gateway(tmp_path, dashboard_url="http://localhost:5173") as (port, gateway):
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
 
         def post(path, **body):
