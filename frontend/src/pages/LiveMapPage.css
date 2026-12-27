@@ -81,10 +81,6 @@
       white-space: nowrap;
     }
 
-    & span {
-      font-variant-numeric: tabular-nums;
-    }
-
     & .thicker {
       margin-left: auto;
     }
