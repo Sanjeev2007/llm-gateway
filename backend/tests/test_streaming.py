@@ -10,6 +10,7 @@ import uvicorn
 from app.core.key_cleaning import KeyCleaner
 from app.core.settings import ReplyTimeouts
 from app.main import create_app
+from app.services import gateway
 from app.services.providers.base import ProviderChunk, ProviderError
 from app.services.providers.northwind import NorthwindProvider
 from tests.helpers import (
@@ -338,8 +339,39 @@ async def test_a_gateway_that_is_stopped_saves_the_streams_it_cuts_off(engine, k
         app = await ask(key)
         await northwind.waits.wait()
 
-    assert "Hello" in (await app.reader.read()).decode()
+    rest = (await app.reader.read()).decode()
+    [(code,)] = await query_rows(engine, "SELECT request_code FROM requests")
+    told = {"type": "cut_off", "message": "the gateway was stopped", "request_id": code}
+    assert "Hello" in rest and json.dumps({"error": told}) in rest and "[DONE]" not in rest
     assert await only_request(engine) == ("failed", "the gateway was stopped", "Hello")
+    await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_a_gateway_only_stops_once_the_streams_it_cut_off_are_saved(engine, key, monkeypatch):
+    save_reply = gateway._save_reply
+
+    async def save_slowly(*args) -> None:
+        await asyncio.sleep(1.5)  # longer than the server gives to what still runs
+        await save_reply(*args)
+
+    monkeypatch.setattr(gateway, "_save_reply", save_slowly)
+    northwind = FakeProvider(ProviderChunk(text="Hello"), ProviderChunk(is_last=True))
+    async with gateway_on_a_port(northwind=northwind) as (ask, _):
+        app = await ask(key)
+        await app.reader.readuntil(b"Hello")
+
+    assert await only_request(engine) == ("done", None, "Hello")
+
+
+async def test_a_gateway_that_is_stopped_before_the_first_word_answers_with_an_error(engine, key):
+    northwind = ThenWaits()
+    async with gateway_on_a_port(northwind=northwind) as (ask, _):
+        app = await ask(key)
+        await northwind.waits.wait()
+
+    answer = (await app.reader.read()).decode()
+    assert answer.startswith("HTTP/1.1 503") and "the gateway was stopped" in answer
+    assert await only_request(engine) == ("failed", "the gateway was stopped", None)
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
 
 

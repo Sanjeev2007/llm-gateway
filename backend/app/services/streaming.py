@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 # meanwhile, so all that waits is the connection, and that mustn't stay for ever.
 SECONDS_TO_TAKE_A_PIECE = 60
 SECONDS_TO_FINISH = 5
+STOPPED = "the gateway was stopped"
 
 
 class StreamedReply(Response):
@@ -48,7 +49,7 @@ class StreamedReply(Response):
 
         watching = asyncio.create_task(self._notice_a_hang_up(receive))
         try:
-            first_words = await self._listener.words.get()
+            first_words = await self._next_words()
             if first_words is None:
                 try:
                     self._reply.result()
@@ -63,8 +64,8 @@ class StreamedReply(Response):
         except TimeoutError:
             log.warning("%s: the app stopped reading its reply", self._format.request_code)
             self._listener.hang_up("the app hung up")
-        except asyncio.CancelledError:
-            self._listener.hang_up("the gateway was stopped")
+        except asyncio.CancelledError:  # stopped too, while the app was slow to take a piece
+            self._listener.hang_up(STOPPED)
             raise
         finally:
             watching.cancel()
@@ -74,11 +75,20 @@ class StreamedReply(Response):
             pass
         self._listener.hang_up("the app hung up")
 
+    async def _next_words(self) -> str | None:
+        try:
+            return await self._listener.words.get()
+        except asyncio.CancelledError:
+            # The server cancels what still runs as it stops. The app still listens, so it's told how its reply ended.
+            self._listener.hang_up(STOPPED)
+            asyncio.current_task().uncancel()
+            return await self._listener.words.get()
+
     async def _events(self, words: str | None) -> AsyncIterator[bytes]:
         yield self._format.words(self._listener.model, role="assistant", content="")
         while words is not None:
             yield self._format.words(self._listener.model, content=words)
-            words = await self._listener.words.get()
+            words = await self._next_words()
         # By now the request is saved. So an app that asks again right after the end isn't told that its last request
         # is still running, and one that closes the connection there hasn't hung up.
         try:

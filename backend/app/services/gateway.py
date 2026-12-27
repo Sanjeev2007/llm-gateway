@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import State
 
 from app.core.db import is_database_down
-from app.core.errors import GatewayError, bad_request, database_down, nobody_listens, provider_failed
+from app.core.errors import GatewayError, bad_request, cut_off, database_down, provider_failed
 from app.core.settings import ModelConfig
 from app.models import App
 from app.schemas.chat_format import ChatRequest, StreamFormat, format_reply, parse_chat_request
@@ -118,7 +118,7 @@ async def _start_try(
 def _final_error(request: RunningRequest, failed: Try, failure: ProviderError) -> GatewayError:
     """What the app is told when no try is left. `failed` is the last one."""
     if request.listener and request.listener.gone:
-        return nobody_listens(request.listener.gone)
+        return cut_off(request.listener.gone)
     # Only the provider's own words say what to change. If it's the backup that can't read a request, the asked
     # provider has failed or is marked down, and may answer the same request later.
     if failure.kind == "written_wrong" and failed.model == request.chat.model:

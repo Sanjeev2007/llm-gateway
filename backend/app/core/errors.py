@@ -96,9 +96,9 @@ def provider_failed() -> GatewayError:
     return GatewayError("provider_failed", "provider failed", 502)
 
 
-def nobody_listens(why: str) -> GatewayError:
-    # Only saved: the app is gone. 499 is what servers usually note for that.
-    return GatewayError("nobody_listens", why, 499)
+def cut_off(why: str) -> GatewayError:
+    # Only a gateway that's being stopped tells it: after a hang-up nobody listens.
+    return GatewayError("cut_off", why, 503)
 
 
 def over_budget(provider: str, other_providers: list[str]) -> GatewayError:
