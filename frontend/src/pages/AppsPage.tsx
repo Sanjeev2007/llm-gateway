@@ -32,7 +32,7 @@ import "./AppsPage.css";
 const STATUSES: Record<AppRow["status"], { word: string; tone: string }> = {
   active: { word: "Active", tone: "ok" },
   unused: { word: "Unused 3 months", tone: "warn" },
-  deleted: { word: "Deleted", tone: "" },
+  deleted: { word: "Deleted", tone: "bad" },
 };
 
 // The Apps list kept to the "other apps" of this Live map, as a click on that line opens it.

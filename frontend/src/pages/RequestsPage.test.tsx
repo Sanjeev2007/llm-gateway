@@ -104,6 +104,8 @@ describe("Requests page", () => {
     expect(rows()[1][0]).toBe("OOld pilot app (deleted)b");
     expect(rows()[2].slice(1, 5)).toEqual(["DoneBackup", "1.4k → 2.15M", "<$0.0001", "840 ms"]);
     expect(rows()[3].slice(1, 5)).toEqual(["Running", "—", "—", "—"]);
+    expect(screen.getAllByText("Done")[0]).toHaveClass("pill", "ok");
+    expect(screen.getByText("Running")).toHaveClass("pill", "blue");
   });
 
   it("says which requests named no model, and what the default was", async () => {
