@@ -1,5 +1,8 @@
-"""Task 66: one request's page: what was asked, what came back and what each attempt cost."""
-from datetime import timedelta
+"""Task 66: one request's page: what was asked, what came back and what each attempt cost.
+Task 80: its steps, in order."""
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from decimal import Decimal
 import json
 
@@ -8,7 +11,22 @@ from sqlalchemy import text
 
 from app.core.db import create_session_factory
 from app.services.audit import add_audit_record
-from tests.helpers import make_settings, mark_down, post_chat, running_gateway, save_provider, send, sign_up
+from app.services.crash_recovery import recover_crashed_requests
+from tests.helpers import (
+    TakesTurns,
+    add_budget,
+    answers_with,
+    make_settings,
+    mark_down,
+    post_chat,
+    run_sql,
+    running_gateway,
+    save_provider,
+    send,
+    sign_up,
+)
+from tests.test_budget_reserve import HoldingProvider
+from tests.test_next_try import fails
 from tests.test_requests_page import SENT_AT, add_request, attempt, listed, prompt_for
 
 
@@ -288,3 +306,140 @@ async def test_only_someone_logged_in_can_open_a_request(client, engine):
     await add_request(engine, "a")
     client.cookies.clear()
     assert (await client.get("/api/requests/a")).status_code == 401
+
+
+# --- Task 80: the steps ---
+
+
+def told(steps):
+    """Each step as (name, provider, passed, why)."""
+    return [(step["name"], step["provider"], step["passed"], step["why"]) for step in steps]
+
+
+def tried(provider, why=None):
+    """The three steps of one try: it's answered, or `why` says how it failed."""
+    return [("reserve", provider, True, None), ("try", provider, why is None, why), ("settle", provider, True, None)]
+
+
+LET_THROUGH = [("key", None, True, None), ("limits", None, True, None)]
+
+
+@asynccontextmanager
+async def gateway_with(**providers):
+    """A gateway with these stand-ins in the providers' places, and Raj logged in."""
+    async with running_gateway(providers=providers) as client:
+        await sign_up(client)
+        yield client
+
+
+async def steps_of_the_newest(client):
+    newest = (await listed(client))["requests"][0]
+    return (await opened(client, newest["request_id"]))["steps"]
+
+
+async def test_an_answered_requests_steps_are_in_order_with_their_times(client, app_key):
+    page = await sent_and_opened(client, app_key)
+    steps = page["steps"]
+
+    assert told(steps) == LET_THROUGH + tried("northwind")
+    assert [step["kind"] for step in steps] == ["check", "check", "check", "try", "check"]
+    assert steps[3]["model"] == "northwind-1"
+    assert all(step["ms"] >= 0 for step in steps)
+    starts = [datetime.fromisoformat(step["started_at"]) for step in steps]
+    assert starts == sorted(starts)
+    assert starts[0] == datetime.fromisoformat(page["sent_at"])
+
+
+async def test_a_backups_steps_show_both_tries_and_why_it_switched(engine, app_key):
+    await add_budget(engine, "openai")
+    async with gateway_with(northwind=fails("silent"), openai=answers_with(1, 1)) as client:
+        await send(client, app_key)
+        steps = await steps_of_the_newest(client)
+
+    assert told(steps) == LET_THROUGH + tried("northwind", "Northwind AI went silent, tried OpenAI") + tried("openai")
+
+
+@pytest.mark.parametrize(
+    ("kind", "words"),
+    [("too_fast", "had too many requests"), ("out_of_money", "is out of money"), ("key_refused", "refused our key")],
+)
+async def test_each_kind_of_failure_is_said_in_words(engine, app_key, kind, words):
+    await add_budget(engine, "openai")
+    async with gateway_with(northwind=fails(kind), openai=answers_with(1, 1)) as client:
+        await send(client, app_key)
+        steps = await steps_of_the_newest(client)
+
+    assert steps[3]["why"] == f"Northwind AI {words}, tried OpenAI"
+
+
+async def test_a_retrys_steps_say_it_was_tried_again(app_key):
+    async with gateway_with(northwind=TakesTurns(fails(), answers_with(1, 1))) as client:
+        await send(client, app_key)
+        steps = await steps_of_the_newest(client)
+
+    again = "Northwind AI had a small hiccup, tried it again"
+    assert told(steps) == LET_THROUGH + tried("northwind", again) + tried("northwind")
+
+
+async def test_after_the_last_try_nothing_more_was_tried(app_key):
+    async with gateway_with(northwind=fails("written_wrong")) as client:
+        await send(client, app_key)
+        steps = await steps_of_the_newest(client)
+
+    assert told(steps) == LET_THROUGH + tried("northwind", "Northwind AI couldn't read the request")
+
+
+async def test_a_backup_without_budget_ends_at_the_reserve_and_says_why(app_key):
+    async with gateway_with(northwind=fails("silent")) as client:
+        await send(client, app_key)
+        steps = await steps_of_the_newest(client)
+
+    refused = ("reserve", None, False, "no budget for OpenAI")
+    assert told(steps) == LET_THROUGH + tried("northwind", "Northwind AI went silent") + [refused]
+
+
+async def test_a_blocked_requests_steps_end_at_the_check_that_blocked_it(client, engine, app_key):
+    await run_sql(engine, "UPDATE apps SET max_requests_per_minute = 1")
+    await send(client, app_key)
+    await send(client, app_key)
+
+    steps = await steps_of_the_newest(client)
+
+    reason = "too many requests: requests per minute"
+    assert told(steps) == [("key", None, True, None), ("limits", None, False, reason)]
+
+
+async def test_a_running_requests_try_has_no_end_yet(app_key):
+    northwind = HoldingProvider(expected_waiting=1)
+    async with gateway_with(northwind=northwind) as client:
+        sending = asyncio.create_task(send(client, app_key))
+        await asyncio.wait_for(northwind.all_waiting.wait(), timeout=5)
+        steps = await steps_of_the_newest(client)
+        northwind.release.set()
+        await sending
+
+    assert told(steps) == LET_THROUGH + [("reserve", "northwind", True, None), ("try", "northwind", None, None)]
+    assert steps[-1]["ms"] is None
+
+
+async def test_a_try_the_gateway_crashed_during_has_no_time(engine, app_key):
+    northwind = HoldingProvider(expected_waiting=1)
+    async with gateway_with(northwind=northwind) as client:
+        sending = asyncio.create_task(send(client, app_key))
+        await asyncio.wait_for(northwind.all_waiting.wait(), timeout=5)
+        sending.cancel()
+        later = client.app.state.clock.now() + timedelta(hours=3)
+        await recover_crashed_requests(create_session_factory(engine), recovered_at=later)
+        steps = await steps_of_the_newest(client)
+
+    assert told(steps)[-1] == ("try", "northwind", False, "the gateway crashed during it")
+    assert steps[-1]["ms"] is None
+
+
+async def test_a_request_from_before_the_checks_has_no_steps(client, engine):
+    await add_request(engine, "a", attempt("openai"))
+
+    page = await opened(client, "a")
+
+    assert page["steps"] == []
+    assert len(page["parts"]) == 1

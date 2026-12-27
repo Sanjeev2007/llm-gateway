@@ -1,7 +1,7 @@
-// Task 66: one request's page, inside the whole app with a stand-in gateway.
-import { fireEvent, screen } from "@testing-library/react";
+// Tasks 66 and 80: one request's page, inside the whole app with a stand-in gateway.
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RequestDetails, RequestPart } from "../api";
+import type { RequestDetails, RequestPart, RequestStep } from "../api";
 import {
   ADMIN,
   answer,
@@ -62,6 +62,7 @@ function details(more: Partial<RequestDetails> = {}): RequestDetails {
     real_cost: "0.0003124",
     demo_cost: "0.1562",
     parts: [part()],
+    steps: [],
     ...more,
   };
 }
@@ -265,7 +266,7 @@ describe("A request's page", () => {
       parts: [part({ running: true, input: UNKNOWN, output: UNKNOWN, total: UNKNOWN })],
     });
 
-    expect(fact("Status")).toEqual(["Started"]);
+    expect(fact("Status")).toEqual(["Running"]);
     expect(fact("Answered by")).toEqual(["Waiting for OpenAI", "gpt-6-luna"]);
     expect(fact("Took")).toEqual(["—", "still running"]);
     expect(fact("Cost")).toEqual(["—", "not known yet"]);
@@ -378,5 +379,189 @@ describe("A request's page", () => {
     await press("Try again");
     expect(titles()).toEqual([ID]);
     expect(fact("App")).toEqual(["Survey chat"]);
+  });
+});
+
+/** A step that began `after` ms after the request arrived. A check, or with the name "try" a try. */
+function step(name: RequestStep["name"], after: number, ms: number | null, more: Partial<RequestStep> = {}): RequestStep {
+  const sent = Date.parse(details().sent_at);
+  return {
+    kind: name === "try" ? "try" : "check",
+    name,
+    provider: name === "key" || name === "limits" ? null : "openai",
+    model: name === "try" ? "gpt-6-luna" : null,
+    started_at: new Date(sent + after).toISOString(),
+    ms,
+    passed: true,
+    why: null,
+    ...more,
+  };
+}
+
+const LET_THROUGH = [step("key", 0, 2), step("limits", 2, 0)];
+const ANSWERED = [...LET_THROUGH, step("reserve", 3, 4), step("try", 8, 1225), step("settle", 1234, 5)];
+
+/** Each row of the steps: what a screen reader and the eye get, then how long. */
+const stepRows = () =>
+  within(screen.getByRole("list", { name: "Steps" }))
+    .getAllByRole("listitem")
+    .map((row) => [row.querySelector(".what")!.textContent, row.querySelector(".ms")!.textContent]);
+
+const bars = () => [...document.querySelectorAll<HTMLElement>(".steps .track")].map((track) => track.firstElementChild);
+
+describe("A request's steps", () => {
+  it("are listed in order, each passed, with how long it took", async () => {
+    await openRequest({ steps: ANSWERED });
+
+    expect(stepRows()).toEqual([
+      ["Passed: Receivedfrom Survey chat", ""],
+      ["Passed: Key check", "2 ms"],
+      ["Passed: Limits", "<1 ms"],
+      ["Passed: Reserve money · OpenAI", "4 ms"],
+      ["Passed: OpenAI · gpt-6-lunareply complete", "1.2 s"],
+      ["Passed: Settle cost · OpenAI", "5 ms"],
+      ["Passed: Replysent after 1.2 s", ""],
+    ]);
+    expect(screen.getByText("Out of 1.2 s")).toBeInTheDocument();
+  });
+
+  it("have their bars on one time scale", async () => {
+    await openRequest({ took_ms: 1000, steps: [step("key", 0, 250), step("limits", 250, 750)] });
+
+    const places = bars().map((bar) => bar && [(bar as HTMLElement).style.left, (bar as HTMLElement).style.width]);
+    expect(places).toEqual([null, ["0%", "25%"], ["25%", "75%"], null]);
+  });
+
+  it("show both providers' tries, and why it switched", async () => {
+    const failed = { provider: "openai" as const, passed: false, why: "OpenAI went silent, tried Anthropic" };
+    const backup = { provider: "anthropic" as const };
+    await openRequest({
+      steps: [
+        ...LET_THROUGH,
+        step("reserve", 3, 4),
+        step("try", 8, 10_000, { ...failed, model: null }),
+        step("settle", 10_010, 3),
+        step("reserve", 10_013, 2, backup),
+        step("try", 10_016, 900, { ...backup, model: "claude-haiku-5-5" }),
+        step("settle", 10_920, 4, backup),
+      ],
+    });
+
+    expect(stepRows().slice(3, 9)).toEqual([
+      ["Passed: Reserve money · OpenAI", "4 ms"],
+      ["Failed: OpenAIOpenAI went silent, tried Anthropic", "10.0 s"],
+      ["Passed: Settle cost · OpenAI", "3 ms"],
+      ["Passed: Reserve money · Anthropic", "2 ms"],
+      ["Passed: Anthropic · claude-haiku-5-5reply complete", "900 ms"],
+      ["Passed: Settle cost · Anthropic", "4 ms"],
+    ]);
+  });
+
+  it("show how long it waited before it tried the same provider again", async () => {
+    const why = "OpenAI had a small hiccup, tried it again";
+    await openRequest({
+      steps: [
+        ...LET_THROUGH,
+        step("reserve", 3, 4),
+        step("try", 8, 100, { passed: false, why }),
+        step("settle", 610, 3),
+        step("reserve", 613, 2),
+        step("try", 616, 500),
+        step("settle", 1120, 4),
+      ],
+    });
+
+    expect(stepRows()[5]).toEqual(["Waited: Wait before trying again", "502 ms"]);
+    expect(stepRows().filter(([what]) => what!.startsWith("Waited"))).toHaveLength(1);
+  });
+
+  it("end at the check that blocked it, and say what was never reached", async () => {
+    const why = "too many requests: requests per minute";
+    await openRequest({
+      ...nothingCharged,
+      status: "refused",
+      reason: why,
+      steps: [step("key", 0, 2), step("limits", 2, 3, { passed: false, why })],
+    });
+
+    expect(stepRows()).toEqual([
+      ["Passed: Receivedfrom Survey chat", ""],
+      ["Passed: Key check", "2 ms"],
+      [`Failed: Limits${why}`, "3 ms"],
+      ["Not reached: Reserve moneynot reached", ""],
+      ["Not reached: Providernot reached", ""],
+      ["Not reached: Settle costnot reached", ""],
+      ["Failed: Replyno reply", ""],
+    ]);
+  });
+
+  it("show what a refused request never reached, also when no check failed", async () => {
+    await openRequest({ ...nothingCharged, status: "refused", reason: "bad request", steps: [step("key", 0, 2)] });
+
+    const skipped = stepRows().filter(([what]) => what!.startsWith("Not reached"));
+    expect(skipped.map(([what]) => what)).toEqual([
+      "Not reached: Limitsnot reached",
+      "Not reached: Reserve moneynot reached",
+      "Not reached: Providernot reached",
+      "Not reached: Settle costnot reached",
+    ]);
+  });
+
+  it("end at a backup's reserve that failed", async () => {
+    const why = "no budget for Anthropic";
+    await openRequest({
+      status: "failed",
+      reason: why,
+      reply: null,
+      took_ms: null,
+      steps: [
+        ...LET_THROUGH,
+        step("reserve", 3, 4),
+        step("try", 8, 100, { passed: false, why: "OpenAI went silent" }),
+        step("settle", 110, 3),
+        step("reserve", 113, 2, { passed: false, why, provider: null }),
+      ],
+    });
+
+    expect(stepRows().slice(6).map(([what]) => what)).toEqual([
+      `Failed: Reserve money${why}`,
+      "Not reached: Providernot reached",
+      "Not reached: Settle costnot reached",
+      "Failed: Replyno reply",
+    ]);
+  });
+
+  it("show a try that's still waiting for its reply", async () => {
+    await openRequest({
+      status: "started",
+      reply: null,
+      took_ms: null,
+      steps: [...LET_THROUGH, step("reserve", 3, 4), step("try", 8, null, { passed: null })],
+    });
+
+    expect(stepRows().slice(4)).toEqual([
+      ["Running: OpenAI · gpt-6-lunawaiting for the reply", "—"],
+      ["Running: Replynot there yet", ""],
+    ]);
+    expect(screen.getByText("Still running")).toBeInTheDocument();
+    // Its bar reaches the end, and is long enough to be seen.
+    const running = bars()[4] as HTMLElement;
+    expect(parseFloat(running.style.left) + parseFloat(running.style.width)).toBe(100);
+    expect(parseFloat(running.style.width)).toBeGreaterThanOrEqual(10);
+  });
+
+  it("of a request from before they were saved say so, instead of showing empty steps", async () => {
+    await openRequest({ steps: [] });
+
+    expect(
+      screen.getByText("This request is from before the gateway saved its steps. Its tries are under Tokens and cost."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Steps" })).not.toBeInTheDocument();
+  });
+
+  it("of an old refused request don't point at tries it never had", async () => {
+    await openRequest({ ...nothingCharged, status: "refused", reason: "invalid key", steps: [] });
+
+    expect(screen.getByText("This request is from before the gateway saved its steps.")).toBeInTheDocument();
   });
 });

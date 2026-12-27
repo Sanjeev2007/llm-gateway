@@ -114,6 +114,91 @@
     }
   }
 
+  /* The steps, one under another, each with its bar on the request's time scale. */
+  & .steps {
+    padding: 0;
+    list-style: none;
+
+    & li {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1.4fr) minmax(0, 2fr) 64px;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 16px;
+    }
+
+    & li + li {
+      border-top: 1px solid var(--border);
+    }
+
+    & svg {
+      color: var(--ok);
+    }
+
+    & li.bad svg {
+      color: var(--red);
+    }
+
+    & li:is(.run, .wait, .skip) svg,
+    & li.skip .what,
+    & :is(.note, .ms) {
+      color: var(--faint);
+    }
+
+    & .what {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 10px;
+      overflow-wrap: anywhere;
+    }
+
+    & :is(.note, .ms) {
+      font-size: 13px;
+    }
+
+    & .ms {
+      text-align: right;
+    }
+
+    & .track {
+      position: relative;
+      height: 12px;
+      border-radius: 3px;
+      background: var(--track);
+
+      & i {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        min-width: 2px;
+        border-radius: 2px;
+        background: var(--text);
+      }
+    }
+
+    & li.bad .track i {
+      background: var(--red);
+    }
+
+    & li:is(.run, .wait) .track i {
+      background: var(--faint);
+    }
+
+    /* Narrow: the bar goes under its words. */
+    @media (max-width: 800px) {
+      & li {
+        grid-template-columns: 16px minmax(0, 1fr) auto;
+        row-gap: 4px;
+      }
+
+      & .track {
+        grid-row: 2;
+        grid-column: 2 / -1;
+      }
+    }
+  }
+
   /* The prompt gets more room. The cost table's four columns need 360px. Where the shared two columns become
      one, this leaves them to it. */
   @media (width > 1100px) {
