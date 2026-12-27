@@ -7,6 +7,7 @@ import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction
 import { Link } from "react-router";
 import { getAlerts, onChangeMade, type Alert, type AlertList } from "../api";
 import Icon from "../Icon";
+import { playAlertSound } from "./alertSound";
 import { askWhileShown } from "./askWhileShown";
 import { counted, formatCount, peopleWaiting } from "./formatCount";
 import { formatMoney } from "./formatMoney";
@@ -90,6 +91,7 @@ export interface AlertsNow {
 type Toaster = ReturnType<typeof createToaster<ReactNode>>;
 
 function popUpNew(toaster: Toaster, fresh: Alert[]) {
+  playAlertSound(); // one, however many there are
   if (fresh.length > MOST_POPPED) {
     toaster(`${formatCount(fresh.length)} new alerts`, { id: "new-alerts" });
     return;

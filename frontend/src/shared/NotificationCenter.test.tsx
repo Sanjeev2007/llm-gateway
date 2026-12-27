@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkAppName,
   checkDeveloperEmail,
@@ -319,6 +319,108 @@ describe("a new alert", () => {
 
     expect(popped()).toHaveLength(1);
     expect(popUps()).toHaveTextContent("Saved");
+  });
+});
+
+describe("the sound of a new alert", () => {
+  const notes: number[] = []; // the pitch of each note that was started
+  let contexts = 0;
+  let allowed: boolean; // whether the browser lets the page play
+  let state: AudioContextState;
+
+  class FakeAudioContext {
+    currentTime = 0;
+    destination = {};
+    constructor() {
+      contexts += 1;
+    }
+    get state() {
+      return state;
+    }
+    resume() {
+      if (!allowed) {
+        return Promise.reject(new DOMException("not allowed", "NotAllowedError"));
+      }
+      state = "running";
+      return Promise.resolve();
+    }
+    createGain() {
+      return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {} }, connect() {} };
+    }
+    createOscillator() {
+      const frequency = { value: 0 };
+      return { frequency, connect: (next: unknown) => next, start: () => notes.push(frequency.value), stop() {} };
+    }
+  }
+  const ONE_SOUND = [660, 880];
+  const click = () => fireEvent.click(document.body);
+
+  beforeEach(() => {
+    notes.length = 0;
+    allowed = true;
+    state = "suspended";
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // First of these tests: no audio context has been made yet.
+  it("is quiet until somebody clicks or types on the page, and doesn't play late", async () => {
+    await openWith(alerts([]), alerts([low]), alerts([low, down]));
+
+    await askAgain();
+    expect(popped()).toHaveLength(1);
+    expect([contexts, notes]).toEqual([0, []]);
+
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    await pass(200);
+    expect(notes).toEqual([]);
+    await askAgain();
+
+    expect(notes).toEqual(ONE_SOUND);
+  });
+
+  it("plays once for one new alert, and again for the next, with the same audio context", async () => {
+    await openWith(alerts([]), alerts([low]), alerts([low, down]));
+    click();
+
+    await askAgain();
+    expect(notes).toEqual(ONE_SOUND);
+    await askAgain();
+
+    expect(notes).toEqual([...ONE_SOUND, ...ONE_SOUND]);
+    expect(contexts).toBe(1);
+  });
+
+  it.each([3, 7])("plays once for %i alerts that come together", async (count) => {
+    await openWith(alerts([]), alerts([1, 2, 3, 4, 5, 6, 7].slice(0, count).map(lowOf)));
+    click();
+
+    await askAgain();
+
+    expect(notes).toEqual(ONE_SOUND);
+  });
+
+  it("is quiet at the first answer, and when nothing is new", async () => {
+    await openWith(alerts([low, down]), alerts([low, down]), alerts([low]));
+    click();
+
+    await askAgain();
+    await askAgain();
+
+    expect(notes).toEqual([]);
+  });
+
+  it("leaves only the pop-up when the browser refuses", async () => {
+    allowed = false;
+    await openWith(alerts([]), alerts([low]));
+    click();
+
+    await askAgain();
+
+    expect(popped()).toHaveLength(1);
+    expect(notes).toEqual([]);
   });
 });
 
