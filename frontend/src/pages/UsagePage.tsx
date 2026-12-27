@@ -26,7 +26,7 @@ const MORE_APPS = 50;
 
 export default function UsagePage() {
   const [timeframe, setTimeframe] = useUsageTimeframe("usage");
-  const [provider, setProvider] = useProvider("usage");
+  const [provider, model, setProvider] = useProvider("usage");
 
   return (
     <>
@@ -37,6 +37,7 @@ export default function UsagePage() {
           timeframe={timeframe}
           onPick={setTimeframe}
           provider={provider}
+          model={model}
           onPickProvider={setProvider}
           ask={getUsage}
         >
@@ -57,9 +58,9 @@ export default function UsagePage() {
 }
 
 // The link is made only once the file is here, so that a refusal is never saved as one.
-async function downloadCsv(timeframe: Timeframe, provider?: Provider) {
+async function downloadCsv(timeframe: Timeframe, provider?: Provider, model?: string) {
   try {
-    const { name, content } = await getUsageCsv(timeframe, provider);
+    const { name, content } = await getUsageCsv(timeframe, provider, model);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(content);
     link.download = name;
@@ -76,9 +77,10 @@ interface ByAppProps {
   priceList: PriceList;
   timeframe: Timeframe;
   provider?: Provider;
+  model?: string;
 }
 
-function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
+function ByApp({ apps, priceList, timeframe, provider, model }: ByAppProps) {
   const [shown, setShown] = useState(FIRST_APPS);
 
   return (
@@ -86,7 +88,7 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
       <div className="card-h">
         <h2>By app</h2>
         <span className="total">highest cost first</span>
-        <Button onClick={() => downloadCsv(timeframe, provider)}>Download CSV</Button>
+        <Button onClick={() => downloadCsv(timeframe, provider, model)}>Download CSV</Button>
       </div>
       <TableBox>
         <thead>
@@ -109,6 +111,7 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
               priceList={priceList}
               timeframe={timeframe}
               provider={provider}
+              model={model}
             />
           ))}
         </tbody>
@@ -119,7 +122,7 @@ function ByApp({ apps, priceList, timeframe, provider }: ByAppProps) {
   );
 }
 
-function Row({ usage, priceList, timeframe, provider }: Omit<ByAppProps, "apps"> & { usage: AppUsage }) {
+function Row({ usage, priceList, timeframe, provider, model }: Omit<ByAppProps, "apps"> & { usage: AppUsage }) {
   const { app } = usage;
   const numbers = (
     <>
@@ -146,7 +149,7 @@ function Row({ usage, priceList, timeframe, provider }: Omit<ByAppProps, "apps">
   }
   return (
     <LinkRow
-      to={appUsageLink(app.id, timeframe, provider)}
+      to={appUsageLink(app.id, timeframe, provider, model)}
       first={<NameCell name={app.name} mark={app.deleted && <span className="faint">(deleted)</span>} />}
     >
       {numbers}

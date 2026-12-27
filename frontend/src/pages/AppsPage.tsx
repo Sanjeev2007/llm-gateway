@@ -10,13 +10,12 @@ import { formatMoney } from "../shared/formatMoney";
 import { LinkRow } from "../shared/LinkRow";
 import { LoadingCards } from "../shared/LoadingCards";
 import { LoadMore } from "../shared/LoadMore";
-import { MEASURES, measureOf } from "../shared/measures";
+import { mapOf, MEASURES, measureOf } from "../shared/measures";
 import { NameCell } from "../shared/NameCell";
 import PageHead from "../shared/PageHead";
 import { periodWords } from "../shared/periodWords";
 import { popUpRefusal } from "../shared/PopUp";
 import { providerOf } from "../shared/ProviderPicker";
-import { PROVIDER_LABELS } from "../shared/providers";
 import { SearchBox } from "../shared/SearchBox";
 import { APP_AND_KEY_FIELDS, APP_FIELDS } from "../shared/searchFields";
 import { NoneRow, TableBox } from "../shared/TableBox";
@@ -52,7 +51,8 @@ export default function AppsPage({ role }: { role: Me["role"] }) {
   const also = appIdOf(address.get("also"));
   const measure = measureOf(address.get("measure"));
   const provider = providerOf(address.get("provider"));
-  return <AppList key={key} role={role} others={{ timeframe, measure, also, provider, visit: key }} />;
+  const model = (provider && address.get("model")) || undefined;
+  return <AppList key={key} role={role} others={{ timeframe, measure, also, provider, model, visit: key }} />;
 }
 
 function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
@@ -139,8 +139,8 @@ function AppList({ role, others }: { role: Me["role"]; others?: OtherApps }) {
   );
 }
 
-const whichOthers = ({ measure, provider }: MapView) =>
-  `${MEASURES[measure].which}${provider ? ` at ${PROVIDER_LABELS[provider]}` : ""}`;
+const whichOthers = ({ measure, provider, model }: MapView) =>
+  `${MEASURES[measure].which}${provider ? ` at ${mapOf(measure, provider, model)}` : ""}`;
 
 // "980 other apps with a budget at OpenAI from the Live map"
 function fromMap(map: MapView, count: number) {

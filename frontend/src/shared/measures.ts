@@ -1,4 +1,5 @@
-import type { Measure } from "../api";
+import type { Measure, Provider } from "../api";
+import { PROVIDER_LABELS } from "./providers";
 
 interface MeasureWords {
   label: string; // where it's picked
@@ -49,6 +50,10 @@ export const MEASURES: Record<Measure, MeasureWords> = {
     which: "",
   },
 };
+
+/** What a map of one provider, or of one model of it, is said to be of. A budget is the provider's: a model has none. */
+export const mapOf = (measure: Measure, provider?: Provider, model?: string) =>
+  (measure !== "budget" && model) || (provider && PROVIDER_LABELS[provider]);
 
 /** The measure that an address names, or the first one when it names none, or a wrong one. */
 export const measureOf = (asked: string | null | undefined): Measure =>

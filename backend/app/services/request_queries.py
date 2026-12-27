@@ -36,14 +36,20 @@ def took_ms(took: timedelta | None) -> int | None:
     return None if took is None else round(took / timedelta(milliseconds=1))
 
 
-def tried_at(provider: str) -> ColumnElement[bool]:
-    """The requests that went to this provider: with a try there, whether or not it answered. The Usage page, the
-    Live map and the search's `provider:` all go by it."""
+def tries_at(tries, provider: str | None, model: str | None = None) -> list[ColumnElement[bool]]:
+    """What a try meets that was made at this provider and by this model. None given: any. A try that failed before
+    any words has no model, so it's no model's."""
+    return ([tries.ai_provider_id == provider_id(provider)] if provider else []) + (
+        [tries.model_name == model] if model else []
+    )
+
+
+def tried_at(provider: str | None, model: str | None = None) -> ColumnElement[bool]:
+    """The requests that went to this provider or model: with such a try, whether or not it answered. The Usage page,
+    the Live map and the search's `provider:` all go by it."""
     # Its own name for the table, because a query with this may read the tries itself.
     there = aliased(RequestAttempt)
-    return (
-        select(there.id).where(there.request_id == Request.id, there.ai_provider_id == provider_id(provider)).exists()
-    )
+    return select(there.id).where(there.request_id == Request.id, *tries_at(there, provider, model)).exists()
 
 
 def _sent_with_a_key_of(apps: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -121,13 +127,17 @@ def _is_last(attempt) -> ColumnElement[bool]:
     return ~exists().where(later.request_id == attempt.request_id, later.id > attempt.id)
 
 
-def of_provider(name: str | None) -> ColumnElement[bool]:
-    """A request whose provider, the one tried last, is this one. None: no provider was tried."""
+def of_provider(name: str | None, model: str | None = None) -> ColumnElement[bool]:
+    """A request whose provider, the one tried last, is this one. None: no provider was tried. With a model, that
+    try's model is this one too, and an empty name, which no model has, is a try without one."""
     last = aliased(RequestAttempt)
     of_request = exists().where(last.request_id == Request.id)
     if name is None:
         return ~of_request
-    return of_request.where(last.ai_provider_id == provider_id(name), _is_last(last))
+    of_last = [last.ai_provider_id == provider_id(name), _is_last(last)]
+    if model is not None:
+        of_last.append(last.model_name == model if model else last.model_name.is_(None))
+    return of_request.where(*of_last)
 
 
 # In a grouped query: the groups' counts added up. It's worked out before the limit, so groups left out count too.
@@ -157,18 +167,24 @@ async def app_groups(
     return rows[:show], len(rows) > show
 
 
-async def provider_groups(session: AsyncSession, conditions: list[ColumnElement[bool]]) -> Sequence[Row]:
-    """How many of these requests each provider has, the most first. No provider: those no provider was tried for.
-    Each row also has `of_all`, the requests of all of them."""
+async def provider_groups(
+    session: AsyncSession, conditions: list[ColumnElement[bool]], by_model: bool = False
+) -> Sequence[Row]:
+    """How many of these requests each provider has, the most first, or each model of each provider. No provider:
+    those no provider was tried for. No model: none was tried, or the last try failed before any words. Each row also
+    has `of_all`, the requests of all of them."""
     count = func.count().label("requests")
+    groups = [AiProvider.name.label("provider")]
+    if by_model:
+        groups.append(RequestAttempt.model_name.label("model"))
     query = (
-        select(AiProvider.name.label("provider"), count, OF_ALL)
+        select(*groups, count, OF_ALL)
         .select_from(Request)
         .outerjoin(RequestAttempt, and_(RequestAttempt.request_id == Request.id, _is_last(RequestAttempt)))
         .outerjoin(AiProvider, AiProvider.id == RequestAttempt.ai_provider_id)
         .where(*conditions)
-        .group_by(AiProvider.name)
-        .order_by(count.desc(), AiProvider.name)
+        .group_by(*groups)
+        .order_by(count.desc(), *groups)
     )
     return (await session.execute(query)).all()
 

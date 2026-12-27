@@ -195,15 +195,15 @@ describe("the Apps page", () => {
   });
 
   it.each([
-    [ADMIN, 2], // in the page's head, and in the empty box
-    [VIEWER, 0],
-  ])("says when there are no apps yet, to $role", async (me, buttons) => {
+    [ADMIN, 2, "Add an app to give it a key, limits and a budget."], // in the page's head, and in the empty box
+    [VIEWER, 0, "Apps show up here once an admin adds them."],
+  ])("says when there are no apps yet, to $role", async (me, buttons, words) => {
     gateway({ "/api/me": [answer(me)], "/api/apps": [answer(list([], { price_list: "demo" }))] });
 
     await open("/apps");
 
     expect(heading("No apps yet")).toBeInTheDocument();
-    expect(screen.getByText("Add an app to give it a key, limits and a budget.")).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: "New app" })).toHaveLength(buttons);
   });

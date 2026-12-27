@@ -15,10 +15,14 @@ PositiveInteger = Annotated[int, Field(ge=1, le=LARGEST_INTEGER)]
 # How long the gateway waits for one statement. The slowest one of a page took 0.3 seconds with 100,000 requests in the
 # log, and locks are only held for moments. So one that takes this long means that the database hangs.
 STATEMENT_SECONDS = 10
+# The gateway keeps all its connections open. One that's opened in the middle of a burst of requests can take longer
+# than the time to connect, which runs on while the event loop is busy with them, and looks like a database that's down.
+GATEWAY_POOL = {"pool_size": 15, "max_overflow": 0}
 
 
-def create_engine_for_url(database_url: str, statement_seconds: float | None = None) -> AsyncEngine:
-    """`statement_seconds` is only for the gateway: a script may add so many rows at once that it takes longer."""
+def create_engine_for_url(database_url: str, statement_seconds: float | None = None, **pool: int) -> AsyncEngine:
+    """`statement_seconds` and `pool` are only for the gateway: a script may add so many rows at once that it takes
+    longer, and it needs few connections."""
     return create_async_engine(
         database_url,
         pool_pre_ping=True,
@@ -29,9 +33,12 @@ def create_engine_for_url(database_url: str, statement_seconds: float | None = N
         # takes 3 times as long.
         connect_args={
             "server_settings": {"plan_cache_mode": "force_custom_plan"},
-            "timeout": 5,  # seconds to connect. The usual 60 are too long for an app that waits.
+            # Seconds to connect. They run on while the event loop is busy with other requests, so not too few. The
+            # usual 60 are too long for an app that waits.
+            "timeout": 15,
             "command_timeout": statement_seconds,
         },
+        **pool,
     )
 
 

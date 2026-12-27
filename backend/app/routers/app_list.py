@@ -9,7 +9,7 @@ from app.core.db import PositiveInteger
 from app.core.timeframe import timeframe_or
 from app.schemas.apps import AppSearch
 from app.schemas.keys import KeySearch
-from app.schemas.providers import Provider
+from app.schemas.providers import Model, Provider
 from app.services import app_list, keys
 from app.services.live_map import MapView, Measure, is_other_app
 from app.services.role_check import Admin
@@ -23,12 +23,13 @@ def _other_apps(
     measure: Measure = "budget",
     also: PositiveInteger | None = None,
     provider: Provider = None,
+    model: Model = None,
     span: tuple[datetime, datetime] = timeframe_or("3-days"),
 ) -> ColumnElement[bool] | None:
     """With `others`, the list is only the Live map's "other apps". The rest says which map: what its bands stand for,
-    its timeframe, the app added to it and its provider."""
+    its timeframe, the app added to it and its provider and model."""
     state = request.app.state
-    view = MapView(*span, measure, state.settings.price_list, also, provider, state.clock.now())
+    view = MapView(*span, measure, state.settings.price_list, also, provider, state.clock.now(), model)
     return is_other_app(view) if others else None
 
 

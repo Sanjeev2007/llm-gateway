@@ -58,7 +58,7 @@ function withNews<Shown extends LiveMap>(map: Shown, { blocked, providers }: Map
 export function useNews<Shown extends LiveMap>(
   list: ReturnType<typeof useList<Shown>>,
   load: (byItself?: boolean) => Promise<Shown>,
-  { timeframe, provider }: Pick<MapView, "timeframe" | "provider">
+  { timeframe, provider, model }: Pick<MapView, "timeframe" | "provider" | "model">
 ) {
   const [dots, setDots] = useState<Dot[]>([]);
   const newest = useRef(list);
@@ -102,8 +102,9 @@ export function useNews<Shown extends LiveMap>(
         changes++; // another app may join the map
         loadMore(async () => news, withNews);
       }
-      if (news.requests.length) {
-        const started = news.requests.map((request, i) => ({ ...request, wait: i * APART_MS }));
+      const drawn = news.requests.filter((request) => !request.no_dot);
+      if (drawn.length) {
+        const started = drawn.map((request, i) => ({ ...request, wait: i * APART_MS }));
         setDots((dots) => newestOf([...dots, ...started], held.current));
       }
     }
@@ -114,7 +115,7 @@ export function useNews<Shown extends LiveMap>(
       if (since && Date.now() - answeredAt > LONGEST_SILENCE_MS) startAnew();
       const mine = (asking = new AbortController());
       const limit = setTimeout(() => mine.abort(), LONGEST_ANSWER_MS);
-      const news = await getMapNews(since, provider, mine.signal).catch(() => undefined);
+      const news = await getMapNews(since, provider, mine.signal, model).catch(() => undefined);
       clearTimeout(limit);
       if (asking !== mine) return; // stopped
       if (news) {
