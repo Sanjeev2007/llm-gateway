@@ -31,11 +31,12 @@ One pull request per file, with the same number: file 04 is PR 4. File 03 is spl
 
 The tables are in [07-schema-table-format](../07-schema-table-format.md). Files 01 to 10 say at the top what these tasks change in them.
 
-## Phase 2 (tasks 67–113 and 168–172)
+## Phase 2 (tasks 67–113 and 168–181)
 
 | File | Tasks | Status | Waits for |
 |---|---|---|---|
-| [14 Phase 2](14-phase-2-tasks-67-113-168-172.md) | 67–113, 168–172 | Written 26 Dec, not built | My "start round 10". A Gmail app password for the emails |
+| [14 Phase 2](14-phase-2-tasks-67-113-168-172.md) | 67–113, 168–172 | Built on `phase-2` (27 Dec), not merged | My test. A Gmail app password for the emails |
+| [15 What my Phase 2 test found](15-what-my-phase-2-test-found-tasks-173-181.md) | 173–181 | Written 27 Dec, being built | Nothing |
 
 One file instead of the four that were planned (26 Dec). What was kept here for it, the table "When a company fails" and the gaps, is in it now.
 

@@ -10,7 +10,7 @@
 - **One task = one small change** I can review in about 15 minutes.
 - **Done when** = the check I run myself. If it fails, the task isn't done.
 - **From** = where the task comes from (US-07 = user story 7; a date = a row in the decisions log; v5 = the UI prototype Phase 1 was built from. Since 24 Dec the final look is v6, `notes/ui/ui-prototype-v6.html`: where they differ, v6 wins).
-- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–167 on 25 Dec, and both come before 67. 168–172 were added on 26 Dec and belong to Phase 2. The order is under "Rounds".
+- **Numbers aren't the order.** 114–144 were added on 24 Dec, 145–167 on 25 Dec, and both come before 67. 168–172 were added on 26 Dec and belong to Phase 2. 173–181 were added on 27 Dec, from my test of Phase 2. The order is under "Rounds".
 - **Stages run in order.** The next stage starts only when every task in the current one is done and tested (mentor's rule).
 - **(v5 extra)** = it's in the locked v5 design but in no user story. Still in the list, but the first to cut if time runs short.
 - **Open Qn** = an open question at the bottom that this task waits on.
@@ -48,6 +48,7 @@
 | N | Finish | 107 | |
 | O | Added 24 Dec (done before 107) | 108–113 | new |
 | Y | Added 26 Dec: other alerts, by model, the real database, last check | 168–172 | 20, 17, 18 |
+| Z | What my Phase 2 test found (27 Dec) | 173–181 | 2, 7, 17, 20 |
 
 ## Batches and modes
 
@@ -206,6 +207,8 @@ Added 20 Dec, with the hybrid decision. The rules are in `notes/work/working-wit
 | | Viewer | 98 | `backend/` |
 | | Screens | 99 | `frontend/` |
 | | Last check | 172, after all of those, then 107 | everything, README |
+| 14. My test | Survey chat first | 173 → 174 | `demo/survey_chat/`, the path of a request |
+| | Then side by side | 175–177, 179 → 178, 180, then 181 | the dashboard |
 | When I say so | Real database | 171 → 170 | `llm_gateway_phase1` |
 
 - Failures and Limits both hook into the path of a request. The round's first commit adds the place where the limits are called, so that the two lanes don't change the same file.
@@ -1405,6 +1408,66 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 26 Dec, like 144, 155 and 167
 - After everything except 107, 170 and 171
 - Model: Opus · Effort: high
+
+## Stage Z: What my Phase 2 test found
+
+> Asked for on 27 Dec, while I tested Phase 2. **I said go on 27 Dec: Survey chat first (173, 174), so that I can test it while the rest is built.** How it works: `notes/design/system/15-what-my-phase-2-test-found-tasks-173-181.md`. The order: `notes/work/implementation-plan-phase-2-test-findings.md`. No table changes.
+
+**173. Survey chat shows which model the default is**
+- Build: in the model list and on its button, "Gateway's default" has the model beside it, like "Gateway's default · gpt-6-luna". The gateway gets a small address where an app asks for its default with its own key.
+- Done when: I change the app's default in the dashboard and open the chat's list again → it shows the new one. If the gateway can't be asked, it says only "Gateway's default" and the chat works as before.
+- From: 27 Dec
+- Model: Opus · Effort: medium
+
+**174. Survey chat says when the backup answered**
+- Build: under such a question, small: "Answered by the backup, OpenAI". The gateway says with its reply that it was the backup.
+- Done when: Northwind is "out of money" and I pick `northwind-1`, in the middle of a chat or in a new one → the next question has that line. With Northwind on Normal again, the next one has none.
+- From: 27 Dec
+- Model: Opus · Effort: medium
+
+**175. The request page is easy to read in the dark theme**
+- Build: the prompt, the reply and the small headings get clearer text and boxes that stand out from the page. The light theme keeps its colours.
+- Done when: I can read a long prompt in the dark theme without effort, and the light theme looks as it did.
+- From: 27 Dec
+- Model: Opus · Effort: medium
+
+**176. "Answered by" opens that provider's Usage**
+- Build: on a request's page the provider is a link, with the same arrow as the app's name (160).
+- Done when: I click "Anthropic" → Usage opens with Anthropic picked. A request that nobody answered has no link.
+- From: 27 Dec, like 160
+- Model: Sonnet · Effort: medium
+
+**177. "Show key" on a request's page**
+- Build: an admin can see the key the request was sent with, as on the app's page. Each look is saved in the audit.
+- Done when: I click it → the full key shows, and the audit has a new "Key looked at" for the right key. A viewer has no button and is refused by the gateway. A request with an unknown key has no button.
+- From: 27 Dec, 19 Dec (hidden until an admin clicks)
+- Model: Opus · Effort: high
+
+**178. Sort the Apps page**
+- Build: click a column's name to sort by it: developers, requests, spent or last used, highest first. Another click turns it round. "App" sorts by name again. The gateway sorts, over all apps, not only the 50 that are loaded.
+- Done when: with more than 50 apps, "Spent" shows the biggest spender of all first, "Load more" goes on in that order, and it works together with the search. An arrow shows the column and the direction.
+- From: 27 Dec
+- Model: Opus · Effort: high
+
+**179. Colours in the lists**
+- Build: "Done", "Approved" and "Active" in green, every app status in its own colour, a colour each for Admin and Viewer, and one for each kind in the audit.
+- Undoes "colour in lists only for problems" (24 Dec).
+- Done when: each of these is a coloured tag that's easy to read, in the dark and the light theme.
+- From: 27 Dec
+- Model: Sonnet · Effort: medium
+
+**180. A sound for a new alert**
+- Build: a short, soft sound when a new alert pops up.
+- Done when: an alert pops up while I use the dashboard → I hear it once, also when three come together. After a reload or a login there's no sound for alerts that were there before.
+- From: 27 Dec
+- Model: Sonnet · Effort: medium
+
+**181. Last check of what my Phase 2 test found**
+- Build: every "Done when" of 173–180 once more on everything together, as admin and viewer, dark and light, on a copy of my data. Fix what's off.
+- Done when: every line holds and all tests pass.
+- From: like 167 and 172
+- After 173–180
+- Model: Opus · Effort: medium
 
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
