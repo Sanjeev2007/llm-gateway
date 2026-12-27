@@ -96,6 +96,10 @@ def provider_failed() -> GatewayError:
     return GatewayError("provider_failed", "provider failed", 502)
 
 
+def internal_error() -> GatewayError:
+    return GatewayError("internal_error", "something went wrong in the gateway", 500)
+
+
 def cut_off(why: str) -> GatewayError:
     # Only a gateway that's being stopped tells it: after a hang-up nobody listens.
     return GatewayError("cut_off", why, 503)

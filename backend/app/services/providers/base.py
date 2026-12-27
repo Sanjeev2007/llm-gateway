@@ -15,8 +15,9 @@ class ProviderError(Exception):
     `kind` is one of FAILURE_KINDS in models/requests.py. A failure nobody knows is a hiccup, and None says that it
     isn't the provider's. `words` are the provider's own, for the app when it has to change its request."""
 
-    # What had arrived before it failed. No words: nothing was written. No count: the provider hadn't told it yet.
-    words_received: str = ""
+    # What had arrived before it failed. No count of tokens: the provider hadn't told it yet.
+    words_received: str = ""  # without an end that could be half a real key
+    characters_written: int = 0  # of all of it, which is what's paid for
     tokens_in: int | None = None
     tokens_out: int | None = None
 
@@ -62,7 +63,9 @@ class Listener:
         self.words.put_nowait(words)
 
     def hang_up(self, why: str) -> None:
-        self.gone = self.gone or why
+        if self.gone:  # only once: a timeout that's already ending can't be set again
+            return
+        self.gone = why
         if self._reading:
             self._reading.reschedule(0)
 
@@ -141,6 +144,7 @@ class Provider(ABC):
         listener.model = model
         keys = KeyCleaner()
         written: list[str] = []
+        characters = 0
         tokens_in = None
         tokens_out = None
         finish_reason = "stop"
@@ -158,6 +162,7 @@ class Provider(ABC):
                 aclosing(_in_time(pieces, timeouts or ReplyTimeouts())) as pieces_in_time,
             ):
                 async for chunk in pieces_in_time:
+                    characters += len(chunk.text)
                     tell(keys.clean(clean_text(chunk.text)))
                     if chunk.tokens_in is not None:
                         tokens_in = chunk.tokens_in
@@ -173,7 +178,7 @@ class Provider(ABC):
                     exc if isinstance(exc, ProviderError) else ProviderError(f"unexpected error: {type(exc).__name__}")
                 )
                 error = ProviderError(without_real_keys(str(known)), known.kind, words=without_real_keys(known.words))
-                error.words_received = "".join(written)  # without what's held back: it could be half a key
+                error.words_received, error.characters_written = "".join(written), characters
                 error.tokens_in, error.tokens_out = tokens_in, tokens_out
                 # Not "from exc": a traceback printed later would show the first error's text, key and all.
                 raise error from None

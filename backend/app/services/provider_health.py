@@ -2,11 +2,11 @@
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import read_dict
-from app.models import AiProvider, AuditRecord, RequestAttempt
+from app.models import APP_HUNG_UP, GATEWAY_STOPPED, AiProvider, AuditRecord, RequestAttempt
 
 FAILING_TRIES = 5
 FAILING_WITHIN = timedelta(minutes=5)
@@ -19,8 +19,10 @@ SINCE_WITHIN = timedelta(hours=2)
 ProviderState = Literal["up", "down", "failing"]
 
 
+# A try that ended because the app hung up or the gateway was stopped. That's not the provider's failure.
+WAS_CUT_OFF = func.coalesce(RequestAttempt.error_message.in_((APP_HUNG_UP, GATEWAY_STOPPED)), false())
 # A try that says something about its provider: "written wrong" is the app's mistake, and a failed try without a kind
-# is one during which the gateway crashed.
+# was cut off, or the gateway crashed during it.
 SAYS_SOMETHING = or_(~RequestAttempt.is_failed, RequestAttempt.failure_kind != "written_wrong")
 
 

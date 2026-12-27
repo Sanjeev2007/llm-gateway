@@ -33,7 +33,10 @@ def _parse_stream(body: dict) -> tuple[bool, bool]:
         raise bad_request("stream must be true or false")
     if not isinstance(options, dict | None):
         raise bad_request("stream_options must be an object")
-    return bool(stream), bool((options or {}).get("include_usage"))
+    include_usage = (options or {}).get("include_usage")
+    if not isinstance(include_usage, bool | None):
+        raise bad_request("stream_options.include_usage must be true or false")
+    return bool(stream), bool(include_usage)
 
 
 def parse_chat_request(raw_body: bytes, settings: Settings) -> ChatRequest:

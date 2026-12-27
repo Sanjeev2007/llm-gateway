@@ -49,15 +49,19 @@ def tokens_of_a_failed_try(
     messages: list[dict[str, str]], max_tokens: int, failure: ProviderError
 ) -> tuple[int, int]:
     """The tokens in and out of a reply that broke off: what the provider told, and an estimate for what it didn't.
-    Never more than was reserved for. None if nothing was written."""
-    if not failure.words_received:
-        return 0, 0
+    Never more than was reserved for.
+
+    A provider that fails before it writes anything is free. If the try was cut off then, what the provider had told
+    is paid for: an app decides when it hangs up, and could otherwise spend money that no budget sees."""
     tokens_in, tokens_out = failure.tokens_in, failure.tokens_out
-    if tokens_in is None:
-        tokens_in = math.ceil(sum(len(m["content"]) for m in messages) / CHARACTERS_PER_TOKEN)
-    if tokens_out is None:
-        tokens_out = math.ceil(len(failure.words_received) / CHARACTERS_PER_TOKEN)
-    return min(tokens_in, max_input_tokens(messages)), min(tokens_out, max_tokens)
+    if failure.characters_written:
+        if tokens_in is None:
+            tokens_in = math.ceil(sum(len(m["content"]) for m in messages) / CHARACTERS_PER_TOKEN)
+        if tokens_out is None:
+            tokens_out = math.ceil(failure.characters_written / CHARACTERS_PER_TOKEN)
+    elif failure.kind is not None:
+        return 0, 0
+    return min(tokens_in or 0, max_input_tokens(messages)), min(tokens_out or 0, max_tokens)
 
 
 def other_real_providers(settings: Settings, current_provider: str) -> list[str]:

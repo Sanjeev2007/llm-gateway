@@ -1,7 +1,9 @@
 """Task 109: an app that asks for streaming gets its reply in pieces, as it's written (US-32)."""
 import asyncio
 from contextlib import asynccontextmanager
+import gc
 import json
+import socket
 import time
 
 import pytest
@@ -10,8 +12,8 @@ import uvicorn
 from app.core.key_cleaning import KeyCleaner
 from app.core.settings import ReplyTimeouts
 from app.main import create_app
-from app.services import gateway
-from app.services.providers.base import ProviderChunk, ProviderError
+from app.services import gateway, streaming
+from app.services.providers.base import Listener, ProviderChunk, ProviderError
 from app.services.providers.northwind import NorthwindProvider
 from tests.helpers import (
     NORTHWIND_PRICE,
@@ -195,6 +197,10 @@ async def test_no_character_of_a_reply_can_break_its_event(app_key):
     [
         ({"stream": "yes"}, "stream must be true or false"),
         ({"stream": True, "stream_options": True}, "stream_options must be an object"),
+        (
+            {"stream": True, "stream_options": {"include_usage": "false"}},
+            "stream_options.include_usage must be true or false",
+        ),
     ],
 )
 async def test_a_wish_for_streaming_that_makes_no_sense_is_refused(app_key, asked, wrong):
@@ -278,7 +284,10 @@ async def test_northwind_stopping_halfway_streams_its_half(engine, key):
 # --- The app hangs up ---
 
 
-async def test_a_hang_up_halfway_stops_the_provider_and_saves_and_charges_what_was_written(engine, key):
+async def test_a_hang_up_halfway_stops_the_provider_and_saves_and_charges_what_was_written(
+    engine, key, monkeypatch, caplog
+):
+    monkeypatch.setattr(gateway.log, "disabled", False)  # Alembic, which made the test tables, turned it off
     northwind, openai = ThenWaits(ProviderChunk(text="Hello"), ProviderChunk(text=" there")), answers_with(1, 1)
     async with gateway_on_a_port(northwind=northwind, openai=openai) as (ask, _):
         app = await ask(key)
@@ -291,11 +300,14 @@ async def test_a_hang_up_halfway_stops_the_provider_and_saves_and_charges_what_w
     assert openai.called is False
     assert await tries_of(engine) == [("northwind", None, NORTHWIND_PRICE.cost(1, 3))]
     assert await failures(engine) == [(None, "the app hung up")]
+    assert "northwind was cut off (1 tokens in and 3 out): the app hung up" in caplog.text
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
 
 
-async def test_a_hang_up_before_the_first_word_costs_nothing_and_asks_nobody_else(engine, key):
-    northwind, openai = ThenWaits(), answers_with(1, 1)
+# Anthropic tells the tokens in before it writes. They're paid for even if nobody waits for the words.
+@pytest.mark.parametrize(("told", "cost"), [([], 0), ([ProviderChunk(tokens_in=9)], NORTHWIND_PRICE.cost(9, 0))])
+async def test_a_hang_up_before_the_first_word_costs_what_was_told_and_asks_nobody_else(engine, key, told, cost):
+    northwind, openai = ThenWaits(*told), answers_with(1, 1)
     async with gateway_on_a_port(northwind=northwind, openai=openai) as (ask, _):
         app = await ask(key)
         await northwind.waits.wait()
@@ -304,8 +316,38 @@ async def test_a_hang_up_before_the_first_word_costs_nothing_and_asks_nobody_els
         assert northwind.stopped.is_set()
 
     assert openai.called is False
-    assert await tries_of(engine) == [("northwind", None, 0)]
+    assert await tries_of(engine) == [("northwind", None, cost)]
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+async def test_a_provider_that_fails_before_the_first_word_is_free_whatever_it_told(engine, key):
+    northwind = FakeProvider(ProviderChunk(tokens_in=9), error=ProviderError("429", "too_fast"))
+    async with running_gateway(providers={"northwind": northwind, "openai": answers_with(1, 1)}) as client:
+        await send(client, key, stream=True)
+
+    assert (await tries_of(engine))[0] == ("northwind", "too_fast", 0)
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_a_first_word_that_could_begin_a_key_is_paid_for_but_not_shown(engine, app_key, monkeypatch, stream):
+    monkeypatch.setenv("OPENAI_API_KEY", PRETEND_KEY)
+    northwind = FakeProvider(ProviderChunk(text="sk-"), error=ProviderError("400", "written_wrong"))
+    async with running_gateway(providers={"northwind": northwind}) as client:
+        await send(client, app_key, stream=stream)
+
+    assert await tries_of(engine) == [("northwind", "written_wrong", NORTHWIND_PRICE.cost(1, 1))]
+    assert (await only_request(engine))[2] is None
+
+
+async def test_only_the_first_ending_counts():
+    listener = Listener()
+    with pytest.raises(ProviderError, match="the app hung up"):
+        async with listener.until_it_hangs_up():
+            listener.hang_up("the app hung up")
+            try:
+                await asyncio.Event().wait()
+            finally:  # a provider's connection takes a moment to close, and the gateway is stopped just then
+                listener.hang_up("the gateway was stopped")
 
 
 async def test_a_hang_up_between_two_tries_calls_no_provider_any_more(engine, key, monkeypatch):
@@ -345,6 +387,26 @@ async def test_a_gateway_that_is_stopped_saves_the_streams_it_cuts_off(engine, k
     assert "Hello" in rest and json.dumps({"error": told}) in rest and "[DONE]" not in rest
     assert await only_request(engine) == ("failed", "the gateway was stopped", "Hello")
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
+
+
+@pytest.mark.parametrize("words", [[ProviderChunk(text="Hello")], []])
+async def test_a_bug_after_the_reply_still_ends_with_an_error_and_is_logged(engine, app_key, monkeypatch, caplog, words):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(gateway, "finish_attempt", broken)
+    monkeypatch.setattr(streaming.log, "disabled", False)
+    async with running_gateway(providers={"northwind": FakeProvider(*words)}) as client:
+        answer = await send(client, app_key, stream=True)
+
+    [(code,)] = await query_rows(engine, "SELECT request_code FROM requests")
+    told = {"type": "internal_error", "message": "something went wrong in the gateway", "request_id": code}
+    if words:
+        assert (events_in(answer.text)[-1], words_in(events_in(answer.text)[:-1])) == ({"error": told}, "Hello")
+    else:
+        assert (answer.status_code, answer.json()) == (500, {"error": told})
+    [record] = [record for record in caplog.records if code in record.message]
+    assert str(record.exc_info[1]) == "a bug"
 
 
 async def test_a_gateway_only_stops_once_the_streams_it_cut_off_are_saved(engine, key, monkeypatch):
@@ -413,19 +475,41 @@ async def test_the_time_an_app_takes_to_read_is_not_the_providers(engine, app_ke
     assert await only_request(engine) == ("done", None, "Hello there")
 
 
-async def test_an_app_that_stops_reading_does_not_hold_anything_for_ever(engine, app_key, monkeypatch):
+async def test_an_app_that_stops_reading_keeps_only_its_connection(engine, app_key, monkeypatch):
+    monkeypatch.setattr("app.services.streaming.SECONDS_TO_TAKE_A_PIECE", 0.3)
+    piece = "x" * 300  # so many that they don't fit in what waits between the two
+    async with gateway_on_a_port(northwind=FakeProvider(*[ProviderChunk(text=piece)] * 4000)) as (ask, server):
+        app = await ask(app_key)
+        await app.next_event()
+        app.writer.transport.pause_reading()
+        app.writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        # The provider wrote all of it, so it's saved and paid for.
+        assert await until_it_ended(engine) == ("done", None, piece * 4000)
+
+        assert server.server_state.tasks
+        async with asyncio.timeout(5):
+            while server.server_state.tasks:
+                await asyncio.sleep(0.01)
+        assert server.server_state.connections
+        app.writer.transport.abort()
+
+
+async def test_an_app_that_stops_reading_stops_the_provider_and_python_reports_no_error(engine, app_key, monkeypatch):
     monkeypatch.setattr("app.services.streaming.SECONDS_TO_TAKE_A_PIECE", 0.2)
+    reported = []  # by Python, about errors that nobody read
+    asyncio.get_running_loop().set_exception_handler(lambda _, context: reported.append(context["message"]))
 
     async def never(message):
         await asyncio.Event().wait()
 
-    async with running_gateway(providers={"northwind": FakeProvider(*HELLO_THERE)}) as client:
-        async with asyncio.timeout(5):
-            await ask_with(client, app_key, never)
-        assert not client.app.state.running_streams
+    northwind = ThenWaits(ProviderChunk(text="Hello"))
+    async with running_gateway(providers={"northwind": northwind}) as client:
+        await ask_with(client, app_key, never)
+        assert await until_it_ended(engine) == ("failed", "the app hung up", "Hello")
 
-    # The provider wrote all of it, so it's saved and paid for.
-    assert await only_request(engine) == ("done", None, "Hello there")
+    assert northwind.stopped.is_set()
+    gc.collect()
+    assert reported == []
 
 
 async def test_a_reply_that_never_pauses_still_ends_after_the_total(engine, app_key):

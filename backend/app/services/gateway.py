@@ -192,8 +192,9 @@ async def _get_reply(state: State, request: RunningRequest, first: Try) -> tuple
         except ProviderError as failure:
             # With its tokens: if the database is gone now, this is the only place that says what the try cost.
             tokens = tokens_of_a_failed_try(request.chat.messages, request.chat.max_tokens, failure)
-            how = f"{failure.kind or 'cut off'}, {tokens[0]} tokens in and {tokens[1]} out"
-            log.warning("%s: %s failed (%s): %s", request.code, model.provider, how, failure)
+            how = f"failed ({failure.kind}, " if failure.kind else "was cut off ("
+            how += f"{tokens[0]} tokens in and {tokens[1]} out)"
+            log.warning("%s: %s %s: %s", request.code, model.provider, how, failure)
             tries.append(await _next_try(state, request, tries, failure))
 
 

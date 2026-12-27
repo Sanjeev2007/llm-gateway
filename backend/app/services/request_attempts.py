@@ -71,7 +71,7 @@ async def finish_attempt(
 
 
 def nothing_written(price_list: str) -> dict:
-    """What's saved of a try that failed before writing anything: no model, no prices, zero tokens, zero cost."""
+    """What's saved of a failed try that costs nothing: no model, no prices, zero tokens, zero cost."""
     return {
         "model_name": None,
         "input_price_per_million": None,
@@ -93,8 +93,8 @@ async def fail_attempt(
     price_list: str = REAL_PRICE_LIST,
 ) -> Decimal:
     """Save how the try failed. Gives its cost, for its budget: a half-written reply is paid for."""
-    if failure.words_received:
-        tokens_in, tokens_out = tokens_of_a_failed_try(chat.messages, chat.max_tokens, failure)
+    tokens_in, tokens_out = tokens_of_a_failed_try(chat.messages, chat.max_tokens, failure)
+    if tokens_in or tokens_out:
         values, charged_cost = _tokens_and_costs(model, tokens_in, tokens_out, price_list)
     else:
         values, charged_cost = nothing_written(price_list), Decimal(0)

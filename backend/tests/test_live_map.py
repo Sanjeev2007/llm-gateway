@@ -226,6 +226,23 @@ async def test_a_running_try_is_neither_answered_nor_failed(admin, engine):
     assert (openai["answered"], openai["failed"]) == (0, 0)
 
 
+async def test_a_try_that_was_cut_off_is_not_its_providers_failure(admin, engine):
+    request_id = await _add_request(engine, status="failed")
+    # The last two are from before kinds were saved.
+    for message in ("the app hung up", "the gateway was stopped", "500 server error", None):
+        await _add_try(engine, request_id, "openai", failed=True)
+        await run_sql(
+            engine,
+            "UPDATE request_attempts SET failure_kind = NULL, error_message = :message"
+            " WHERE id = (SELECT max(id) FROM request_attempts)",
+            message=message,
+        )
+
+    openai = (await _map(admin))["providers"][0]
+
+    assert (openai["answered"], openai["failed"]) == (0, 2)
+
+
 async def test_the_providers_are_described_as_on_the_providers_page(admin):
     await admin.post("/api/providers/openai/down")
     await admin.put("/api/providers/northwind/mode", json={"mode": "slow"})

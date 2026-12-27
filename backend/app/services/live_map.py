@@ -16,7 +16,7 @@ from app.core.settings import DEMO_PRICE_LIST, Settings
 from app.core.text import money_text
 from app.services.ai_providers import describe_providers
 from app.services.app_list import REQUEST_COUNTS, newest_months
-from app.services.provider_health import provider_states, states_since
+from app.services.provider_health import WAS_CUT_OFF, provider_states, states_since
 from app.services.providers.base import Provider
 from app.services.request_queries import TOOK, counted, took_ms, tried_at, tries_at
 
@@ -330,13 +330,13 @@ async def _spent(session: AsyncSession, provider: str | None) -> dict:
 
 async def _tries(session: AsyncSession, view: MapView) -> dict[str, dict]:
     """How many tries of the timeframe's requests each provider answered, and how many failed there. A try that's
-    still running is in neither, and a provider that wasn't called isn't in it."""
+    still running or was cut off is in neither, and a provider that wasn't called isn't in it."""
     is_answered = and_(models.RequestAttempt.ended_at.is_not(None), ~models.RequestAttempt.is_failed)
     tries = await session.execute(
         select(
             models.AiProvider.name,
             func.count().filter(is_answered),
-            func.count().filter(models.RequestAttempt.is_failed),
+            func.count().filter(models.RequestAttempt.is_failed, ~WAS_CUT_OFF),
         )
         .join(models.RequestAttempt, models.RequestAttempt.ai_provider_id == models.AiProvider.id)
         .join(models.Request, models.Request.id == models.RequestAttempt.request_id)

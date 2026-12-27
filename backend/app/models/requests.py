@@ -40,6 +40,9 @@ class Request(HasDates, Base):
 
 # What kind of failure ended a try. It decides what comes next.
 FAILURE_KINDS = ("hiccup", "too_fast", "out_of_money", "written_wrong", "silent", "key_refused")
+# What cut off a try that didn't fail at its provider. It has no kind, and one of these as its message.
+APP_HUNG_UP = "the app hung up"
+GATEWAY_STOPPED = "the gateway was stopped"
 
 
 class RequestAttempt(HasDates, Base):
@@ -68,7 +71,8 @@ class RequestAttempt(HasDates, Base):
     real_cost: Mapped[Decimal | None] = mapped_column(Numeric)
     # Empty when the real price list is in use.
     demo_cost: Mapped[Decimal | None] = mapped_column(Numeric)
-    # Empty if it didn't fail, if the gateway crashed during it, and on failed tries from before kinds were saved.
+    # Empty if it didn't fail, if it was cut off, if the gateway crashed during it, and on failed tries from before
+    # kinds were saved.
     failure_kind: Mapped[str | None] = mapped_column(Enum(*FAILURE_KINDS, name="request_attempt_failure_kind"))
     error_message: Mapped[str | None] = mapped_column(Text)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
