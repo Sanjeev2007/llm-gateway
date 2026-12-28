@@ -119,6 +119,7 @@
 - Had Phase 2 merged into `main` with my own message, and with proof in the pull request (PR 36).
 - Had my real database changed: dummies out, Phase 2's tables in.
 - Had the README, the schema notes and both whiteboards brought in line with the 13 tables, with the exact names.
+- Had the rest of the HLD whiteboard (Parts 1 to 8) rewritten from the plan to what's built.
 
 ## What the AI built in that time
 
