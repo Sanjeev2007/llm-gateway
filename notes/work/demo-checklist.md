@@ -2,12 +2,12 @@
 
 > Say **"do the demo checklist"** or **"it's demo time"** just before the demo, in any session. The AI does part 2 and gives me the links. Parts 1 and 3 are mine.
 > Everything runs on the database that already has the demo people and apps (`llm_gateway_phase1`), with demo prices.
-> **Until the Phase 1 feedback PR is merged, the gateway and the dashboard run from `~/projects/llm-gateway-worktrees/phase-1-review`,** because the database has had the new table format since 25 Dec (task 124), and `main`'s code can't read it. After the merge, change that folder back to `/Users/sanjeev/projects/llm-gateway` everywhere below. The keys still come from the `.env` in the main folder. Survey chat stays there too: it didn't change.
+> The gateway and the dashboard run from the main folder, `/Users/sanjeev/projects/llm-gateway`, since Phase 2 was merged (27 Dec).
 
-> **The 1,000 dummy apps and people are in this database since 25 Dec (task 144).** On the Live map and in Usage they're most of what you see. To show only my own apps, take them out first, with the gateway stopped (about 2 seconds, and my own rows stay as they are):
+> **The 1,000 dummy apps and people are in this database again since 29 Dec** (out on 27 Dec, task 171). Take them out before a Gmail app password goes into `.env`. On the Live map and in Usage they're most of what you see. To show only my own apps, take them out first, with the gateway stopped (about 2 seconds, and my own rows stay as they are):
 >
 > ```bash
-> cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review/backend && SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml uv run python -m scripts.dummy_data remove
+> cd /Users/sanjeev/projects/llm-gateway/backend && SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml uv run python -m scripts.dummy_data remove
 > ```
 >
 > The AI does this only when I say so. `add` instead of `remove` brings new ones: that needs `DUMMY_PASSWORD` from the main folder's `.env`, loaded as in part 2, step 3.
@@ -35,7 +35,7 @@ Rules: never print a key. Run each server in the background and leave it running
 3. **Make the demo settings and start the gateway:**
 
    ```bash
-   cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review
+   cd /Users/sanjeev/projects/llm-gateway
    sed 's|/llm_gateway$|/llm_gateway_phase1|; s|price_list: real|price_list: demo|' settings.yaml > /Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml
    cd backend
    set -a; source /Users/sanjeev/projects/llm-gateway/.env; set +a   # this folder's own .env has no real keys
@@ -47,7 +47,7 @@ Rules: never print a key. Run each server in the background and leave it running
 4. **Start the dashboard:**
 
    ```bash
-   cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review/frontend
+   cd /Users/sanjeev/projects/llm-gateway/frontend
    npm run dev -- --strictPort
    ```
 
@@ -64,7 +64,7 @@ Rules: never print a key. Run each server in the background and leave it running
 7. **Fill the Live map,** which only counts the last hour. It sends free requests to Northwind for the other demo apps, and takes about a minute. Some are refused on purpose (over budget, a cancelled key, a made-up key). **The map is empty again an hour later.** Always run this for the demo, even if it was done earlier that day, and again if the demo starts more than about 45 minutes after it.
 
    ```bash
-   cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review/backend
+   cd /Users/sanjeev/projects/llm-gateway/backend
    (set -a; source /Users/sanjeev/projects/llm-gateway/.env; set +a; SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml PYTHONPATH=. uv run python /Users/sanjeev/projects/llm-gateway/notes/review/demo_data.py traffic)
    ```
 
@@ -113,13 +113,13 @@ Each one needs its own terminal tab, which stays open. **Ctrl + C** in that tab 
 **Gateway** (port 8000). Step 3 of part 2 makes its settings file.
 
 ```bash
-cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review/backend && set -a && source /Users/sanjeev/projects/llm-gateway/.env && set +a && SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml uv run python -m app.main
+cd /Users/sanjeev/projects/llm-gateway/backend && set -a && source /Users/sanjeev/projects/llm-gateway/.env && set +a && SETTINGS_FILE=/Users/sanjeev/projects/llm-gateway/notes/review/settings-demo.yaml uv run python -m app.main
 ```
 
 **Dashboard** (http://localhost:5173). It needs the gateway.
 
 ```bash
-cd /Users/sanjeev/projects/llm-gateway-worktrees/phase-1-review/frontend && npm run dev -- --strictPort
+cd /Users/sanjeev/projects/llm-gateway/frontend && npm run dev -- --strictPort
 ```
 
 `--strictPort`: use exactly this port, or stop with an error. Without it, Vite quietly takes the next free port, and I could be looking at an old copy.

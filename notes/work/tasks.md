@@ -1395,7 +1395,7 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 26 Dec, like 124 (24 Dec)
 - Model: Opus · Effort: high
 
-**171. Take the dummy data out of the real database** ✔ done 27 Dec
+**171. Take the dummy data out of the real database** ✔ done 27 Dec. Undone on 29 Dec, on my word: the dummies are back in, until real emails are switched on
 - Build: `scripts/dummy_data.py remove` on the real database, after a backup. 50 of the dummies are admins, so they'd get every email.
 - **Only the orchestrator does this, and only when I say so. Before the Gmail app password goes into the real `.env`.**
 - Done when: no dummy person, app or request is left, and my own are all still there, with the same numbers.

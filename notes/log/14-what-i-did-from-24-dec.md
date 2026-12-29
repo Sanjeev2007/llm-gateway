@@ -120,6 +120,7 @@
 - Had my real database changed: dummies out, Phase 2's tables in.
 - Had the README, the schema notes and both whiteboards brought in line with the 13 tables, with the exact names.
 - Had the rest of the HLD whiteboard (Parts 1 to 8) rewritten from the plan to what's built.
+- 29 Dec: asked why the dummy data was gone since Phase 2, and had it put back into the real database.
 
 ## What the AI built in that time
 
