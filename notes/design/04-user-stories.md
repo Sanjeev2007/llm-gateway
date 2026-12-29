@@ -353,6 +353,7 @@
 - **Given** a company is marked down with the outage switch, or keeps failing, **when** I look at the map, **then** that company is shown as down.
 - **Given** an app is blocked (over budget, too many requests or over its cap), **when** I look at the map, **then** that app is shown as blocked, with the reason.
 - **Given** I click a request on the map, **when** it opens, **then** I see its trace (US-16).
+- **Given** I'm on the Live map, **when** I click the gateway's box, **then** the Usage page opens with the map's timeframe, provider and model. *(Added 29 Dec, task 183.)*
 - **Given** I'm an admin, **when** I click a company on the map and mark it down, **then** it works the same as the outage switch (US-08b): requests move to the other company, and the audit records it. Only OpenAI and Anthropic can be marked down.
 - **Given** I'm a viewer, **when** I use the map, **then** I can only look. I can't use the switch from here.
 
