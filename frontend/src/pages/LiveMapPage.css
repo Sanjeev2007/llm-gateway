@@ -131,6 +131,7 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0; /* never wider than the tile, so the small line gives way */
     min-height: 32px;
     margin: 3px 0 2px;
 
@@ -160,8 +161,9 @@
     color: var(--red);
   }
 
+  /* Smaller where a wide number leaves it too little room. */
   .small-line {
-    flex: none;
+    flex: 0 1 auto;
     min-width: 0;
     margin-bottom: 4px;
   }

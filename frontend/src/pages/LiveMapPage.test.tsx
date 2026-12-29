@@ -1624,6 +1624,8 @@ describe("the Live map's tiles", () => {
     // Only the parts with something to say have a point, and the line is decoration.
     expect(smallLine("Requests per minute")).toHaveAttribute("aria-hidden", "true");
     expect(smallLine("Requests per minute")!.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(3);
+    // It's drawn whole when a narrow tile makes it smaller.
+    expect(smallLine("Requests per minute")).toHaveAttribute("viewBox", "0 0 96 28");
     expect(smallLine("Spent this month")).toBeNull();
   });
 

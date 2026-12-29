@@ -40,8 +40,8 @@ export function SmallLine({ values, tone = "", colour = COLOURS[tone], stretch }
       className={`small-line ${tone}`}
       width={stretch ? "100%" : LINE.width}
       height={LINE.height}
-      viewBox={stretch ? `0 0 ${LINE.width} ${LINE.height}` : undefined}
-      preserveAspectRatio={stretch ? "none" : undefined}
+      viewBox={`0 0 ${LINE.width} ${LINE.height}`}
+      preserveAspectRatio={stretch ? "none" : "xMaxYMax"} // in a narrow tile it gets smaller and stays at the right
       aria-hidden="true"
     >
       <g className="toned" style={toned(colour)}>
