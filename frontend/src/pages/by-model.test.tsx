@@ -152,6 +152,10 @@ describe("the pick of a model", () => {
       "href",
       "/apps/7?timeframe=day&provider=northwind&model=northwind-2"
     );
+    expect(screen.getByRole("link", { name: /^Gateway:/ })).toHaveAttribute(
+      "href",
+      "/usage?timeframe=day&provider=northwind&model=northwind-2"
+    );
     expect(screen.getByText(/count only for the provider, not for a model/)).toBeInTheDocument();
   });
 

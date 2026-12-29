@@ -4,7 +4,7 @@ import { createPopoverController, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useId, useRef, useState, type CSSProperties, type DOMAttributes } from "react";
 import { Link } from "react-router";
 import { otherAppsQuery, type AppTraffic, type LiveMap, type MapView, type Measure } from "../api";
-import { appUsageLink } from "../shared/appUsageLink";
+import { appUsageLink, usageLink } from "../shared/appUsageLink";
 import { counted, formatCount } from "../shared/formatCount";
 import { formatMoney } from "../shared/formatMoney";
 import { formatWholePercent } from "../shared/formatPercent";
@@ -413,9 +413,15 @@ export function LiveMapBands({ dots, onArrived, onHold, isAdmin, act, ...traffic
                 drawn={drawn}
               />
             ))}
-            <g className="map-gateway" tabIndex={0} role="group" aria-label={gatewayNumbers} {...point("gateway")}>
+            <Link
+              to={usageLink(traffic.timeframe, provider, traffic.model)}
+              className="map-gateway"
+              aria-label={gatewayNumbers}
+              {...point("gateway")}
+            >
+              <title>See usage</title>
               <GatewayBox id={`${id}box`} waist={waist} {...atBox} total={total.shown} unit={total.unit} />
-            </g>
+            </Link>
             {right.map((row, i) => (
               <RightBand
                 key={row.key}

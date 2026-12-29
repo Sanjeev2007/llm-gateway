@@ -142,7 +142,24 @@ describe("the Live map", () => {
       "/apps/4?timeframe=3-days&provider=all",
       "/apps/7?timeframe=3-days&provider=all",
       "/apps/9?timeframe=3-days&provider=all",
+      "/usage?timeframe=3-days&provider=all", // the gateway's box
     ]);
+  });
+
+  it("opens the Usage page with a click on the gateway's box, on the map's timeframe and not on Usage's own", async () => {
+    const usage = "/api/usage?timeframe=3-days";
+    const fetch = gateway({
+      "/api/me": [answer(ADMIN)],
+      [MAP]: [traffic([app(4, "Survey chat")])],
+      [usage]: [unreachable],
+    });
+    await open();
+
+    fireEvent.click(flow("Gateway:").querySelector(".rim")!);
+    await pass();
+
+    expect(window.location.pathname).toBe("/usage");
+    expect(callsTo(fetch, usage)).toHaveLength(1);
   });
 
   it.each([
@@ -379,7 +396,7 @@ describe("the Live map", () => {
     await openBands(apps(31), { otherApps: others(3), unknown_key: 1 });
 
     expect(theMap()).toHaveAttribute("height", String(560 + 10 * 19));
-    const rows = [...theMap().querySelectorAll("a > rect, g.flow > rect")];
+    const rows = [...theMap().querySelectorAll("a.flow > rect, g.flow > rect")];
     const ends = rows.map((row) => Number(row.getAttribute("y")) + Number(row.getAttribute("height")));
     expect(rows).toHaveLength(33);
     expect(Number(rows[0].getAttribute("y"))).toBeGreaterThanOrEqual(0);

@@ -1476,6 +1476,12 @@ Needs the $5 credits bought first (it's on my to-do list).
 - From: 27 Dec, found while I tested the emails
 - Model: Opus · Effort: low
 
+**183. The Live map's gateway box opens Usage** ✔ built 29 Dec, on `gateway-box-link`
+- Build: a click on the gateway's box opens the Usage page, with the map's timeframe, provider and model.
+- Done when: I pick 1 week and a model on the Live map and click the box → Usage opens with the same picks. Enter on the focused box does the same.
+- From: 29 Dec
+- Model: Opus · Effort: low
+
 After 107, mine to do, not tasks for AI: re-run every test, my own code review pass, the mentor's review, the report.
 
 ---
