@@ -416,6 +416,7 @@ export function LiveMapBands({ dots, onArrived, onHold, isAdmin, act, ...traffic
             <Link
               to={usageLink(traffic.timeframe, provider, traffic.model)}
               className="map-gateway"
+              tabIndex={0} // without it, Safari's Tab key skips a link
               aria-label={gatewayNumbers}
               {...point("gateway")}
             >

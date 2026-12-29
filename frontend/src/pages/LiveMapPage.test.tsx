@@ -154,6 +154,7 @@ describe("the Live map", () => {
       [usage]: [unreachable],
     });
     await open();
+    expect(flow("Gateway:")).toHaveAttribute("tabindex", "0"); // Safari's Tab key skips a link without it
 
     fireEvent.click(flow("Gateway:").querySelector(".rim")!);
     await pass();
