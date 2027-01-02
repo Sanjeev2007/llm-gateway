@@ -328,8 +328,8 @@ async def test_each_step_has_the_numbers_of_its_own_requests_and_they_add_up_to_
 
     days = [local(2026, 11, 23), local(2026, 12, 19), midnight, local(2026, 12, 23)]
     assert _by_start(usage, "requests") == dict(zip(days, (1, 1, 2, 1), strict=True))
-    assert usage["series"][27] == {
-        "starts_at": midnight.isoformat(),
+    assert usage["series"][27] | {"starts_at": _starts(usage)[27]} == {
+        "starts_at": midnight,
         "requests": 2,
         "done": 2,
         "refused": 0,

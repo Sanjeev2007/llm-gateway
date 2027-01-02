@@ -477,7 +477,7 @@ async def test_the_time_an_app_takes_to_read_is_not_the_providers(engine, app_ke
 
 async def test_an_app_that_stops_reading_keeps_only_its_connection(engine, app_key, monkeypatch):
     monkeypatch.setattr("app.services.streaming.SECONDS_TO_TAKE_A_PIECE", 0.3)
-    piece = "x" * 300  # so many that they don't fit in what waits between the two
+    piece = "x" * 3000  # so many that they don't fit in what waits between the two, also on Linux, which holds 4 MB
     async with gateway_on_a_port(northwind=FakeProvider(*[ProviderChunk(text=piece)] * 4000)) as (ask, server):
         app = await ask(app_key)
         await app.next_event()
