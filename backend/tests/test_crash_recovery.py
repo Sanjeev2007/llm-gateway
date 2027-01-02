@@ -1,4 +1,4 @@
-"""Task 20: Crash recovery on startup (US-06c)."""
+"""Crash recovery on startup."""
 import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal

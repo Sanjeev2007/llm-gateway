@@ -1,4 +1,4 @@
-"""A reply that the app gets in pieces, as it's written (US-32).
+"""A reply that the app gets in pieces, as it's written.
 
 Getting the reply, saving it and paying for it run in a task of their own, apart from the app's connection. So a
 connection that closes only stops the provider: what was written by then is still saved and paid for.

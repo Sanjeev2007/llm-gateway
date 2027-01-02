@@ -1,4 +1,4 @@
-"""Task 129: what only the gateway knows about a name or an email, asked while the admin types."""
+"""What only the gateway knows about a name or an email, asked while the admin types."""
 import pytest
 
 from tests.helpers import (

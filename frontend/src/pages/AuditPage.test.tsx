@@ -1,4 +1,4 @@
-// Tasks 43, 133 and 134: the Audit page, inside the whole app with a stand-in gateway.
+// The Audit page, inside the whole app with a stand-in gateway.
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {

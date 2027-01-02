@@ -1,4 +1,4 @@
-"""Batch 7, task 15: the fake provider misbehaves on command."""
+"""The fake provider misbehaves on command."""
 import asyncio
 
 import pytest

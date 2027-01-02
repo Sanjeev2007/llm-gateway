@@ -1,4 +1,4 @@
-"""Round 8's shared search: the `search` of an address, and columns that contain or start with it."""
+"""The shared search: the `search` of an address, and columns that contain or start with it."""
 from fastapi import FastAPI
 import httpx
 from pydantic import BaseModel

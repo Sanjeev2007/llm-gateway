@@ -1,4 +1,4 @@
-// Task 92: the open Live map follows what happens, with a dot for each new request.
+// The open Live map follows what happens, with a dot for each new request.
 import { readFileSync } from "node:fs";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

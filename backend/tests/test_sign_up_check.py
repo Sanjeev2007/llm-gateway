@@ -1,4 +1,4 @@
-"""Task 129: a taken username or email, asked about while someone signs up, without a login."""
+"""A taken username or email, asked about while someone signs up, without a login."""
 import pytest
 
 from tests.helpers import another_browser, query_rows, refusal_of, running_gateway, set_person, sign_up

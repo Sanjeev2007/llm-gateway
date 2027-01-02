@@ -1,5 +1,5 @@
-"""Task 66: one request's page: what was asked, what came back and what each attempt cost.
-Task 80: its steps, in order. Task 177: the key it was sent with, in full."""
+"""One request's page: what was asked, what came back and what each attempt cost.
+Its steps, in order. The key it was sent with, in full."""
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -316,7 +316,7 @@ async def test_only_someone_logged_in_can_open_a_request(client, engine):
     assert (await client.get("/api/requests/a")).status_code == 401
 
 
-# --- Task 177: the key it was sent with ---
+# --- The key it was sent with ---
 
 
 async def key_of(browser, request_id):
@@ -390,7 +390,7 @@ async def test_a_requests_key_locked_with_another_secret_is_refused_plainly(clie
     assert await looks(engine) == []
 
 
-# --- Task 80: the steps ---
+# --- The steps ---
 
 
 def told(steps):

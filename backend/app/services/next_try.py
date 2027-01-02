@@ -1,4 +1,4 @@
-"""What comes after a try that failed: the same provider once more, its backup, or nothing (US-13, US-14)."""
+"""What comes after a try that failed: the same provider once more, its backup, or nothing."""
 import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker

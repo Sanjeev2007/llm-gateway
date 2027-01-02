@@ -1,4 +1,4 @@
-// Task 132: the timeframe list, its two date boxes, and the choice kept in the page's address.
+// The timeframe list, its two date boxes, and the choice kept in the page's address.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { BrowserRouter, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";

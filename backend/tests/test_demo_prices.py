@@ -1,4 +1,4 @@
-"""Task 21: Demo price list charges demo cost and records both costs on the attempt (US-05)."""
+"""Demo price list charges demo cost and records both costs on the attempt."""
 from decimal import Decimal
 from pathlib import Path
 

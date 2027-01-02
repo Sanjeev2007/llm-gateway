@@ -1,4 +1,4 @@
-"""Task 28: signing up."""
+"""Signing up."""
 from collections import Counter
 
 import pytest

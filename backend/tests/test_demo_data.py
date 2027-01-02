@@ -1,4 +1,4 @@
-"""Demo data (task 101): both apps on an empty copy, nothing twice, and a person's changes stay."""
+"""Demo data: both apps on an empty copy, nothing twice, and a person's changes stay."""
 from pathlib import Path
 
 from dotenv import dotenv_values

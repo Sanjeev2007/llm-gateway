@@ -1,4 +1,4 @@
-"""Task 113: someone who forgot their password sets a new one themselves, by email."""
+"""Someone who forgot their password sets a new one themselves, by email."""
 import asyncio
 from collections import Counter
 from datetime import timedelta

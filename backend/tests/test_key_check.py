@@ -1,4 +1,4 @@
-"""Batch 4, task 10: every request needs a working gateway key. Task 120: it's found by its fingerprint."""
+"""Every request needs a working gateway key. It's found by its fingerprint."""
 from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text

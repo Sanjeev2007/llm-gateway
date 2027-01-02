@@ -1,4 +1,4 @@
-"""Task 92: what's new since the open Live map last asked: the requests that ended, which apps are blocked now and each
+"""What's new since the open Live map last asked: the requests that ended, which apps are blocked now and each
 provider's state."""
 import asyncio
 from collections import Counter

@@ -1,4 +1,4 @@
-"""Task 96: without its database the gateway sends nothing to a provider, and says why (US-NF3)."""
+"""Without its database the gateway sends nothing to a provider, and says why."""
 import asyncio
 from decimal import Decimal
 import time

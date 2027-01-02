@@ -1,4 +1,4 @@
-"""Tasks 91, 139, 140, 141, 149, 165 and 166: what the Live map counts over its timeframe, which apps it
+"""What the Live map counts over its timeframe, which apps it
 draws, the numbers of the others, its four tiles, the money its bands can stand for, one provider's part of it all, and
 which apps are blocked now. The providers' states are in test_provider_health.py."""
 from dataclasses import replace
@@ -463,7 +463,7 @@ async def test_the_apps_the_others_unknown_keys_and_deleted_apps_add_up_to_the_g
     assert shown["gateway"]["requests"] == drawn + others + 2 + 3
 
 
-# The four tiles (task 141). NOW is 23 Dec 12:00, so "the last hour" starts at 11:00 and the period before at 10:00.
+# The four tiles. NOW is 23 Dec 12:00, so "the last hour" starts at 11:00 and the period before at 10:00.
 
 
 async def _requests(engine, key_id, *sent):
@@ -660,7 +660,7 @@ async def test_the_price_list_is_named(admin):
     assert (await _map(admin))["price_list"] == "real"
 
 
-# What a band's thickness means (task 165): monthly budgets, money spent, or requests.
+# What a band's thickness means: monthly budgets, money spent, or requests.
 
 
 async def _add_costly_try(engine, request_id, provider, real, demo=None, *, failed=False, ago=MINUTE):
@@ -853,7 +853,7 @@ async def test_an_unknown_measure_is_refused(admin, address, measure):
     assert (status, kind) == (400, "bad_request")
 
 
-# One provider's map (task 166). It has to agree with the Usage page's pick.
+# One provider's map. It has to agree with the Usage page's pick.
 
 
 async def _two_providers(engine):
@@ -1025,7 +1025,7 @@ async def test_an_unknown_provider_is_refused(admin, address, provider):
     assert (status, kind) == (400, "bad_request")
 
 
-# Which apps are blocked now (task 91), and that they join the map.
+# Which apps are blocked now, and that they join the map.
 
 OVER_OPENAI = "over budget for OpenAI"
 AT_ITS_LIMIT = "too many requests: requests per minute"

@@ -1,4 +1,4 @@
-"""Batch 3, task 8: the tables of providers, apps and keys, and their rules."""
+"""The tables of providers, apps and keys, and their rules."""
 import asyncio
 
 import pytest

@@ -9,7 +9,7 @@ from app.core.settings import SettingsError, load_settings
 from tests.conftest import TEST_DATABASE_URL
 from tests.helpers import make_settings, running_gateway, write_settings_file
 
-UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://sanjeev@localhost:54399/llm_gateway_test"
+UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://localhost:54399/llm_gateway_test"
 
 
 async def test_health_reports_ok_when_database_is_running():

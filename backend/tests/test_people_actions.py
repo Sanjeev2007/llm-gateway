@@ -1,4 +1,4 @@
-"""Tasks 36 to 41: what an admin does to a person."""
+"""What an admin does to a person."""
 import asyncio
 from datetime import datetime
 from functools import partial
@@ -66,7 +66,7 @@ async def _status(engine, username="Mia"):
         return await conn.scalar(text("SELECT status FROM dashboard_users WHERE username = :name"), {"name": username})
 
 
-# --- Task 36: approve ---
+# --- Approve ---
 
 
 async def test_approved_person_logs_in_and_sees_the_dashboard_as_a_viewer(admin, mia):
@@ -115,7 +115,7 @@ async def test_approving_a_username_nobody_has_is_not_found(admin, mia, engine, 
     assert await _status(engine) == "waiting"
 
 
-# --- Task 37: reject, and the blocked list ---
+# --- Reject, and the blocked list ---
 
 BLOCKED = {"error": {"type": "blocked", "message": "This username or email is blocked"}}
 
@@ -165,7 +165,7 @@ async def test_someone_who_is_not_waiting_cannot_be_rejected(admin, mia, engine)
     assert await _status(engine) == "approved"
 
 
-# --- Task 38: remove from the blocked list ---
+# --- Remove from the blocked list ---
 
 
 async def test_unblocked_person_waits_again_and_once_approved_logs_in_with_the_old_password(admin, mia):
@@ -211,7 +211,7 @@ async def test_someone_who_is_not_blocked_cannot_be_unblocked(admin, mia, engine
     assert await _status(engine) == "approved"
 
 
-# --- Task 39: change a role, and the last admin ---
+# --- Change a role, and the last admin ---
 
 LAST_ADMIN = {"error": {"type": "last_admin", "message": "there must always be at least one admin"}}
 
@@ -244,7 +244,7 @@ async def test_changed_role_counts_at_the_next_click(admin, mia):
     assert (await _act(mia, "role", "Zoe", role="admin")).status_code == 403
 
 
-# The two ways an admin can stop being one (tasks 39 and 40).
+# The two ways an admin can stop being one.
 LOSING_AN_ADMIN = [("role", {"role": "viewer"}), ("remove", {})]
 
 
@@ -314,7 +314,7 @@ async def test_a_role_that_does_not_exist_is_a_bad_request(admin, mia):
     assert (answer.status_code, answer.json()["error"]["type"]) == (400, "bad_request")
 
 
-# --- Task 41: an admin sets a new password ---
+# --- An admin sets a new password ---
 
 NEW_PASSWORD = "battery staple"
 
@@ -408,7 +408,7 @@ async def test_someone_who_is_not_approved_gets_no_new_password(admin, mia, engi
     assert await _records(engine) == []
 
 
-# --- Task 40: remove a person, and bring them back ---
+# --- Remove a person, and bring them back ---
 
 
 async def test_removed_person_is_logged_out_on_every_browser(admin, mia):
@@ -492,7 +492,7 @@ async def test_remove_or_bring_back_in_the_wrong_status_is_out_of_date(admin, mi
     assert await _records(engine) == []
 
 
-# --- Tasks 36 to 41: only an admin ---
+# --- Only an admin ---
 
 
 @pytest.mark.parametrize(

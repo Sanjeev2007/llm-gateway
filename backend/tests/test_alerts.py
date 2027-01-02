@@ -1,4 +1,4 @@
-"""Tasks 88 and 168: what's wrong now, for the notification center."""
+"""What's wrong now, for the notification center."""
 from datetime import date, timedelta
 
 import pytest
@@ -248,7 +248,7 @@ async def test_an_apps_page_marks_its_budgets_in_warning(admin, viewer, engine):
     assert (await marks(admin))["northwind"] is True
 
 
-# --- Task 168: providers, apps at their limit and people waiting ---
+# --- Providers, apps at their limit and people waiting ---
 
 
 @pytest.mark.parametrize("provider", ["openai", "anthropic"])  # Northwind AI has no outage switch

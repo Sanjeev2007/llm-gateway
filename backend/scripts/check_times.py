@@ -1,4 +1,4 @@
-"""Check times (task 97): how long the gateway's own checks take, from the times it saves with each request.
+"""Check times: how long the gateway's own checks take, from the times it saves with each request.
 
 It sends 20 requests one after the other, 20 at once and 20 streamed ones, three times each, from the five apps of
 scripts/many_requests.py in turn. First with the request log as it is, then with that script's 100,000 requests in it.

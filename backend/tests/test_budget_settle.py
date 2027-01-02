@@ -1,4 +1,4 @@
-"""Task 19: Settle after the reply in one atomic database step (ACID)."""
+"""Settle after the reply in one atomic database step (ACID)."""
 import asyncio
 from decimal import Decimal
 

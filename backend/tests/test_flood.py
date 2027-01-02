@@ -1,4 +1,4 @@
-"""Flood (task 104): 50 requests at once as Report builder, counted by how they ended. A stand-in answers as the
+"""Flood: 50 requests at once as Report builder, counted by how they ended. A stand-in answers as the
 gateway does."""
 import asyncio
 import json

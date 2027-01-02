@@ -1,4 +1,4 @@
-/* Three providers side by side (notes/ui/app-page-usage.html). The card's title is styled by usage.css. */
+/* Three providers side by side. The card's title is styled by usage.css. */
 .budget-month {
   & .alert-key {
     color: var(--muted);

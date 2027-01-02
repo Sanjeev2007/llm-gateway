@@ -1,4 +1,4 @@
-"""Monthly budget top-ups with carry-over, 3-month stop and restart (US-06a).
+"""Monthly budget top-ups with carry-over, 3-month stop and restart.
 
 One function brings a budget up to date: requests, gateway startup and dashboard pages
 all call bring_budget_up_to_date so there is no background scheduler and one rule everywhere.

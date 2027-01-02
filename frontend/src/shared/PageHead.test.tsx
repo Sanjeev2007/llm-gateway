@@ -1,4 +1,4 @@
-// Task 125: a page's title, description, buttons and demo tag are drawn in the frame's one top line.
+// A page's title, description, buttons and demo tag are drawn in the frame's one top line.
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";

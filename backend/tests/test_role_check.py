@@ -1,4 +1,4 @@
-"""Tasks 31 and 98: the role check that every dashboard address goes through, and what a viewer may see."""
+"""The role check that every dashboard address goes through, and what a viewer may see."""
 from datetime import timedelta
 import re
 
@@ -53,7 +53,7 @@ LOOKS_FOR_ADMINS = {
 }
 
 
-# The same rules hold for what a person asks for and for what an open page asks by itself (task 92).
+# The same rules hold for what a person asks for and for what an open page asks by itself.
 @pytest.fixture(params=[{}, {BY_ITSELF: "1"}], ids=["asked_by_a_person", "asked_by_itself"])
 async def client(engine, request):
     """A browser in which nobody is logged in. Raj, the admin, has an account."""

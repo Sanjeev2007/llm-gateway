@@ -1,4 +1,4 @@
-"""Budget checks and reservations (US-06b, US-06c).
+"""Budget checks and reservations.
 
 The budget row is locked with SELECT ... FOR UPDATE only for the short database
 step before calling the provider — never while waiting on a reply.

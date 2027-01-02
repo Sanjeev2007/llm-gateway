@@ -1,4 +1,4 @@
-/* The v6 design (notes/ui/ui-prototype-v6.html): colours and radii, the type (notes/ui/type-options), then ui-sdk's
+/* The design: colours and radii, the type, then ui-sdk's
    tokens pointed at them.
    index.html starts with class="dark"; without that class the light values apply.
    The base styles of every screen are at the end. */

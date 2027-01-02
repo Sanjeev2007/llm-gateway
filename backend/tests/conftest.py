@@ -20,7 +20,7 @@ from scripts.seed import seed
 
 # Agents that work at the same time each set their own, so they don't empty each other's tables.
 TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_test"
+    "TEST_DATABASE_URL", "postgresql+asyncpg://localhost:5432/llm_gateway_test"
 )
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 

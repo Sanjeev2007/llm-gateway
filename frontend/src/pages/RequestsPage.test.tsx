@@ -1,4 +1,4 @@
-// Tasks 65, 131 and 82: the Requests page, its search and status pick, inside the whole app with a stand-in gateway.
+// The Requests page, its search and status pick, inside the whole app with a stand-in gateway.
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { RequestRow } from "../api";

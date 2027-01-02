@@ -1,4 +1,4 @@
-"""Tasks 68 to 70: what comes after a try that failed, and the money of every try (US-13, US-14)."""
+"""What comes after a try that failed, and the money of every try."""
 import asyncio
 from datetime import date, timedelta
 from decimal import Decimal
@@ -75,7 +75,7 @@ def months_change_slowly(engine):
     return slow_changes(engine, "UPDATE ON budget_months", 0.05)
 
 
-# --- Task 68: one retry after a small hiccup ---
+# --- One retry after a small hiccup ---
 
 
 async def test_a_hiccup_is_tried_once_more_and_the_second_answer_counts(engine, app_key):
@@ -102,7 +102,7 @@ async def test_a_retry_comes_half_a_second_after_the_failure(engine, app_key, mo
 
 @pytest.mark.parametrize("stream", [False, True])
 async def test_only_a_reply_of_the_backup_says_so_in_a_header(engine, app_key, stream):
-    """Task 174. A second try at the asked provider is no backup, and a provider that's marked down isn't even tried."""
+    """A second try at the asked provider is no backup, and a provider that's marked down isn't even tried."""
     await add_budget(engine, "openai")
     await add_budget(engine, "anthropic")
     northwind = TakesTurns(answers_with(1, 1), fails(), answers_with(1, 1), fails("silent"))
@@ -212,7 +212,7 @@ async def test_a_top_up_between_two_tries_leaves_each_in_its_own_month(engine, a
     ]
 
 
-# --- Task 69: the backup ---
+# --- The backup ---
 
 
 @pytest.fixture
@@ -460,7 +460,7 @@ async def test_two_retries_without_money_going_opposite_ways_do_not_wait_for_eac
     await assert_nothing_is_held_and_spent_is_what_the_tries_cost(engine)
 
 
-# --- Task 70: both fail, and "written wrong" ---
+# --- Both fail, and "written wrong" ---
 
 
 async def test_both_fail_and_the_app_gets_the_request_id(engine, key):

@@ -1,4 +1,4 @@
-"""Task 131: what someone searches for doesn't stand in the gateway's log."""
+"""What someone searches for doesn't stand in the gateway's log."""
 import http.client
 import re
 

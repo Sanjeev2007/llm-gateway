@@ -1,4 +1,4 @@
-"""Batch 3, task 9: locked keys and the seed script. Task 120: a key's fingerprint."""
+"""Locked keys and the seed script. A key's fingerprint."""
 from base64 import urlsafe_b64encode
 
 from cryptography.fernet import Fernet

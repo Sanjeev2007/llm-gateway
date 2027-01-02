@@ -1,4 +1,4 @@
-"""Task 50: an admin removes a developer from an app, and the app's key is replaced."""
+"""An admin removes a developer from an app, and the app's key is replaced."""
 import asyncio
 
 import pytest

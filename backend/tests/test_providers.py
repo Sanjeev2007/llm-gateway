@@ -1,4 +1,4 @@
-"""Tasks 60 and 61: the fake provider's mode and the outage switch, admins only and in the audit."""
+"""The fake provider's mode and the outage switch, admins only and in the audit."""
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime

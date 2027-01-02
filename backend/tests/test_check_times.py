@@ -1,4 +1,4 @@
-"""Task 97: the gateway's own checks take under 100 ms (US-NF4).
+"""The gateway's own checks take under 100 ms.
 
 How many milliseconds they take is measured by scripts/check_times.py. On a busy computer a test of that would fail now
 and then, so the tests here watch what the time comes from: how many queries a request takes, and that none of them gets

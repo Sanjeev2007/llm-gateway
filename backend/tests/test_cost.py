@@ -1,4 +1,4 @@
-"""Batch 6, task 13: one attempt per try, with tokens, prices and the real cost."""
+"""One attempt per try, with tokens, prices and the real cost."""
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal

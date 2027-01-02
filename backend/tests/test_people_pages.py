@@ -1,4 +1,4 @@
-"""Task 42: what the People page and one person's page read."""
+"""What the People page and one person's page read."""
 from datetime import datetime, timedelta
 
 import pytest
@@ -258,7 +258,7 @@ async def test_a_username_nobody_has_is_not_found(admin, username):
 
 
 async def test_the_audit_lists_all_seven_actions_with_who_what_and_both_values(admin):
-    """Task 43's "Done when": each action through its address, then the Audit page's address."""
+    """Each action through its address, then the Audit page's address."""
     await _join(admin, "Mia")
     await _join(admin, "Eve")
     await _act(admin, "approve", "Mia")

@@ -1,4 +1,4 @@
-"""Task 18: Check and reserve in one atomic database step (ACID)."""
+"""Check and reserve in one atomic database step (ACID)."""
 import asyncio
 from decimal import Decimal
 

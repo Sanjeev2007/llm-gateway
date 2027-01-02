@@ -1,4 +1,4 @@
-"""Writing to the request log (US-07)."""
+"""Writing to the request log."""
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -14,7 +14,7 @@ from app.models import Request, RequestCheck
 
 
 class Checks:
-    """The checks of one request, noted in memory while it runs and saved along with it (US-16).
+    """The checks of one request, noted in memory while it runs and saved along with it.
 
     Their times are the gateway's clock as the request arrived, carried on by a clock that can't jump.
     """

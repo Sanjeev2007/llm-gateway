@@ -1,4 +1,4 @@
-"""Task 152 (and before it a small part of 83 and 85): the request log of a timeframe added up, for all apps or one."""
+"""The request log of a timeframe added up, for all apps or one."""
 import csv
 from datetime import datetime, timedelta
 from decimal import Decimal

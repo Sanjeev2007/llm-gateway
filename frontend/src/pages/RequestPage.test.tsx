@@ -1,4 +1,4 @@
-// Tasks 66, 80, 176 and 177: one request's page, inside the whole app with a stand-in gateway.
+// One request's page, inside the whole app with a stand-in gateway.
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestDetails, RequestPart, RequestStep } from "../api";

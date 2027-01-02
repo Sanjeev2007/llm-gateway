@@ -1,4 +1,4 @@
-"""Tasks 43, 133 and 134: the two addresses the Audit page reads. Admins only, filtered and searched, 50 at a time."""
+"""The two addresses the Audit page reads. Admins only, filtered and searched, 50 at a time."""
 from datetime import datetime, timedelta
 from functools import partial
 

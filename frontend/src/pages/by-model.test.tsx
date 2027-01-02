@@ -1,4 +1,4 @@
-// Task 169: by model. The provider pick of the Live map and Usage lists each provider's models under it, and the
+// By model. The provider pick of the Live map and Usage lists each provider's models under it, and the
 // Requests page groups by model.
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";

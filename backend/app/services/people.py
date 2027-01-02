@@ -64,7 +64,7 @@ def _blocked_list(after: str | None) -> tuple[Select, ColumnElement[bool] | None
         .subquery()
     )
     blocked_by = aliased(DashboardUser)
-    # Newest block first. Someone without a block in the audit (a dummy, task 130) comes after, by their own id.
+    # Newest block first. Someone without a block in the audit (a dummy) comes after, by their own id.
     order = func.coalesce(last_block.c.id, -DashboardUser.id)
     query = (
         select(

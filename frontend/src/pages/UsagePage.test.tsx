@@ -1,4 +1,4 @@
-// The Usage page (task 153), inside the whole app with a stand-in gateway.
+// The Usage page, inside the whole app with a stand-in gateway.
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { AppUsage, BudgetBarOfApp, Usage, UsageStep, UsageTotals } from "../api";

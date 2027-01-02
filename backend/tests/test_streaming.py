@@ -1,4 +1,4 @@
-"""Task 109: an app that asks for streaming gets its reply in pieces, as it's written (US-32)."""
+"""An app that asks for streaming gets its reply in pieces, as it's written."""
 import asyncio
 from contextlib import asynccontextmanager
 import gc

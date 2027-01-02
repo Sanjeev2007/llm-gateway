@@ -1,4 +1,4 @@
-"""Batch 5, tasks 11, 12, 14: every request is saved, and every error has its reason and ID."""
+"""Every request is saved, and every error has its reason and ID."""
 from datetime import UTC, datetime
 import re
 
