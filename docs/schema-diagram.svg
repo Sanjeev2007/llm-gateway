@@ -334,7 +334,7 @@
 <polyline points="1335,829.4 1335,841.4 1326,841.4 1344,841.4 1335,841.4 1335,1138 1920,1138 1920,648.5 1984,648.5 2000,657.5 1984,648.5 2000,648.5 1984,648.5 2000,639.5" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="1870,493.1 1882,493.1 1882,502.1 1882,484.1 1882,493.1 1888,493.1 1893,498.1 1898,493.1 1893,488.1 1888,493.1 1893,498.1 1898,493.1 1960,493.1 1960,683.9 1984,683.9 2000,692.9 1984,683.9 2000,683.9 1984,683.9 2000,674.9" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linejoin="round"/>
 <text x="0" y="-149" font-size="48" font-weight="700">Schema from my answers</text>
-<text x="0" y="-104" font-size="18">PK = primary key · FK = foreign key · AK = alternate (candidate) key. Bar = one, crow’s foot = many, circle = optional. Read in the order of the numbers: a table comes after every table it points to. Names are exactly as in the database. Full notes: notes/design/07-schema.md</text>
+<text x="0" y="-104" font-size="18">PK = primary key · FK = foreign key · AK = alternate (candidate) key. Bar = one, crow’s foot = many, circle = optional. Read in the order of the numbers: a table comes after every table it points to. Names are exactly as in the database.</text>
 <text x="2192" y="-25" font-size="14">done_by_id</text>
 <text x="2092" y="-25" font-size="14">done_to_id</text>
 </svg>

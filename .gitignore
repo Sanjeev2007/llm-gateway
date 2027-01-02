@@ -3,15 +3,8 @@
 .env.*
 !.env.example
 
-# notes not ready to share yet (kept locally)
-notes/prompts-raw.md
-notes/log/06-bug-notes.md
-notes/work/todo.md
-notes/design/hld/
-notes/ui/old/
-# the mockups and prototypes
-notes/ui/**/*.html
-notes/review/
+# private notes
+notes/
 
 # python
 __pycache__/
@@ -33,4 +26,6 @@ dist/
 .obsidian/
 .DS_Store
 .claude/
+.agents/
 .gstack/
+graphify-out/

@@ -9,7 +9,11 @@ One place that all of a company's apps call, instead of calling OpenAI or Anthro
 
 <sub>The Live map with sample data and demo prices.</sub>
 
-> **Status:** Phase 1 and Phase 2 are built, and were tried with the real OpenAI and Anthropic (for Phase 2 on 27 Dec: a reply, a stream and a switch to the backup). The "forgot password" email was tried with a real Gmail account. A fake provider, Northwind AI, works without any key.
+[![Tests](https://github.com/Sanjeev2007/llm-gateway/actions/workflows/tests.yml/badge.svg)](https://github.com/Sanjeev2007/llm-gateway/actions/workflows/tests.yml)
+
+> **Status:** works, and still being developed. It has been tried with the real OpenAI, Anthropic and Gmail. A fake provider, Northwind AI, works without any key.
+
+[What it does](#what-it-does) · [How a request flows](#how-a-request-flows) · [Set it up](#set-it-up) · [Run the tests](#run-the-tests) · [Contributing](CONTRIBUTING.md)
 
 ## What it does
 
@@ -97,167 +101,7 @@ With `"stream": true` the reply comes in OpenAI's own format, piece by piece, en
 
 ## Database
 
-```mermaid
-erDiagram
-    apps ||--o{ gateway_keys : has
-    apps ||--o{ app_developers : has
-    developers ||--o{ app_developers : "works on"
-    apps ||--o{ budgets : has
-    ai_providers ||--o{ budgets : "paid from"
-    budgets ||--o{ budget_months : has
-    gateway_keys o|--o{ requests : sends
-    requests ||--o{ request_attempts : "tried as"
-    ai_providers ||--o{ request_attempts : answers
-    budget_months o|--o{ request_attempts : "charged to"
-    requests ||--o{ request_checks : "checked by"
-    request_attempts o|--o{ request_checks : "for a try"
-    dashboard_users ||--o{ logins : has
-    dashboard_users o|--o{ audit_records : "done_by_id"
-    dashboard_users o|--o{ audit_records : "done_to_id"
-    apps o|--o{ audit_records : about
-    developers o|--o{ audit_records : about
-    gateway_keys o|--o{ audit_records : about
-    ai_providers o|--o{ audit_records : about
-
-    dashboard_users {
-        int id PK
-        text username
-        text email
-        text password_hash
-        enum role
-        enum status
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    logins {
-        int id PK
-        int dashboard_user_id FK
-        text cookie_secret
-        timestamptz last_used_at
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    apps {
-        int id PK
-        text name
-        int max_requests_per_minute
-        int max_tokens_per_minute
-        int max_running_requests
-        text default_model_name
-        bool is_deleted
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    developers {
-        int id PK
-        text name
-        text email
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    app_developers {
-        int id PK
-        int app_id FK
-        int developer_id FK
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    gateway_keys {
-        int id PK
-        int app_id FK
-        text encrypted_key
-        text key_fingerprint
-        bool is_cancelled
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    ai_providers {
-        int id PK
-        text name
-        bool is_down
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    budgets {
-        int id PK
-        int app_id FK
-        int ai_provider_id FK
-        numeric monthly_amount
-        numeric alert_below_amount
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    budget_months {
-        int id PK
-        int budget_id FK
-        date month_starts_on
-        numeric added_amount
-        numeric carried_over_amount
-        numeric spent_amount
-        numeric reserved_amount
-        bool is_alert_sent
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    requests {
-        int id PK
-        int gateway_key_id FK
-        text request_code
-        text prompt
-        text reply
-        timestamptz replied_at
-        enum status
-        text status_reason
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    request_attempts {
-        int id PK
-        int request_id FK
-        int ai_provider_id FK
-        int budget_month_id FK
-        text model_name
-        int input_tokens
-        int output_tokens
-        numeric input_price_per_million
-        numeric output_price_per_million
-        numeric reserved_amount
-        numeric real_cost
-        numeric demo_cost
-        enum failure_kind
-        text error_message
-        timestamptz ended_at
-        bool is_failed
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    request_checks {
-        int id PK
-        int request_id FK
-        int request_attempt_id FK
-        enum name
-        timestamptz ended_at
-        bool is_passed
-        timestamptz created_at
-        timestamptz modified_at
-    }
-    audit_records {
-        int id PK
-        int done_by_id FK
-        int done_to_id FK
-        int developer_id FK
-        int app_id FK
-        int ai_provider_id FK
-        int gateway_key_id FK
-        enum action
-        text old_value
-        text new_value
-        timestamptz created_at
-        timestamptz modified_at
-    }
-```
-
-All 13 tables with every column, named and ordered as in the database. Why each one is there: [07-schema](notes/design/07-schema.md) ([as a picture](notes/design/07-schema-diagram.svg)). The models are in [`backend/app/models/`](backend/app/models/).
+PostgreSQL, with 13 tables. [docs/database.md](docs/database.md) has the diagram, every column, and why the tables are the way they are.
 
 ## Set it up
 
@@ -272,7 +116,7 @@ cp .env.example .env
 createdb llm_gateway
 ```
 
-In `settings.yaml`, put your PostgreSQL user (and password, if it has one) in `database_url` in place of `sanjeev`.
+The gateway connects as your computer's user, without a password. If your PostgreSQL needs another one, put it in `database_url` in `settings.yaml`: `postgresql+asyncpg://user:password@localhost:5432/llm_gateway`.
 
 **2. Fill in `.env`**
 
@@ -356,11 +200,10 @@ All run in `backend/`, with `uv run python -m scripts.` and the name.
 With steps 1 and 4 done, in the `llm-gateway` folder:
 
 ```sh
-export TEST_DATABASE_URL="postgresql+asyncpg://$(whoami)@localhost:5432/llm_gateway_test"
 ./test.sh
 ```
 
-The tests create that database if it's missing, and **empty it** each time. They never call a real provider. `test.sh` checks and tests the gateway, Survey chat and the dashboard.
+The tests use a database of their own, `llm_gateway_test`. They create it if it's missing, and **empty it** each time. To use another one, set `TEST_DATABASE_URL`. They never call a real provider. `test.sh` checks and tests the gateway, Survey chat and the dashboard.
 
 ## Survey chat, the demo app
 
@@ -386,8 +229,7 @@ Open http://127.0.0.1:8101. The words come as they're written. The list under th
 | `backend/` | The gateway: `app/` (API, services, models), `alembic/` (database changes), `scripts/`, `tests/` |
 | `frontend/` | The dashboard |
 | `demo/survey_chat/` | The demo app |
-| `docs/images/` | The pictures on this page |
-| `notes/` | Design, UI, tasks and logs ([index](notes/README.md)) |
+| `docs/` | The [database](docs/database.md), and the pictures on this page |
 | `settings.yaml` | Company name, port, database, models and prices |
 | `test.sh` | Runs every test |
 
@@ -396,3 +238,7 @@ Open http://127.0.0.1:8101. The words come as they're written. The list under th
 - Teams, a developer role, pausing an app, or spending per user
 - A limit across all apps, or more than one gateway process at a time
 - Hosting: it runs on your own computer
+
+## License
+
+[MIT](LICENSE)
