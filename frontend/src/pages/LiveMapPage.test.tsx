@@ -1606,7 +1606,7 @@ describe("the Live map's search for an app", () => {
   });
 });
 
-// Task 141: the four tiles.
+// The four tiles.
 const tile = (label: string) => screen.getByText(label, { selector: ".tile-label" }).closest<HTMLElement>(".tile")!;
 // A tile's number, the line under it and its note.
 const says = (label: string) => [...tile(label).children].slice(1).map((line) => line.textContent);
@@ -1763,7 +1763,8 @@ describe("the Live map's box of a provider", () => {
   const LIST = "/api/providers";
   const DOWN = "POST /api/providers/openai/down";
   const UP = "POST /api/providers/openai/up";
-  const SINCE = "2026-12-20T14:05:00";
+  // This year, whichever it is: a date of another year is shown with its year.
+  const SINCE = `${new Date().getFullYear()}-12-20T14:05:00`;
 
   const list = (openaiDown = false, anthropicDown = false) =>
     answer({
