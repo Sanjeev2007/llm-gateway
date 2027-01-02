@@ -1,4 +1,4 @@
-"""Task 65: the Requests page's list: every request, newest first, 50 at a time."""
+"""The Requests page's list: every request, newest first, 50 at a time."""
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 import json
@@ -606,7 +606,7 @@ async def test_only_someone_logged_in_sees_the_groups(client):
     assert (await client.get("/api/requests/groups?by=app")).status_code == 401
 
 
-# Task 81: one status, together with the search and the groups, and how many requests match.
+# One status, together with the search and the groups, and how many requests match.
 
 
 @pytest.mark.parametrize(

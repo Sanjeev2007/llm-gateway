@@ -1,4 +1,4 @@
-"""The providers' real keys: which ones there are, and taking them out of text that came from a provider (US-03)."""
+"""The providers' real keys: which ones there are, and taking them out of text that came from a provider."""
 import os
 
 # Where each provider's key is in .env. A key that isn't listed here can't be read, so none is forgotten below.

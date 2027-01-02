@@ -1,4 +1,4 @@
-"""Crash recovery on startup: fail unfinished requests and release their reserved money (US-06c)."""
+"""Crash recovery on startup: fail unfinished requests and release their reserved money."""
 from datetime import datetime
 from decimal import Decimal
 

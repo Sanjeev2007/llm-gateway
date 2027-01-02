@@ -1,4 +1,4 @@
-"""Tasks 56 to 59: what one app's page reads."""
+"""What one app's page reads."""
 import asyncio
 from datetime import date, datetime
 from decimal import Decimal
@@ -31,7 +31,7 @@ async def _page(browser, app_id=1):
     return answer.json()
 
 
-# --- Task 56: details and key ---
+# --- Details and key ---
 
 
 async def test_last_used_is_the_newest_request_that_passed_the_budget_check_through_any_key(admin, engine):
@@ -52,7 +52,7 @@ async def test_the_full_key_is_never_in_what_the_page_loads(admin, viewer, app_k
         assert app_key not in (await browser.get("/api/apps/1")).text
 
 
-# --- Task 57: developers ---
+# --- Developers ---
 
 
 async def test_the_page_lists_who_is_on_the_app_now(admin, viewer):
@@ -70,7 +70,7 @@ async def test_the_page_lists_who_is_on_the_app_now(admin, viewer):
     assert (await _page(admin))["developers"] == both[:1]
 
 
-# --- Task 58: budgets ---
+# --- Budgets ---
 
 TODAY = date(2026, 12, 23)
 
@@ -239,7 +239,7 @@ async def test_the_page_takes_the_same_queries_however_much_there_is(admin, engi
     assert len(await queries_of(admin, _page)) == for_one_month
 
 
-# --- Task 59: a deleted app ---
+# --- A deleted app ---
 
 
 async def test_a_deleted_apps_page_still_has_its_name_cancelled_key_and_months(admin, viewer, app_key):

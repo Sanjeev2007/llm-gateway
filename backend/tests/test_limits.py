@@ -74,7 +74,7 @@ async def test_a_request_over_a_limit_is_refused_and_nothing_is_reserved(engine,
     assert await budget_money(engine, "northwind") == (0, 0)
 
 
-# --- Task 74: requests per minute ---
+# --- Requests per minute ---
 
 # Today's, because the seeded app has a budget for this month.
 NOON = datetime.now().astimezone().replace(hour=12, minute=0, second=0, microsecond=0)
@@ -183,7 +183,7 @@ async def test_a_clock_put_back_does_not_block_the_app(client, engine, app_key):
     assert (await _send_at(client, app_key, 0)).status_code == 200
 
 
-# --- Task 75: tokens per minute ---
+# --- Tokens per minute ---
 
 
 @pytest.fixture
@@ -243,7 +243,7 @@ async def test_tokens_count_from_when_the_try_ended(client, engine, app_key):
     assert (await _send_at(client, app_key, 110)).status_code == 200
 
 
-# --- Task 76: requests at once ---
+# --- Requests at once ---
 
 AT_ONCE = (429, "too_many_at_once", "too many at once, try again")
 
@@ -323,7 +323,7 @@ async def test_with_longer_timeouts_it_takes_that_place_for_longer(engine, app_k
         assert refusal_of(await _send_at(client, app_key, 1800)) == AT_ONCE
 
 
-# --- Task 94: the Live map's headroom ---
+# --- The Live map's headroom ---
 
 
 async def _headroom(client):

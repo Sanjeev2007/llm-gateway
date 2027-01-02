@@ -1,4 +1,4 @@
-"""Task 26: Anthropic behind the same shape. A stand-in plays Anthropic."""
+"""Anthropic behind the same shape. A stand-in plays Anthropic."""
 from decimal import Decimal
 import json
 

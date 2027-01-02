@@ -1,4 +1,4 @@
-// Task 145: a search stays until it's cleared, and a timeframe until another is picked, inside the whole app with a
+// A search stays until it's cleared, and a timeframe until another is picked, inside the whole app with a
 // stand-in gateway.
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";

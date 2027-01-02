@@ -1,4 +1,4 @@
-"""Tasks 71 and 72: a provider that's silent or writes for too long is given up on, and the backup answers (US-12)."""
+"""A provider that's silent or writes for too long is given up on, and the backup answers."""
 import asyncio
 from contextlib import asynccontextmanager, suppress
 import re
@@ -77,7 +77,7 @@ async def seconds_of_the_failed_try(engine) -> float:
     return seconds
 
 
-# --- Task 71: the reply never starts ---
+# --- The reply never starts ---
 
 
 @pytest.mark.parametrize("silent", [northwind_on("never_starts"), SignsOfLife()])
@@ -178,7 +178,7 @@ def test_a_timeout_that_makes_no_sense_stops_the_start(tmp_path, wrong):
         load_settings(write_settings_file(tmp_path, reply_timeouts=wrong))
 
 
-# --- Task 72: the reply stops, or runs too long ---
+# --- The reply stops, or runs too long ---
 
 
 @pytest.mark.parametrize(

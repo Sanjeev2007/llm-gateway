@@ -1,4 +1,4 @@
-"""Task 45: an admin renames an app."""
+"""An admin renames an app."""
 import asyncio
 
 import pytest

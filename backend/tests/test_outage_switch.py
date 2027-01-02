@@ -1,4 +1,4 @@
-"""Tasks 62 and 63: while a real provider is marked down, its requests go to the other one, and the audit says so."""
+"""While a real provider is marked down, its requests go to the other one, and the audit says so."""
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime

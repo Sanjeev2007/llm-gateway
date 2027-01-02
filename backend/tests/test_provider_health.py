@@ -1,4 +1,4 @@
-"""Task 91: a provider keeps failing when its 5 newest tries all failed within the last 5 minutes. Task 93: since when
+"""A provider keeps failing when its 5 newest tries all failed within the last 5 minutes. Since when
 a provider has been in its state."""
 from datetime import datetime, timedelta
 

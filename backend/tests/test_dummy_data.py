@@ -1,4 +1,4 @@
-"""Dummy data (task 130): added, given sample usage and removed again, without touching the user's own rows."""
+"""Dummy data: added, given sample usage and removed again, without touching the user's own rows."""
 import asyncio
 import os
 from pathlib import Path

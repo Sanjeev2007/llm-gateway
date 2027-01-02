@@ -1,4 +1,4 @@
-"""Tasks 29 and 30: logging in, "who am I", logging out and logins that end."""
+"""Logging in, "who am I", logging out and logins that end."""
 from datetime import datetime, timedelta
 from http.cookies import SimpleCookie
 import json
@@ -179,7 +179,7 @@ async def test_cookie_is_hidden_from_the_page_and_outlives_a_closed_browser(clie
     assert cookie.value not in answer.text
 
 
-# --- Task 30: log out, and logins that end ---
+# --- Log out, and logins that end ---
 
 
 def _set_clock(client, now):

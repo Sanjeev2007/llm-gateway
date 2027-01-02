@@ -1,4 +1,4 @@
-"""Task 44: an admin adds an app with its developers, budgets and limits."""
+"""An admin adds an app with its developers, budgets and limits."""
 import asyncio
 from datetime import date, datetime
 from decimal import Decimal
@@ -60,7 +60,7 @@ async def _developers(engine):
 
 
 async def _change_name(conn, old_name, new_name):
-    """What a rename does (task 45)."""
+    """What a rename does."""
     await conn.execute(text("UPDATE apps SET name = :new WHERE name = :old"), {"new": new_name, "old": old_name})
     await conn.execute(
         text(

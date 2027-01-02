@@ -1,4 +1,4 @@
-"""Task 108: made-up keys, wrong passwords and too many questions about names. Counted in memory, by address."""
+"""Made-up keys, wrong passwords and too many questions about names. Counted in memory, by address."""
 import asyncio
 import http.client
 

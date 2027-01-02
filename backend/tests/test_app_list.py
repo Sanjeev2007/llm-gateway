@@ -1,4 +1,4 @@
-"""Tasks 53, 138, 148, 150 and 178: the list of apps on the Apps page, its search box, its order, 50 at a time, and the
+"""The list of apps on the Apps page, its search box, its order, 50 at a time, and the
 list kept to the Live map's "other busy apps"."""
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta

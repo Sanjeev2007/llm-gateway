@@ -1,4 +1,4 @@
-"""Tasks 118 to 123: each migration to the new table format, on a filled database in the old one. And the migrations
+"""Each migration to the new table format, on a filled database in the old one. And the migrations
 after them, on the database those made.
 
 The tests follow the database from step to step, so their order in this file matters: first a migration that fails
@@ -107,7 +107,7 @@ def old_database():
 
 def test_a_database_without_test_in_its_name_is_never_emptied():
     with pytest.raises(RuntimeError, match="must name a test database, not 'llm_gateway_unknown'"):
-        build_tables("postgresql+asyncpg://sanjeev@localhost:5432/llm_gateway_unknown")
+        build_tables("postgresql+asyncpg://localhost:5432/llm_gateway_unknown")
 
 
 def test_the_models_are_what_the_migrations_build():
@@ -140,7 +140,7 @@ async def test_the_database_sets_modified_at_in_every_table_that_has_it(engine):
     assert with_the_column and sorted(with_the_column) == sorted(with_the_rule)
 
 
-# --- Task 118: ai_providers, apps, developers, app_developers ---
+# --- Ai_providers, apps, developers, app_developers ---
 
 STEP_118 = "0013_providers_apps_developers"
 NEW_COLUMNS = {
@@ -341,7 +341,7 @@ async def test_118_modified_at_is_the_moment_of_the_last_change_whatever_is_type
 
 
 async def test_118_an_old_record_about_someone_who_is_gone_is_nobodys(after_118, conn):
-    """Kim was dropped with her last app, as it was before task 117. Then Lea had Kim's email for a while."""
+    """Kim was dropped with her last app. Then Lea had Kim's email for a while."""
     from table_rebuild import developers_in_audit
 
     await conn.execute(
@@ -364,7 +364,7 @@ async def test_118_an_old_record_about_someone_who_is_gone_is_nobodys(after_118,
     ]
 
 
-# --- Task 119: dashboard_users, logins ---
+# --- Dashboard_users, logins ---
 
 STEP_119 = "0014_dashboard_users_logins"
 
@@ -430,7 +430,7 @@ async def test_119_each_rule_still_refuses(after_119, conn, change, rule):
         await conn.execute(text(change))
 
 
-# --- Task 120: gateway_keys ---
+# --- Gateway_keys ---
 
 STEP_120 = "0015_gateway_keys"
 
@@ -547,7 +547,7 @@ async def test_120_each_rule_still_refuses(after_120, conn, change, rule):
         await conn.execute(text(change))
 
 
-# --- Task 121: budgets, budget_months ---
+# --- Budgets, budget_months ---
 
 STEP_121 = "0016_budgets"
 
@@ -669,7 +669,7 @@ async def test_121_each_rule_still_refuses(after_121, conn, change, rule):
         await conn.execute(text(change))
 
 
-# --- Task 122: requests, request_attempts ---
+# --- Requests, request_attempts ---
 
 STEP_122 = "0017_requests"
 
@@ -781,7 +781,7 @@ async def test_122_each_rule_still_refuses(after_122, conn, change, rule):
         await conn.execute(text(change))
 
 
-# --- Task 123: audit_records ---
+# --- Audit_records ---
 
 STEP_123 = "0018_audit_records"
 
@@ -936,7 +936,7 @@ async def test_123_a_record_only_points_at_something_that_is_there(after_123, co
         await conn.execute(text(f"INSERT INTO audit_records (action, {link}) VALUES ('app_added', 999)"))
 
 
-# --- Phase 2's first commit: three more audit actions ---
+# --- Three more audit actions ---
 
 
 async def test_0019_every_row_stays(after_0019, conn):
@@ -951,7 +951,7 @@ async def test_0019_a_record_can_have_a_new_action(after_0019, conn, action):
     assert await _query(conn, f"SELECT count(*) FROM audit_records WHERE action = '{action}'") == [(1,)]
 
 
-# --- Task 67: request_attempts.failure_kind ---
+# --- Request_attempts.failure_kind ---
 
 STEP_0020 = "0020_failure_kind"
 ATTEMPTS_AS_BEFORE = (
@@ -1008,7 +1008,7 @@ async def test_0020_a_kind_that_is_not_one_of_the_six_is_refused(after_0020, con
         await conn.execute(text("UPDATE request_attempts SET failure_kind = 'broken'"))
 
 
-# --- Task 68: reserved_amount and budget_month_id move from requests to request_attempts ---
+# --- Reserved_amount and budget_month_id move from requests to request_attempts ---
 
 STEP_0021 = "0021_money_per_try"
 REQUESTS_AS_BEFORE = (
@@ -1127,7 +1127,7 @@ async def test_0021_each_rule_still_refuses(after_0021, conn, change, rule):
         await conn.execute(text(change))
 
 
-# --- Task 78: the table request_checks ---
+# --- The table request_checks ---
 
 STEP_0022 = "0022_request_checks"
 NEW_CHECK = "INSERT INTO request_checks (request_id, name, ended_at, is_passed) VALUES (1, 'key', now(), true)"
@@ -1184,7 +1184,7 @@ async def test_0022_each_rule_refuses(after_0022, conn, change, rule):
         await conn.execute(text(change))
 
 
-# --- Task 111: apps.default_model_name ---
+# --- Apps.default_model_name ---
 
 STEP_0023 = "0023_default_model"
 

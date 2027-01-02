@@ -1,4 +1,4 @@
-// Task 94: the status line above the Live map, and the headroom of the apps' limits under it.
+// The status line above the Live map, and the headroom of the apps' limits under it.
 import { act, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Alert } from "../../api";

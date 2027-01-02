@@ -1,4 +1,4 @@
-"""Task 90: the admins get one email when a budget gets into warning."""
+"""The admins get one email when a budget gets into warning."""
 import asyncio
 from datetime import date, timedelta
 from decimal import Decimal

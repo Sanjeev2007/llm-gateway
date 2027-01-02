@@ -1,4 +1,4 @@
-"""Demo data (task 101): Veridian Insights' two apps, Survey chat and Report builder, with developers, limits,
+"""Demo data: Veridian Insights' two apps, Survey chat and Report builder, with developers, limits,
 budgets and keys. Then the demo price list, so that budgets visibly fill up.
 
 It works on the database and the settings file the gateway uses, and does what an admin does in the dashboard, so

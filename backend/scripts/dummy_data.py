@@ -1,4 +1,4 @@
-"""Dummy data (task 130): 1,000 apps and 1,000 people to try the big lists with, sample usage for the apps, and
+"""Dummy data: 1,000 apps and 1,000 people to try the big lists with, sample usage for the apps, and
 their removal.
 
 It works on the database the settings name. Approved dummies log in with DUMMY_PASSWORD from .env. No audit entries.

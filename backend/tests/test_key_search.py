@@ -1,4 +1,4 @@
-"""Task 55: an admin finds apps by a part of their key."""
+"""An admin finds apps by a part of their key."""
 from cryptography.fernet import Fernet
 import pytest
 from sqlalchemy import text

@@ -1,4 +1,4 @@
-"""Task 79: the helper that fills a test database's request log."""
+"""The helper that fills a test database's request log."""
 import pytest
 
 from app.core.db import create_engine_for_url

@@ -1,4 +1,4 @@
-"""Task 17: short replies by default, long replies when asked, capped at the long limit."""
+"""Short replies by default, long replies when asked, capped at the long limit."""
 from pathlib import Path
 import re
 

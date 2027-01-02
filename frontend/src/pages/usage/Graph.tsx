@@ -33,7 +33,8 @@ interface GraphProps {
 
 // The top of the scale: a round number of four equal parts that holds `most`.
 function topOf(most: number) {
-  const size = 10 ** Math.floor(Math.log10(most / 4));
+  // Read from text: in some browsers 10 ** -4 is a hair under 0.0001.
+  const size = Number(`1e${Math.floor(Math.log10(most / 4))}`);
   const part = [1, 1.5, 2, 3, 4, 5, 10].find((times) => times * size * 4 >= most)!;
   return part * size * 4;
 }

@@ -1,4 +1,4 @@
-"""Task 78: each check of a request is saved with it: key, limits, reserve and settle (US-16)."""
+"""Each check of a request is saved with it: key, limits, reserve and settle."""
 import asyncio
 from datetime import timedelta
 

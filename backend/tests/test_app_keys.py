@@ -1,4 +1,4 @@
-"""Tasks 46 to 48: an admin creates, sees and cancels an app's key."""
+"""An admin creates, sees and cancels an app's key."""
 from datetime import date, datetime
 
 from cryptography.fernet import Fernet
@@ -74,7 +74,7 @@ async def test_an_app_id_no_app_can_have_is_a_bad_request(admin, action, app_id)
     assert (await _act(admin, action, app_id)).status_code == 400
 
 
-# --- Task 46: create ---
+# --- Create ---
 
 
 async def test_a_new_key_is_given_in_full_and_works(admin, no_key):
@@ -113,7 +113,7 @@ async def test_no_key_is_made_when_its_record_fails(admin, no_key, engine, audit
     assert await query_rows(engine, "SELECT count(*) FROM gateway_keys") == [(0,)]
 
 
-# --- Task 47: see ---
+# --- See ---
 
 
 async def test_two_looks_are_two_records_and_the_page_shows_the_last(admin, app_key, engine):
@@ -174,7 +174,7 @@ async def test_the_page_of_an_unknown_app_is_not_found(admin):
     assert refusal_of(await admin.get("/api/apps/99")) == (404, "not_found", "There is no such app")
 
 
-# --- Task 48: cancel ---
+# --- Cancel ---
 
 
 async def _message(client, key):

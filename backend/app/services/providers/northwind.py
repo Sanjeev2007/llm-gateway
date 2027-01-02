@@ -1,4 +1,4 @@
-"""Northwind AI: the fake provider. It misbehaves on command (US-08a)."""
+"""Northwind AI: the fake provider. It misbehaves on command."""
 import asyncio
 from collections.abc import AsyncIterator
 

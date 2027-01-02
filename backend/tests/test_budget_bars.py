@@ -1,4 +1,4 @@
-"""The Usage page's "Budget this month" for all apps (task 87)."""
+"""The Usage page's "Budget this month" for all apps."""
 from datetime import date, datetime
 from decimal import Decimal
 

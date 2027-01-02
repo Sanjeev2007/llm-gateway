@@ -1,4 +1,4 @@
-"""Many requests (task 79): fill a test database's request log with made-up requests, to try the search on.
+"""Many requests: fill a test database's request log with made-up requests, to try the search on.
 
 It works on the database the settings name, and only on one with "test" in its name. The tables must be there, so
 build them first, then point a settings file at that database:

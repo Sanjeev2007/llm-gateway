@@ -1,4 +1,4 @@
-"""Every error an app can get has one shape: the reason, and the request ID if the request was saved (US-NF2)."""
+"""Every error an app can get has one shape: the reason, and the request ID if the request was saved."""
 from typing import Literal
 
 from fastapi.responses import JSONResponse

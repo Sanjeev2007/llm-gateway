@@ -1,4 +1,4 @@
-"""Task 111: a request that names no model gets the app's default, which an admin picks."""
+"""A request that names no model gets the app's default, which an admin picks."""
 import asyncio
 from datetime import datetime
 
@@ -302,7 +302,7 @@ def test_a_default_that_is_no_model_stops_the_start(tmp_path):
         load_settings(write_settings_file(tmp_path, default_model="gpt-9"))
 
 
-# --- Task 173: an app can ask which model its default is ---
+# --- An app can ask which model its default is ---
 
 
 async def test_an_app_is_told_its_default_as_it_is_now_and_nothing_is_saved(admin, engine):

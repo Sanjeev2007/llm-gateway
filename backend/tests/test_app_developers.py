@@ -1,4 +1,4 @@
-"""Task 49: an admin adds a developer to an app, and changes a developer's email."""
+"""An admin adds a developer to an app, and changes a developer's email."""
 import asyncio
 
 import pytest

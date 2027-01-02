@@ -1,4 +1,4 @@
-"""Task 16: Budgets and Budget months tables, their rules and the seed."""
+"""Budgets and Budget months tables, their rules and the seed."""
 from datetime import date
 from decimal import Decimal
 

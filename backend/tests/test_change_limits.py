@@ -1,4 +1,4 @@
-"""Task 77: an admin changes an app's limits."""
+"""An admin changes an app's limits."""
 import pytest
 
 from tests.helpers import at_once, query_rows, refusal_of, running_gateway, sign_up, viewer_of

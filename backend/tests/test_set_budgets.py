@@ -1,4 +1,4 @@
-"""Task 52: an admin changes an app's monthly amounts and alert levels."""
+"""An admin changes an app's monthly amounts and alert levels."""
 import asyncio
 from datetime import date
 from decimal import Decimal

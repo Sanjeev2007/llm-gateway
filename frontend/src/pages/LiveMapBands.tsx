@@ -23,7 +23,7 @@ import type { Dot } from "./live-map/useNews";
 import { Veil } from "./live-map/Veil";
 import "./live-map/bands.css";
 
-// Sizes in pixels, as in the mockup (notes/ui/live-map-flow-bands.html), which is 1131 wide.
+// Sizes in pixels, for a map that is 1131 wide.
 const MOCKUP_WIDTH = 1131;
 const NARROWEST = 760; // below this the map scrolls sideways
 const TOP = 14; // kept free above and below the apps

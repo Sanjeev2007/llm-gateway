@@ -1,4 +1,4 @@
-"""Task 110: each admin gets an email when someone waits for approval."""
+"""Each admin gets an email when someone waits for approval."""
 import asyncio
 import smtplib
 import ssl

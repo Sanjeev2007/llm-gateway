@@ -1,4 +1,4 @@
-"""The gateway's tables (from notes/design/07-schema.md), one file per group of them."""
+"""The gateway's tables (described in docs/database.md), one file per group of them."""
 from app.models.apps import App, AppDeveloper, Developer, simple_name_sql
 from app.models.audit import ACTIONS, AuditRecord
 from app.models.base import Base

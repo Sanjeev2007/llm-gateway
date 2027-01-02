@@ -1,4 +1,4 @@
-"""Request attempts: one row per try at a provider, with its tokens, prices and cost (US-05)."""
+"""Request attempts: one row per try at a provider, with its tokens, prices and cost."""
 from datetime import datetime
 from decimal import Decimal
 

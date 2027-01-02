@@ -1,4 +1,4 @@
-"""Emails the admins when a budget gets into warning: once a minute, one email per drop (US-20)."""
+"""Emails the admins when a budget gets into warning: once a minute, one email per drop."""
 import asyncio
 import sys
 from time import monotonic

@@ -1,4 +1,4 @@
-"""Task 73: a reply that breaks off is paid for by the budget of the provider that wrote it (US-06c, US-12)."""
+"""A reply that breaks off is paid for by the budget of the provider that wrote it."""
 import asyncio
 from decimal import Decimal
 import json

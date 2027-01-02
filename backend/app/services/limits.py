@@ -1,4 +1,4 @@
-"""An app's limits: requests a minute, tokens a minute and requests at once (US-15)."""
+"""An app's limits: requests a minute, tokens a minute and requests at once."""
 from datetime import datetime, timedelta
 import math
 

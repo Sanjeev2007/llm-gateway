@@ -1,4 +1,4 @@
-"""Task 169: by model, on Usage, Requests and the Live map. Northwind AI has a second model here, "northwind-2"."""
+"""By model, on Usage, Requests and the Live map. Northwind AI has a second model here, "northwind-2"."""
 from dataclasses import replace
 from decimal import Decimal
 

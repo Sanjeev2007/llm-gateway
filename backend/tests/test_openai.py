@@ -1,4 +1,4 @@
-"""Task 25: OpenAI behind the same shape as the fake provider. A stand-in plays OpenAI."""
+"""OpenAI behind the same shape as the fake provider. A stand-in plays OpenAI."""
 import asyncio
 from decimal import Decimal
 import json

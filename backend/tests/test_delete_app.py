@@ -1,4 +1,4 @@
-"""Task 51: an admin deletes an app, for good."""
+"""An admin deletes an app, for good."""
 import asyncio
 from datetime import timedelta
 from decimal import Decimal

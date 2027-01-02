@@ -1,4 +1,4 @@
-"""Task 132: the start and end of each timeframe, and the parameters an address takes it from."""
+"""The start and end of each timeframe, and the parameters an address takes it from."""
 from datetime import date, datetime, timedelta
 
 from fastapi import FastAPI

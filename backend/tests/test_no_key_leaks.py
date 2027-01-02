@@ -1,7 +1,7 @@
-"""The real keys never show up in the replies, the request log or the server log (task 27, US-03).
+"""The real keys never show up in the replies, the request log or the server log.
 
-An app's own key never shows up in the database or the server log either (tasks 46 to 48), nor does a part
-of it that an admin searches for (task 55).
+An app's own key never shows up in the database or the server log either, nor does a part
+of it that an admin searches for.
 """
 import logging
 import traceback

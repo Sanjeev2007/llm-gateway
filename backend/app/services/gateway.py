@@ -268,7 +268,7 @@ async def _answer(state: State, raw_body: bytes, authorization: str | None, addr
     checks = Checks(sent_at)
     prompt = raw_body.decode("utf-8", "replace")
 
-    # The key check comes before anything else (US-04c).
+    # The key check comes before anything else.
     try:
         key = await state.key_lookup.find(key_from_header(authorization), address)
     except GatewayError as error:

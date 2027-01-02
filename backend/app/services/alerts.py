@@ -1,4 +1,4 @@
-"""What's wrong right now (US-20). Worked out each time, never saved, so an alert leaves by itself once it's fixed."""
+"""What's wrong right now. Worked out each time, never saved, so an alert leaves by itself once it's fixed."""
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal

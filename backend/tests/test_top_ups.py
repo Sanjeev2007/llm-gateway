@@ -1,4 +1,4 @@
-"""Tasks 22-24: Monthly top-ups with carry-over, stopping after 3 unused months, and restarting."""
+"""Monthly top-ups with carry-over, stopping after 3 unused months, and restarting."""
 import asyncio
 from datetime import date, datetime
 from decimal import Decimal
@@ -52,7 +52,7 @@ async def _all_months(engine):
         ).all()
 
 
-# --- Task 22: test_today setting and Clock ---
+# --- Test_today setting and Clock ---
 
 
 def test_settings_test_today_omitted_string_yaml_date_and_invalid(tmp_path: Path):
@@ -80,7 +80,7 @@ def test_clock_uses_test_today_when_set():
     assert make_request_code("Survey chat", now).startswith("survey-chat_20270115_")
 
 
-# --- Task 22: Monthly top-up with carry-over ---
+# --- Monthly top-up with carry-over ---
 
 
 async def test_monthly_top_up_carries_over_unspent_and_keeps_old_month(engine, app_key):
@@ -371,7 +371,7 @@ async def test_waiting_request_cannot_be_double_spent_by_new_month_before_it_set
         assert (await send(client, app_key, "Hi")).status_code == 200
 
 
-# --- Task 23: Unused for 3 months: the top-up stops ---
+# --- Unused for 3 months: the top-up stops ---
 
 
 async def test_never_used_budget_stops_top_ups_after_3_months(engine, app_key):
@@ -446,7 +446,7 @@ async def test_stopped_budget_can_spend_what_is_left_without_restarting_top_ups(
     assert months[-1].spent_amount > 0
 
 
-# --- Task 24: Stopped top-up starts again when the money runs out ---
+# --- Stopped top-up starts again when the money runs out ---
 
 
 async def test_stopped_budget_restarts_when_money_cannot_cover_request_and_follows_new_date(engine, app_key):

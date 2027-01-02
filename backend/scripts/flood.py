@@ -1,4 +1,4 @@
-"""Flood (task 104): 50 requests at once as Report builder, to see its limits refuse them while other apps go on.
+"""Flood: 50 requests at once as Report builder, to see its limits refuse them while other apps go on.
 
 They go to Northwind AI, the made-up provider, so nothing costs real money. It needs a running gateway, and Report
 builder's key in Survey chat's .env (scripts/demo_data.py puts it there). The key is never printed.

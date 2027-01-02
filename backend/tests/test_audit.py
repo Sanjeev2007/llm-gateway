@@ -1,4 +1,4 @@
-"""Task 35: a change and its audit record save together or not at all, and a record stays as it is."""
+"""A change and its audit record save together or not at all, and a record stays as it is."""
 from datetime import UTC, datetime
 
 import pytest
